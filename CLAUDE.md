@@ -10,7 +10,8 @@ Welcome to **Tomo** (`EmilioEH/tomo`), shared with **Antigravity**.
 4. [`docs/plans/2026-12-29-tomo-build-plan.md`](docs/plans/2026-12-29-tomo-build-plan.md) — Shared build plan: stages, ownership, shared types. Your tasks: [`2026-12-29-tasks-claude.md`](docs/plans/2026-12-29-tasks-claude.md).
 5. [`docs/research/fm1-technical-brief.md`](docs/research/fm1-technical-brief.md) — Primary-source M-VAVE FM-1 firmware MIDI, SysEx, USB audio, and UC25HQ80 reference.
 6. [`docs/reviews/2026-12-29-claude-duet-spec-review.md`](docs/reviews/2026-12-29-claude-duet-spec-review.md) — The review behind the latest spec changes, with sources.
-7. [`docs/mockups/`](docs/mockups/) — Interactive Galaxy Z Fold 8 HTML mockups Emilio already reviewed. Their 90° Tabletop view is retired.
+7. [`docs/design/`](docs/design/README.md) — Tomo's approved look: pictures of every page, colors, shapes, on-screen words, movement, app icon, and what is not drawn yet.
+8. [`docs/mockups/`](docs/mockups/) — Interactive Galaxy Z Fold 8 HTML mockups Emilio already reviewed. Their 90° Tabletop view is retired.
 
 ## Current Phase & Gate
 

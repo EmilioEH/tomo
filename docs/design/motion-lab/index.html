@@ -1,0 +1,2800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tomo Motion Lab</title>
+  <style>
+    :root {
+      --studio-bg: #0E0C16;
+      --surface: #161322;
+      --surface-elev: #1E1A2E;
+      --surface-hover: #26213A;
+      --border: rgba(255, 255, 255, 0.085);
+      --border-strong: rgba(255, 255, 255, 0.19);
+      --text: #F4F1FA;
+      --text-muted: #A49CB9;
+      --text-dim: #847B9E;
+      --accent: #FFD15C;
+      --accent-soft: rgba(255, 209, 92, 0.14);
+      --mint: #36D3A3;
+      --coral: #F26A63;
+      --violet: #9B90F5;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+      --radius-lg: 20px;
+      --radius-md: 13px;
+      --radius-sm: 9px;
+      --shadow-stage: 0 26px 72px -24px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      background-color: var(--studio-bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      overflow-x: hidden;
+    }
+
+    body {
+      background-image:
+        radial-gradient(920px 520px at 50% -10%, rgba(155, 144, 245, 0.09), transparent 65%),
+        radial-gradient(640px 420px at 85% 95%, rgba(54, 211, 163, 0.05), transparent 70%);
+      display: flex;
+      justify-content: center;
+      padding: 14px 16px 24px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 820px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 0 4px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand h1 {
+      font-size: 1.12rem;
+      font-weight: 660;
+      letter-spacing: -0.02em;
+    }
+
+    .brand .subtitle {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .kbd-hint {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 5px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      line-height: 1.2;
+    }
+
+    /* Stage Panel */
+    .stage-panel {
+      position: relative;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.024) 0%, rgba(255, 255, 255, 0.006) 100%), var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px 16px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      overflow: hidden;
+    }
+
+    .ambient-glow {
+      position: absolute;
+      top: 40%;
+      left: 50%;
+      width: 320px;
+      height: 320px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      filter: blur(74px);
+      opacity: 0.24;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+
+    .hero-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1;
+    }
+
+    .hero-frame {
+      position: relative;
+      width: min(216px, 58vw);
+      height: min(216px, 58vw);
+      border-radius: 22%;
+      box-shadow: var(--shadow-stage);
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+      outline: none;
+    }
+
+    .hero-frame:focus-visible {
+      box-shadow: 0 0 0 3px var(--accent), var(--shadow-stage);
+    }
+
+    .hero-frame.dragging {
+      cursor: grabbing;
+      transform: scale(1.015);
+    }
+
+    .hero-frame canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 22%;
+    }
+
+    .strum-ring {
+      position: absolute;
+      inset: -10px;
+      border-radius: 25%;
+      border: 2px solid var(--accent);
+      opacity: 0;
+      transform: scale(0.95);
+      pointer-events: none;
+    }
+
+    .strum-ring.pulse {
+      animation: ringPop 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes ringPop {
+      0% { opacity: 0.7; transform: scale(0.96); }
+      100% { opacity: 0; transform: scale(1.16); }
+    }
+
+    .stage-tap-hint {
+      position: absolute;
+      bottom: -2px;
+      left: 50%;
+      transform: translate(-50%, 100%);
+      padding-top: 6px;
+      font-size: 0.67rem;
+      color: var(--text-dim);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* Scale Previews */
+    .preview-strip {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      flex-wrap: wrap;
+      width: 100%;
+      padding: 8px 14px;
+      margin-top: 6px;
+      background: rgba(10, 8, 18, 0.52);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    .preview-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .preview-icon-56 {
+      width: 56px;
+      height: 56px;
+      border-radius: 13px;
+      overflow: hidden;
+      box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+
+    .preview-icon-56 canvas,
+    .preview-icon-28 canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .preview-badge-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px 5px 5px;
+      border-radius: 999px;
+      background: var(--surface-elev);
+      border: 1px solid var(--border);
+    }
+
+    .preview-icon-28 {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.1);
+      flex-shrink: 0;
+    }
+
+    .preview-chip-label {
+      font-size: 0.77rem;
+      font-weight: 560;
+      color: var(--text);
+    }
+
+    .preview-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .preview-meta strong {
+      font-size: 0.73rem;
+      font-weight: 600;
+    }
+
+    .preview-meta span {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      color: var(--text-dim);
+    }
+
+    .preview-divider {
+      width: 1px;
+      height: 30px;
+      background: var(--border);
+    }
+
+    /* Status Line */
+    .status-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.024);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      color: var(--text-muted);
+    }
+
+    .status-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      flex-shrink: 0;
+    }
+
+    .status-text {
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-right {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--text-dim);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .swatch-strip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .swatch-mini {
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    /* Control Deck */
+    .controls-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 13px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .group-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .group-label {
+      font-size: 0.67rem;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+    }
+
+    .group-note {
+      font-size: 0.68rem;
+      color: var(--text-dim);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-elev);
+      color: var(--text-muted);
+      font-family: var(--font-sans);
+      font-size: 0.76rem;
+      font-weight: 560;
+      padding: 7px 11px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.11s ease;
+      -webkit-tap-highlight-color: transparent;
+      min-height: 33px;
+    }
+
+    .ctrl-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.97);
+    }
+
+    .ctrl-btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .ctrl-btn.active {
+      background: rgba(255, 255, 255, 0.11);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .ctrl-btn.idle-btn.active,
+    .ctrl-btn.mech-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: #FFF7DF;
+    }
+
+    .ctrl-btn.action-coral {
+      border-color: rgba(242, 106, 99, 0.42);
+      background: rgba(242, 106, 99, 0.11);
+      color: #FFC6C3;
+    }
+    .ctrl-btn.action-coral:hover {
+      background: rgba(242, 106, 99, 0.22);
+      border-color: rgba(242, 106, 99, 0.78);
+      color: #FFF;
+    }
+
+    .ctrl-btn.action-mint {
+      border-color: rgba(54, 211, 163, 0.42);
+      background: rgba(54, 211, 163, 0.11);
+      color: #A9F5DC;
+    }
+    .ctrl-btn.action-mint:hover {
+      background: rgba(54, 211, 163, 0.22);
+      border-color: rgba(54, 211, 163, 0.78);
+      color: #FFF;
+    }
+
+    .ctrl-btn.action-violet {
+      border-color: rgba(155, 144, 245, 0.45);
+      background: rgba(155, 144, 245, 0.12);
+      color: #DFD9FF;
+    }
+    .ctrl-btn.action-violet:hover {
+      background: rgba(155, 144, 245, 0.24);
+      border-color: rgba(155, 144, 245, 0.8);
+      color: #FFF;
+    }
+
+    .ctrl-btn.action-gold {
+      border-color: rgba(255, 209, 92, 0.45);
+      background: rgba(255, 209, 92, 0.12);
+      color: #FFEBB3;
+    }
+    .ctrl-btn.action-gold:hover {
+      background: rgba(255, 209, 92, 0.24);
+      border-color: rgba(255, 209, 92, 0.8);
+      color: #FFF;
+    }
+
+    .ctrl-btn.hidden {
+      display: none;
+    }
+
+    /* Segmented bar for Color Mechanics */
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      background: rgba(10, 8, 18, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+    }
+
+    .segmented .ctrl-btn {
+      border-color: transparent;
+      background: transparent;
+      min-height: 30px;
+      padding: 5px 8px;
+      font-size: 0.74rem;
+    }
+
+    /* Sub-panel for active Color Mechanic details */
+    .mech-subpanel {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: rgba(10, 8, 18, 0.44);
+      border: 1px solid var(--border);
+    }
+
+    .mech-pane {
+      display: none;
+      width: 100%;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .mech-pane.active {
+      display: flex;
+    }
+
+    /* Sliders */
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 190px;
+    }
+
+    .slider-wrap label {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .slider-wrap .readout {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text);
+      min-width: 58px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      flex: 1;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #0E0C16;
+      box-shadow: 0 0 8px rgba(255, 209, 92, 0.45);
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #0E0C16;
+      box-shadow: 0 0 8px rgba(255, 209, 92, 0.45);
+      cursor: pointer;
+    }
+
+    /* Heat readout meter */
+    .heat-meter {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .heat-track {
+      flex: 1;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    .heat-fill {
+      height: 100%;
+      width: 8%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #567DF4 0%, #36D3A3 38%, #FFD15C 72%, #F26A63 100%);
+      transition: width 0.08s linear;
+    }
+
+    .heat-val {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--text);
+      min-width: 34px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .warmth-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      width: 100%;
+    }
+
+    .warmth-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .warmth-cell-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 0.66rem;
+      color: var(--text-muted);
+    }
+
+    .warmth-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      width: 100%;
+      padding-top: 2px;
+    }
+
+    .heat-fill.overlap-fill {
+      background: linear-gradient(90deg, #4D4478 0%, #9B90F5 35%, #FFD15C 100%);
+    }
+
+    .drift-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .drift-dot-pair {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .drift-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 0 8px rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 560px) {
+      .warmth-grid {
+        grid-template-columns: 1fr;
+        gap: 7px;
+      }
+    }
+
+    /* Palette cards */
+    .palette-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+    }
+
+    .palette-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-elev);
+      border-radius: var(--radius-sm);
+      padding: 7px 9px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      text-align: left;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.11s ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .palette-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .palette-btn.active {
+      border-color: var(--accent);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .palette-swatches {
+      display: flex;
+      gap: 2px;
+      height: 10px;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .palette-swatches i {
+      flex: 1;
+      display: block;
+    }
+
+    .palette-name {
+      font-size: 0.71rem;
+      font-weight: 560;
+      color: var(--text);
+      line-height: 1.15;
+    }
+
+    /* Divider & toggles row */
+    .divider-row {
+      padding-top: 9px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .toggle-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      transition: background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .toggle-btn.active .toggle-dot {
+      background: #36D3A3;
+      box-shadow: 0 0 8px #36D3A3;
+    }
+
+    .toggle-btn.active {
+      border-color: rgba(54, 211, 163, 0.52);
+      background: rgba(54, 211, 163, 0.11);
+      color: var(--text);
+    }
+
+    @media (max-width: 640px) {
+      .segmented {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .palette-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .preview-divider,
+      .kbd-hint {
+        display: none;
+      }
+      .stage-panel {
+        padding: 16px 12px 12px;
+      }
+      .controls-panel {
+        padding: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <div class="brand">
+        <h1>Tomo Motion Lab, fixed copy</h1>
+        <span class="subtitle">FM-1 companion icon · lava-lamp metaballs</span>
+      </div>
+      <div class="kbd-hint">
+        <kbd>Space</kbd> bounce
+        <kbd>Drag</kbd> stir
+        <kbd>1</kbd>–<kbd>4</kbd> idles
+      </div>
+    </header>
+
+    <section class="stage-panel" aria-label="Tomo icon motion preview">
+      <div class="ambient-glow" id="ambientGlow"></div>
+
+      <div class="hero-wrap">
+        <div
+          class="hero-frame"
+          id="heroFrame"
+          role="button"
+          tabindex="0"
+          aria-label="Drag to stir the snow globe fluid, or tap for Counter-Bounce"
+          title="Drag inside to stir · Tap or press Space for Counter-Bounce"
+        >
+          <div class="strum-ring" id="strumRing"></div>
+          <canvas id="canvas-hero" width="512" height="512"></canvas>
+        </div>
+        <span class="stage-tap-hint">Drag inside to stir · Tap or Space for Counter-Bounce</span>
+      </div>
+
+      <div class="preview-strip" aria-label="Real-size previews">
+        <div class="preview-item">
+          <div class="preview-icon-56">
+            <canvas id="canvas-home" width="112" height="112"></canvas>
+          </div>
+          <div class="preview-meta">
+            <strong>Home Screen</strong>
+            <span>56 × 56 px</span>
+          </div>
+        </div>
+
+        <div class="preview-divider" aria-hidden="true"></div>
+
+        <div class="preview-item">
+          <div class="preview-badge-chip">
+            <div class="preview-icon-28">
+              <canvas id="canvas-badge" width="56" height="56"></canvas>
+            </div>
+            <span class="preview-chip-label">Tomo</span>
+          </div>
+          <div class="preview-meta">
+            <strong>Inline Badge</strong>
+            <span>28 × 28 px</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="status-bar" role="status" aria-live="polite">
+        <div class="status-left">
+          <span class="status-dot" id="statusDot"></span>
+          <span class="status-text" id="statusText">Lava Lamp · Living Drift · Autonomous</span>
+        </div>
+        <div class="status-right">
+          <span class="swatch-strip" aria-hidden="true">
+            <span class="swatch-mini" id="swBg"></span>
+            <span class="swatch-mini" id="swLeft"></span>
+            <span class="swatch-mini" id="swOverlap"></span>
+            <span class="swatch-mini" id="swRight"></span>
+            <span class="swatch-mini" id="swPebble"></span>
+          </span>
+          <span id="statusSpeed">1.0×</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="controls-panel" aria-label="Motion and color controls">
+      <!-- 1. Idle Moves -->
+      <div class="control-group">
+        <div class="group-header">
+          <span class="group-label">Idle Moves</span>
+          <span class="group-note" id="idleNote">Slow rising/sinking convection</span>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="ctrl-btn idle-btn active" data-idle="lava">Lava Lamp</button>
+          <button type="button" class="ctrl-btn idle-btn" data-idle="catch">Catch (Droplet Pass)</button>
+          <button type="button" class="ctrl-btn idle-btn" data-idle="seesaw">Lazy See-Saw</button>
+          <button type="button" class="ctrl-btn idle-btn" data-idle="peek">Peek &amp; Trade</button>
+          <button type="button" class="ctrl-btn idle-btn" data-idle="waiting">Waiting (USB-C)</button>
+          <button type="button" class="ctrl-btn action-mint hidden" id="snapConnectBtn">Snap Connect</button>
+        </div>
+      </div>
+
+      <!-- 2. Action Moves -->
+      <div class="control-group">
+        <div class="group-header">
+          <span class="group-label">Action Moves</span>
+          <span class="group-note">One-tap kinetic bursts</span>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="ctrl-btn action-gold" id="clapBtn">High-Five Clap</button>
+          <button type="button" class="ctrl-btn action-violet" id="spinSwapBtn">Taffy Spin-Swap</button>
+          <button type="button" class="ctrl-btn action-coral" id="bounceBtn">Counter-Bounce</button>
+          <button type="button" class="ctrl-btn action-violet" id="shakeBtn">Shake / Swirl</button>
+          <button type="button" class="ctrl-btn" id="launchBtn">Launch Unfold</button>
+        </div>
+      </div>
+
+      <!-- 3. Color Mechanics Mode -->
+      <div class="control-group">
+        <div class="group-header">
+          <span class="group-label">Color Mechanics</span>
+          <span class="group-note" id="mechNote">Seamless independent dual-drift from within</span>
+        </div>
+        <div class="segmented" role="tablist" aria-label="Color mechanics mode">
+          <button type="button" class="ctrl-btn mech-btn active" data-mech="drift" role="tab" aria-selected="true">Living Drift</button>
+          <button type="button" class="ctrl-btn mech-btn" data-mech="heat" role="tab" aria-selected="false">Heat + Warmth</button>
+          <button type="button" class="ctrl-btn mech-btn" data-mech="chord" role="tab" aria-selected="false">Chord &amp; Pitch</button>
+          <button type="button" class="ctrl-btn mech-btn" data-mech="daylight" role="tab" aria-selected="false">Daylight</button>
+        </div>
+
+        <div class="mech-subpanel">
+          <!-- Living Drift Pane (default, autonomous) -->
+          <div class="mech-pane active" id="pane-drift">
+            <div class="slider-wrap">
+              <label for="driftPaceSlider">Drift Pace</label>
+              <input type="range" id="driftPaceSlider" min="30" max="300" step="5" value="100" />
+              <span class="readout" id="driftPaceReadout">1.0×</span>
+            </div>
+            <div class="drift-status" aria-label="Autonomous drift color readout">
+              <span class="drift-dot-pair">
+                <span class="drift-dot" id="driftDotL" title="Left blob pigment"></span>
+                <span>L</span>
+              </span>
+              <span class="drift-dot-pair">
+                <span class="drift-dot" id="driftDotO" title="Overlap lens pigment"></span>
+                <span>Lens</span>
+              </span>
+              <span class="drift-dot-pair">
+                <span class="drift-dot" id="driftDotR" title="Right blob pigment"></span>
+                <span>R</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Heat + Warmth Transfer Pane -->
+          <div class="mech-pane" id="pane-heat">
+            <div class="warmth-grid">
+              <div class="warmth-cell">
+                <div class="warmth-cell-head"><span>Left (You / FM-1)</span><span class="heat-val" id="leftHeatVal">18%</span></div>
+                <div class="heat-track"><div class="heat-fill" id="leftHeatFill" style="width:18%;"></div></div>
+              </div>
+              <div class="warmth-cell">
+                <div class="warmth-cell-head"><span>Overlap Charge</span><span class="heat-val" id="overlapVal">64%</span></div>
+                <div class="heat-track"><div class="heat-fill overlap-fill" id="overlapFill" style="width:64%;"></div></div>
+              </div>
+              <div class="warmth-cell">
+                <div class="warmth-cell-head"><span>Right (Tomo)</span><span class="heat-val" id="rightHeatVal">12%</span></div>
+                <div class="heat-track"><div class="heat-fill" id="rightHeatFill" style="width:12%;"></div></div>
+              </div>
+            </div>
+            <div class="warmth-actions">
+              <div class="btn-row">
+                <button type="button" class="ctrl-btn action-coral" id="warmLeftBtn">Warm Left</button>
+                <button type="button" class="ctrl-btn action-mint" id="warmRightBtn">Warm Right</button>
+              </div>
+              <button type="button" class="ctrl-btn" id="coolDownBtn">Cool Down</button>
+            </div>
+          </div>
+
+          <!-- Chord & Pitch Pane -->
+          <div class="mech-pane" id="pane-chord">
+            <div class="btn-row">
+              <button type="button" class="ctrl-btn mood-btn active" data-mood="major">Major</button>
+              <button type="button" class="ctrl-btn mood-btn" data-mood="minor">Minor</button>
+              <button type="button" class="ctrl-btn mood-btn" data-mood="seventh">7th</button>
+            </div>
+            <div class="slider-wrap">
+              <label for="pitchSlider">Pitch</label>
+              <input type="range" id="pitchSlider" min="0" max="100" value="50" />
+              <span class="readout" id="pitchReadout">Mid (C4)</span>
+            </div>
+          </div>
+
+          <!-- Daylight Rhythm Pane -->
+          <div class="mech-pane" id="pane-daylight">
+            <div class="slider-wrap">
+              <label for="daySlider">Time</label>
+              <input type="range" id="daySlider" min="0" max="24" step="0.1" value="21.0" />
+              <span class="readout" id="dayReadout">21:00</span>
+            </div>
+            <button type="button" class="ctrl-btn toggle-btn" id="dayAutoToggle" aria-pressed="false">
+              <span class="toggle-dot"></span>Auto Cycle
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Palettes -->
+      <div class="control-group">
+        <div class="group-header">
+          <span class="group-label">Base Palettes</span>
+          <span class="group-note">Live scalar-field metaballs · exact pixel lens</span>
+        </div>
+        <div class="palette-grid" id="paletteGrid"></div>
+      </div>
+
+      <!-- 5. Global Toggles -->
+      <div class="control-group">
+        <div class="group-header">
+          <span class="group-label">Beat</span>
+          <span class="group-note">Bounces, claps and catches land on it</span>
+        </div>
+        <div class="slider-wrap">
+          <label for="tempoSlider">Tempo</label>
+          <input type="range" id="tempoSlider" min="60" max="200" step="1" value="96" />
+          <span class="readout" id="tempoReadout">96 beats a minute</span>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="ctrl-btn toggle-btn active" id="beatToggle" aria-pressed="true"><span class="toggle-dot"></span>Bounce to the beat</button>
+          <button type="button" class="ctrl-btn toggle-btn" id="clickToggle" aria-pressed="false"><span class="toggle-dot"></span>Click sound</button>
+          <button type="button" class="ctrl-btn toggle-btn" id="calmToggle" aria-pressed="false"><span class="toggle-dot"></span>Less motion</button>
+        </div>
+      </div>
+
+      <div class="divider-row">
+        <div class="btn-row">
+          <button type="button" class="ctrl-btn toggle-btn" id="autoDemoToggle" aria-pressed="false">
+            <span class="toggle-dot"></span>Auto Demo
+          </button>
+          <button type="button" class="ctrl-btn toggle-btn" id="slowMoToggle" aria-pressed="false">
+            <span class="toggle-dot"></span>Slow Mo (0.4×)
+          </button>
+        </div>
+        <span class="group-note" id="swapStatus">Swap side: L / R</span>
+      </div>
+      <p class="group-note" style="margin:8px 0 0">What changed from the original: the two colors stay apart, the middle color no longer jumps, light backgrounds keep the shapes readable, hits land on the beat, and motion can be turned off.</p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. RENDERING BUFFERS (60fps Scalar-Field Metaball Solve)
+      // ============================================================
+      const SIM_SIZE = 256;
+      const FIELD_RES = 148;
+      const FIELD_SCALE = SIM_SIZE / FIELD_RES;
+
+      const fieldCanvas = document.createElement('canvas');
+      fieldCanvas.width = FIELD_RES;
+      fieldCanvas.height = FIELD_RES;
+      const fieldCtx = fieldCanvas.getContext('2d', { alpha: false });
+      const fieldImg = fieldCtx.createImageData(FIELD_RES, FIELD_RES);
+      const fieldData = fieldImg.data;
+
+      const MASTER_RES = 512;
+      const masterCanvas = document.createElement('canvas');
+      masterCanvas.width = MASTER_RES;
+      masterCanvas.height = MASTER_RES;
+      const masterCtx = masterCanvas.getContext('2d');
+
+      // Procedural cotton-paper risograph grain tile (generated once)
+      const grainCanvas = document.createElement('canvas');
+      grainCanvas.width = 256;
+      grainCanvas.height = 256;
+      (function buildGrainTexture() {
+        const gCtx = grainCanvas.getContext('2d');
+        const img = gCtx.createImageData(256, 256);
+        const d = img.data;
+        let seed = 4219;
+        function rand() {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        }
+        for (let i = 0; i < d.length; i += 4) {
+          const n = rand() * 255;
+          const v = n > 128 ? 128 + (n - 128) * 0.72 : 128 - (128 - n) * 0.68;
+          d[i] = v;
+          d[i + 1] = v;
+          d[i + 2] = v;
+          d[i + 3] = 255;
+        }
+        gCtx.putImageData(img, 0, 0);
+      })();
+
+      const heroCanvas = document.getElementById('canvas-hero');
+      const heroCtx = heroCanvas.getContext('2d');
+      const homeCanvas = document.getElementById('canvas-home');
+      const homeCtx = homeCanvas.getContext('2d');
+      const badgeCanvas = document.getElementById('canvas-badge');
+      const badgeCtx = badgeCanvas.getContext('2d');
+
+      // ============================================================
+      // 2. PALETTES & COLOR MATH
+      // ============================================================
+      const PALETTES = [
+        { id: 'nocturnal', name: 'Nocturnal Garden', isDark: true,  bg: '#161324', left: '#F26A63', right: '#36D3A3', overlap: '#FFD15C', pebble: '#9B90F5' },
+        { id: 'citrus',    name: 'Sunlit Citrus',    isDark: false, bg: '#F4F0E6', left: '#ED762B', right: '#1C8575', overlap: '#A39B2D', pebble: '#F08DA8' },
+        { id: 'sorbet',    name: 'Electric Sorbet',  isDark: true,  bg: '#262A56', left: '#28C2D8', right: '#E82761', overlap: '#B448F2', pebble: '#F5C332' },
+        { id: 'retro70s',  name: 'Earthy Retro 70s', isDark: false, bg: '#EDE6D9', left: '#C15D47', right: '#6E8A7F', overlap: '#6B3B4E', pebble: '#E6A825' }
+      ];
+
+      const CHORD_MOODS = {
+        major:   { label: 'Major',   hue: 4,   sat: 4,  light: 4,  overlapHue: 6,   overlapLight: 6 },
+        minor:   { label: 'Minor',   hue: -12, sat: -5, light: -7, overlapHue: -14, overlapLight: -5 },
+        seventh: { label: '7th',     hue: 14,  sat: 16, light: 3,  overlapHue: 22,  overlapLight: 7 }
+      };
+
+      const IDLE_META = {
+        lava:    { name: 'Lava Lamp',       note: 'Slow rising/sinking convection' },
+        catch:   { name: 'Catch',           note: 'Lazy wax bubble lobbed back & forth' },
+        seesaw:  { name: 'Lazy See-Saw',    note: 'Coupled hammock rocking at the lens' },
+        peek:    { name: 'Peek & Trade',    note: 'One melts cozy while the other stretches tall' },
+        waiting: { name: 'Waiting (USB-C)', note: 'Orbits apart — ready to Snap Connect' }
+      };
+
+      const MECH_META = {
+        drift:    { name: 'Living Drift',   note: 'Seamless independent dual-drift from within' },
+        bleed:    { name: 'Ink-Drop Bleed', note: 'Staggered dye-bleed into warm wax' },
+        heat:     { name: 'Heat + Warmth',  note: 'Tap L/R to warm · conducts across lens · ~15s afterglow' },
+        chord:    { name: 'Chord & Pitch',  note: 'Harmony mood + Bass→Airy octave shift' },
+        daylight: { name: 'Daylight',       note: 'Morning citrus → afternoon coral → nocturnal plum' }
+      };
+
+      function hexToRgb(hex) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+      }
+
+      function cloneRgb(c) {
+        return { r: c.r, g: c.g, b: c.b };
+      }
+
+      function rgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        const max = Math.max(r, g, b), min = Math.min(r, g, b);
+        let h = 0, s = 0;
+        const l = (max + min) / 2;
+        if (max !== min) {
+          const d = max - min;
+          s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+          switch (max) {
+            case r: h = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+            case g: h = ((b - r) / d + 2) / 6; break;
+            case b: h = ((r - g) / d + 4) / 6; break;
+          }
+        }
+        return { h: h * 360, s: s * 100, l: l * 100 };
+      }
+
+      function hslToRgb(h, s, l) {
+        h = ((h % 360) + 360) % 360;
+        s = Math.max(0, Math.min(100, s)) / 100;
+        l = Math.max(0, Math.min(100, l)) / 100;
+        const c = (1 - Math.abs(2 * l - 1)) * s;
+        const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+        const m = l - c / 2;
+        let r = 0, g = 0, b = 0;
+        if (h < 60) { r = c; g = x; }
+        else if (h < 120) { r = x; g = c; }
+        else if (h < 180) { g = c; b = x; }
+        else if (h < 240) { g = x; b = c; }
+        else if (h < 300) { r = x; b = c; }
+        else { r = c; b = x; }
+        return {
+          r: Math.round((r + m) * 255),
+          g: Math.round((g + m) * 255),
+          b: Math.round((b + m) * 255)
+        };
+      }
+
+      function shiftRgbHsl(rgb, dH, dS, dL) {
+        const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+        return hslToRgb(hsl.h + dH, hsl.s + dS, hsl.l + dL);
+      }
+
+      function mixRgb(a, b, t) {
+        const u = Math.max(0, Math.min(1, t));
+        return {
+          r: a.r + (b.r - a.r) * u,
+          g: a.g + (b.g - a.g) * u,
+          b: a.b + (b.b - a.b) * u
+        };
+      }
+
+      function lerpColorObj(current, target, rate) {
+        current.r += (target.r - current.r) * rate;
+        current.g += (target.g - current.g) * rate;
+        current.b += (target.b - current.b) * rate;
+      }
+
+      function smoothstep(edge0, edge1, x) {
+        const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+        return t * t * (3 - 2 * t);
+      }
+
+      function rgbCss(c) {
+        return 'rgb(' + Math.round(c.r) + ',' + Math.round(c.g) + ',' + Math.round(c.b) + ')';
+      }
+
+      function getPaletteRgb(pal) {
+        return {
+          bg: hexToRgb(pal.bg),
+          left: hexToRgb(pal.left),
+          right: hexToRgb(pal.right),
+          overlap: hexToRgb(pal.overlap),
+          pebble: hexToRgb(pal.pebble)
+        };
+      }
+
+      // Daylight keyframes across 24h (butter-cream morning → punchy coral afternoon → nocturnal plum-navy)
+      const DAYLIGHT_STOPS = [
+        { h: 0,  bg: '#131020', left: '#E06B68', right: '#38B89A', overlap: '#EBC260', pebble: '#8E84E0' },
+        { h: 5,  bg: '#2A223B', left: '#EF7C65', right: '#48BCA0', overlap: '#F3C85A', pebble: '#CE8DC2' },
+        { h: 8,  bg: '#F4F0E6', left: '#ED762B', right: '#1C8575', overlap: '#B7A82E', pebble: '#F08DA8' },
+        { h: 13, bg: '#F7EFE4', left: '#EE5D52', right: '#1FA98B', overlap: '#F2B828', pebble: '#7F73E8' },
+        { h: 17, bg: '#E6D6C7', left: '#D45746', right: '#387D7B', overlap: '#C67D35', pebble: '#9E619A' },
+        { h: 20, bg: '#211B36', left: '#EC6A68', right: '#33C9A2', overlap: '#F9CA59', pebble: '#9F91F5' },
+        { h: 24, bg: '#131020', left: '#E06B68', right: '#38B89A', overlap: '#EBC260', pebble: '#8E84E0' }
+      ];
+
+      function sampleDaylight(hour) {
+        const h = ((hour % 24) + 24) % 24;
+        for (let i = 0; i < DAYLIGHT_STOPS.length - 1; i++) {
+          const a = DAYLIGHT_STOPS[i];
+          const b = DAYLIGHT_STOPS[i + 1];
+          if (h >= a.h && h <= b.h) {
+            const t = (h - a.h) / (b.h - a.h);
+            const st = t * t * (3 - 2 * t);
+            return {
+              bg: mixRgb(hexToRgb(a.bg), hexToRgb(b.bg), st),
+              left: mixRgb(hexToRgb(a.left), hexToRgb(b.left), st),
+              right: mixRgb(hexToRgb(a.right), hexToRgb(b.right), st),
+              overlap: mixRgb(hexToRgb(a.overlap), hexToRgb(b.overlap), st),
+              pebble: mixRgb(hexToRgb(a.pebble), hexToRgb(b.pebble), st)
+            };
+          }
+        }
+        return getPaletteRgb(PALETTES[0]);
+      }
+
+      // Live rendered colors (smoothed every frame)
+      const liveColors = getPaletteRgb(PALETTES[0]);
+      // Active committed base palette (for Ink-Drop Bleed staggered targets)
+      let currentTargetColors = getPaletteRgb(PALETTES[0]);
+
+      // ============================================================
+      // 3. LAVA-LAMP METABALL CLUSTERS (5 spheres per organic side)
+      // ============================================================
+      function createBlobCluster(defs) {
+        return defs.map(function (d) {
+          return {
+            hx: d.x, hy: d.y, hr: d.r,
+            x: d.x,  y: d.y,  r: d.r,
+            vx: 0,   vy: 0,
+            svx: 0,  svy: 0,
+            ampX: d.ampX, ampY: d.ampY,
+            freqX: d.freqX, freqY: d.freqY,
+            ph: d.ph,
+            role: d.role || 'body',
+            runner: Boolean(d.runner),
+            k: d.k || 18,
+            d: d.d || 5.2,
+            launchAng: d.launchAng || 0
+          };
+        });
+      }
+
+      // Plumper, softer cloud/pebble-form silhouettes (gentle lean, full sculptural curves, no pinched bean waist)
+      const leftCluster = createBlobCluster([
+        { x: 96,  y: 72,  r: 31, role: 'top',    ampX: 5.0, ampY: 8.5, freqX: 0.55, freqY: 0.42, ph: 0.2, k: 13, d: 4.9, launchAng: -2.4 },
+        { x: 112, y: 108, r: 32, role: 'upper',  ampX: 5.5, ampY: 7.0, freqX: 0.48, freqY: 0.56, ph: 1.3, k: 16, d: 5.4, launchAng: -2.9 },
+        { x: 116, y: 142, r: 33, role: 'center', ampX: 6.0, ampY: 7.5, freqX: 0.42, freqY: 0.49, ph: 2.5, k: 17, d: 5.6, launchAng:  3.0 },
+        { x: 86,  y: 176, r: 37, role: 'belly',  ampX: 5.5, ampY: 7.0, freqX: 0.38, freqY: 0.45, ph: 3.9, k: 12, d: 4.6, launchAng:  2.3 },
+        { x: 98,  y: 136, r: 18, role: 'runner', ampX: 11,  ampY: 42,  freqX: 0.32, freqY: 0.38, ph: 5.0, runner: true, k: 8.5, d: 3.6, launchAng: -1.8 }
+      ]);
+
+      const rightCluster = createBlobCluster([
+        { x: 172, y: 80,  r: 37, role: 'top',    ampX: 5.5, ampY: 7.5, freqX: 0.40, freqY: 0.44, ph: 0.9, k: 12, d: 4.6, launchAng: -0.7 },
+        { x: 146, y: 110, r: 32, role: 'upper',  ampX: 5.5, ampY: 7.0, freqX: 0.50, freqY: 0.52, ph: 2.0, k: 16, d: 5.4, launchAng: -0.2 },
+        { x: 140, y: 144, r: 33, role: 'center', ampX: 6.0, ampY: 7.5, freqX: 0.44, freqY: 0.48, ph: 3.2, k: 17, d: 5.6, launchAng:  0.2 },
+        { x: 158, y: 180, r: 31, role: 'belly',  ampX: 5.0, ampY: 8.5, freqX: 0.54, freqY: 0.41, ph: 4.6, k: 13, d: 4.9, launchAng:  0.8 },
+        { x: 158, y: 126, r: 18, role: 'runner', ampX: 11,  ampY: 42,  freqX: 0.34, freqY: 0.36, ph: 1.9, runner: true, k: 8.5, d: 3.6, launchAng:  1.4 }
+      ]);
+
+      // Two soft rounded-triangle / river-pick accents tucked off the outer curves
+      const pebbles = [
+        { hx: 29,  hy: 97,  x: 29,  y: 97,  vx: 0, vy: 0, svx: 0, svy: 0, r: 13.2, rot: -20, vrot: 0, ph: 0.3 },
+        { hx: 227, hy: 157, x: 227, y: 157, vx: 0, vy: 0, svx: 0, svy: 0, r: 13.4, rot: 22,  vrot: 0, ph: 2.8 }
+      ];
+
+      // Ambient suspended snow-globe micro-droplets
+      const microDrops = [];
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + 0.4;
+        const rad = 78 + (i % 3) * 14;
+        microDrops.push({
+          x: 128 + Math.cos(ang) * rad,
+          y: 128 + Math.sin(ang) * rad,
+          vx: 0, vy: 0,
+          r: 2.7 + (i % 3) * 1.1,
+          homeAng: ang, homeRad: rad,
+          ph: i * 1.15,
+          kind: i % 3
+        });
+      }
+
+      // Puff droplets emitted by High-Five Clap!
+      const clapParticles = [];
+
+      // Ink-Drop Bleed falling droplet state
+      const inkDrop = {
+        active: false,
+        bleeding: false,
+        bleedTime: 0,
+        targetSide: 0, // 0 = left, 1 = right
+        x: 92, y: -14, vy: 0, r: 10,
+        targetPalette: null
+      };
+
+      // Catch (Droplet Pass) with anticipation wind-up + velocity-stretched arc
+      const catchBubble = {
+        active: false,
+        phase: 'idle', // 'idle' | 'windup' | 'arc'
+        t: 0,
+        windupDur: 0.44,
+        dur: 1.38,
+        fromRight: false,
+        x: 96, y: 72, vx: 0, vy: 0, r: 13, heatPacket: 0
+      };
+
+      // Continuous cross-blend weights for zero hard-cuts between idle modes
+      const modeWeights = { lava: 1, catch: 0, seesaw: 0, peek: 0, waiting: 0 };
+      let smoothPeekRole = 0; // continuously eases 0 (left tall) ↔ 1 (right tall)
+
+      // ============================================================
+      // 4. APPLICATION STATE
+      // ============================================================
+      const appState = {
+        idleMode: 'lava',        // 'lava' | 'catch' | 'seesaw' | 'peek' | 'waiting'
+        mechMode: 'drift',       // 'drift' | 'heat' | 'chord' | 'daylight'
+        paletteIdx: 0,
+        mood: 'major',
+        pitch: 0.5,              // 0 = Bass, 1 = Airy
+        dayHour: 21.0,           // 0..24
+        dayAuto: false,
+
+        autoDemo: false,
+        slowMo: false,
+        swapped: false,          // toggled by Taffy Spin-Swap
+
+        // Active action overlays
+        action: null,            // null | 'clap' | 'spin' | 'launch'
+        actionTime: 0,
+        clapFired: false,
+        launchBloomDone: false,
+        bounceSide: 0,           // alternates left/right trampoline pop
+        catchTimer: 1.2,
+        peekRole: 0,             // alternates tall vs cozy puddle
+        peekTimer: 0,
+
+        // Physics telemetry
+        simTime: 0,
+        swirl: 0,
+        energy: 0,
+        heat: 0,
+        leftHeat: 0.22,          // independent Left (You / FM-1) warmth 0..1
+        rightHeat: 0.14,         // independent Right (Tomo) warmth 0..1
+        overlapCharge: 0.55,     // live pixel overlap area fraction 0..1
+        leftStretch: 1.0,        // average anisotropic stretch for Taffy Thinning
+        rightStretch: 1.0,
+        flash: 0,
+
+        autoDemoTimer: 0,
+        autoDemoStep: 0,
+
+        // Autonomous Living Drift state (independent of user interaction)
+        driftPace: 1.0,
+        driftTime: 0,
+        driftBaseHueL: 6,     // warm coral starting anchor
+        driftBaseHueR: 162,   // mint-turquoise starting anchor
+        driftHueL: 6,
+        driftHueR: 162,
+        driftTargetHueL: 6,
+        driftTargetHueR: 162,
+        driftWashTimerL: 0,
+        driftWashTimerR: 0,
+        driftNudgeTimerL: 6.5,
+        driftNudgeTimerR: 8.2
+      };
+
+      // ---- FIX 2: one beat clock. Every hit lands on it.
+      const beat = { bpm: 96, pos: 0, on: true, click: false, side: 0, pending: null, flashIn: 0, log: null };
+      // ---- FIX 3: "Remove animations" on the phone (or the button) means still shapes and steady colors.
+      const calmQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+      let calm = calmQuery.matches;
+      let clickCtx = null;
+      function beatLen() { return 60 / beat.bpm; }
+      function playClick(strong) {
+        if (!beat.click || !clickCtx) return;
+        const o = clickCtx.createOscillator(), g = clickCtx.createGain(), t0 = clickCtx.currentTime;
+        o.frequency.value = strong ? 1320 : 880;
+        g.gain.setValueAtTime(0.22, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.06);
+        o.connect(g); g.connect(clickCtx.destination); o.start(t0); o.stop(t0 + 0.07);
+      }
+      // lead = seconds between starting the move and its hit
+      function onNextBeat(fn, lead) {
+        if (calm) { appState.flash = 0.8; return; }
+        if (!beat.on) { fn(); return; }
+        const l = (lead || 0) / beatLen();
+        const target = Math.ceil(beat.pos + l + 0.04);
+        beat.pending = { fn: fn, at: target - l };
+        // answer the tap right away: a small lean back while it waits for the beat
+        leftCluster.forEach(function (b) { b.vx -= 26; b.vy += 12; });
+        rightCluster.forEach(function (b) { b.vx += 26; b.vy += 12; });
+      }
+      function softBounce(strong) {
+        const k = Math.min(1, beatLen() / 0.6) * (strong ? 118 : 74);
+        const up = beat.side; beat.side = 1 - beat.side;
+        leftCluster.forEach(function (b) { b.vy += up ? -k : k * 0.85; });
+        rightCluster.forEach(function (b) { b.vy += up ? k * 0.85 : -k; });
+        pebbles[up].vy -= k * 1.5; pebbles[up].vrot += up ? 90 : -90;
+        appState.flash = Math.max(appState.flash, strong ? 0.42 : 0.2);
+      }
+      function stepBeat(dt) {
+        const before = Math.floor(beat.pos);
+        beat.pos += dt / beatLen();
+        if (beat.pending && beat.pos >= beat.pending.at) { const f = beat.pending.fn; beat.pending = null; f(); beat.skip = Math.ceil(beat.pos - 0.02); }
+        if (beat.flashIn > 0) { beat.flashIn -= dt; if (beat.flashIn <= 0) { appState.flash = 1; fireRing(); } }
+        const now = Math.floor(beat.pos);
+        if (now !== before) {
+          playClick(now % 4 === 0);
+          // never stack a soft bounce on top of a big move
+          if (beat.on && !beat.pending && !appState.action && now !== beat.skip && appState.idleMode === 'lava') softBounce(now % 4 === 0);
+        }
+        return now !== before;
+      }
+
+      const drag = { active: false, moved: false, lastX: 0, lastY: 0, startX: 0, startY: 0 };
+
+      // DOM Refs
+      const heroFrame = document.getElementById('heroFrame');
+      const ambientGlow = document.getElementById('ambientGlow');
+      const strumRing = document.getElementById('strumRing');
+      const statusText = document.getElementById('statusText');
+      const statusDot = document.getElementById('statusDot');
+      const statusSpeed = document.getElementById('statusSpeed');
+      const idleNote = document.getElementById('idleNote');
+      const mechNote = document.getElementById('mechNote');
+      const swapStatus = document.getElementById('swapStatus');
+      const leftHeatFill = document.getElementById('leftHeatFill');
+      const leftHeatVal = document.getElementById('leftHeatVal');
+      const rightHeatFill = document.getElementById('rightHeatFill');
+      const rightHeatVal = document.getElementById('rightHeatVal');
+      const overlapFill = document.getElementById('overlapFill');
+      const overlapVal = document.getElementById('overlapVal');
+      const warmLeftBtn = document.getElementById('warmLeftBtn');
+      const warmRightBtn = document.getElementById('warmRightBtn');
+      const coolDownBtn = document.getElementById('coolDownBtn');
+      const pitchSlider = document.getElementById('pitchSlider');
+      const pitchReadout = document.getElementById('pitchReadout');
+      const daySlider = document.getElementById('daySlider');
+      const dayReadout = document.getElementById('dayReadout');
+      const dayAutoToggle = document.getElementById('dayAutoToggle');
+      const snapConnectBtn = document.getElementById('snapConnectBtn');
+      const driftPaceSlider = document.getElementById('driftPaceSlider');
+      const driftPaceReadout = document.getElementById('driftPaceReadout');
+      const driftDotL = document.getElementById('driftDotL');
+      const driftDotO = document.getElementById('driftDotO');
+      const driftDotR = document.getElementById('driftDotR');
+      const clapBtn = document.getElementById('clapBtn');
+      const spinSwapBtn = document.getElementById('spinSwapBtn');
+      const bounceBtn = document.getElementById('bounceBtn');
+      const shakeBtn = document.getElementById('shakeBtn');
+      const launchBtn = document.getElementById('launchBtn');
+      const autoDemoToggle = document.getElementById('autoDemoToggle');
+      const slowMoToggle = document.getElementById('slowMoToggle');
+      const paletteGrid = document.getElementById('paletteGrid');
+      const swBg = document.getElementById('swBg');
+      const swLeft = document.getElementById('swLeft');
+      const swOverlap = document.getElementById('swOverlap');
+      const swRight = document.getElementById('swRight');
+      const swPebble = document.getElementById('swPebble');
+
+      const idleBtns = Array.from(document.querySelectorAll('.idle-btn'));
+      const mechBtns = Array.from(document.querySelectorAll('.mech-btn'));
+      const moodBtns = Array.from(document.querySelectorAll('.mood-btn'));
+      const mechPanes = {
+        drift: document.getElementById('pane-drift'),
+        heat: document.getElementById('pane-heat'),
+        chord: document.getElementById('pane-chord'),
+        daylight: document.getElementById('pane-daylight')
+      };
+
+      const paletteBtns = PALETTES.map(function (pal, idx) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'palette-btn' + (idx === 0 ? ' active' : '');
+        btn.innerHTML =
+          '<span class="palette-swatches">' +
+            '<i style="background:' + pal.bg + '"></i>' +
+            '<i style="background:' + pal.left + '"></i>' +
+            '<i style="background:' + pal.overlap + '"></i>' +
+            '<i style="background:' + pal.right + '"></i>' +
+            '<i style="background:' + pal.pebble + '"></i>' +
+          '</span>' +
+          '<span class="palette-name">' + pal.name + '</span>';
+        btn.addEventListener('click', function () {
+          if (appState.mechMode === 'drift') {
+            const pRgb = getPaletteRgb(pal);
+            appState.driftTargetHueL = rgbToHsl(pRgb.left.r, pRgb.left.g, pRgb.left.b).h;
+            appState.driftTargetHueR = rgbToHsl(pRgb.right.r, pRgb.right.g, pRgb.right.b).h;
+            appState.driftWashTimerL = 4.2;
+            appState.driftWashTimerR = 4.2;
+            appState.paletteIdx = idx;
+            updateUI();
+          } else {
+            selectPalette(idx, appState.mechMode === 'bleed');
+          }
+        });
+        paletteGrid.appendChild(btn);
+        return btn;
+      });
+
+      // ============================================================
+      // 5. UI SYNC HELPERS
+      // ============================================================
+      function formatHour(h) {
+        const hh = Math.floor(((h % 24) + 24) % 24);
+        const mm = Math.floor((h % 1) * 60);
+        return String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+      }
+
+      function updateUI() {
+        const idleInfo = IDLE_META[appState.idleMode];
+        const mechInfo = MECH_META[appState.mechMode];
+        const pal = PALETTES[appState.paletteIdx];
+
+        idleBtns.forEach(function (b) {
+          b.classList.toggle('active', b.dataset.idle === appState.idleMode);
+        });
+        mechBtns.forEach(function (b) {
+          const active = b.dataset.mech === appState.mechMode;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        Object.keys(mechPanes).forEach(function (k) {
+          mechPanes[k].classList.toggle('active', k === appState.mechMode);
+        });
+        paletteBtns.forEach(function (b, i) {
+          b.classList.toggle('active', i === appState.paletteIdx);
+        });
+        moodBtns.forEach(function (b) {
+          b.classList.toggle('active', b.dataset.mood === appState.mood);
+        });
+
+        snapConnectBtn.classList.toggle('hidden', appState.idleMode !== 'waiting');
+
+        autoDemoToggle.classList.toggle('active', appState.autoDemo);
+        autoDemoToggle.setAttribute('aria-pressed', String(appState.autoDemo));
+        slowMoToggle.classList.toggle('active', appState.slowMo);
+        slowMoToggle.setAttribute('aria-pressed', String(appState.slowMo));
+        dayAutoToggle.classList.toggle('active', appState.dayAuto);
+        dayAutoToggle.setAttribute('aria-pressed', String(appState.dayAuto));
+
+        idleNote.textContent = idleInfo.note;
+        mechNote.textContent = mechInfo.note;
+        swapStatus.textContent = appState.swapped ? 'Swap side: R / L' : 'Swap side: L / R';
+        statusSpeed.textContent = (appState.slowMo ? '0.4×' : '1.0×') + (appState.autoDemo ? ' · DEMO' : '');
+
+        const pVal = appState.pitch;
+        const octave = pVal < 0.25 ? 'Bass (C2)' : pVal < 0.45 ? 'Warm (C3)' : pVal < 0.65 ? 'Mid (C4)' : pVal < 0.85 ? 'Bright (C5)' : 'Airy (C6)';
+        pitchReadout.textContent = octave;
+        dayReadout.textContent = formatHour(appState.dayHour);
+
+        const mechTag = appState.mechMode === 'drift' ? 'Autonomous' : appState.mechMode === 'daylight' ? formatHour(appState.dayHour) : pal.name;
+        statusText.textContent = idleInfo.name + ' · ' + mechInfo.name + ' · ' + mechTag;
+      }
+
+      function fireRing() {
+        strumRing.classList.remove('pulse');
+        void strumRing.offsetWidth;
+        strumRing.classList.add('pulse');
+      }
+
+      function addHeat(amount, side) {
+        const s = side || 'both';
+        appState.energy = Math.min(1.5, appState.energy + amount);
+        if (s === 'left' || s === 'both') {
+          appState.leftHeat = Math.min(1.0, appState.leftHeat + amount * 0.72);
+        }
+        if (s === 'right' || s === 'both') {
+          appState.rightHeat = Math.min(1.0, appState.rightHeat + amount * 0.72);
+        }
+        appState.heat = Math.max(appState.leftHeat, appState.rightHeat);
+      }
+
+      // ============================================================
+      // 6. INK-DROP BLEED TRIGGER
+      // ============================================================
+      function triggerInkDrop(nextIdx) {
+        // Ink drops removed — smoothly shift base palette colors instead
+        appState.paletteIdx = nextIdx;
+        currentTargetColors = getPaletteRgb(PALETTES[nextIdx]);
+        inkDrop.active = false;
+        inkDrop.bleeding = false;
+        updateUI();
+      }
+
+      function selectPalette(idx, useBleed) {
+        const nextIdx = ((idx % PALETTES.length) + PALETTES.length) % PALETTES.length;
+        if (useBleed) {
+          triggerInkDrop(nextIdx);
+        } else {
+          appState.paletteIdx = nextIdx;
+          currentTargetColors = getPaletteRgb(PALETTES[nextIdx]);
+          inkDrop.active = false;
+          inkDrop.bleeding = false;
+          updateUI();
+        }
+      }
+
+      // ============================================================
+      // 7. IDLE & ACTION TRIGGERS
+      // ============================================================
+      function setIdleMode(mode) {
+        appState.idleMode = mode;
+        catchBubble.active = false;
+        catchBubble.phase = 'idle';
+        appState.catchTimer = 0.65;
+        appState.peekTimer = 0;
+        if (mode === 'waiting') {
+          addHeat(0.35);
+          appState.swirl += 0.8;
+        }
+        updateUI();
+      }
+
+      function triggerSnapConnect() {
+        appState.idleMode = 'lava';
+        beat.flashIn = 0.16;
+        addHeat(0.75);
+        appState.swirl += (Math.random() > 0.5 ? 1 : -1) * 1.3;
+        leftCluster.forEach(function (b) { b.vx += 195; });
+        rightCluster.forEach(function (b) { b.vx -= 195; });
+        pebbles[0].vx -= 95; pebbles[0].vy -= 70; pebbles[0].vrot -= 180;
+        pebbles[1].vx += 95; pebbles[1].vy += 70; pebbles[1].vrot += 180;
+        updateUI();
+      }
+
+      function triggerHighFiveClap() {
+        appState.action = 'clap';
+        appState.actionTime = 0;
+        appState.clapFired = false;
+        addHeat(0.85);
+      }
+
+      function emitClapParticles() {
+        for (let i = 0; i < 10; i++) {
+          const ang = (i / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+          const speed = 135 + Math.random() * 85;
+          clapParticles.push({
+            x: 128 + Math.cos(ang) * 14,
+            y: 128 + Math.sin(ang) * 14,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed,
+            r: 3.2 + Math.random() * 2.8,
+            life: 0,
+            maxLife: 0.72 + Math.random() * 0.25,
+            kind: i % 3
+          });
+        }
+      }
+
+      function triggerTaffySpinSwap() {
+        appState.action = 'spin';
+        appState.actionTime = 0;
+        appState.swapped = !appState.swapped;
+        addHeat(0.9);
+        // Emerge wearing a fresh palette!
+        selectPalette(appState.paletteIdx + 1, false);
+        fireRing();
+        updateUI();
+      }
+
+      function triggerCounterBounce() {
+        // Alternates pushing one blob down like a trampoline pop, launching opposite upward + popcorn pebbles!
+        const pushLeft = appState.bounceSide === 0;
+        appState.bounceSide = 1 - appState.bounceSide;
+        appState.flash = 0.85;
+        addHeat(0.72);
+
+        if (pushLeft) {
+          leftCluster.forEach(function (b) { b.vy += 210; b.vx -= 35; });
+          rightCluster.forEach(function (b) { b.vy -= 235; b.vx += 45; });
+        } else {
+          leftCluster.forEach(function (b) { b.vy -= 235; b.vx -= 45; });
+          rightCluster.forEach(function (b) { b.vy += 210; b.vx += 35; });
+        }
+
+        // Popcorn pebbles launched upward with soft gravity return!
+        pebbles[0].vy -= 255; pebbles[0].vx -= 60; pebbles[0].vrot -= 340;
+        pebbles[1].vy -= 275; pebbles[1].vx += 60; pebbles[1].vrot += 340;
+        fireRing();
+      }
+
+      function triggerShakeSwirl() {
+        const dir = Math.random() > 0.5 ? 1 : -1;
+        appState.swirl += dir * 6.8;
+        addHeat(1.1);
+        appState.flash = Math.max(appState.flash, 0.65);
+
+        [leftCluster, rightCluster].forEach(function (cl) {
+          cl.forEach(function (b) {
+            const dx = b.x - 128, dy = b.y - 128;
+            const len = Math.hypot(dx, dy) || 1;
+            b.vx += (dx / len) * 125;
+            b.vy += (dy / len) * 125;
+          });
+        });
+        leftCluster[4].vx += dir * 180; leftCluster[4].vy -= 155;
+        rightCluster[4].vx -= dir * 180; rightCluster[4].vy += 155;
+        pebbles.forEach(function (p, i) {
+          const s = i === 0 ? -1 : 1;
+          p.vx += s * 115 + dir * 70; p.vy += -s * 135; p.vrot += dir * 290;
+        });
+        microDrops.forEach(function (m) {
+          const dx = m.x - 128, dy = m.y - 128;
+          const len = Math.hypot(dx, dy) || 1;
+          m.vx += (-dy / len) * dir * (160 + Math.random() * 80);
+          m.vy += (dx / len) * dir * (160 + Math.random() * 80);
+        });
+        fireRing();
+      }
+
+      function triggerLaunchUnfold() {
+        appState.action = 'launch';
+        appState.actionTime = 0;
+        appState.launchBloomDone = false;
+        appState.swirl = 3.2;
+        addHeat(0.8);
+
+        [leftCluster, rightCluster].forEach(function (cl) {
+          cl.forEach(function (b, idx) {
+            const dist = 108 + (idx % 2) * 18;
+            b.x = 128 + Math.cos(b.launchAng) * dist;
+            b.y = 128 + Math.sin(b.launchAng) * dist;
+            b.vx = -Math.sin(b.launchAng) * 90;
+            b.vy = Math.cos(b.launchAng) * 90;
+            b.r = b.hr * 0.42;
+          });
+        });
+        pebbles[0].x = 24;  pebbles[0].y = 48;  pebbles[0].vx = 30;  pebbles[0].vy = 45;
+        pebbles[1].x = 232; pebbles[1].y = 208; pebbles[1].vx = -30; pebbles[1].vy = -45;
+      }
+
+      // Wire UI Events
+      idleBtns.forEach(function (b) {
+        b.addEventListener('click', function () { setIdleMode(b.dataset.idle); });
+      });
+
+      mechBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          appState.mechMode = b.dataset.mech;
+          if (appState.mechMode === 'heat') addHeat(0.15);
+          updateUI();
+        });
+      });
+
+      moodBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          appState.mood = b.dataset.mood;
+          addHeat(0.28);
+          updateUI();
+        });
+      });
+
+      pitchSlider.addEventListener('input', function () {
+        appState.pitch = Number(pitchSlider.value) / 100;
+        updateUI();
+      });
+
+      daySlider.addEventListener('input', function () {
+        appState.dayHour = Number(daySlider.value);
+        appState.dayAuto = false;
+        updateUI();
+      });
+
+      dayAutoToggle.addEventListener('click', function () {
+        appState.dayAuto = !appState.dayAuto;
+        updateUI();
+      });
+
+      driftPaceSlider.addEventListener('input', function () {
+        appState.driftPace = Number(driftPaceSlider.value) / 100;
+        const p = appState.driftPace;
+        driftPaceReadout.textContent = p.toFixed(1) + '×' + (p < 0.7 ? ' Calm' : p > 1.8 ? ' Lively' : '');
+      });
+
+      warmLeftBtn.addEventListener('click', function () {
+        addHeat(0.55, 'left');
+        leftCluster.forEach(function (b) { b.vy -= 48; b.vx -= 18; });
+        pebbles[0].vy -= 70; pebbles[0].vrot -= 120;
+        fireRing();
+      });
+
+      warmRightBtn.addEventListener('click', function () {
+        addHeat(0.55, 'right');
+        rightCluster.forEach(function (b) { b.vy -= 48; b.vx += 18; });
+        pebbles[1].vy -= 70; pebbles[1].vrot += 120;
+        fireRing();
+      });
+
+      coolDownBtn.addEventListener('click', function () {
+        appState.leftHeat = 0;
+        appState.rightHeat = 0;
+        appState.heat = 0;
+        appState.energy = 0;
+      });
+
+      snapConnectBtn.addEventListener('click', function () { onNextBeat(triggerSnapConnect, 0.16); });
+      clapBtn.addEventListener('click', function () { onNextBeat(triggerHighFiveClap, 0.26); });
+      spinSwapBtn.addEventListener('click', function () { onNextBeat(triggerTaffySpinSwap, 0); });
+      bounceBtn.addEventListener('click', function () { onNextBeat(triggerCounterBounce, 0); });
+      shakeBtn.addEventListener('click', function () { onNextBeat(triggerShakeSwirl, 0); });
+      launchBtn.addEventListener('click', function () { onNextBeat(triggerLaunchUnfold, 1.02); });
+
+      const tempoSlider = document.getElementById('tempoSlider'), tempoReadout = document.getElementById('tempoReadout');
+      const beatToggle = document.getElementById('beatToggle'), clickToggle = document.getElementById('clickToggle'), calmToggle = document.getElementById('calmToggle');
+      function showToggle(el, on) { el.classList.toggle('active', on); el.setAttribute('aria-pressed', String(on)); }
+      tempoSlider.addEventListener('input', function () { beat.bpm = Number(tempoSlider.value); tempoReadout.textContent = beat.bpm + ' beats a minute'; });
+      beatToggle.addEventListener('click', function () { beat.on = !beat.on; beat.pending = null; showToggle(beatToggle, beat.on); });
+      clickToggle.addEventListener('click', function () {
+        beat.click = !beat.click; showToggle(clickToggle, beat.click);
+        if (beat.click && !clickCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) clickCtx = new AC(); }
+        if (clickCtx) clickCtx.resume();
+      });
+      function setCalm(v) { calm = v; showToggle(calmToggle, calm); }
+      calmToggle.addEventListener('click', function () { setCalm(!calm); });
+      if (calmQuery.addEventListener) calmQuery.addEventListener('change', function (e) { setCalm(e.matches); });
+      setCalm(calm);
+
+      autoDemoToggle.addEventListener('click', function () {
+        appState.autoDemo = !appState.autoDemo;
+        appState.autoDemoTimer = 0;
+        appState.autoDemoStep = 0;
+        if (appState.autoDemo) triggerLaunchUnfold();
+        updateUI();
+      });
+
+      slowMoToggle.addEventListener('click', function () {
+        appState.slowMo = !appState.slowMo;
+        updateUI();
+      });
+
+      // Direct Drag / Swipe Stirring + Tap = Counter-Bounce
+      function toLogicalCoords(e) {
+        const rect = heroFrame.getBoundingClientRect();
+        return {
+          x: ((e.clientX - rect.left) / rect.width) * SIM_SIZE,
+          y: ((e.clientY - rect.top) / rect.height) * SIM_SIZE
+        };
+      }
+
+      heroFrame.addEventListener('pointerdown', function (e) {
+        const pt = toLogicalCoords(e);
+        drag.active = true;
+        drag.moved = false;
+        drag.startX = drag.lastX = pt.x;
+        drag.startY = drag.lastY = pt.y;
+        heroFrame.classList.add('dragging');
+        if (heroFrame.setPointerCapture) {
+          try { heroFrame.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+      });
+
+      heroFrame.addEventListener('pointermove', function (e) {
+        if (!drag.active || calm) return;
+        const pt = toLogicalCoords(e);
+        const dx = pt.x - drag.lastX;
+        const dy = pt.y - drag.lastY;
+        drag.lastX = pt.x;
+        drag.lastY = pt.y;
+        const stepDist = Math.hypot(dx, dy);
+
+        if (Math.hypot(pt.x - drag.startX, pt.y - drag.startY) > 6) drag.moved = true;
+
+        const rx = pt.x - 128, ry = pt.y - 128;
+        appState.swirl += Math.max(-0.9, Math.min(0.9, (rx * dy - ry * dx) * 0.0011));
+        appState.swirl = Math.max(-8.5, Math.min(8.5, appState.swirl));
+        const dragSide = pt.x < 108 ? 'left' : pt.x > 148 ? 'right' : 'both';
+        addHeat(stepDist * 0.011, dragSide);
+
+        function stirList(list, strength) {
+          for (let i = 0; i < list.length; i++) {
+            const b = list[i];
+            const dist = Math.hypot(b.x - pt.x, b.y - pt.y);
+            const inf = Math.max(0, 1 - dist / 145);
+            b.vx += dx * strength * inf;
+            b.vy += dy * strength * inf;
+          }
+        }
+        stirList(leftCluster, 7.5);
+        stirList(rightCluster, 7.5);
+        stirList(pebbles, 10.5);
+        stirList(microDrops, 13.0);
+      });
+
+      function endDrag() {
+        if (!drag.active) return;
+        const wasTap = !drag.moved;
+        const tapX = drag.lastX;
+        drag.active = false;
+        heroFrame.classList.remove('dragging');
+        if (wasTap) {
+          const tapSide = tapX < 106 ? 'left' : tapX > 150 ? 'right' : 'both';
+          addHeat(0.42, tapSide);
+          onNextBeat(triggerCounterBounce, 0);
+        }
+      }
+
+      heroFrame.addEventListener('pointerup', endDrag);
+      heroFrame.addEventListener('pointercancel', endDrag);
+
+      window.addEventListener('keydown', function (e) {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        if (e.code === 'Space') {
+          e.preventDefault();
+          onNextBeat(triggerCounterBounce, 0);
+        } else if (e.key === '1') setIdleMode('lava');
+        else if (e.key === '2') setIdleMode('catch');
+        else if (e.key === '3') setIdleMode('seesaw');
+        else if (e.key === '4') setIdleMode('peek');
+      });
+
+      // ============================================================
+      // 8. AUTO DEMO CHOREOGRAPHY
+      // ============================================================
+      function stepAutoDemo(dtReal) {
+        if (!appState.autoDemo) return;
+        appState.autoDemoTimer += dtReal;
+        const s = appState.autoDemoStep;
+
+        if (s === 0 && appState.autoDemoTimer > 2.4) { triggerHighFiveClap(); appState.autoDemoStep = 1; appState.autoDemoTimer = 0; }
+        else if (s === 1 && appState.autoDemoTimer > 2.1) { setIdleMode('catch'); appState.autoDemoStep = 2; appState.autoDemoTimer = 0; }
+        else if (s === 2 && appState.autoDemoTimer > 3.8) { triggerCounterBounce(); appState.autoDemoStep = 3; appState.autoDemoTimer = 0; }
+        else if (s === 3 && appState.autoDemoTimer > 1.8) { setIdleMode('seesaw'); appState.autoDemoStep = 4; appState.autoDemoTimer = 0; }
+        else if (s === 4 && appState.autoDemoTimer > 2.8) { triggerTaffySpinSwap(); appState.autoDemoStep = 5; appState.autoDemoTimer = 0; }
+        else if (s === 5 && appState.autoDemoTimer > 2.4) { setIdleMode('peek'); appState.autoDemoStep = 6; appState.autoDemoTimer = 0; }
+        else if (s === 6 && appState.autoDemoTimer > 3.8) { selectPalette((appState.paletteIdx + 1) % PALETTES.length, false); appState.autoDemoStep = 7; appState.autoDemoTimer = 0; }
+        else if (s === 7 && appState.autoDemoTimer > 2.5) { setIdleMode('waiting'); appState.autoDemoStep = 8; appState.autoDemoTimer = 0; }
+        else if (s === 8 && appState.autoDemoTimer > 2.5) { triggerSnapConnect(); appState.autoDemoStep = 0; appState.autoDemoTimer = 0; }
+      }
+
+      // ============================================================
+      // 9. PHYSICS: IDLE MOVES + ACTION MOVES + FLUID SWIRL
+      // ============================================================
+      function stepCluster(cluster, dt, t, isRight) {
+        const act = appState.action;
+        const at = appState.actionTime;
+        const visualRight = appState.swapped ? !isRight : isRight;
+        const w = modeWeights;
+
+        // Smooth anticipation & squash-stretch offsets for Action Moves
+        let spinAngle = 0;
+        let spinStretch = 1;
+        let clapX = 0;
+        if (act === 'spin') {
+          const p = Math.min(1, at / 0.96);
+          const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+          spinAngle = ease * Math.PI;
+          spinStretch = 1 + Math.sin(p * Math.PI) * 0.28;
+        } else if (act === 'clap') {
+          if (at < 0.28) {
+            // Smooth cubic anticipation pullback
+            const p = at / 0.28;
+            clapX = (visualRight ? 1 : -1) * (p * p * (3 - 2 * p)) * 34;
+          } else if (at < 0.42) {
+            // Explosive squish collision at the lens!
+            clapX = (visualRight ? -1 : 1) * 20;
+          }
+        }
+
+        // Catch anticipation wind-up lean
+        let catchLeanX = 0, catchLeanY = 0;
+        if (catchBubble.phase === 'windup' && ((catchBubble.fromRight && isRight) || (!catchBubble.fromRight && !isRight))) {
+          const wp = Math.sin((catchBubble.t / catchBubble.windupDur) * Math.PI);
+          catchLeanX = (isRight ? 1 : -1) * wp * 12;
+          catchLeanY = wp * 8;
+        }
+
+        // Smooth blended weights for zero abrupt direction cuts
+        const waitOffset = w.waiting * (visualRight ? 34 : -34);
+        const waitOrbit = w.waiting * Math.sin(t * 1.05) * 0.22 * (visualRight ? -1 : 1);
+
+        // Smooth Peek & Trade weight: tallAmount goes 0 (puddle) ↔ 1 (tall peeking)
+        const tallAmount = isRight ? smoothPeekRole : (1 - smoothPeekRole);
+
+        // Gentle convection scale across modes
+        const convAmp = Math.max(0.32, w.lava * 1.0 + w.catch * 0.65 + w.seesaw * 0.38 + w.peek * 0.42 + w.waiting * 0.65);
+
+        for (let i = 0; i < cluster.length; i++) {
+          const b = cluster[i];
+          // Overlapping action: trailing lobes lag gracefully behind leading lobes
+          const lag = b.role === 'top' ? 0 : b.role === 'upper' ? 0.14 : b.role === 'center' ? 0.26 : 0.42;
+
+          // Lazy See-Saw hammock rocking with graceful phase lag per lobe
+          const seesawAngle = w.seesaw * Math.sin((beat.on ? beat.pos * Math.PI / 4 : t * 1.25) - lag) * 0.23;
+          const rotTotal = seesawAngle + waitOrbit + spinAngle;
+          const cosR = Math.cos(rotTotal), sinR = Math.sin(rotTotal);
+
+          let tx = b.hx + waitOffset + clapX + catchLeanX;
+          let ty = b.hy + catchLeanY;
+
+          if (b.runner) {
+            const rise = Math.sin(t * b.freqY + b.ph + (isRight ? 1.8 : 0));
+            const driftX = Math.cos(t * b.freqX + b.ph * 1.3) * b.ampX * convAmp;
+            tx += driftX + (isRight ? -rise * 7 : rise * 7) * convAmp;
+            ty += rise * b.ampY * convAmp;
+            const tr = b.hr * (0.94 + Math.cos(t * b.freqY * 2 + b.ph) * 0.20);
+            b.r += (tr - b.r) * Math.min(1, dt * 4.2);
+          } else {
+            tx += Math.sin(t * b.freqX + b.ph) * b.ampX * convAmp;
+            ty += Math.cos(t * b.freqY + b.ph * 0.8) * b.ampY * convAmp;
+            const targetR = (act === 'launch' && at < 0.45)
+              ? b.hr * 0.62
+              : b.hr * (0.98 + Math.sin(t * 0.82 + b.ph) * 0.055);
+            b.r += (targetR - b.r) * Math.min(1, dt * 4.6);
+          }
+
+          // Smooth blended Peek & Trade posture (zero hard snap!)
+          if (w.peek > 0.005) {
+            const tallY = b.hy - 13 + (b.hy - 128) * 0.28 + (b.role === 'top' ? -11 : 0);
+            const tallX = b.hx + (b.role === 'top' ? Math.sin(t * 1.4 - lag) * 8.5 : 0);
+            const puddleY = 160 + (b.hy - 128) * 0.36;
+            const puddleX = b.hx + (b.hx - 128) * 0.14;
+            const peekX = puddleX + (tallX - puddleX) * tallAmount;
+            const peekY = puddleY + (tallY - puddleY) * tallAmount;
+            tx += (peekX - b.hx) * w.peek;
+            ty += (peekY - b.hy) * w.peek;
+          }
+
+          // Apply spin stretch & combined rotation around (128, 128)
+          const rx = (tx - 128) * (act === 'spin' ? spinStretch : 1);
+          const ry = (ty - 128) / (act === 'spin' ? (1 + (spinStretch - 1) * 0.45) : 1);
+          tx = 128 + rx * cosR - ry * sinR;
+          ty = 128 + rx * sinR + ry * cosR;
+
+          // Damped spring integration + snow-globe swirl
+          const k = (act === 'clap' && at >= 0.28 && at < 0.44) ? b.k * 2.1 : (act === 'launch' && at < 0.85) ? b.k * 0.65 : b.k;
+          const ax = (tx - b.x) * k - b.vx * b.d;
+          const ay = (ty - b.y) * k - b.vy * b.d;
+
+          const cx = b.x - 128, cy = b.y - 128;
+          b.vx += (ax - cy * appState.swirl * 1.35) * dt;
+          b.vy += (ay + cx * appState.swirl * 1.35) * dt;
+          b.x += b.vx * dt;
+          b.y += b.vy * dt;
+
+          // Smooth velocity for silky anisotropic volume-preserving squash & stretch
+          const vRate = Math.min(1, dt * 11.5);
+          b.svx += (b.vx - b.svx) * vRate;
+          b.svy += (b.vy - b.svy) * vRate;
+
+          const margin = b.r * 0.5 + 10;
+          if (b.x < margin) { b.x = margin; b.vx *= -0.45; }
+          if (b.x > SIM_SIZE - margin) { b.x = SIM_SIZE - margin; b.vx *= -0.45; }
+          if (b.y < margin) { b.y = margin; b.vy *= -0.45; }
+          if (b.y > SIM_SIZE - margin) { b.y = SIM_SIZE - margin; b.vy *= -0.45; }
+        }
+      }
+
+      function stepSecondaryMotion(dt, t) {
+        // Active Action timelines
+        if (appState.action === 'clap') {
+          appState.actionTime += dt;
+          if (!appState.clapFired && appState.actionTime >= 0.26) {
+            appState.clapFired = true;
+            appState.flash = 1.0;
+            emitClapParticles();
+            fireRing();
+          }
+          if (appState.actionTime > 0.72) appState.action = null;
+        } else if (appState.action === 'spin') {
+          appState.actionTime += dt;
+          if (appState.actionTime > 0.96) appState.action = null;
+        } else if (appState.action === 'launch') {
+          appState.actionTime += dt;
+          if (!appState.launchBloomDone && appState.actionTime > 1.02) {
+            appState.launchBloomDone = true;
+            appState.flash = 0.95;
+            fireRing();
+          }
+          if (appState.actionTime > 1.5) appState.action = null;
+        }
+
+        // Catch (Droplet Pass) with anticipation wind-up → smooth stretched arc → pillowy absorption
+        if (appState.idleMode === 'catch' || catchBubble.active) {
+          if (catchBubble.phase === 'idle') {
+            appState.catchTimer -= dt;
+            if (appState.catchTimer <= 0 && appState.idleMode === 'catch' && (!beat.on || beat.tick)) {
+              if (beat.on) { const beats = Math.max(2, Math.round(1.82 / beatLen())); catchBubble.windupDur = beats * beatLen() * 0.25; catchBubble.dur = beats * beatLen() * 0.75; }
+              else { catchBubble.windupDur = 0.44; catchBubble.dur = 1.38; }
+              catchBubble.phase = 'windup';
+              catchBubble.t = beat.on ? (beat.pos % 1) * beatLen() + dt : 0;
+              catchBubble.fromRight = !catchBubble.fromRight;
+            }
+          } else if (catchBubble.phase === 'windup') {
+            catchBubble.t += dt;
+            if (catchBubble.t >= catchBubble.windupDur) {
+              catchBubble.phase = 'arc';
+              catchBubble.active = true;
+              catchBubble.t = Math.max(0, catchBubble.t - catchBubble.windupDur);
+              // Pack a packet of warmth from sender into the lobbed droplet!
+              if (catchBubble.fromRight) {
+                catchBubble.heatPacket = Math.max(0.08, appState.rightHeat * 0.36);
+                appState.rightHeat = Math.max(0, appState.rightHeat - catchBubble.heatPacket * 0.65);
+              } else {
+                catchBubble.heatPacket = Math.max(0.08, appState.leftHeat * 0.36);
+                appState.leftHeat = Math.max(0, appState.leftHeat - catchBubble.heatPacket * 0.65);
+              }
+              const sender = catchBubble.fromRight ? rightCluster : leftCluster;
+              sender.forEach(function (b) { b.vy -= 42; b.vx += (catchBubble.fromRight ? -24 : 24); });
+            }
+          } else if (catchBubble.phase === 'arc') {
+            const prevX = catchBubble.x, prevY = catchBubble.y;
+            catchBubble.t += dt;
+            const p = Math.min(1, (catchBubble.t + dt * 0.5) / catchBubble.dur);
+            // Smooth ease-in-out progress for graceful buoyant toss
+            const ep = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+            const sx = catchBubble.fromRight ? 170 : 96;
+            const ex = catchBubble.fromRight ? 96 : 170;
+            const sy = catchBubble.fromRight ? 82 : 74;
+            const ey = catchBubble.fromRight ? 74 : 82;
+            catchBubble.x = sx + (ex - sx) * ep;
+            catchBubble.y = sy + (ey - sy) * ep - Math.sin(p * Math.PI) * 44;
+            catchBubble.vx = (catchBubble.x - prevX) / Math.max(0.008, dt);
+            catchBubble.vy = (catchBubble.y - prevY) / Math.max(0.008, dt);
+            catchBubble.r = 12 + Math.sin(p * Math.PI) * 2.2;
+            if (p >= 1) {
+              catchBubble.active = false;
+              catchBubble.phase = 'idle';
+              appState.catchTimer = beat.on ? 0.01 : 2.0;
+              // Dump carried warmth packet into the receiving blob!
+              if (catchBubble.fromRight) {
+                appState.leftHeat = Math.min(1.0, appState.leftHeat + catchBubble.heatPacket);
+              } else {
+                appState.rightHeat = Math.min(1.0, appState.rightHeat + catchBubble.heatPacket);
+              }
+              catchBubble.heatPacket = 0;
+              // Pillowy absorption wobble on receiver!
+              const targetCl = catchBubble.fromRight ? leftCluster : rightCluster;
+              targetCl.forEach(function (b, idx) {
+                const lagAmp = idx === 0 ? 1.15 : 0.72;
+                b.vy += 88 * lagAmp;
+                b.vx += (catchBubble.fromRight ? -38 : 38) * lagAmp;
+              });
+              appState.flash = Math.max(appState.flash, 0.36);
+            }
+          }
+        }
+
+        // Peek & Trade role toggle
+        if (appState.idleMode === 'peek') {
+          appState.peekTimer += dt;
+          if (beat.on ? (beat.tick && Math.floor(beat.pos) % 8 === 0) : appState.peekTimer > 3.6) {
+            appState.peekTimer = 0;
+            appState.peekRole = 1 - appState.peekRole;
+          }
+        }
+
+        // Ink-Drop Bleed / Autonomous Living Drift falling droplet
+        if (inkDrop.active) {
+          if (!inkDrop.bleeding) {
+            inkDrop.vy += (inkDrop.isAutonomous ? 210 : 420) * dt;
+            inkDrop.y += inkDrop.vy * dt;
+            const impactY = inkDrop.targetSide === 0 ? 78 : 84;
+            if (inkDrop.y >= impactY) {
+              inkDrop.bleeding = true;
+              inkDrop.bleedTime = 0;
+              const cl = inkDrop.targetSide === 0 ? leftCluster : rightCluster;
+              cl.forEach(function (b) { b.vy += inkDrop.isAutonomous ? 56 : 90; });
+              if (inkDrop.isAutonomous) {
+                if (inkDrop.targetSide === 0) {
+                  appState.driftTargetHueL = inkDrop.targetHue;
+                  appState.driftWashTimerL = 2.6;
+                } else {
+                  appState.driftTargetHueR = inkDrop.targetHue;
+                  appState.driftWashTimerR = 2.6;
+                }
+                appState.flash = Math.max(appState.flash, 0.32);
+                inkDrop.active = false;
+                inkDrop.bleeding = false;
+                inkDrop.directRgb = null;
+                inkDrop.isAutonomous = false;
+              } else {
+                addHeat(0.45);
+                fireRing();
+              }
+            }
+          } else {
+            inkDrop.bleedTime += dt;
+            const bt = inkDrop.bleedTime;
+            const tp = inkDrop.targetPalette;
+            if (inkDrop.targetSide === 0) {
+              if (bt < 1.8) lerpColorObj(currentTargetColors.left, tp.left, Math.min(1, dt * 6));
+            } else {
+              if (bt < 1.8) lerpColorObj(currentTargetColors.right, tp.right, Math.min(1, dt * 6));
+            }
+            if (bt > 0.25) lerpColorObj(currentTargetColors.overlap, tp.overlap, Math.min(1, dt * 4.2));
+            if (bt > 0.52) {
+              lerpColorObj(currentTargetColors.left, tp.left, Math.min(1, dt * 3.8));
+              lerpColorObj(currentTargetColors.right, tp.right, Math.min(1, dt * 3.8));
+              lerpColorObj(currentTargetColors.pebble, tp.pebble, Math.min(1, dt * 3.8));
+              lerpColorObj(currentTargetColors.bg, tp.bg, Math.min(1, dt * 3.2));
+            }
+            if (bt > 1.85) {
+              currentTargetColors = clonePalette(tp);
+              inkDrop.active = false;
+              inkDrop.bleeding = false;
+            }
+          }
+        }
+
+        // Clap radial puff particles
+        for (let i = clapParticles.length - 1; i >= 0; i--) {
+          const cp = clapParticles[i];
+          cp.life += dt;
+          cp.vx *= Math.exp(-dt * 2.8);
+          cp.vy *= Math.exp(-dt * 2.8);
+          cp.x += cp.vx * dt;
+          cp.y += cp.vy * dt;
+          if (cp.life >= cp.maxLife) clapParticles.splice(i, 1);
+        }
+
+        // Waist-cradled river stones with soft gravity return after popcorn bounce
+        for (let i = 0; i < pebbles.length; i++) {
+          const p = pebbles[i];
+          const isRight = i === 1;
+          const waitShift = appState.idleMode === 'waiting' ? (isRight ? 18 : -18) : 0;
+          const tx = p.hx + waitShift + Math.sin(t * 0.85 + p.ph) * 4.5;
+          const ty = p.hy + Math.cos(t * 0.95 + p.ph) * 7.5;
+
+          const ax = (tx - p.x) * 14 - p.vx * 3.6;
+          const ay = (ty - p.y) * 14 - p.vy * 3.6;
+          const cx = p.x - 128, cy = p.y - 128;
+          p.vx += (ax - cy * appState.swirl * 1.65) * dt;
+          p.vy += (ay + cx * appState.swirl * 1.65) * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.svx += (p.vx - p.svx) * Math.min(1, dt * 11);
+          p.svy += (p.vy - p.svy) * Math.min(1, dt * 11);
+
+          p.vrot += ((isRight ? 22 : -18) - p.rot) * 10 * dt - p.vrot * 3.1 * dt + appState.swirl * 26 * dt;
+          p.rot += p.vrot * dt;
+
+          const pad = 20;
+          if (p.x < pad) { p.x = pad; p.vx *= -0.5; }
+          if (p.x > SIM_SIZE - pad) { p.x = SIM_SIZE - pad; p.vx *= -0.5; }
+          if (p.y < pad) { p.y = pad; p.vy *= -0.5; }
+          if (p.y > SIM_SIZE - pad) { p.y = SIM_SIZE - pad; p.vy *= -0.5; }
+        }
+
+        // Ambient micro-droplets
+        for (let i = 0; i < microDrops.length; i++) {
+          const m = microDrops[i];
+          const driftAng = m.homeAng + t * 0.18 * (i % 2 === 0 ? 1 : -1);
+          const tx = 128 + Math.cos(driftAng) * m.homeRad;
+          const ty = 128 + Math.sin(driftAng) * m.homeRad;
+          const ax = (tx - m.x) * 6 - m.vx * 2.4;
+          const ay = (ty - m.y) * 6 - m.vy * 2.4;
+          const cx = m.x - 128, cy = m.y - 128;
+          m.vx += (ax - cy * appState.swirl * 1.9) * dt;
+          m.vy += (ay + cx * appState.swirl * 1.9) * dt;
+          m.x += m.vx * dt;
+          m.y += m.vy * dt;
+        }
+      }
+
+      function clonePalette(p) {
+        return {
+          bg: cloneRgb(p.bg),
+          left: cloneRgb(p.left),
+          right: cloneRgb(p.right),
+          overlap: cloneRgb(p.overlap),
+          pebble: cloneRgb(p.pebble)
+        };
+      }
+
+      // ============================================================
+      // 10. COLOR MECHANICS COMPUTATION
+      // ============================================================
+      function shortestHueDelta(fromH, toH) {
+        return ((toH - fromH + 540) % 360) - 180;
+      }
+
+      function spawnAutonomousInkDrop() {
+        const side = Math.random() > 0.5 ? 1 : 0;
+        const currentHue = side === 0 ? appState.driftHueL : appState.driftHueR;
+        // Pick a fresh contrasting risograph hue at least 60° away
+        const offset = (Math.random() > 0.5 ? 1 : -1) * (62 + Math.random() * 88);
+        const freshHue = ((currentHue + offset) % 360 + 360) % 360;
+        const dropRgb = hslToRgb(freshHue, 86, 67);
+
+        inkDrop.active = true;
+        inkDrop.bleeding = false;
+        inkDrop.isAutonomous = true;
+        inkDrop.targetSide = side;
+        inkDrop.targetHue = freshHue;
+        inkDrop.directRgb = dropRgb;
+        inkDrop.targetPalette = null;
+        inkDrop.x = side === 0 ? (88 + (Math.random() - 0.5) * 20) : (168 + (Math.random() - 0.5) * 20);
+        inkDrop.y = -14;
+        inkDrop.vy = 18;
+        inkDrop.r = 9.5;
+      }
+
+      function luminance(c) {
+        const f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+        return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+      }
+      function readable(h, sat, light, bg, min) {
+        const lb = luminance(bg), dir = lb > 0.4 ? -1 : 1;
+        let l = light;
+        for (let i = 0; i < 40; i++) {
+          const lc = luminance(hslToRgb(h, sat, l));
+          if ((Math.max(lc, lb) + 0.05) / (Math.min(lc, lb) + 0.05) >= min) break;
+          l += dir;
+        }
+        return l;
+      }
+
+      function computeTargetColors() {
+        if (calm) return getPaletteRgb(PALETTES[appState.paletteIdx]);
+        if (appState.mechMode === 'drift') {
+          const dtTime = appState.driftTime;
+          // Independent incommensurate meandering hue/saturation waves (never stiff or jarring)
+          const waveL = Math.sin(dtTime * 0.11) * 28 + Math.sin(dtTime * 0.047 + 0.8) * 38;
+          const waveR = Math.cos(dtTime * 0.083) * 32 + Math.sin(dtTime * 0.061 + 2.1) * 36;
+          const hL = ((appState.driftBaseHueL + waveL) % 360 + 360) % 360;
+          const rawR = ((appState.driftBaseHueR + waveR) % 360 + 360) % 360;
+          // ---- FIX 1: the right hue still wanders, but only between SEP_MIN and SEP_MAX away from the left one.
+          // The cosine joins up smoothly at +180/-180, so nothing jumps when the two pass opposite each other.
+          const SEP_MIN = 112, SEP_MAX = 148;
+          const raw = shortestHueDelta(hL, rawR) * Math.PI / 180;
+          const sep = SEP_MIN + (SEP_MAX - SEP_MIN) * (1 - Math.cos(raw)) / 2;
+          const hR = (hL + sep) % 360;
+          const hO = (hL + sep * 0.5) % 360; // always the same side, so the middle color glides
+          appState.driftHueL = hL;
+          appState.driftHueR = hR;
+
+          const sL = 76 + Math.sin(dtTime * 0.14 + 0.4) * 9;
+          let lL = 62 + Math.cos(dtTime * 0.095) * 5;
+          const sR = 76 + Math.cos(dtTime * 0.12 + 1.3) * 9;
+          let lR = 62 + Math.sin(dtTime * 0.105 + 0.9) * 5;
+          // greens and limes look alike, so the middle gets lighter there
+          let lO = 71 + 11 * Math.pow(Math.max(0, Math.cos((hO - 118) * Math.PI / 180)), 2);
+          const basePalBg = hexToRgb(PALETTES[appState.paletteIdx].bg);
+          // keep every color readable against the background, paper or night
+          lL = readable(hL, sL, lL, basePalBg, 1.9);
+          lR = readable(hR, sR, lR, basePalBg, 1.9);
+          lO = readable(hO, 88, lO, basePalBg, 1.45);
+          const leftRgb = hslToRgb(hL, sL, lL);
+          const rightRgb = hslToRgb(hR, sR, lR);
+          const overlapRgb = hslToRgb(hO, 88, lO);
+          // Complementary tertiary harmony for rounded-triangle accent picks
+          const hP = ((hO + 150) % 360 + 360) % 360;
+          const pebbleRgb = hslToRgb(hP, 78, readable(hP, 78, 70, basePalBg, 1.6));
+
+          return { bg: basePalBg, left: leftRgb, right: rightRgb, overlap: overlapRgb, pebble: pebbleRgb };
+        }
+
+        let base;
+        if (appState.mechMode === 'daylight') {
+          base = sampleDaylight(appState.dayHour);
+        } else if (appState.mechMode === 'bleed') {
+          base = currentTargetColors;
+        } else {
+          base = getPaletteRgb(PALETTES[appState.paletteIdx]);
+        }
+
+        if (appState.mechMode === 'chord') {
+          const m = CHORD_MOODS[appState.mood];
+          const pitchLight = (appState.pitch - 0.5) * 26; // -13% deep bass → +13% airy pastel
+          const pitchSat = (0.5 - Math.abs(appState.pitch - 0.5)) * 6;
+          return {
+            bg: shiftRgbHsl(base.bg, 0, 0, pitchLight * 0.22),
+            left: shiftRgbHsl(base.left, m.hue, m.sat + pitchSat, m.light + pitchLight),
+            right: shiftRgbHsl(base.right, m.hue * 0.8, m.sat + pitchSat, m.light + pitchLight),
+            overlap: shiftRgbHsl(base.overlap, m.overlapHue, m.sat * 1.15, m.overlapLight + pitchLight * 0.85),
+            pebble: shiftRgbHsl(base.pebble, m.overlapHue * 0.85, m.sat, m.light + pitchLight)
+          };
+        }
+
+        if (appState.mechMode === 'heat') {
+          const lh = appState.leftHeat;
+          const rh = appState.rightHeat;
+          const oc = appState.overlapCharge;
+          // Taffy Thinning: fast thin stretches lighten/pastel; thick squashes deepen/saturate
+          const lThin = (appState.leftStretch - 1.0) * 32;
+          const rThin = (appState.rightStretch - 1.0) * 32;
+
+          const lH = -10 + lh * 26, lS = -14 + lh * 34 - lThin * 0.45, lL = -6 + lh * 15 + lThin * 0.9;
+          const rH = -8  + rh * 22, rS = -14 + rh * 34 - rThin * 0.45, rL = -6 + rh * 15 + rThin * 0.9;
+
+          // Overlap Charge: drains cool/quiet when separated; blooms luminous warm-gold when embracing!
+          const combined = (lh + rh) * 0.5;
+          const oH = -22 + oc * 24 + combined * 12;
+          const oS = -20 + oc * 28 + combined * 18;
+          const oL = -16 + oc * 18 + combined * 10;
+
+          return {
+            bg: shiftRgbHsl(base.bg, 0, 0, combined * 3.5),
+            left: shiftRgbHsl(base.left, lH, lS, lL),
+            right: shiftRgbHsl(base.right, rH, rS, rL),
+            overlap: shiftRgbHsl(base.overlap, oH, oS, oL),
+            pebble: shiftRgbHsl(base.pebble, (lH + rH) * 0.4, (lS + rS) * 0.4, (lL + rL) * 0.45)
+          };
+        }
+
+        return base;
+      }
+
+      // ============================================================
+      // 11. SCALAR-FIELD METABALL RENDERER + VECTOR DETAILS + GRAIN
+      // ============================================================
+      function renderField(colors, flashVal) {
+        const bgR = colors.bg.r, bgG = colors.bg.g, bgB = colors.bg.b;
+        const lR = colors.left.r, lG = colors.left.g, lB = colors.left.b;
+        const rR = colors.right.r, rG = colors.right.g, rB = colors.right.b;
+        const flashMix = Math.min(1, flashVal) * 0.48;
+        const oR = colors.overlap.r + (255 - colors.overlap.r) * flashMix;
+        const oG = colors.overlap.g + (250 - colors.overlap.g) * flashMix;
+        const oB = colors.overlap.b + (224 - colors.overlap.b) * flashMix;
+
+        // Precompute volume-preserving velocity-stretched elliptical metaball parameters
+        function packCluster(cluster) {
+          const n = cluster.length;
+          const cx = new Float32Array(n), cy = new Float32Array(n), rr = new Float32Array(n);
+          const ca = new Float32Array(n), sa = new Float32Array(n), ia2 = new Float32Array(n), ib2 = new Float32Array(n);
+          for (let i = 0; i < n; i++) {
+            const b = cluster[i];
+            const spd = Math.hypot(b.svx, b.svy);
+            const stretch = 1 + Math.min(0.42, spd * 0.0024); // elongates along motion
+            const squash = 1 / stretch;                       // exact volume preservation (sx * sy = 1)
+            const ang = spd > 1 ? Math.atan2(b.svy, b.svx) : 0;
+            cx[i] = b.x; cy[i] = b.y;
+            rr[i] = b.r * b.r * 1.15;
+            ca[i] = Math.cos(ang); sa[i] = Math.sin(ang);
+            ia2[i] = 1 / (stretch * stretch);
+            ib2[i] = 1 / (squash * squash);
+          }
+          let stretchSum = 0;
+          for (let i = 0; i < n; i++) {
+            const spd = Math.hypot(cluster[i].svx, cluster[i].svy);
+            stretchSum += 1 + Math.min(0.42, spd * 0.0024);
+          }
+          return { n, cx, cy, rr, ca, sa, ia2, ib2, avgStretch: stretchSum / n };
+        }
+
+        const L = packCluster(leftCluster);
+        const R = packCluster(rightCluster);
+        appState.leftStretch += (L.avgStretch - appState.leftStretch) * 0.25;
+        appState.rightStretch += (R.avgStretch - appState.rightStretch) * 0.25;
+
+        // Velocity-stretched Catch bubble folded right into its sender scalar field!
+        const hasCatch = catchBubble.active;
+        const catchIsRight = catchBubble.fromRight;
+        const cbX = catchBubble.x, cbY = catchBubble.y, cbRR = catchBubble.r * catchBubble.r * 1.32;
+        const cbSpd = Math.hypot(catchBubble.vx, catchBubble.vy);
+        const cbStretch = 1 + Math.min(0.45, cbSpd * 0.0025);
+        const cbSquash = 1 / cbStretch;
+        const cbAng = cbSpd > 1 ? Math.atan2(catchBubble.vy, catchBubble.vx) : 0;
+        const cbC = Math.cos(cbAng), cbS = Math.sin(cbAng);
+        const cbIA2 = 1 / (cbStretch * cbStretch), cbIB2 = 1 / (cbSquash * cbSquash);
+
+        let ptr = 0;
+        let overlapSum = 0;
+        for (let py = 0; py < FIELD_RES; py++) {
+          const wy = (py + 0.5) * FIELD_SCALE;
+          for (let px = 0; px < FIELD_RES; px++) {
+            const wx = (px + 0.5) * FIELD_SCALE;
+            let fL = 0;
+            for (let i = 0; i < L.n; i++) {
+              const dx = wx - L.cx[i], dy = wy - L.cy[i];
+              const u = dx * L.ca[i] + dy * L.sa[i];
+              const v = -dx * L.sa[i] + dy * L.ca[i];
+              fL += L.rr[i] / (u * u * L.ia2[i] + v * v * L.ib2[i] + 18);
+            }
+            let fR = 0;
+            for (let i = 0; i < R.n; i++) {
+              const dx = wx - R.cx[i], dy = wy - R.cy[i];
+              const u = dx * R.ca[i] + dy * R.sa[i];
+              const v = -dx * R.sa[i] + dy * R.ca[i];
+              fR += R.rr[i] / (u * u * R.ia2[i] + v * v * R.ib2[i] + 18);
+            }
+            if (hasCatch) {
+              const dx = wx - cbX, dy = wy - cbY;
+              const u = dx * cbC + dy * cbS;
+              const v = -dx * cbS + dy * cbC;
+              const cf = cbRR / (u * u * cbIA2 + v * v * cbIB2 + 12);
+              if (catchIsRight) fR += cf; else fL += cf;
+            }
+
+            const aL = smoothstep(0.94, 1.06, fL);
+            const aR = smoothstep(0.94, 1.06, fR);
+
+            let rr = bgR, gg = bgG, bb = bgB;
+            if (aL > 0.001) { rr += (lR - rr) * aL; gg += (lG - gg) * aL; bb += (lB - bb) * aL; }
+            if (aR > 0.001) { rr += (rR - rr) * aR; gg += (rG - gg) * aR; bb += (rB - bb) * aR; }
+            const aO = aL * aR;
+            overlapSum += aO;
+            if (aO > 0.001) { rr += (oR - rr) * aO; gg += (oG - gg) * aO; bb += (oB - bb) * aO; }
+
+            fieldData[ptr++] = rr;
+            fieldData[ptr++] = gg;
+            fieldData[ptr++] = bb;
+            fieldData[ptr++] = 255;
+          }
+        }
+        const liveOverlapNorm = Math.max(0, Math.min(1, overlapSum / 4400));
+        appState.overlapCharge += (liveOverlapNorm - appState.overlapCharge) * 0.16;
+        fieldCtx.putImageData(fieldImg, 0, 0);
+      }
+
+      // Unmistakable soft rounded-triangle / organic river-pick wedge (matching reference!)
+      function drawOrganicPebble(ctx, x, y, r, rotDeg, svx, svy, fillStyle) {
+        const spd = Math.hypot(svx, svy);
+        const stretch = 1 + Math.min(0.26, spd * 0.0014);
+        const squash = 1 / stretch;
+        const velAng = spd > 6 ? Math.atan2(svy, svx) : 0;
+
+        ctx.save();
+        ctx.translate(x, y);
+        if (spd > 6) {
+          ctx.rotate(velAng);
+          ctx.scale(stretch, squash);
+          ctx.rotate(-velAng);
+        }
+        ctx.rotate(rotDeg * Math.PI / 180);
+        ctx.fillStyle = fillStyle;
+        // Classic plump 3-sided rounded triangle wedge (guitar-pick silhouette)
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.08);
+        ctx.bezierCurveTo(r * 0.34, -r * 1.08, r * 1.04, r * 0.18, r * 0.96, r * 0.52);
+        ctx.bezierCurveTo(r * 0.88, r * 0.86, r * 0.36, r * 0.84, 0, r * 0.84);
+        ctx.bezierCurveTo(-r * 0.42, r * 0.84, -r * 0.92, r * 0.84, -r * 0.98, r * 0.46);
+        ctx.bezierCurveTo(-r * 1.04, r * 0.08, -r * 0.34, -r * 1.08, 0, -r * 1.08);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function traceRoundedSquare(ctx, size, radius) {
+        ctx.beginPath();
+        ctx.moveTo(radius, 0);
+        ctx.lineTo(size - radius, 0);
+        ctx.quadraticCurveTo(size, 0, size, radius);
+        ctx.lineTo(size, size - radius);
+        ctx.quadraticCurveTo(size, size, size - radius, size);
+        ctx.lineTo(radius, size);
+        ctx.quadraticCurveTo(0, size, 0, size - radius);
+        ctx.lineTo(0, radius);
+        ctx.quadraticCurveTo(0, 0, radius, 0);
+        ctx.closePath();
+      }
+
+      function renderMasterIcon(colors) {
+        const s = MASTER_RES;
+        const rad = s * (56 / 256);
+        const scale = MASTER_RES / SIM_SIZE;
+
+        masterCtx.clearRect(0, 0, s, s);
+        masterCtx.save();
+        traceRoundedSquare(masterCtx, s, rad);
+        masterCtx.clip();
+
+        masterCtx.imageSmoothingEnabled = true;
+        masterCtx.imageSmoothingQuality = 'high';
+        masterCtx.drawImage(fieldCanvas, 0, 0, s, s);
+
+        const pebbleCol = rgbCss(colors.pebble);
+        const overlapCol = rgbCss(colors.overlap);
+        const leftCol = rgbCss(colors.left);
+
+        // Ambient snow-globe micro-droplets
+        const dropAlpha = 0.2 + Math.min(0.68, appState.energy * 0.58);
+        for (let i = 0; i < microDrops.length; i++) {
+          const m = microDrops[i];
+          masterCtx.save();
+          masterCtx.globalAlpha = dropAlpha * (0.68 + (i % 3) * 0.16);
+          masterCtx.fillStyle = m.kind === 0 ? pebbleCol : m.kind === 1 ? overlapCol : leftCol;
+          masterCtx.beginPath();
+          masterCtx.arc(m.x * scale, m.y * scale, m.r * scale * (1 + appState.energy * 0.18), 0, Math.PI * 2);
+          masterCtx.fill();
+          masterCtx.restore();
+        }
+
+        // High-Five Clap puff ring particles
+        for (let i = 0; i < clapParticles.length; i++) {
+          const cp = clapParticles[i];
+          const fade = 1 - cp.life / cp.maxLife;
+          masterCtx.save();
+          masterCtx.globalAlpha = Math.max(0, fade * 0.92);
+          masterCtx.fillStyle = cp.kind === 0 ? overlapCol : cp.kind === 1 ? pebbleCol : leftCol;
+          masterCtx.beginPath();
+          masterCtx.arc(cp.x * scale, cp.y * scale, cp.r * scale * (0.6 + fade * 0.6), 0, Math.PI * 2);
+          masterCtx.fill();
+          masterCtx.restore();
+        }
+
+        // Pure seamless internal drift — no falling droplets
+
+        // Signature rounded-triangle river-stone pebbles
+        for (let i = 0; i < pebbles.length; i++) {
+          const p = pebbles[i];
+          drawOrganicPebble(masterCtx, p.x * scale, p.y * scale, p.r * scale, p.rot, p.svx, p.svy, pebbleCol);
+        }
+
+        // Subtle cotton-paper risograph grain overlay
+        const lum = colors.bg.r * 0.299 + colors.bg.g * 0.587 + colors.bg.b * 0.114;
+        masterCtx.save();
+        masterCtx.globalCompositeOperation = 'overlay';
+        masterCtx.globalAlpha = lum < 128 ? 0.16 : 0.13;
+        masterCtx.drawImage(grainCanvas, 0, 0, s, s);
+        masterCtx.restore();
+
+        // Crisp hairline inner rim
+        masterCtx.strokeStyle = 'rgba(255,255,255,0.095)';
+        masterCtx.lineWidth = 3;
+        traceRoundedSquare(masterCtx, s, rad);
+        masterCtx.stroke();
+        masterCtx.restore();
+
+        // Blit identically to Hero, 56px Home Screen, and 28px Inline Badge
+        heroCtx.clearRect(0, 0, heroCanvas.width, heroCanvas.height);
+        heroCtx.drawImage(masterCanvas, 0, 0, heroCanvas.width, heroCanvas.height);
+        homeCtx.clearRect(0, 0, homeCanvas.width, homeCanvas.height);
+        homeCtx.drawImage(masterCanvas, 0, 0, homeCanvas.width, homeCanvas.height);
+        badgeCtx.clearRect(0, 0, badgeCanvas.width, badgeCanvas.height);
+        badgeCtx.drawImage(masterCanvas, 0, 0, badgeCanvas.width, badgeCanvas.height);
+      }
+
+      // ============================================================
+      // 12. MAIN 60FPS LOOP
+      // ============================================================
+      let rafId = null;
+      let lastTs = 0;
+
+      function tick(ts) {
+        if (!lastTs) lastTs = ts;
+        const rawDt = Math.min(0.045, (ts - lastTs) / 1000);
+        lastTs = ts;
+        const dt = rawDt * (appState.slowMo ? 0.4 : 1.0);
+
+        appState.simTime += dt;
+        beat.tick = calm ? false : stepBeat(dt);
+        appState.swirl *= Math.exp(-dt * 1.55);
+        appState.energy *= Math.exp(-dt * 0.85);
+        // Thermal conduction across the live overlap lens! (Isolated when parted in Waiting mode)
+        const tempDiff = appState.leftHeat - appState.rightHeat;
+        const conduct = tempDiff * Math.pow(appState.overlapCharge, 1.15) * dt * 0.62;
+        appState.leftHeat = Math.max(0, Math.min(1, appState.leftHeat - conduct));
+        appState.rightHeat = Math.max(0, Math.min(1, appState.rightHeat + conduct));
+        // Jam Afterglow: cozy ~15-second exponential cooling tail
+        const afterglowDecay = Math.exp(-dt / 15.0);
+        appState.leftHeat *= afterglowDecay;
+        appState.rightHeat *= afterglowDecay;
+        appState.heat = Math.max(appState.leftHeat, appState.rightHeat);
+        appState.flash *= Math.exp(-dt * 2.8);
+
+        if (appState.mechMode === 'drift') {
+          const ddt = rawDt * appState.driftPace;
+          appState.driftTime += ddt;
+
+          // Invisible autonomous internal hue nudges (smooth multi-second ease, zero falling droplets)
+          appState.driftNudgeTimerL -= ddt;
+          if (appState.driftNudgeTimerL <= 0) {
+            const shiftL = (Math.random() > 0.5 ? 1 : -1) * (48 + Math.random() * 72);
+            appState.driftTargetHueL = ((appState.driftBaseHueL + shiftL) % 360 + 360) % 360;
+            appState.driftWashTimerL = 5.5;
+            appState.driftNudgeTimerL = 6.5 + Math.random() * 5.0;
+          }
+
+          appState.driftNudgeTimerR -= ddt;
+          if (appState.driftNudgeTimerR <= 0) {
+            const shiftR = (Math.random() > 0.5 ? 1 : -1) * (48 + Math.random() * 72);
+            appState.driftTargetHueR = ((appState.driftBaseHueR + shiftR) % 360 + 360) % 360;
+            appState.driftWashTimerR = 5.5;
+            appState.driftNudgeTimerR = 7.0 + Math.random() * 5.5;
+          }
+
+          // Very soft continuous internal blending toward target hues
+          if (appState.driftWashTimerL > 0) {
+            appState.driftWashTimerL = Math.max(0, appState.driftWashTimerL - ddt);
+            const deltaL = shortestHueDelta(appState.driftBaseHueL, appState.driftTargetHueL);
+            appState.driftBaseHueL = ((appState.driftBaseHueL + deltaL * Math.min(1, ddt * 0.52)) % 360 + 360) % 360;
+          }
+          if (appState.driftWashTimerR > 0) {
+            appState.driftWashTimerR = Math.max(0, appState.driftWashTimerR - ddt);
+            const deltaR = shortestHueDelta(appState.driftBaseHueR, appState.driftTargetHueR);
+            appState.driftBaseHueR = ((appState.driftBaseHueR + deltaR * Math.min(1, ddt * 0.52)) % 360 + 360) % 360;
+          }
+        }
+
+        if (appState.mechMode === 'daylight' && appState.dayAuto) {
+          appState.dayHour = (appState.dayHour + rawDt * 1.4) % 24;
+          daySlider.value = appState.dayHour.toFixed(1);
+          dayReadout.textContent = formatHour(appState.dayHour);
+        }
+
+        // Smoothly cross-blend idle mode weights (zero abrupt cuts!)
+        const wRate = Math.min(1, dt * 3.0);
+        ['lava', 'catch', 'seesaw', 'peek', 'waiting'].forEach(function (k) {
+          modeWeights[k] += ((appState.idleMode === k ? 1 : 0) - modeWeights[k]) * wRate;
+        });
+        smoothPeekRole += (appState.peekRole - smoothPeekRole) * Math.min(1, dt * 2.2);
+
+        if (calm) {
+          [leftCluster, rightCluster].forEach(function (cl) { cl.forEach(function (b) { b.x = b.hx; b.y = b.hy; b.r = b.hr; b.vx = b.vy = b.svx = b.svy = 0; }); });
+          pebbles.forEach(function (p, i) { p.x = p.hx; p.y = p.hy; p.rot = i ? 22 : -18; p.vx = p.vy = p.svx = p.svy = p.vrot = 0; });
+          clapParticles.length = 0; catchBubble.active = false; catchBubble.phase = 'idle'; appState.action = null; appState.swirl = 0;
+        } else {
+          stepAutoDemo(rawDt);
+          stepCluster(leftCluster, dt, appState.simTime, false);
+          stepCluster(rightCluster, dt, appState.simTime, true);
+          stepSecondaryMotion(dt, appState.simTime);
+        }
+
+        const targets = computeTargetColors();
+        const colorRate = Math.min(1, rawDt * 5.2);
+        lerpColorObj(liveColors.bg, targets.bg, colorRate);
+        lerpColorObj(liveColors.left, targets.left, colorRate);
+        lerpColorObj(liveColors.right, targets.right, colorRate);
+        lerpColorObj(liveColors.overlap, targets.overlap, colorRate);
+        lerpColorObj(liveColors.pebble, targets.pebble, colorRate);
+
+        renderField(liveColors, appState.flash);
+        renderMasterIcon(liveColors);
+
+        // Update Left / Overlap Charge / Right live bars
+        const lPct = Math.round(appState.leftHeat * 100);
+        const rPct = Math.round(appState.rightHeat * 100);
+        const oPct = Math.round(appState.overlapCharge * 100);
+        leftHeatFill.style.width = Math.max(3, lPct) + '%';
+        leftHeatVal.textContent = lPct + '%';
+        rightHeatFill.style.width = Math.max(3, rPct) + '%';
+        rightHeatVal.textContent = rPct + '%';
+        overlapFill.style.width = Math.max(3, oPct) + '%';
+        overlapVal.textContent = oPct + '%';
+
+        const bgStr = rgbCss(liveColors.bg);
+        const leftStr = rgbCss(liveColors.left);
+        const rightStr = rgbCss(liveColors.right);
+        const overlapStr = rgbCss(liveColors.overlap);
+        const pebbleStr = rgbCss(liveColors.pebble);
+
+        ambientGlow.style.background = overlapStr;
+        ambientGlow.style.opacity = (0.19 + appState.flash * 0.24 + appState.heat * 0.08).toFixed(3);
+        strumRing.style.borderColor = overlapStr;
+        statusDot.style.background = overlapStr;
+        statusDot.style.boxShadow = '0 0 10px ' + overlapStr;
+
+        swBg.style.background = bgStr;
+        swLeft.style.background = leftStr;
+        swOverlap.style.background = overlapStr;
+        swRight.style.background = rightStr;
+        swPebble.style.background = pebbleStr;
+
+        if (appState.mechMode === 'drift') {
+          driftDotL.style.background = leftStr;
+          driftDotO.style.background = overlapStr;
+          driftDotR.style.background = rightStr;
+        }
+
+        rafId = window.requestAnimationFrame(tick);
+      }
+
+      if (window.__tomoTest) window.__tomoTest({ appState: appState, beat: beat, live: liveColors, left: leftCluster, right: rightCluster, master: masterCanvas, setIdleMode: setIdleMode, onNextBeat: onNextBeat, clap: triggerHighFiveClap, snap: triggerSnapConnect, bounce: triggerCounterBounce, targets: computeTargetColors, setCalm: setCalm, particles: clapParticles });
+      updateUI();
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

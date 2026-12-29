@@ -1,0 +1,12 @@
+const L=require('./parts.js');const {K,Pen,mix}=L;
+const p=new Pen(2448,2150);const T=(s,x,y,z,o)=>p.T(s,x,y,z,o);
+T('What the shapes tell you',40,58,34,{w:800});
+const row=(y,t)=>T(t,40,y,22,{w:700,c:K.soft});
+row(112,'Your FM-1');
+[['No FM-1','Two shapes, apart',{gap:1.05,r:mix(K.mint,K.bg,.55)}],['Plugging in','They touch',{gap:.55}],['Plugged in','They snap together',{}]].forEach(([a,b,o],i)=>{const cx=180+i*310;p.pair(cx,210,i?170:150,{picks:true,...o});T(a,cx,330,22,{w:700,a:'center'});T(b,cx,353,17,{w:500,c:K.soft,a:'center'})});
+row(414,'A loop');
+[['empty','both','Dotted, with a plus'],['waiting','both','Counts you in'],['recording','both','Closes in as it fills'],['playing','both','Standing tall'],['muted','both','Melts flat']].forEach(([s,r,n],i)=>p.loop(118+i*186,506,150,s,{src:r,seed:i+2,pos:.45,sub:n,lz:19}));
+row(664,'A pad');
+p.pad(120,744,104,116,'C',1,{z:34});T('Resting',120,828,17,{w:600,a:'center'});p.pad(300,744,104,116,'C',1,{z:34,down:1});T('Pressed, phone only',300,828,17,{w:600,a:'center'});p.pad(490,744,104,116,'C',1,{z:34,down:1,fm:1});T('Pressed, with FM-1',490,828,17,{w:600,a:'center'});
+T('Who made the loop',600,664,22,{w:700,c:K.soft});[['phone','You'],['fm1','The FM-1'],['both','Together']].forEach(([s,n],i)=>{const cx=670+i*112;p.loop(cx,744,112,'playing',{src:s,seed:i+2,pos:.6,label:false});T(n,cx,828,17,{w:600,a:'center'})});
+p.save(process.argv[2]+'/states.png');
