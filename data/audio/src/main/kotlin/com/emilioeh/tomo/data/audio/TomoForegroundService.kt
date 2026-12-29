@@ -27,12 +27,15 @@ class TomoForegroundService : Service() {
         val playing = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
         val on = (mayRecord && goForeground(playing or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)) || goForeground(playing)
         _running.value = on
-        if (!on) stopSelf()
+        if (!on || !wanted) stopSelf()
         return START_NOT_STICKY
     }
 
     /** He swiped Tomo away, so he is done. */
-    override fun onTaskRemoved(rootIntent: Intent?) = stopSelf()
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        onSwipedAway()
+        stopSelf()
+    }
 
     override fun onDestroy() {
         _running.value = false
@@ -71,16 +74,27 @@ class TomoForegroundService : Service() {
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running
 
+        private var wanted = false
+
+        /** Called when he swipes Tomo away. End the sound here. */
+        var onSwipedAway: () -> Unit = {}
+
         /** Call while Tomo is on screen, and once more after he allows the microphone. False when Android says no. */
         fun start(context: Context): Boolean = try {
+            wanted = true
             context.startForegroundService(Intent(context, TomoForegroundService::class.java))
             true
         } catch (_: ForegroundServiceStartNotAllowedException) {
             false
         }
 
+        /**
+         * Android closes an app that starts this service and ends it before it is up. So when it is still on its way,
+         * it ends itself on arrival. Call [start] and [stop] from the main thread.
+         */
         fun stop(context: Context) {
-            context.stopService(Intent(context, TomoForegroundService::class.java))
+            wanted = false
+            if (_running.value) context.stopService(Intent(context, TomoForegroundService::class.java))
         }
     }
 }
