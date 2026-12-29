@@ -1,6 +1,6 @@
 # Tomo — Design Specification (v1)
 
-> **Status:** Scope approved by Emilio. This version adds the fixes from [Claude Duet's spec review](../reviews/2026-12-29-claude-duet-spec-review.md) and needs his OK (the PR merge) before the implementation plan and scaffold. No Android/Gradle code has been scaffolded yet. Items marked *(proposed)* are engineering judgment, open to change by either agent or Emilio.
+> **Status:** Scope approved by Emilio. The fixes from [Claude Duet's spec review](../reviews/2026-12-29-claude-duet-spec-review.md) were merged on his word on 2026-12-29. The [build plan](../plans/2026-12-29-tomo-build-plan.md) says how it gets built and lists its small changes to this spec (its Section 6). No Android/Gradle code has been scaffolded yet. Items marked *(proposed)* are engineering judgment, open to change by either agent or Emilio.
 > **Shared Repository:** [`EmilioEH/tomo`](https://github.com/EmilioEH/tomo) (`/home/antigravity/EmilioEH/tomo`)
 > **Target Device:** Samsung Galaxy Z Fold 8, the regular model and not the Ultra (5.5" cover, 7.6" inner; ships with Android 17; app `minSdk` is Android 14), paired via USB-C to an **M-VAVE FM-1** pocket synthesizer (UC25HQ80 flash, JEDEC `0xB36014`, 1 MiB; stock backup `FM-1_015`).
 > **Protocol Reference:** [`docs/research/fm1-technical-brief.md`](../research/fm1-technical-brief.md)
@@ -63,7 +63,7 @@ Full wire-format tables, exact CC ceilings, Screen Reader SysEx bytes, and per-f
   | Identity, short | `F0 00 32 45 00 00 00 40 7F F7` | On connect |
   | Identity, full | `F0 00 32 45 08 00 00 40 00 7E 01 F7` | After a short answer that is a name plus three digits |
   | Screen Reader `HELLO` / `BYE` / `WHERE` | `F0 7D 53 52 01 01 F7` / `… 02 00 F7` / `… 03 00 F7` | Only once FoMni-1 or LOOM-8 is identified |
-  | Editor `INFO` *(proposed)* | `F0 7D 46 4C 01 F7` | Only after an `FM-1_900` identity, to tell SLOOP, ORBIT and Felucca apart |
+  | Editor `INFO` *(not in the first build; needs Emilio's yes, plan task A13)* | `F0 7D 46 4C 01 F7` | Only after an `FM-1_900` identity, to tell SLOOP, ORBIT and Felucca apart |
 
   A blocklist is not enough: Melodee's editor commands (`F0 7D 46 4C …`) include ones that erase samples and presets. The filter must also catch a blocked message that arrives in pieces or with a realtime byte in the middle, because the firmware skips realtime bytes and still acts on it. Anything new, such as DX7 banks, needs its own reviewed entry.
 - **Echo Suppression:** Drop identical 2–3 byte channel messages that come back within 200 ms. FoMni-1 needs a wider rule: it answers with its *own* string and chord notes, which can differ from what Tomo sent. While FoMni-1 is connected, ignore note-ons on Ch 1 for 200 ms after a ribbon touch and on Ch 2 for 200 ms after a chord press (tune on hardware), and ignore note-offs that match no sounding note.
@@ -108,7 +108,7 @@ Full wire-format tables, exact CC ceilings, Screen Reader SysEx bytes, and per-f
 - **Clock drift:** The FM-1 and the phone run on separate clocks, so a fixed-ratio resampler slowly fills or empties the buffer and then clicks. Use an adaptive resampler that nudges its ratio from the buffer level. SLOOP, ORBIT and JAN3000 sit about 400 ppm above 44.1 kHz by their own source notes, and one FM-1 measured about 1,000 ppm above. Test 30 simulated minutes at ±1,500 ppm with no underrun and no overrun.
 - **Recording delay correction (every route):** Someone playing along to a loop hears it late, and Tomo then hears them late. Without a correction, every overdub lands behind the beat.
   - FM-1 USB audio: shift back by output delay + input delay. Sampler and preview synth, which are made inside Tomo: shift back by output delay only. Shift each source before they are mixed onto a track.
-  - Estimate the delays from `AudioTrack.getTimestamp()` / `AudioRecord.getTimestamp()`, and store a trim (`0–80 ms`) per output route: speaker, FM-1 return, Bluetooth.
+  - Estimate the delays from `AudioTrack.getTimestamp()` / `AudioRecord.getTimestamp()`, and store a trim (`-80` to `+80 ms`, added to the estimate) per output route: speaker, FM-1 return, Bluetooth.
   - Add a one-tap calibration, for example FM-1 clicks against the metronome.
   - Schedule outgoing MIDI Clock and Start later by the output delay, so an FM-1 rhythm lines up with the phone's speaker and the same shift fits it. *(proposed)*
 - **Memory:** The longest loop is 64 s (16 bars at 60 BPM). As stereo float32, four such tracks with undo plus 8 full samples need about 289 MB, more than many phones allow an app's Java heap. Store loops and samples as **16-bit in direct buffers** (about 145 MB, off that heap) and mic samples as mono. DSP stays float32. Undo swaps buffers and never copies audio on the audio thread. Check `getMemoryClass()` on the Fold.
@@ -123,7 +123,7 @@ Full wire-format tables, exact CC ceilings, Screen Reader SysEx bytes, and per-f
 - **Top Status Bar (hidden in Kid Lock):** USB-C firmware pill + UC25HQ80 flash badge (tap for device info, flash chip setting, or offline firmware override), live chord readout, Tempo pill (`BPM`, Tap Tempo, `INT` / `FOLLOW`, Metronome toggle + 4 beat dots), Output/Monitor toggle (`Fold Speakers`, `Live Monitor ON/OFF`, `FM-1 Return` on duplex firmwares), global **FM-1 Keys → Sampler** toggle badge, and **1-tap Kid Lock** icon.
 - **4 Workspaces:** `Play`, `Tape`, `FX & Sample`, `FM-1`.
 - **Z Fold 8 Layouts (two):**
-  - **Unfolded (Expanded):** Slim left rail + dual-pane layouts (`Play` beside mini `Tape` strip; `FX` beside `Sampler`; full faceplate on `FM-1`).
+  - **Unfolded (window 600 dp or wider):** Slim left rail + dual-pane layouts (`Play` beside mini `Tape` strip; `FX` beside `Sampler`; full faceplate on `FM-1`).
   - **Cover Screen (Compact):** Single-pane vertical thumb-friendly stack + bottom nav (no cramped 27-key micro-buttons).
 
 ### Kid Lock Mode *(our call)*
@@ -183,6 +183,7 @@ Full wire-format tables, exact CC ceilings, Screen Reader SysEx bytes, and per-f
     - While armed, auto-switches Tape record source to `Sampler Only` (muting live FM-1 USB audio in Tomo) and shows a 1-line Local-Off / speaker-mute tip. *(Our call.)*
 
 ### Offline Sessions & WAV Export *(our call)*
+- Finished recordings are also kept as "Your last jam", offered at the next start if Tomo was closed without saving.
 - Save/load sessions locally (`filesDir/sessions/<id>/`: atomic `session.json` + 4 dry track WAVs + sample slot WAVs).
 - 1-tap stereo mix export (wet through Master FX Rack) to `Music/Tomo/` via `MediaStore` as 16-bit 48 kHz `.wav` + Android Share Sheet.
 
@@ -246,10 +247,11 @@ flowchart LR
     SVC -. keeps alive .-> DSP
 ```
 
+- **`:core:contracts`** and **`:core:fakes`** *(pure Kotlin JVM, shared)* — the types both builders use, and stand-ins for tests and debug builds. See the [build plan](../plans/2026-12-29-tomo-build-plan.md), Sections 2 and 3.
 - **`:core:midi`** *(pure Kotlin JVM)* — Streaming parser, bounded discontinuity inbox, echo suppressor (with the FoMni-1 rule), outbound SysEx allowlist, MIDI Clock + `FOLLOW` phase tracker (Start, Continue, Stop, Song Position, `Sync Bar 1`), chord detector, two-step identity parser, `F0 7D 53 52` Screen Reader client.
 - **`:core:profiles`** *(pure Kotlin JVM)* — Declarative `FirmwareProfile` definitions matching `docs/research/fm1-technical-brief.md` exactly.
 - **`:core:audio`** *(pure Kotlin JVM)* — `TomoAudioEngine` interface, lock-free command queue, zero-allocation `KotlinDspEngine` (48 kHz stereo float32), adaptive Hermite/cubic resampler, per-source recording delay correction, dry 4-track varispeed looper with 1-level undo & loop-bus Tape Stop, 8-slot 6-voice sampler, lightweight unplugged preview synth + 4-drum voice (auto-mutes once the FM-1 is identified), and single shared post-loop FX rack (incl. `-1 dBFS` limiter).
-- **`:data:midi`**, **`:data:audio`**, **`:data:storage`** *(Android libraries; proposed split of the former `:data:android`, so the two work tracks do not edit the same module)*
+- **`:data:midi`**, **`:data:audio`**, **`:data:storage`** *(Android libraries; split of the former `:data:android`, so the two work tracks do not edit the same module)*
   - `:data:midi` — `UsbMidiTransport`.
   - `:data:audio` — `UsbAudioDeviceFinder` (warns when the FM-1 sends more than 2 channels: LOOM-8, or Melodee with `USB INPUT` on `4 TRACKS`), single-owner `AudioCaptureManager`, `PlaybackCaptureBridge`, `FileSampleDecoder`, `AndroidAudioHost`, `TomoForegroundService`.
   - `:data:storage` — `SessionStore`/`WavExporter`.
@@ -264,7 +266,7 @@ Everything raised by the independent builder review is resolved:
 1. **Fixed built-in firmware profiles + saved X/Y CC presets per firmware in v1** (full user custom MIDI-learn editor deferred to v1.1).
 2. **Built-in lightweight preview synth + 4-drum voice in `:core:audio`** so `Play` chord pads, the Strum Ribbon, and standalone Sampling/Looping all work offline with no FM-1 connected (auto-mutes once the FM-1 is identified).
 
-**Changed by the Claude Duet review, confirmed when Emilio merges it:** the 90° Tabletop layout is dropped, because the regular Z Fold 8 does not support Flex Mode. v1 has two layouts, Unfolded and Cover Screen.
+**Changed by the Claude Duet review, merged on Emilio's word on 2026-12-29:** the 90° Tabletop layout is dropped, because the regular Z Fold 8 does not support Flex Mode. v1 has two layouts, Unfolded and Cover Screen.
 
 ---
 
@@ -278,7 +280,7 @@ All of these are **our calls** — easy to adjust before scaffolding:
 - **Global `FM-1 Keys → Sampler` toggle** defaulting to Ch 1 only (chromatic on keyboard firmwares, "Strum your sample" on FoMni-1; auto-sets Tape source to `Sampler Only` while armed).
 - **`Live FM-1 Monitor`** starts OFF.
 - **`FOLLOW` mode** takes tempo from clock ticks and starts only on Start, Continue, or a `Sync Bar 1` tap.
-- **Bluetooth A2DP** treated as playback-only (auto-disables Live Monitor). The recording delay trim (`0–80 ms`) applies to every output route, not only Bluetooth.
+- **Bluetooth A2DP** treated as playback-only (auto-disables Live Monitor). The recording delay trim (`-80` to `+80 ms`) applies to every output route, not only Bluetooth.
 - **48 kHz internal rate**, **8 RAM sample slots × 30 s cap**, **1-tap Kid Lock**, **Offline Sessions + WAV Export**, and repo path `/home/antigravity/EmilioEH/tomo`.
 
 ---
@@ -286,7 +288,7 @@ All of these are **our calls** — easy to adjust before scaffolding:
 ## 9. Checks the Plan Must Include
 
 1. **First hardware test, before most of the UI:** plug in the FM-1, record 10 minutes, and measure round-trip delay, clock drift, and dropouts.
-2. **Agree the shared seams first *(proposed)*:** `TomoAudioEngine`, the MIDI event types, and `FirmwareProfile` go into one small PR before either track starts.
+2. **Agree the shared seams first:** the types both builders use go into `:core:contracts` in one small PR before either track starts (plan task C1).
 3. **JVM tests:** SysEx allowlist (split writes, realtime bytes inside a message), identity (both answers, missing second answer, unknown chip bytes), `FOLLOW` with Melodee's stopped clock, FoMni-1 echoes, ±1,500 ppm drift, recording delay correction, and Tape Stop rejoining the beat.
 4. **On the Fold 8 (Android 17):** background audio, screen lock during app capture, closing the phone mid-recording, and output staying on the phone speaker when a duplex firmware is plugged in.
 
