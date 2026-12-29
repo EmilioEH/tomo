@@ -132,18 +132,18 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 
 ### C6. App shell
 
-**Files:** `app/`: `TomoViewModel.kt`, `PlayRouter.kt`, `ui/TomoShell.kt`, `ui/StatusBar.kt`, `ui/theme/`; tests.
+**Files:** `app/`: `TomoModel.kt` (lives in `TomoGraph`, so no Android view model is needed), `PlayRouter.kt`, `ui/TomoShell.kt`, `ui/StatusBar.kt`, `ui/theme/`; tests.
 
 **Decisions:** Unfolded is 600 dp or more on both sides, otherwise Cover Screen (on its side, the Cover Screen is 751 x 475). Count sound gaps during play and show them, with the minutes played, on "Check my setup" and in **Share results**. Pages: `Play`, `Tape`, `FX & Sample`, `FM-1`. A page not built yet is hidden, not empty. Engine, link and service outlive the activity.
 
 **Tests:**
-- [ ] `router_sends_to_fm1_only_when_ready`; in every other state the preview synth plays.
-- [ ] `switching_target_lets_go_on_both_sides`, holding a chord while plugging in.
-- [ ] `ask_which_firmware_shows_a_choice_once`, and the pill can change it later.
-- [ ] `badge_reads` "UC25HQ80 (set by you)" from the setting, and never warns.
-- [ ] `half_opened_keeps_unfolded`; `folding_does_not_restart_sound_or_midi`.
-- [ ] `status_bar_sets_tempo`: typing, tap tempo (4 taps 500 ms apart give 120), metronome switch and 4 beat dots.
-- [ ] `nothing_hides_under_system_bars`.
+- [x] `router_sends_to_fm1_only_when_ready`; in every other state the preview synth plays.
+- [x] `switching_target_lets_go_on_both_sides`, holding a chord while plugging in.
+- [x] `ask_which_firmware_shows_a_choice_once`, and the pill can change it later.
+- [x] `badge_reads` "UC25HQ80 (set by you)" from the setting, and never warns.
+- [x] `half_opened_keeps_unfolded`; `folding_does_not_restart_sound_or_midi`.
+- [x] `status_bar_sets_tempo`: typing, tap tempo (4 taps 500 ms apart give 120), metronome switch and 4 beat dots.
+- [x] `nothing_hides_under_system_bars`.
 
 ### C7. `Play` page
 
@@ -151,22 +151,22 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Decisions:** the profile's `playSurface` picks the layout; with no FM-1, chords and strings. Default key C major. The sample strip appears in C17.
 
 **Tests:**
-- [ ] `chord_buttons`: `F, C, G, Dm, Am, Em, G7, Bb`. `Minor` turns F into F minor; `+7th` turns Am into A minor 7th. `Hold` keeps the last chord.
-- [ ] `ribbon_slide_plays_each_zone_once`, 0 to 15 in order, even in one fast swipe.
-- [ ] `ten_fingers_down_and_up_leaves_nothing_sounding`, and so does a touch the system cancels.
-- [ ] `scale_pads_never_leave_the_key`, for all 12 keys.
-- [ ] `loom_pads_send_72_to_95_and_scenes_0_to_7`; `fomni_rhythm_button_shows_only_on_fomni`.
-- [ ] `key_lights_follow_the_scale_on_v16`, off by default and hidden on every other firmware.
+- [x] `chord_buttons`: `F, C, G, Dm, Am, Em, G7, Bb`. `Minor` turns F into F minor; `+7th` turns Am into A minor 7th. `Hold` keeps the last chord.
+- [x] `ribbon_slide_plays_each_zone_once`, 0 to 15 in order, even in one fast swipe.
+- [x] `ten_fingers_down_and_up_leaves_nothing_sounding`, and so does a touch the system cancels.
+- [x] `scale_pads_never_leave_the_key`, for all 12 keys.
+- [x] `loom_pads_send_72_to_95_and_scenes_0_to_7`; `fomni_rhythm_button_shows_only_on_fomni` and, for the phone's own beat, with no FM-1.
+- [x] `key_lights_follow_the_scale_on_v16`, off by default and hidden on every other firmware.
 
 ### C8. Kid Lock, joined up for Stage 2
 
 **Files:** `app/kidlock/KidLock.kt`, `KidLockScreen.kt`; `TomoGraph.kt` switches to A5's `createFm1Link` and A6's `createStorage`; tests.
 
 **Tests:**
-- [ ] `one_tap_in_two_second_hold_out`: 1.9 s stays locked, 2.0 s leaves, and moving off the button starts over.
-- [ ] `mashing_never_unlocks`: 10,000 random touches of up to 10 fingers.
-- [ ] `locked_hides_navigation_clear_delete_effects_and_settings`.
-- [ ] Offers Android screen pinning, and says in one line that Home still works without it.
+- [x] `one_tap_in_two_second_hold_out`: 1.9 s stays locked, 2.0 s leaves, and moving off the button starts over.
+- [x] `mashing_never_unlocks`: 10,000 random touches of up to 10 fingers.
+- [x] `locked_hides_navigation_clear_delete_effects_and_settings`.
+- [x] Offers Android screen pinning, and says in one line that Home still works without it.
 - [ ] **Real check (Emilio):** the Stage 2 list.
 
 ---

@@ -92,7 +92,7 @@ class MainActivityTest {
         back()
         assertNull(model.ui.value.sheet)
 
-        compose.onNodeWithContentDescription("Kid Lock").performClick()
+        kidLockOn()
         repeat(3) { back() }
         assertTrue(model.ui.value.kidLock)
         assertFalse(compose.activity.isFinishing)
@@ -100,13 +100,12 @@ class MainActivityTest {
 
     @Test
     fun the_screen_stays_on_in_kid_lock() {
-        model.lock()
-        compose.waitForIdle()
+        kidLockOn()
         val root = compose.activity.window.decorView
         fun lit(view: android.view.View): Boolean = view.keepScreenOn || (view as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).any { lit(g.getChildAt(it)) } } == true
         assertTrue(lit(root))
         model.unlock()
-        compose.waitForIdle()
+        settle()
         assertFalse(lit(root))
     }
 
@@ -141,6 +140,20 @@ class MainActivityTest {
         assertFalse(send.hasExtra(Intent.EXTRA_STREAM), "no files")
     }
 
+    /** Kid Lock's shapes never rest, so from here on the test moves the clock itself. */
+    private fun kidLockOn() {
+        compose.mainClock.autoAdvance = false
+        model.lock()
+        settle()
+        assertTrue(model.ui.value.kidLock)
+    }
+
+    private fun settle() {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(200)
+        compose.waitForIdle()
+    }
+
     private fun openCheck() {
         model.openDevice()
         compose.waitForIdle()
@@ -151,6 +164,6 @@ class MainActivityTest {
 
     private fun back() {
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.waitForIdle()
+        settle()
     }
 }
