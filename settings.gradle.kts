@@ -1,6 +1,5 @@
-val coreOnly = providers.gradleProperty("tomo.coreOnly").orNull?.toBoolean() == true
-
 pluginManagement {
+    val coreOnly = providers.gradleProperty("tomo.coreOnly").orNull?.toBoolean() == true
     repositories {
         if (!coreOnly) {
             google {
@@ -15,6 +14,8 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+
+val coreOnly = providers.gradleProperty("tomo.coreOnly").orNull?.toBoolean() == true
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
