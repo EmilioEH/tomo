@@ -259,10 +259,10 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 **Files:** `core/midi/KeyEvents.kt`, test.
 
 **Tests:**
-- [ ] `only_the_chosen_channel`: Channel 1 by default. Chord, bass and drum channels never reach the listener.
-- [ ] `fomni_strum_events`: a real strum from the FM-1 arrives; Tomo's own ribbon echo does not.
-- [ ] `key_to_listener_under_2_ms` on the JVM with the parser running at full speed.
-- [ ] `unplug_or_disarm_releases`.
+- [x] `only_the_chosen_channel`: Channel 1 by default. Chord, bass and drum channels never reach the listener.
+- [x] `fomni_strum_events`: a real strum from the FM-1 arrives; Tomo's own ribbon echo does not.
+- [x] `key_to_listener_under_2_ms` on the JVM with the parser running at full speed.
+- [x] `unplug_or_disarm_releases`.
 
 ---
 

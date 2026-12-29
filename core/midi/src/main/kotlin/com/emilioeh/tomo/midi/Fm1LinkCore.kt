@@ -80,8 +80,12 @@ class Fm1LinkCore(
     private val _externalClock = MutableStateFlow<BeatClock?>(null)
     override val externalClock: StateFlow<BeatClock?> = _externalClock
 
-    @Volatile
-    override var keyListener: Fm1KeyListener? = null
+    private val keyEvents = KeyEvents()
+    override var keyListener: Fm1KeyListener?
+        get() = keyEvents.listener
+        set(value) {
+            keyEvents.listener = value
+        }
 
     @Volatile
     var drivenClock: BeatClock? = null
@@ -141,9 +145,9 @@ class Fm1LinkCore(
             val type = status and 0xF0
             val channel = (status and 0x0F) + 1
             if (type == 0x90 && data2 > 0) {
-                keyListener?.onNote(channel, data1, data2, nanos)
+                keyEvents.onNote(channel, data1, data2, nanos)
             } else if (type == 0x80 || (type == 0x90 && data2 == 0)) {
-                keyListener?.onNote(channel, data1, 0, nanos)
+                keyEvents.onNote(channel, data1, 0, nanos)
             }
         }
 
@@ -179,7 +183,7 @@ class Fm1LinkCore(
                 activeSession != null
             }
             if (shouldRelease) {
-                keyListener?.onReleaseAll()
+                keyEvents.releaseAll()
             }
         }
     }
@@ -192,7 +196,10 @@ class Fm1LinkCore(
         }
         startTransport()
         settingsJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            settings.settings.collect { latestSettings = it }
+            settings.settings.collect {
+                latestSettings = it
+                synchronized(stateLock) { pickSampleKeysChannelLocked() }
+            }
         }
         usbJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             transport.connected.collect { device ->
@@ -203,6 +210,12 @@ class Fm1LinkCore(
                 }
             }
         }
+    }
+
+    /** FoMni-1's strings always come on Channel 1; its other channels are the chord and the bass. */
+    private fun pickSampleKeysChannelLocked() {
+        val isFomni = activeSession?.profile?.id == FirmwareId.FOMNI
+        keyEvents.channel = if (isFomni) 1 else latestSettings.sampleKeysChannel.coerceIn(1, 16)
     }
 
     override fun stop() {
@@ -225,7 +238,7 @@ class Fm1LinkCore(
         }
         jobs.forEach { it?.cancel() }
         if (shouldNotify) {
-            keyListener?.onReleaseAll()
+            keyEvents.releaseAll()
         }
         transport.sink = null
         stopTransport()
@@ -361,7 +374,7 @@ class Fm1LinkCore(
         }
         oldProbe?.cancel()
         if (shouldNotify) {
-            keyListener?.onReleaseAll()
+            keyEvents.releaseAll()
         }
 
         val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -458,6 +471,7 @@ class Fm1LinkCore(
             ),
         )
         _readout.value = Fm1Readout()
+        pickSampleKeysChannelLocked()
         pendingAskUsbName = null
         pendingAskVersion = null
         pendingAskChip = null
@@ -558,7 +572,7 @@ class Fm1LinkCore(
             shouldNotify = releaseSessionLocked(notifyListener = false)
         }
         if (shouldNotify) {
-            keyListener?.onReleaseAll()
+            keyEvents.releaseAll()
         }
     }
 
@@ -594,7 +608,7 @@ class Fm1LinkCore(
         tickWatchJob?.cancel()
         tickWatchJob = null
         if (notifyListener && wasActive) {
-            keyListener?.onReleaseAll()
+            keyEvents.releaseAll()
         }
         return wasActive
     }

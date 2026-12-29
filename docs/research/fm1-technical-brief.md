@@ -120,6 +120,7 @@ Shared byte-for-byte between **FoMni-1** and **LOOM-8** (from `fm1-base/device/a
 - **MIDI OUT:** Notes, Clock, Start/Stop, **Song Position Pointer + Continue** (USB & BLE).
 - **Clock:** `GLO > GLOBAL > CLK` defaults to `INT`, where Melodee sends MIDI clock **even while stopped**, so ticks alone do not mean "playing". It follows incoming clock only with `CLK` on `USB`. Its release notes say clock out was not yet tried with real gear.
 - **Channel routing:** `GLO > SYSTEM > ROUT` on `CH1-4` sends Ch 1–4 to tracks 1–4; on `SEL` every channel goes to the selected track.
+  - The keys send on the channel of the track that is picked (`README.md`), so with `sampleKeysChannel = 1` they play samples only while track 1 is picked. Channel 10 plays the first track with a DRUM sound; without one it is ignored.
 - **USB Audio (UAC1):** **Full duplex**, **44.1 kHz fixed**, 16/24-bit stereo playback (FU5 master mute/vol) + stereo or 4-ch capture (pre-MASTER; 4 channels when `USB INPUT` is `4 TRACKS`). Playback level is the HOME-held menu's `USB VOLUME` (default 50%), not `MASTER`. Its audio clock is not locked to USB.
 - **BLE MIDI (deferred to v2):** `Melodee XXXX`, LE Legacy Pairing, 27-octet PDU, no SysEx.
 - **UC25HQ80 (`0xB36014`):** Supported (verified by `tests/flash_id_test.c`).
