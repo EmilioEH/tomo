@@ -21,6 +21,7 @@ import com.emilioeh.tomo.data.storage.createStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
 
 open class TomoApp : Application() {
     val graph by lazy { makeGraph() }
@@ -48,6 +49,7 @@ class TomoGraph(
         scope = scope,
         facts = phoneFacts(),
         keepAwake = ::keepAwake,
+        letGoOfFm1 = { withContext(Dispatchers.IO) { (midiCheck as? AutoCloseable)?.close() } },
     )
 
     val life = TomoLife(scope, model, link, audio, render, ::keepAwake, endCheck = check::finish)

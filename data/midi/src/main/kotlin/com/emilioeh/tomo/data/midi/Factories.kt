@@ -2,16 +2,16 @@ package com.emilioeh.tomo.data.midi
 
 import android.content.Context
 import com.emilioeh.tomo.contracts.Fm1Link
-import com.emilioeh.tomo.contracts.MidiCheck
 import com.emilioeh.tomo.contracts.SettingsStore
 
-/** Single entry point for `app/` to construct the real USB-C MIDI check probe. */
-fun createMidiCheck(context: Context): MidiCheck {
+/** Single entry point for `app/` to construct the real USB-C MIDI check probe. Close it after each check. */
+fun createMidiCheck(context: Context): RealMidiCheck {
     val transport = UsbMidiTransport(context.applicationContext)
     return RealMidiCheck(
         transport = transport,
         ensureStarted = { transport.start() },
         ensureStartedAsync = { transport.startAndAwaitInitialConnection() },
+        stopTransport = transport::stop,
         portOpenMsProvider = { transport.portOpenMs },
     )
 }

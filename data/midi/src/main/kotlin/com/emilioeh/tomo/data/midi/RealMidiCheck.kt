@@ -11,6 +11,7 @@ import com.emilioeh.tomo.midi.parseIdentityReply
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -21,11 +22,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Stage 1 hardware probe implementing [MidiCheck] over a [MidiTransport] with every outbound
  * byte sequence passing through [OutboundGate].
+ *
+ * Only one side at a time can hold the FM-1's input port, so call [close] after a check. Until then the real link
+ * cannot connect. Another [run] opens the port again.
  */
 class RealMidiCheck internal constructor(
     private val transport: MidiTransport,
     private val ensureStarted: () -> Unit = {},
     private val ensureStartedAsync: suspend () -> Unit = { ensureStarted() },
+    private val stopTransport: () -> Unit = {},
     private val portOpenMsProvider: () -> Long? = { null },
     private val gate: OutboundGate = OutboundGate(),
     private val clock: () -> Long = System::nanoTime,
@@ -36,7 +41,10 @@ class RealMidiCheck internal constructor(
     private val jitterSpacingMs: Long = 20L,
     private val testNoteDurationMs: Long = 100L,
     private val scheduleNoteOff: ((Long, () -> Unit) -> Unit)? = null,
-) : MidiCheck {
+) : MidiCheck, AutoCloseable {
+
+    /** True while a test note sounds whose note-off is still to be sent. */
+    private val ringing = AtomicBoolean(false)
 
     private val defaultScheduler by lazy {
         Executors.newSingleThreadScheduledExecutor { runnable ->
@@ -147,10 +155,8 @@ class RealMidiCheck internal constructor(
             onOk && offOk
         } else {
             if (!transport.send(noteOn, 0L)) return false
-            val release = {
-                transport.send(noteOff, 0L)
-                Unit
-            }
+            ringing.set(true)
+            val release = { endTestNote() }
             val custom = scheduleNoteOff
             if (custom != null) {
                 custom(testNoteDurationMs, release)
@@ -159,6 +165,16 @@ class RealMidiCheck internal constructor(
             }
             true
         }
+    }
+
+    private fun endTestNote() {
+        if (ringing.getAndSet(false)) transport.send(checkNotNull(gate.admit(byteArrayOf(0x80.toByte(), 60, 0))), 0L)
+    }
+
+    /** Lets go of the FM-1. Blocks for up to half a second, so that test notes on their way still end. */
+    override fun close() {
+        endTestNote()
+        stopTransport()
     }
 
     private suspend fun measureClockSendJitterMsP95(notes: MutableList<String>): Double? {

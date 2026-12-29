@@ -42,13 +42,13 @@ class MainActivity : ComponentActivity() {
     private var lessMotion by mutableStateOf(false)
 
     /** He pressed a check before Android asked about the microphone. It survives folding in between. */
-    private var waiting = false
+    private var waiting: String? = null
 
     private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         graph.permissionChanged()
         // Yes or no, the check runs. Without the microphone it says what it could not measure.
-        if (waiting) graph.check.checkPhoneSound()
-        waiting = false
+        waiting?.let(::runCheck)
+        waiting = null
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
         // Tomo is always dark, so the clock and battery are always light.
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         volumeControlStream = AudioManager.STREAM_MUSIC
-        waiting = savedInstanceState?.getBoolean(WAITING) == true
+        waiting = savedInstanceState?.getString(WAITING)
         setContent {
             val checking by graph.life.checking.collectAsStateWithLifecycle()
             TomoTheme(lessMotion) { if (checking) Check() else Tomo() }
@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean(WAITING, waiting)
+        outState.putString(WAITING, waiting)
     }
 
     @Composable
@@ -107,10 +107,8 @@ class MainActivity : ComponentActivity() {
         BackHandler { graph.life.closeCheck() }
         CheckScreen(
             state = shown,
-            onCheckPhone = ::startCheck,
-            // The FM-1 check keeps the cable's connection to itself for good, so playing would not get it back.
-            // It returns when the check can let go (handoff for Antigravity in docs/COLLAB_STATUS.md).
-            onCheckFm1 = null,
+            onCheckPhone = { startCheck(PHONE) },
+            onCheckFm1 = { startCheck(FM1) },
             onStop = check::stop,
             onShare = { share(reportText(shown)) },
             onWindowSize = check::windowSeen,
@@ -143,11 +141,13 @@ class MainActivity : ComponentActivity() {
     private fun isPinned() =
         getSystemService(ActivityManager::class.java).lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
 
-    private fun startCheck() {
+    private fun runCheck(which: String) = if (which == PHONE) graph.check.checkPhoneSound() else graph.check.checkFm1()
+
+    private fun startCheck(which: String) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            graph.check.checkPhoneSound()
+            runCheck(which)
         } else {
-            waiting = true
+            waiting = which
             askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
@@ -159,5 +159,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val WAITING = "waiting"
+        const val PHONE = "phone"
+        const val FM1 = "fm1"
     }
 }

@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
+import com.emilioeh.tomo.contracts.MidiCheck
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.data.audio.TomoForegroundService
 import com.emilioeh.tomo.fakes.FakeFm1Link
@@ -37,8 +38,14 @@ import org.robolectric.annotation.GraphicsMode
 /** All of Tomo on a pretend phone: only the speaker and the FM-1 are stand-ins. */
 class TestApp : TomoApp() {
     val fm1 = FakeFm1Link()
-    val sound = mutableListOf<String>()
-    override fun makeGraph() = TomoGraph(this, FakeAudioHost { sound += it }, InMemorySettingsStore(), fm1, FakeMidiCheck())
+    val sound = java.util.concurrent.CopyOnWriteArrayList<String>()
+    /** Like the real one, it holds on to the FM-1 from the first check until it is closed. */
+    inner class Check : MidiCheck by FakeMidiCheck(), AutoCloseable {
+        override suspend fun run() = FakeMidiCheck().run().also { sound += "check has the FM-1" }
+        override fun close() { sound += "check lets go" }
+    }
+
+    override fun makeGraph() = TomoGraph(this, FakeAudioHost { sound += it }, InMemorySettingsStore(), fm1, Check())
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -118,6 +125,22 @@ class MainActivityTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("C major").assertIsDisplayed()
         assertEquals(listOf("sound on", "sound off", "sound on"), app.sound)
+    }
+
+    @Test
+    fun playing_gets_the_fm1_back_after_an_fm1_check() {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        app.fm1.plugIn(Profiles.of(FirmwareId.MELODEE))
+        openCheck()
+        assertEquals(LinkState.Unplugged, app.fm1.state.value, "the check has it to itself")
+        compose.onNodeWithText("Check FM-1").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Back to playing").performScrollTo().performClick()
+
+        compose.waitUntil(5_000) { app.fm1.state.value is LinkState.Ready }
+        assertEquals("check lets go", app.sound[app.sound.lastIndex - 1])
+        assertEquals("sound on", app.sound.last())
+        compose.onNodeWithContentDescription("Kick").assertIsDisplayed()
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.emilioeh.tomo
 
 import com.emilioeh.tomo.contracts.Fm1Link
-import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.data.audio.AudioHost
 import com.emilioeh.tomo.data.audio.RenderCall
 import kotlinx.coroutines.CoroutineScope
@@ -20,8 +19,6 @@ class TomoLife(
     private val keepAwake: (Boolean) -> Unit,
     /** Ends a check that is running and waits until it has let go of the sound. */
     private val endCheck: suspend () -> Unit,
-    /** Gives the last messages time to reach the FM-1, because closing the connection can overtake them. */
-    private val settle: () -> Unit = { Thread.sleep(80) },
     private val meter: PlayMeter = PlayMeter(),
 ) {
     private val _checking = MutableStateFlow(false)
@@ -88,10 +85,8 @@ class TomoLife(
     private fun turnOff() {
         on = false
         meter.pause()
-        val fm1 = link.state.value is LinkState.Ready
         model.allQuiet()
-        if (fm1) settle()
-        link.stop()
+        link.stop() // waits until the FM-1 has the last messages
         audio.stop()
         keepAwake(false)
     }

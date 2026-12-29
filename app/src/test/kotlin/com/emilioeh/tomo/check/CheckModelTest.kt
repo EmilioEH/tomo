@@ -10,6 +10,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -29,7 +30,9 @@ class CheckModelTest {
         scope = this,
         facts = PhoneFacts(androidVersion = "17", memoryClassMb = 256, largeMemoryClassMb = 512, tomoVersion = "test"),
         keepAwake = { service += if (it) "on" else "off" },
+        letGoOfFm1 = { delay(200); letGo++ },
     )
+    private var letGo = 0
 
     @Test
     fun phone_check_plays_clicks_then_the_ten_minute_tone() = runTest {
@@ -87,6 +90,29 @@ class CheckModelTest {
         assertNotNull(state.fm1.noteToFm1Sound)
         assertEquals(listOf(CaptureOwner.USB_FM1), fm1Side.listenedTo)
         assertNull(state.phone.longRun, "the two checks keep apart")
+    }
+
+    @Test
+    fun the_fm1_is_free_again_after_every_fm1_check() = runTest {
+        val midi = FakeMidiCheck(fomni)
+        val model = model(midi)
+        model.checkFm1()
+        advanceUntilIdle()
+        assertEquals(1, letGo, "after a whole check")
+
+        model.checkFm1()
+        advanceTimeBy(2_000)
+        model.finish()
+        assertEquals(2, letGo, "after one he stopped, before finish returns")
+
+        midi.report = null
+        model.checkFm1()
+        advanceUntilIdle()
+        assertEquals(3, letGo, "when none was found, so that one plugged in later is free too")
+
+        model.checkPhoneSound()
+        advanceUntilIdle()
+        assertEquals(3, letGo, "the phone check never had it")
     }
 
     @Test

@@ -47,8 +47,7 @@ import kotlin.math.roundToInt
 fun CheckScreen(
     state: CheckState,
     onCheckPhone: () -> Unit,
-    /** Null while the FM-1 cannot be checked. */
-    onCheckFm1: (() -> Unit)?,
+    onCheckFm1: () -> Unit,
     onStop: () -> Unit,
     onShare: () -> Unit,
     onWindowSize: (widthDp: Int, heightDp: Int) -> Unit = { _, _ -> },
@@ -71,9 +70,7 @@ fun CheckScreen(
             }
             state.played?.let { Played(it) }
             state.problem?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-            if (onCheckFm1 == null) {
-                PhoneCard(state, onCheckPhone, onStop)
-            } else if (width >= UNFOLDED_DP) {
+            if (width >= UNFOLDED_DP) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     PhoneCard(state, onCheckPhone, onStop, Modifier.weight(1f))
                     Fm1Card(state, onCheckFm1, onStop, Modifier.weight(1f))

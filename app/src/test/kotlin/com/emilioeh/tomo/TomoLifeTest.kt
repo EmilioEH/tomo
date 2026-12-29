@@ -55,7 +55,7 @@ class TomoLifeTest {
         tomo = TomoModel(link, phone, InMemorySettingsStore(), audio.status, {}, backgroundScope)
         return TomoLife(
             backgroundScope, tomo, link, audio, { _, _, _ -> }, { log += if (it) "awake" else "asleep" }, { checkEnds.await() },
-            settle = { log += "wait" }, meter = PlayMeter { seconds * 1_000_000_000 },
+            meter = PlayMeter { seconds * 1_000_000_000 },
         )
     }
 
@@ -77,8 +77,7 @@ class TomoLifeTest {
         log.clear()
         life.hidden()
         life.swipedAway()
-        // The FM-1 needs a moment to get the message before the cable's connection closes.
-        assertEquals(listOf("FM-1 lets go", "wait", "FM-1 off", "sound off", "asleep"), log)
+        assertEquals(listOf("FM-1 lets go", "FM-1 off", "sound off", "asleep"), log)
         assertTrue(tomo.play.state.value.pads.isEmpty())
     }
 
