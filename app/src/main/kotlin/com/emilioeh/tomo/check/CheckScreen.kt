@@ -161,10 +161,10 @@ private fun Delay(label: String, delay: DelayCheck) {
 @Composable
 private fun Run(run: LongRunCheck) {
     Fact("Tone played", "${run.seconds.asClock()} of ${run.wantedSeconds.asClock()}")
-    Fact("Dropouts in the phone's sound", "${run.outputDropouts}")
+    Fact("Gaps in the phone's sound", "${run.outputDropouts}")
     run.route?.let { Fact("The sound came from", it.inWords()) }
     run.mutedReason?.let { News(it) }
-    run.inputDropouts?.let { Fact(if (run.listenedTo == CaptureOwner.USB_FM1) "Dropouts in the FM-1's sound" else "Dropouts in the mic's sound", "$it") }
+    run.inputDropouts?.let { Fact(if (run.listenedTo == CaptureOwner.USB_FM1) "Gaps in the FM-1's sound" else "Gaps in the mic's sound", "$it") }
     run.problem?.let { News(it) }
 }
 
