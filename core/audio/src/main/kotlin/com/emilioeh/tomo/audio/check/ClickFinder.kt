@@ -50,28 +50,28 @@ fun findOnsets(
 data class DelayResult(val medianMs: Double, val spreadMs: Double, val heard: Int, val sent: Int)
 
 /**
- * Compares when sounds were sent with when they were heard (both in frames).
+ * Compares when sounds were sent with when they were heard, both on the phone's clock.
  * Gives null unless at least half came back after the same delay, give or take 5 ms.
+ * The delay may be below zero, because a "sent" time can itself be Android's guess.
  */
-fun measureDelay(sent: List<Int>, heard: List<Int>, sampleRate: Int, maxDelayMs: Int = 400): DelayResult? {
-    val framesPerMs = sampleRate / 1_000.0
+fun measureDelay(sentNanos: List<Long>, heardNanos: List<Long>, possibleMs: IntRange = 0..400): DelayResult? {
     // Every pairing that could be true. Real echoes pile up at one delay; coughs land anywhere.
-    val possible = sent.flatMapIndexed { index, s ->
-        heard.filter { it >= s && it - s <= maxDelayMs * framesPerMs }.map { index to (it - s) / framesPerMs }
+    val possible = sentNanos.flatMapIndexed { index, sent ->
+        heardNanos.map { index to (it - sent) / 1e6 }.filter { it.second >= possibleMs.first && it.second <= possibleMs.last }
     }.sortedBy { it.second }
 
     val best = possible.indices
         .map { from -> possible.drop(from).takeWhile { it.second - possible[from].second <= AGREE_MS }.distinctBy { it.first } }
         .maxByOrNull { it.size }
         ?: return null
-    if (best.size * 2 < sent.size) return null
+    if (best.size * 2 < sentNanos.size) return null
 
     val delays = best.map { it.second }.sorted()
     return DelayResult(
         medianMs = (delays[(delays.size - 1) / 2] + delays[delays.size / 2]) / 2,
         spreadMs = delays.last() - delays.first(),
         heard = delays.size,
-        sent = sent.size,
+        sent = sentNanos.size,
     )
 }
 

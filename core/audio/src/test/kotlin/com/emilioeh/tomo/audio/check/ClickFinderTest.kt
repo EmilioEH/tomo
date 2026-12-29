@@ -75,27 +75,33 @@ class ClickFinderTest {
         starts.zip(found).forEach { (e, f) -> assertTrue(abs(e - f) <= r / 1000, "note at $e was found at $f") }
     }
 
+    /** Half a second apart, on a clock that has been running for a while. */
+    private val sentNanos = List(20) { 9_000_000_000 + it * 500_000_000L }
+    private fun ms(value: Double) = (value * 1e6).toLong()
+
     @Test
     fun delay_is_the_middle_of_the_clicks_that_agree() {
-        val heard = sent.mapIndexed { i, at -> at + 2_400 + (i % 3) * 10 } // 50 ms and a bit
-        val missing = heard.drop(2) + listOf(sent[0] + 9_000)              // two lost, one cough
+        for (truth in listOf(50.0, -30.0)) {
+            val heard = sentNanos.mapIndexed { i, at -> at + ms(truth + (i % 3) * 0.2) }
+            val someMissing = (heard.drop(2) + (sentNanos[0] + ms(187.0))).sorted() // two lost, one cough
 
-        val delay = assertNotNull(measureDelay(sent, missing.sorted(), rate))
+            val delay = assertNotNull(measureDelay(sentNanos, someMissing, -100..400))
 
-        assertEquals(18, delay.heard)
-        assertEquals(20, delay.sent)
-        assertEquals(50.2, delay.medianMs, 0.3)
-        assertTrue(delay.spreadMs < 1.0)
+            assertEquals(18, delay.heard)
+            assertEquals(20, delay.sent)
+            assertEquals(truth + 0.2, delay.medianMs, 0.2)
+            assertTrue(delay.spreadMs < 1.0)
+        }
     }
 
     @Test
     fun sounds_that_do_not_agree_give_no_delay() {
         val random = Random(5)
-        val coughs = List(25) { random.nextInt(11 * rate) }.sorted()
+        val coughs = List(25) { 9_000_000_000 + ms(random.nextDouble() * 10_000) }.sorted()
 
-        assertNull(measureDelay(sent, coughs, rate))
-        assertNull(measureDelay(sent, emptyList(), rate))
-        assertNull(measureDelay(emptyList(), coughs, rate))
+        assertNull(measureDelay(sentNanos, coughs))
+        assertNull(measureDelay(sentNanos, emptyList()))
+        assertNull(measureDelay(emptyList(), coughs))
     }
 
     private companion object {
