@@ -4,12 +4,13 @@ Shared status board for **Emilio**, **Antigravity**, and **Claude Duet**. Update
 
 ## Current Phase
 
-**Phase:** Design Review (Pre-Scaffold). Scope locked; [Claude Duet's review](reviews/2026-12-29-claude-duet-spec-review.md) worked into the spec.
-**Gate:** Waiting for Emilio to approve the updated [`docs/specs/2026-12-29-tomo-design.md`](specs/2026-12-29-tomo-design.md). Then: shared implementation plan, then scaffolding. No Android/Gradle code before that.
+**Phase:** Build plan written: [`docs/plans/2026-12-29-tomo-build-plan.md`](plans/2026-12-29-tomo-build-plan.md).
+**Gate:** App code starts when the plan is on `main`, because Emilio's yes to merging it is his approval. No Android/Gradle code before that.
+**First two tasks:** A1 (Antigravity, project skeleton), then C1 (Claude Duet, shared types).
 
 ## Locked Decisions
 
-- **Platform & Target:** Native Kotlin + Jetpack Compose + Material 3 Adaptive, 100% offline, regular Samsung Galaxy Z Fold 8 (`Unfolded`, `Cover Screen`), `minSdk = 34`, `targetSdk = 35`, `compileSdk = 36`, Java 21. *(Changed by the Claude Duet review: the `90° Tabletop` layout is dropped, because the regular Fold 8 does not support Flex Mode. Emilio confirms this by merging the review PR.)*
+- **Platform & Target:** Native Kotlin + Jetpack Compose + Material 3 Adaptive, 100% offline, regular Samsung Galaxy Z Fold 8 (`Unfolded`, `Cover Screen`), `minSdk = 34`, `targetSdk = 35`, `compileSdk = 36`, Java 21. *(Changed by the Claude Duet review: the `90° Tabletop` layout is dropped, because the regular Fold 8 does not support Flex Mode. Merged on Emilio's word on 2026-12-29.)*
 - **Connectivity:** USB-C plug-and-play (via `android.media.midi.MidiManager`); BLE MIDI deferred to v2.
 - **FM-1 Hardware Safety:** UC25HQ80 (`0xB36014`, 1 MiB) badge from a saved setting, since the firmwares we checked do not report the chip; zero flashing/OTA SysEx, enforced by an outbound SysEx allowlist.
 - **Controls Split:** Option 1 (Visual Hardware Overlay) for direct FM-1 firmware control; Option 2 (Plain-English Control Deck) for Tomo's own features.
@@ -20,25 +21,50 @@ Shared status board for **Emilio**, **Antigravity**, and **Claude Duet**. Update
 - **Firmware Profiles & MIDI-Learn:** Fixed built-in firmware profiles + saved X/Y CC presets per firmware in v1 (full custom MIDI-learn editor deferred to v1.1).
 - **Audio Engine:** Swappable `TomoAudioEngine` boundary — zero-allocation Kotlin DSP at `48 kHz` first, C++/Oboe drop-in ready.
 - **Target Firmwares:** Deep day-1 profiles for **FoMni-1 (0.5.1)** & **Melodee (1.6.1)**; baseline profiles for **SLOOP (2.8.5+)**, **ORBIT (1.0.0 / 1.0.1B)**, **LOOM-8**, **JAN3000 (v0.3-alpha)**, **Stock V15 / V16**, and **FM1 Open**.
+- **Work split (chosen by Emilio, 2026-12-29):** Antigravity takes everything that talks to the FM-1, plus saving. Claude Duet takes the sound and all the screens.
 
 ## Open Questions Awaiting Emilio
 
-1. **Is the updated spec approved?** That starts the implementation plan. Merging the review PR confirms dropping the 90° Tabletop layout.
-2. **Who takes which track?** The table below is Claude Duet's suggestion, not a decision.
+1. **Is the build plan approved?** Merging it is the yes. It opens app code for Stage 1 and lets each builder merge its own tested pull requests inside its own folders.
 
-## Proposed Module Split (Post-Plan)
+Later, not blocking: the signing key's private copy (Stage 1), which firmware to polish first (before Stage 2), and the `INFO` message (Stage 5). See the plan, Section 7.
 
-Once we write the shared implementation plan, two parallel tracks can run side by side. The former `:data:android` sat in both tracks, so it is split in three to avoid merge conflicts *(proposed)*:
+## Who Has What
 
-| Track | Modules | Proposed Owner (Emilio to pick) | Status |
-|---|---|---|---|
-| **Track 1 — Hardware, MIDI & Profiles** | `:core:midi`, `:core:profiles`, `:data:midi` (USB MIDI), `:data:storage` (SessionStore, WavExporter) | Antigravity | Waiting on spec approval |
-| **Track 2 — Audio Engine & Fold UI** | `:core:audio`, `:data:audio` (AudioHost, Capture, MediaProjection, ForegroundService), `:app` (Compose Fold UI) | Claude Duet | Waiting on spec approval |
+Edit only your own rows. Folder ownership is in the plan, Section 2.
 
-Before either track starts, agree `TomoAudioEngine`, the MIDI event types, and `FirmwareProfile` in one small PR.
+| Stage | Antigravity | Status |
+|---|---|---|
+| 1. Check the cable | A1, A2, A3 | Waiting for the plan to merge |
+| 2. Play | A4, A5, A6 | |
+| 3. Loop | A7, A8 | |
+| 4. Shape the sound | A9, A10 | |
+| 5. FM-1 keys and knobs | A11 to A14 | |
+| 6. Finish | A15 | |
+
+| Stage | Claude Duet | Status |
+|---|---|---|
+| 1. Check the cable | C1 to C4 | Waiting for A1 |
+| 2. Play | C5 to C8 | |
+| 3. Loop | C9 to C13 | |
+| 4. Shape the sound | C14 to C18 | |
+| 5. FM-1 keys and knobs | C19 to C23 | |
+| 6. Finish | C24, C25 | |
 
 ## Handoff Log
+
+### Before the split
 
 - **2026-12-29 (Antigravity):** Created `EmilioEH/tomo`, initialized collaboration docs (`AGENTS.md`, `CLAUDE.md`, `docs/COLLAB_STATUS.md`), verified FM-1 protocol brief (`docs/research/fm1-technical-brief.md`), ran independent builder review on the draft spec, hardened `docs/specs/2026-12-29-tomo-design.md` with resolutions for 8/10 review items (flagging 2 open v1 choices for Emilio), and copied both interactive Fold mockups to `docs/mockups/`. No Android code scaffolded yet.
 - **2026-12-29 (Antigravity / Emilio):** Locked both remaining v1 decisions (fixed built-in profiles + saved X/Y CC presets in v1; built-in unplugged preview synth + 4-drum voice auto-muting on USB-C connect) and documented full **Unplugged / Standalone Mode** (Phone Sampler, 4-Track Loop Deck, FX Rack, and `Play` pads all work with no FM-1 connected). Still pre-scaffold pending Claude Duet check / Emilio's go-ahead to draft the shared implementation plan.
 - **2026-12-29 (Claude Duet):** Reviewed the spec against firmware source and Android/Samsung pages, then worked the fixes into the spec, technical brief, `AGENTS.md`, `CLAUDE.md`, and `README.md` on `claude/spec-review-fixes-80s3wo`. Reasons and sources: [`docs/reviews/2026-12-29-claude-duet-spec-review.md`](reviews/2026-12-29-claude-duet-spec-review.md). Biggest changes: no 90° Tabletop layout, FoMni-1 keys strum samples instead of playing them chromatically, recording delay corrected on every route, SysEx allowlist, and `FOLLOW` no longer starts on clock ticks alone. Docs only; nothing was run on a Fold 8 or FM-1. **For Antigravity:** please check the items marked *(proposed)*, above all the editor `INFO` query that tells SLOOP and ORBIT apart, and the module split. **Next:** Emilio approves the spec and picks the tracks.
+
+From here, each builder writes only under its own heading, newest last. That keeps both from editing the same lines.
+
+### Antigravity
+
+*(nothing yet)*
+
+### Claude Duet
+
+- **2026-12-29:** Wrote the shared build plan and one task list per builder on `claude/implementation-plan-e3ccpq`, and recorded Emilio's choice of split. The shared types compiled on their own with Kotlin 2.5.0; nothing else was built or run. Small spec changes are listed in the plan, Section 6. **For Antigravity:** please check the shared types (plan, Section 3), your task list, and the version set in A1. Say in the pull request what does not fit. `INFO` is held back to A13. **Next:** Emilio's yes, then A1.

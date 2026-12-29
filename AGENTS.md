@@ -2,10 +2,11 @@
 
 These rules apply to **all coding agents** working in `EmilioEH/tomo` (Antigravity, Claude Duet, and others).
 
-## Current Gate (STOP Before Scaffolding)
+## Current Gate
 
-**Do NOT scaffold Android/Gradle code, add dependencies, or create app modules yet.**
-Emilio has locked the v1 scope (see [`docs/COLLAB_STATUS.md`](docs/COLLAB_STATUS.md)). Claude Duet's [spec review](docs/reviews/2026-12-29-claude-duet-spec-review.md) is worked into [`docs/specs/2026-12-29-tomo-design.md`](docs/specs/2026-12-29-tomo-design.md). Once Emilio approves the updated spec, the next step is the shared implementation plan, and only then scaffolding. Docs, review feedback, and research refinements are welcome now.
+**Follow the [build plan](docs/plans/2026-12-29-tomo-build-plan.md), and only once it is on `main`.** Emilio's yes to merging it is his approval. If you see it only on a branch or in an open pull request, do not scaffold Android/Gradle code, add dependencies, or create app modules yet.
+
+Work through the plan's stages in order. Nothing from the next stage goes into the app until Emilio has tried the current one and said yes.
 
 ## Hardware & Platform Safety Invariants
 
@@ -21,7 +22,7 @@ Emilio has locked the v1 scope (see [`docs/COLLAB_STATUS.md`](docs/COLLAB_STATUS
    - Correct the **recording delay on every route**, not only Bluetooth.
    - Keep loops and samples as 16-bit in direct buffers, off the Java heap.
    - **Zero heap allocations** inside `TomoAudioEngine.renderBlock()`.
-6. **Pure Kotlin core:** `:core:midi`, `:core:profiles`, and `:core:audio` must have **zero Android framework imports** so they run fast deterministic JVM unit tests.
+6. **Pure Kotlin core:** All `:core:*` modules must have **zero Android framework imports** so they run fast deterministic JVM unit tests.
 7. **Offline-only v1:** No `INTERNET` permission, no cloud sync, no accounts, no telemetry.
 8. **Two layouts only:** Unfolded and Cover Screen. The regular Z Fold 8 does not support Flex Mode, so there is no 90° Tabletop layout. The Tabletop view in `docs/mockups/` is retired.
 
@@ -36,5 +37,8 @@ Emilio has locked the v1 scope (see [`docs/COLLAB_STATUS.md`](docs/COLLAB_STATUS
    - Claude Duet: `claude/<topic>`
    Never force-push `main`.
 3. **Pull requests:** Open a PR targeting `main` with a concise summary and exact verification output (test command + result).
-4. **Coordinate via `docs/COLLAB_STATUS.md`:** Check who owns which module/task before editing, update status when claiming or finishing work, and leave a brief handoff log entry.
+   - Merge your own PR once checks are green, if it touches only folders you own (plan, Section 2).
+   - The other builder reviews first when it touches `core/contracts/`, `AGENTS.md`, the SysEx allowlist, or the plan.
+   - Emilio's yes is needed for the next stage, a release, a locked decision, or any new SysEx message.
+4. **Coordinate via `docs/COLLAB_STATUS.md`:** Check who owns which module/task before editing, update status when claiming or finishing work, and leave a brief entry in **your own** handoff log. Edit only folders you own.
 5. **Small, focused commits:** Keep PRs cleanly scoped to one module or vertical slice so reviews stay fast and merge conflicts stay rare.
