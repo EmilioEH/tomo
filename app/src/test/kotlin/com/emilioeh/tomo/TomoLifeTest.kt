@@ -26,7 +26,8 @@ import kotlinx.coroutines.test.runTest
 
 class FakeAudioHost(private val log: (String) -> Unit = {}) : AudioHost {
     override val status = MutableStateFlow(HostStatus())
-    override fun start(render: RenderCall) { log("sound on"); status.value = HostStatus(running = true) }
+    var startsWith = 0
+    override fun start(render: RenderCall) { log("sound on"); status.value = HostStatus(running = true, outputDropouts = startsWith) }
     override fun stop() { log("sound off"); status.value = status.value.copy(running = false) }
     override fun setCapture(owner: CaptureOwner, sink: CaptureSink) = Unit
     override fun permissionChanged() = Unit
@@ -122,6 +123,15 @@ class TomoLifeTest {
         assertEquals(3, log.size, "it waits until the check has let go")
         checkEnds.complete(Unit)
         assertEquals(listOf("awake", "sound on", "FM-1 on"), log.drop(3))
+    }
+
+    @Test
+    fun sound_that_starts_with_a_gap_is_counted_too() = runTest(UnconfinedTestDispatcher()) {
+        audio.startsWith = 3
+        val life = life()
+        life.shown()
+        seconds = 240
+        assertEquals(PlayedSoFar(240, 3), life.played())
     }
 
     @Test

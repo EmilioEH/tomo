@@ -28,16 +28,17 @@ class TomoLife(
     val checking: StateFlow<Boolean> = _checking
     private var onScreen = false
     private var on = false
-    private var fresh = false
+
+    /** The sound turns on a moment after we ask. Until then the status still has the gaps of the check before it. */
+    private var oldGaps = 0
 
     private val awake = Awake(scope, busy = { model.keepsPlaying }, ::turnOn, letGo = { model.play.letGo() }, ::turnOff)
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             audio.status.collect { now ->
-                // The sound turns on a moment after we ask, and until then this still tells about the check.
-                if (now.running && now.outputDropouts == 0) fresh = true
-                if (on && fresh) meter.sound(now.running, now.outputDropouts)
+                if (!now.running || now.outputDropouts < oldGaps) oldGaps = 0
+                if (on && oldGaps == 0) { if (now.running) meter.sound(true, now.outputDropouts) else meter.pause() }
             }
         }
     }
@@ -78,7 +79,7 @@ class TomoLife(
 
     private fun turnOn() {
         keepAwake(true)
-        fresh = false
+        oldGaps = audio.status.value.run { if (running) outputDropouts else 0 }
         on = true
         audio.start(render)
         link.start()
