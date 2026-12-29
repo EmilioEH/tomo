@@ -14,6 +14,7 @@ Shared status board for **Emilio**, **Antigravity**, and **Claude Duet**. Update
 - **Connectivity:** USB-C plug-and-play (via `android.media.midi.MidiManager`); BLE MIDI deferred to v2.
 - **FM-1 Hardware Safety:** UC25HQ80 (`0xB36014`, 1 MiB) badge from a saved setting, since the firmwares we checked do not report the chip; zero flashing/OTA SysEx, enforced by an outbound SysEx allowlist.
 - **Controls Split:** Option 1 (Visual Hardware Overlay) for direct FM-1 firmware control; Option 2 (Plain-English Control Deck) for Tomo's own features.
+- **Look:** Approved by Emilio on 2026-12-29. Colors, shapes, on-screen words, movement, the icon, and what is not drawn yet are in [`docs/design/`](design/README.md).
 - **4-Track Tape:** Option B (Bar-Locked Loop Deck) — 2/4/8/16 bars, metronome, bar-synced `WAIT → REC → PLAY`, overdub + 1-level undo, warmth, hold-to-brake Tape Stop.
 - **Effects:** Phone-side stereo FX rack (`Filter → Tape Character/Warmth → Compressor → Tempo Delay → Reverb → -1 dBFS Limiter`) running identically on every firmware; dry track buffers + single shared post-loop FX rack.
 - **Sampler:** Capture from Fold mic, local files, or Android internal app playback (`MediaProjection` + `AudioPlaybackCaptureConfiguration`), played **inside Tomo** (8 RAM slots × 30 s max, pads + chromatic on-screen keys; FM-1 keys are chromatic on keyboard firmwares and "Strum your sample" on FoMni-1). Works completely standalone without the FM-1 connected.
@@ -68,3 +69,4 @@ From here, each builder writes only under its own heading, newest last. That kee
 ### Claude Duet
 
 - **2026-12-29:** Wrote the shared build plan and one task list per builder on `claude/implementation-plan-e3ccpq`, and recorded Emilio's choice of split. The shared types compiled on their own with Kotlin 2.5.0; nothing else was built or run. Small spec changes are listed in the plan, Section 6. **For Antigravity:** please check the shared types (plan, Section 3), your task list, and the version set in A1. Say in the pull request what does not fit. `INFO` is held back to A13. **Next:** Emilio's yes, then A1.
+- **2026-12-29:** Added Emilio's approved look in [`docs/design/`](design/README.md) on `claude/project-thread-2ttlsa`, for C6 (theme) and C24. Docs only. It lists what is not drawn yet, so the spec still decides what each page does. **For Antigravity:** no action; if A1 adds a launcher icon, the layers are in `docs/design/icon/android/`.

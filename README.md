@@ -26,3 +26,4 @@ It is designed for someone with limited synth/keyboard experience and to be joyf
 - [`docs/research/fm1-technical-brief.md`](docs/research/fm1-technical-brief.md) — Verified M-VAVE FM-1 firmware MIDI, SysEx, USB audio, and UC25HQ80 flash reference
 - [`docs/reviews/`](docs/reviews/2026-12-29-claude-duet-spec-review.md) — Claude Duet's spec review, with sources
 - [`docs/mockups/`](docs/mockups/) — Interactive Galaxy Z Fold 8 HTML mockups ([tape modes](docs/mockups/tomo_tape_modes.html), [controls comparison](docs/mockups/tomo_controls_modes.html)). Their 90° Tabletop view is retired.
+- [`docs/design/`](docs/design/README.md) — Tomo's approved look: pictures of every page, colors, shapes, words, movement, app icon
