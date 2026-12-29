@@ -9,6 +9,7 @@ fun createMidiCheck(context: Context): MidiCheck {
     return RealMidiCheck(
         transport = transport,
         ensureStarted = { transport.start() },
+        ensureStartedAsync = { transport.startAndAwaitInitialConnection() },
         portOpenMsProvider = { transport.portOpenMs },
     )
 }
