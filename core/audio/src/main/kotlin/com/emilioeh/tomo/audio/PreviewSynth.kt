@@ -15,7 +15,7 @@ internal const val STRINGS = 16
  * Keys (chords and pads) share 16 voices, and a seventeenth takes over the oldest. The 16 strings have a voice each,
  * as on a real harp, so a slide never cuts a chord. The spare voices are for sounds on their way out.
  */
-internal class PreviewSynth(private val character: SoundCharacter) {
+internal class PreviewSynth(var sound: SoundCharacter) {
     private val voices = Array(MOST_KEYS + STRINGS + 16) { Voice() }
     private var strings = Chord(0, ChordQuality.MAJOR)
     private var starts = 0L
@@ -29,11 +29,11 @@ internal class PreviewSynth(private val character: SoundCharacter) {
         for (voice in voices) if (voice.kind == STRING && !chord.has(voice.note)) voice.letGo(DAMP)
         if (!audible) return
         val root = chord.root.mod(12)
-        start(CHORD, lowNote(root), lowNote(root), velocity * 2 / 3, character.keys, wait = 0)
+        start(CHORD, lowNote(root), lowNote(root), velocity * 2 / 3, sound.keys, wait = 0)
         // The notes above it are the ones nearest to the middle, so hands and ears never have to jump.
         var wait = ROLL
         for (note in CHORD_LOW until CHORD_LOW + 12) if (chord.has(note)) {
-            start(CHORD, note, note, velocity, character.keys, wait)
+            start(CHORD, note, note, velocity, sound.keys, wait)
             wait += ROLL
         }
     }
@@ -42,12 +42,12 @@ internal class PreviewSynth(private val character: SoundCharacter) {
         val steps = strings.quality.steps
         val note = lowNote(strings.root.mod(12)) + 12 * (zone / steps.size) + steps[zone % steps.size]
         for (voice in voices) if (voice.kind == STRING && voice.key == zone) voice.letGo(QUICK)
-        start(STRING, zone, note, velocity, character.strings, wait = 0)
+        start(STRING, zone, note, velocity, sound.strings, wait = 0)
     }
 
     fun press(note: Int, velocity: Int) {
         for (voice in voices) if (voice.kind == PAD && voice.key == note) voice.letGo(QUICK)
-        start(PAD, note, note, velocity, character.keys, wait = 0)
+        start(PAD, note, note, velocity, sound.keys, wait = 0)
     }
 
     fun letGo(note: Int) {

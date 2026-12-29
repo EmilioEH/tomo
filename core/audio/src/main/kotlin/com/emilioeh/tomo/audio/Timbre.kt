@@ -84,10 +84,14 @@ internal class Timbre(
     }
 }
 
-/** A chord sound and a string sound that belong together. */
-internal enum class SoundCharacter(val keys: Timbre, val strings: Timbre) {
+/**
+ * One of the sounds he can choose: a chord sound and a string sound that belong together. The drums are always the same.
+ * For a button, go through [entries] and show the [title]. To remember his pick, save [name] and read it with [named].
+ */
+enum class SoundCharacter(val title: String, internal val keys: Timbre, internal val strings: Timbre) {
     /** A soft electric piano, and a harp. */
-    WARM_KEYS(
+    SOFT_PIANO(
+        title = "Soft piano",
         keys = Timbre(
             listOf(
                 Partial(1.0, 1.0, 6.0),
@@ -106,6 +110,7 @@ internal enum class SoundCharacter(val keys: Timbre, val strings: Timbre) {
 
     /** Little bells, an octave up. */
     MUSIC_BOX(
+        title = "Music box",
         keys = Timbre(
             listOf(
                 Partial(1.0, 0.35, 3.0),
@@ -131,6 +136,7 @@ internal enum class SoundCharacter(val keys: Timbre, val strings: Timbre) {
 
     /** A small organ that sounds for as long as you hold it, and strings like a vibraphone. */
     SOFT_ORGAN(
+        title = "Soft organ",
         keys = Timbre(
             listOf(
                 Partial(1.0, 1.0, 0.0),
@@ -154,6 +160,12 @@ internal enum class SoundCharacter(val keys: Timbre, val strings: Timbre) {
             level = 0.115, attackFrames = 24, evenness = 0.75, lowRich = 0.8,
         ),
     ),
+    ;
+
+    companion object {
+        /** The sound saved as [name], or the soft piano if there is none by that name. */
+        fun named(name: String): SoundCharacter = entries.firstOrNull { it.name == name } ?: SOFT_PIANO
+    }
 }
 
 /** Plucked a bit off the middle, so some overtones are weak and it does not twang. Real strings are a hair sharp up high. */

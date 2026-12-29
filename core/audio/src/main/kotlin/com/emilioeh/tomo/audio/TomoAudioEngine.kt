@@ -32,6 +32,8 @@ data class EngineSnapshot(
     /** Its bar one is when the first beat was heard, or would have been at today's tempo. */
     val clock: BeatClock,
     val metronomeOn: Boolean,
+    /** What the next note will sound like. */
+    val sound: SoundCharacter,
     /** 0 to 3, the beat being made now. -1 while stopped. For what is heard now, ask [clock]. */
     val beat: Int,
     /** The loudest sample of the last block, 0 to 1. */
