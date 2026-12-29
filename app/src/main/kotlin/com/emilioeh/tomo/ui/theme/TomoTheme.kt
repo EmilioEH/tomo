@@ -1,32 +1,53 @@
 package com.emilioeh.tomo.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 
-/** The approved colors (docs/design) on plain Material 3. Shapes, type and movement follow in C24. */
+/** Android's "remove animations". Shapes then hold still and colors stay steady. */
+val LocalLessMotion = staticCompositionLocalOf { false }
+
+/** The approved look (docs/design): colors, type and print grain. Tomo is always dark. */
 @Composable
-fun TomoTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Night, content = content)
+fun TomoTheme(lessMotion: Boolean = false, content: @Composable () -> Unit) {
+    val density = LocalDensity.current.density
+    val grain = remember(density) { grainBrush(density) }
+    CompositionLocalProvider(LocalGrain provides grain, LocalLessMotion provides lessMotion) {
+        MaterialTheme(colorScheme = Colors, typography = Type, content = content)
+    }
+}
 
-private val Ink = Color(0xFF1B1020)
-private val Text = Color(0xFFF6F2FB)
-private val QuietText = Color(0xFFB9B1D0)
-
-private val Night = darkColorScheme(
-    primary = Color(0xFFF26A63), // coral: you and the phone
-    onPrimary = Ink,
-    secondary = Color(0xFF36D3A3), // mint: the FM-1
-    onSecondary = Ink,
-    tertiary = Color(0xFFFFD15C), // gold: both together
-    onTertiary = Ink,
-    background = Color(0xFF161324),
-    onBackground = Text,
-    surface = Color(0xFF161324),
-    onSurface = Text,
-    onSurfaceVariant = QuietText,
-    surfaceContainer = Color(0xFF211C35),
-    surfaceContainerHigh = Color(0xFF2D2747),
-    outline = QuietText,
-    outlineVariant = Color(0xFF443C66),
+private val Colors = darkColorScheme(
+    primary = Tomo.Coral,
+    onPrimary = Tomo.Ink,
+    secondary = Tomo.Mint,
+    onSecondary = Tomo.Ink,
+    tertiary = Tomo.Gold,
+    onTertiary = Tomo.Ink,
+    background = Tomo.Night,
+    onBackground = Tomo.Text,
+    surface = Tomo.Night,
+    onSurface = Tomo.Text,
+    onSurfaceVariant = Tomo.QuietText,
+    surfaceContainer = Tomo.Panel,
+    surfaceContainerHigh = Tomo.Control,
+    outline = Tomo.QuietText,
+    outlineVariant = Tomo.Line,
 )
+
+private val Type = Typography().run {
+    fun TextStyle.ours() = copy(fontFamily = Gabarito)
+    copy(
+        headlineMedium = headlineMedium.ours(),
+        titleLarge = titleLarge.ours(),
+        bodyLarge = bodyLarge.ours(),
+        bodyMedium = bodyMedium.ours(),
+        labelLarge = labelLarge.ours(),
+    )
+}

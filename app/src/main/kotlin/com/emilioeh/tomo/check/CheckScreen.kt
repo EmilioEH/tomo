@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
@@ -24,26 +25,34 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.emilioeh.tomo.PlayedSoFar
 import com.emilioeh.tomo.contracts.OutputRoute
 import com.emilioeh.tomo.data.audio.CaptureOwner
 import com.emilioeh.tomo.data.audio.DelayCheck
 import com.emilioeh.tomo.data.audio.LongRunCheck
+import com.emilioeh.tomo.ui.parts.Pressable
+import com.emilioeh.tomo.ui.theme.Glyph
+import com.emilioeh.tomo.ui.theme.GlyphIcon
+import com.emilioeh.tomo.ui.theme.Tomo
 import kotlin.math.roundToInt
 
 @Composable
 fun CheckScreen(
     state: CheckState,
     onCheckPhone: () -> Unit,
-    onCheckFm1: () -> Unit,
+    /** Null while the FM-1 cannot be checked. */
+    onCheckFm1: (() -> Unit)?,
     onStop: () -> Unit,
     onShare: () -> Unit,
     onWindowSize: (widthDp: Int, heightDp: Int) -> Unit = { _, _ -> },
+    onBack: (() -> Unit)? = null,
 ) = Surface(Modifier.fillMaxSize()) {
     BoxWithConstraints {
         val width = maxWidth.value.roundToInt()
@@ -54,9 +63,17 @@ fun CheckScreen(
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Check my setup", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onBack != null) {
+                    Pressable(onBack, Modifier.offset(x = (-12).dp), spoken = "Back to playing") { GlyphIcon(Glyph.BACK, 22.dp, Tomo.Text, Tomo.Night) }
+                }
+                Text("Check my setup", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            }
+            state.played?.let { Played(it) }
             state.problem?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-            if (width >= UNFOLDED_DP) {
+            if (onCheckFm1 == null) {
+                PhoneCard(state, onCheckPhone, onStop)
+            } else if (width >= UNFOLDED_DP) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     PhoneCard(state, onCheckPhone, onStop, Modifier.weight(1f))
                     Fm1Card(state, onCheckFm1, onStop, Modifier.weight(1f))
@@ -76,6 +93,15 @@ fun CheckScreen(
 }
 
 @Composable
+private fun Played(played: PlayedSoFar) {
+    val minutes = played.seconds / 60
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Fact("Played since you opened Tomo", if (minutes == 1) "1 minute" else "$minutes minutes")
+        Fact("Gaps in the sound", "${played.gaps}")
+    }
+}
+
+@Composable
 private fun PhoneCard(state: CheckState, onCheck: () -> Unit, onStop: () -> Unit, modifier: Modifier = Modifier) =
     CheckCard("Phone sound", modifier) {
         when (state.step) {
@@ -86,7 +112,7 @@ private fun PhoneCard(state: CheckState, onCheck: () -> Unit, onStop: () -> Unit
                 onStop,
             )
             else -> {
-                Quiet("Tomo clicks and listens for itself, then plays a quiet tone for 10 minutes. No FM-1 needed.")
+                Quiet("Tomo clicks and listens for itself, then plays a quiet tone for 10 minutes. You can stop any time. No FM-1 needed.")
                 Go("Check phone sound", onCheck, state.step == CheckStep.READY, ButtonDefaults.buttonColors())
             }
         }

@@ -1,0 +1,48 @@
+package com.emilioeh.tomo.ui.parts
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntSize
+
+/**
+ * Every finger that starts here, wherever it goes after that. [onUp] always comes, also when Android cancels the
+ * touch or this leaves the screen, for example because the phone was folded.
+ */
+fun Modifier.fingers(onTouch: (finger: Long, at: Offset, size: IntSize) -> Unit, onUp: (finger: Long) -> Unit): Modifier = composed {
+    val touch by rememberUpdatedState(onTouch)
+    val up by rememberUpdatedState(onUp)
+    pointerInput(Unit) {
+        val down = mutableSetOf<Long>()
+        try {
+            awaitPointerEventScope {
+                while (true) {
+                    awaitPointerEvent().changes.forEach { change ->
+                        val finger = change.id.value
+                        if (change.pressed) {
+                            if (finger in down || !change.previousPressed) {
+                                down += finger
+                                touch(finger, change.position, size)
+                            }
+                        } else if (down.remove(finger)) {
+                            up(finger)
+                        }
+                        change.consume()
+                    }
+                }
+            }
+        } finally {
+            down.forEach(up)
+        }
+    }
+}
+
+/** A finger number that no real finger has, for taps that come from a screen reader. */
+fun pretendFinger(index: Int): Long = -1L - index
+
+/** How long a screen reader's tap holds a pad. */
+const val PRETEND_TAP_MS = 500L

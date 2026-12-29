@@ -24,6 +24,7 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
     private var metronomeOn = false
     private val synth = PreviewSynth(sound)
     private val drums = DrumVoices()
+    private val beatLoop = BeatLoop()
     private var audible = true
     private val limiter = Limiter()
     private val left = FloatArray(PIECE)
@@ -37,7 +38,8 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
         is PlayGesture.Pad -> gesture.note in 0..127 && send(gesture, letsGo = gesture.velocity <= 0)
         is PlayGesture.Drum -> send(gesture, letsGo = false)
         PlayGesture.LetGoOfEverything -> send(gesture, letsGo = true)
-        is PlayGesture.Throw, is PlayGesture.Scene, is PlayGesture.Rhythm, is PlayGesture.Knob, is PlayGesture.KeyLight -> false
+        is PlayGesture.Rhythm -> send(gesture, letsGo = false)
+        is PlayGesture.Throw, is PlayGesture.Scene, is PlayGesture.Knob, is PlayGesture.KeyLight -> false
     }
 
     private fun send(gesture: PlayGesture, letsGo: Boolean): Boolean {
@@ -54,7 +56,8 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
         var levelRight = 0f
         var done = 0
         while (done < frames) {
-            val count = minOf(PIECE, frames - done)
+            // A piece ends where the next drum of the beat falls, so each one starts on its exact frame.
+            val count = minOf(PIECE, frames - done, beatLoop.play(transport, drums))
             makePiece(count)
             for (i in 0 until count) {
                 output[(done + i) * 2] = left[i]
@@ -87,13 +90,17 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
         while (true) {
             when (val command = queue.poll() ?: break) {
                 is SetTempo -> transport.setTempo(command.bpm)
-                is SetRunning -> transport.setRunning(command.running)
+                is SetRunning -> {
+                    if (command.running && !transport.running) beatLoop.restart()
+                    transport.setRunning(command.running)
+                }
                 is SetMetronome -> metronomeOn = command.on
                 is SetPreviewAudible -> {
                     audible = command.audible
                     if (!audible) {
                         synth.letGoOfEverything(HAND_OVER_FRAMES)
                         drums.stop(HAND_OVER_FRAMES)
+                        beatLoop.stop()
                     }
                 }
                 is SetSound -> synth.sound = command.sound
@@ -111,6 +118,7 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
             is PlayGesture.Pad -> if (gesture.velocity <= 0) synth.letGo(gesture.note) else if (audible) synth.press(gesture.note, gesture.velocity)
             is PlayGesture.Drum -> if (audible) drums.hit(gesture.voice, gesture.velocity)
             PlayGesture.LetGoOfEverything -> synth.letGoOfEverything()
+            is PlayGesture.Rhythm -> if (gesture.playing && audible) beatLoop.start(transport) else beatLoop.stop()
             else -> Unit
         }
     }

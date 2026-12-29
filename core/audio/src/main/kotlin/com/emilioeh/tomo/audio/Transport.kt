@@ -46,6 +46,10 @@ internal class Transport {
         return maxOf(0, due - frame).toInt()
     }
 
+    /** How many frames from now [beat] falls, counted from bar 1. Zero or less when it is already here. */
+    fun framesUntil(beat: Double): Int =
+        (changeFrame + ((beat - changeBeat) * framesPerBeat).roundToLong() - frame).coerceIn(-1, Int.MAX_VALUE.toLong()).toInt()
+
     fun advance(frames: Int) {
         frame += frames
     }

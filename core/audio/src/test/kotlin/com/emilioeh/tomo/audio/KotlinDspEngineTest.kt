@@ -307,7 +307,7 @@ class KotlinDspEngineTest {
             assertTrue(engine.perform(yes), "$yes")
         }
         for (no in listOf(
-            PlayGesture.Throw(72, true), PlayGesture.Scene(0), PlayGesture.Rhythm(true), PlayGesture.Knob("x", 0.5f),
+            PlayGesture.Throw(72, true), PlayGesture.Scene(0), PlayGesture.Knob("x", 0.5f),
             PlayGesture.KeyLight(3, true), Strum(16), Strum(-1), Pad(128, 90), Pad(-1, 90),
         )) assertFalse(engine.perform(no), "$no")
     }

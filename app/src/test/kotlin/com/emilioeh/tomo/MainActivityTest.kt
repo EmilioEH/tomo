@@ -1,33 +1,54 @@
 package com.emilioeh.tomo
 
 import android.Manifest
-import android.app.Application
 import android.content.Intent
-import android.os.Looper
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
-import java.time.Duration
+import com.emilioeh.tomo.contracts.FirmwareId
+import com.emilioeh.tomo.contracts.LinkState
+import com.emilioeh.tomo.contracts.PlayGesture
+import com.emilioeh.tomo.data.audio.TomoForegroundService
+import com.emilioeh.tomo.fakes.FakeFm1Link
+import com.emilioeh.tomo.fakes.FakeMidiCheck
+import com.emilioeh.tomo.fakes.InMemorySettingsStore
+import com.emilioeh.tomo.play.CHORD_PADS
+import com.emilioeh.tomo.profiles.Profiles
+import com.emilioeh.tomo.ui.COVER_SCREEN
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** All of Tomo on a pretend phone: only the speaker and the FM-1 are stand-ins. */
+class TestApp : TomoApp() {
+    val fm1 = FakeFm1Link()
+    val sound = mutableListOf<String>()
+    override fun makeGraph() = TomoGraph(this, FakeAudioHost { sound += it }, InMemorySettingsStore(), fm1, FakeMidiCheck())
+}
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h752dp-420dpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = COVER_SCREEN, application = TestApp::class)
 class MainActivityTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
-    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val app = ApplicationProvider.getApplicationContext<TestApp>()
+    private val model get() = app.graph.model
 
     @Test
     fun androids_old_title_bar_does_not_cover_the_page() {
@@ -35,23 +56,76 @@ class MainActivityTest {
     }
 
     @Test
-    fun asks_for_the_microphone_before_the_first_check() {
-        compose.onNodeWithText("Check phone sound").performClick()
-        val asked = assertNotNull(shadowOf(compose.activity).lastRequestedPermission)
-        assertEquals(listOf(Manifest.permission.RECORD_AUDIO), asked.requestedPermissions.toList())
+    fun tomo_opens_ready_to_play() {
+        compose.onNodeWithContentDescription("C major").assertIsDisplayed()
+        assertEquals(listOf("sound on"), app.sound)
+        app.fm1.plugIn(Profiles.of(FirmwareId.MELODEE))
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Kick").assertIsDisplayed()
     }
 
     @Test
-    fun an_unplugged_fm1_is_still_explained_after_folding_and_can_be_shared_only_with_results() {
-        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
-        compose.onNodeWithText("Check FM-1").performScrollTo().performClick()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6)) // it looks for a few seconds
+    fun a_new_window_keeps_the_sound_and_the_chord() {
+        model.play.setHold(true)
+        compose.onNodeWithContentDescription("C major").performClick()
+        compose.activityRule.scenario.recreate() // like folding
         compose.waitForIdle()
-        compose.onNodeWithText("can't find an FM-1", substring = true).assertExists()
+        assertEquals(CHORD_PADS[1], model.play.state.value.chord)
+        assertEquals(listOf("sound on"), app.sound)
+    }
 
-        compose.activityRule.scenario.recreate()
-        compose.onNodeWithText("can't find an FM-1", substring = true).assertExists()
+    @Test
+    fun swiping_tomo_away_lets_go_of_the_fm1() {
+        app.fm1.plugIn(Profiles.of(FirmwareId.MELODEE))
+        model.play.padDown(1, 0)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        TomoForegroundService.onSwipedAway()
+        assertEquals(PlayGesture.LetGoOfEverything, app.fm1.performed.last())
+        assertEquals(LinkState.Unplugged, app.fm1.state.value)
+        assertEquals(listOf("sound on", "sound off"), app.sound)
+    }
+
+    @Test
+    fun back_closes_a_sheet_and_does_nothing_in_kid_lock() {
+        model.openDevice()
+        compose.waitForIdle()
+        back()
+        assertNull(model.ui.value.sheet)
+
+        kidLockOn()
+        repeat(3) { back() }
+        assertTrue(model.ui.value.kidLock)
+        assertFalse(compose.activity.isFinishing)
+    }
+
+    @Test
+    fun the_screen_stays_on_in_kid_lock() {
+        kidLockOn()
+        val root = compose.activity.window.decorView
+        fun lit(view: android.view.View): Boolean = view.keepScreenOn || (view as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).any { lit(g.getChildAt(it)) } } == true
+        assertTrue(lit(root))
+        model.unlock()
+        settle()
+        assertFalse(lit(root))
+    }
+
+    @Test
+    fun check_my_setup_opens_from_the_fm1_details_and_goes_back_to_playing() {
+        openCheck()
+        assertEquals(listOf("sound on", "sound off"), app.sound)
         compose.onNodeWithText("Share results").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back to playing").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("C major").assertIsDisplayed()
+        assertEquals(listOf("sound on", "sound off", "sound on"), app.sound)
+    }
+
+    @Test
+    fun asks_for_the_microphone_before_the_first_check() {
+        openCheck()
+        compose.onNodeWithText("Check phone sound").performScrollTo().performClick()
+        val asked = assertNotNull(shadowOf(compose.activity).lastRequestedPermission)
+        assertEquals(listOf(Manifest.permission.RECORD_AUDIO), asked.requestedPermissions.toList())
     }
 
     @Test
@@ -64,5 +138,32 @@ class MainActivityTest {
         assertEquals("text/plain", send.type)
         assertContains(send.getStringExtra(Intent.EXTRA_TEXT).orEmpty(), "Tomo setup check")
         assertFalse(send.hasExtra(Intent.EXTRA_STREAM), "no files")
+    }
+
+    /** Kid Lock's shapes never rest, so from here on the test moves the clock itself. */
+    private fun kidLockOn() {
+        compose.mainClock.autoAdvance = false
+        model.lock()
+        settle()
+        assertTrue(model.ui.value.kidLock)
+    }
+
+    private fun settle() {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(200)
+        compose.waitForIdle()
+    }
+
+    private fun openCheck() {
+        model.openDevice()
+        compose.waitForIdle()
+        compose.onNodeWithText("Check my setup").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Check phone sound").assertExists()
+    }
+
+    private fun back() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
     }
 }
