@@ -46,8 +46,8 @@ fun findOnsets(
     return found
 }
 
-/** How long a sound took to come back. [spreadMs] is the gap between the shortest and longest that agree. */
-data class DelayResult(val medianMs: Double, val spreadMs: Double, val heard: Int, val sent: Int)
+/** How long a sound took to come back. [spreadMs] is the gap between the shortest and longest that agree. [missed] counts from 1. */
+data class DelayResult(val medianMs: Double, val spreadMs: Double, val heard: Int, val sent: Int, val missed: List<Int>)
 
 /**
  * Compares when sounds were sent with when they were heard, both on the phone's clock.
@@ -72,6 +72,7 @@ fun measureDelay(sentNanos: List<Long>, heardNanos: List<Long>, possibleMs: IntR
         spreadMs = delays.last() - delays.first(),
         heard = delays.size,
         sent = sentNanos.size,
+        missed = sentNanos.indices.minus(best.map { it.first }.toSet()).map { it + 1 },
     )
 }
 

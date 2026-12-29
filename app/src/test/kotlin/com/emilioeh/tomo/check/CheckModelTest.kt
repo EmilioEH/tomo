@@ -169,13 +169,16 @@ class CheckModelTest {
             Listened to: FOLD_MIC
             Dropouts in: 1
             Clock in: +402 ppm
+            Lost in: 10.2 ms, steady to 0.8 ms
+            Wait in: 3.1 to 14.9 ms, grew 0.2 ms
+            Old gap count in: 6
 
             FM-1
             Name: FoMni FM-1
             Identity: FM-1_800 / FM-1_8000501
             Port opened in: 40 ms
             Clock send jitter: 0.6 ms
-            Note to sound: 17.5 ms, spread 2.1, heard 19 of 20
+            Note to sound: 17.5 ms, spread 2.1, heard 19 of 20 (missed 1)
             Android's guess for USB sound: 10.0 ms
             Tone: 10:00 of 10:00
             Sound came from: SPEAKER
@@ -184,6 +187,9 @@ class CheckModelTest {
             Listened to: USB_FM1
             Dropouts in: 1
             Clock in: +402 ppm
+            Lost in: 10.2 ms, steady to 0.8 ms
+            Wait in: 3.1 to 14.9 ms, grew 0.2 ms
+            Old gap count in: 6
             """.trimIndent(),
             reportText(model.state.value),
         )

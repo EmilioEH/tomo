@@ -3,6 +3,8 @@ package com.emilioeh.tomo.data.audio
 import com.emilioeh.tomo.audio.check.ClickTrain
 import com.emilioeh.tomo.audio.check.DriftMeter
 import com.emilioeh.tomo.audio.check.DropoutMeter
+import com.emilioeh.tomo.audio.check.GapMeter
+import com.emilioeh.tomo.audio.check.GapResult
 import com.emilioeh.tomo.audio.check.findOnsets
 import com.emilioeh.tomo.audio.check.measureDelay
 import com.emilioeh.tomo.audio.check.renderTone
@@ -26,6 +28,8 @@ data class DelayCheck(
     val androidSaysMs: Double? = null,
     val heard: Int = 0,
     val sent: Int = 0,
+    /** Which ones did not come back, counted from 1. */
+    val missed: List<Int> = emptyList(),
     val problem: String? = null,
 )
 
@@ -41,6 +45,10 @@ data class LongRunCheck(
     val listenedTo: CaptureOwner? = null,
     val inputDropouts: Int? = null,
     val inputDriftPpm: Double? = null,
+    /** What the two numbers above rest on. */
+    val inputDetail: GapResult? = null,
+    /** The first way of counting, which Android's lumps can fool. */
+    val inputLateJumps: Int? = null,
     val problem: String? = null,
 )
 
@@ -140,7 +148,7 @@ class PhoneCheck(
     override suspend fun longRun(listenTo: CaptureOwner, seconds: Int) {
         _report.update { it.copy(longRun = LongRunCheck(0, seconds)) }
         quietAfterwards {
-            val steady = SteadyListener(now)
+            val steady = SteadyListener(seconds, now)
             val listening = listen(listenTo, steady) == null
             val tone = TonePlayer()
             host.start(tone)
@@ -148,6 +156,7 @@ class PhoneCheck(
             for (second in 1..seconds) {
                 delay(started / 1_000_000 + second * 1_000L - now() / 1_000_000)
                 val status = host.status.value
+                val steadiness = steady.result()
                 _report.update {
                     it.copy(
                         longRun = LongRunCheck(
@@ -158,8 +167,10 @@ class PhoneCheck(
                             route = status.route,
                             mutedReason = status.mutedReason,
                             listenedTo = listenTo.takeIf { listening },
-                            inputDropouts = steady.dropouts.takeIf { listening },
-                            inputDriftPpm = steady.driftPpm.takeIf { listening },
+                            inputDropouts = (steadiness?.gaps ?: 0).takeIf { listening },
+                            inputDriftPpm = steadiness?.ppm,
+                            inputDetail = steadiness,
+                            inputLateJumps = steady.lateJumps.takeIf { listening },
                             problem = status.stoppedReason,
                         ),
                     )
@@ -202,7 +213,7 @@ class PhoneCheck(
     ): DelayCheck? = withContext(thinking) {
         val onsets = findOnsets(recording.sound(), recording.sampleRate, highPassHz, minGapMs = 300)
         measureDelay(sent, onsets.map(recording::nanosOf), possibleMs)?.let {
-            DelayCheck(measuredMs = it.medianMs + alreadyCounted, spreadMs = it.spreadMs, heard = it.heard, sent = it.sent)
+            DelayCheck(measuredMs = it.medianMs + alreadyCounted, spreadMs = it.spreadMs, heard = it.heard, sent = it.sent, missed = it.missed)
         }
     }
 
@@ -250,28 +261,25 @@ private class TonePlayer : RenderCall {
 }
 
 /** Keeps no sound, only how steadily it comes in. */
-private class SteadyListener(private val now: () -> Long) : CaptureSink {
-    private var drift: DriftMeter? = null
-    private var gaps: DropoutMeter? = null
-    private var got = 0L
+private class SteadyListener(private val seconds: Int, private val now: () -> Long) : CaptureSink {
+    @Volatile
+    private var gaps: GapMeter? = null
+    private var arrivals: DropoutMeter? = null
 
     @Volatile
-    private var latestPpm = Double.NaN
-    val driftPpm get() = latestPpm.takeIf { !it.isNaN() }
-
-    @Volatile
-    var dropouts = 0
+    var lateJumps = 0
         private set
 
+    /** Null until it has heard enough. */
+    fun result(): GapResult? = gaps?.result()
+
     override fun onAudio(samples: ShortArray, frames: Int, channels: Int, sampleRate: Int, soundedAtNanos: Long) {
-        val drift = drift ?: DriftMeter(sampleRate).also { drift = it }
-        val gaps = gaps ?: DropoutMeter(sampleRate).also { gaps = it }
-        gaps.onBlock(frames, now())
-        // Count what was lost too, or every gap would look like a slow clock.
-        drift.add(got + (gaps.lostMs * sampleRate / 1_000).toLong(), soundedAtNanos)
-        got += frames
-        latestPpm = drift.ppmOrNaN
-        dropouts = gaps.dropouts
+        val gaps = gaps ?: GapMeter(sampleRate, seconds + 5).also { gaps = it }
+        val arrivals = arrivals ?: DropoutMeter(sampleRate).also { arrivals = it }
+        val arrived = now()
+        gaps.add(frames, soundedAtNanos, arrived)
+        arrivals.onBlock(frames, arrived)
+        lateJumps = arrivals.dropouts
     }
 }
 

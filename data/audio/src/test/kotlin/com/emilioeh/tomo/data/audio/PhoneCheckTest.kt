@@ -193,6 +193,7 @@ class PhoneCheckTest {
         assertEquals(310, run.wantedSeconds)
         assertEquals(CaptureOwner.USB_FM1, run.listenedTo)
         assertEquals(3, run.inputDropouts)
+        assertEquals(30.0, assertNotNull(run.inputDetail).lostMs, 5.0)
         assertEquals(1_000.0, assertNotNull(run.inputDriftPpm), 40.0)
         assertEquals(0.0, assertNotNull(run.outputDriftPpm), 5.0)
         assertEquals(0, run.outputDropouts)

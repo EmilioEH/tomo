@@ -43,7 +43,7 @@ private fun MutableList<String>.addDelay(what: String, guess: String, delay: Del
     if (measured == null) {
         add("$what: no number. ${delay.problem.orEmpty()}".trim())
     } else {
-        add("$what: ${measured.oneDecimal()} ms, spread ${delay.spreadMs?.oneDecimal()}, heard ${delay.heard} of ${delay.sent}")
+        add("$what: ${measured.oneDecimal()} ms, spread ${delay.spreadMs?.oneDecimal()}, heard ${delay.heard} of ${delay.sent}" + delay.missed.inBrackets())
     }
     delay.androidSaysMs?.let { add("$guess: ${it.oneDecimal()} ms") }
 }
@@ -57,9 +57,15 @@ private fun MutableList<String>.addRun(run: LongRunCheck) {
     add("Listened to: ${run.listenedTo ?: "nothing"}")
     run.inputDropouts?.let { add("Dropouts in: $it") }
     run.inputDriftPpm?.let { add("Clock in: ${it.asPpm()}") }
+    run.inputDetail?.let {
+        add("Lost in: ${it.lostMs.oneDecimal()} ms, steady to ${it.unsteadyMs.oneDecimal()} ms")
+        add("Wait in: ${it.waitLowMs.oneDecimal()} to ${it.waitHighMs.oneDecimal()} ms, grew ${it.waitGrewMs.oneDecimal()} ms")
+    }
+    run.inputLateJumps?.let { add("Old gap count in: $it") }
     run.problem?.let { add("Ended early: $it") }
 }
 
 internal fun Double.oneDecimal() = String.format(Locale.ROOT, "%.1f", this)
 internal fun Int.asClock() = String.format(Locale.ROOT, "%d:%02d", this / 60, this % 60)
+private fun List<Int>.inBrackets() = if (isEmpty()) "" else joinToString(prefix = " (missed ", postfix = ")")
 private fun Double.asPpm() = String.format(Locale.ROOT, "%+.0f ppm", this)

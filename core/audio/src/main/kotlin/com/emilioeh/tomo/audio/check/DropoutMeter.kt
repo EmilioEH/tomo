@@ -1,7 +1,8 @@
 package com.emilioeh.tomo.audio.check
 
 /**
- * Counts gaps in recorded sound from when its blocks arrive.
+ * Counts gaps in recorded sound from when its blocks arrive. Android's lumps can fool it, so [GapMeter] decides;
+ * this one is kept to compare with the first runs on a real phone.
  *
  * A late block catches up; a lost one never does, so from then on everything arrives later. The meter compares the
  * most punctual block of each second with the second before. Gaps within the same second count as one.

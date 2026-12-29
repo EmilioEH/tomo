@@ -78,23 +78,37 @@ internal interface AudioThreads {
     }
 }
 
-/** Turns frame numbers into moments, from the stamps Android gives now and then. Small jitter is smoothed out. */
+/**
+ * Turns frame numbers into moments, from the stamps Android gives now and then. Small jitter is smoothed out.
+ * Three stamps in a row that are off the same way are not jitter: some sound was lost, so it moves there at once.
+ */
 internal class FrameClock(private val sampleRate: Int) {
     private var stampFrame = 0L
     private var stampNanos = 0L
+    private var lateInARow = 0
+    private var earlyInARow = 0
     var known = false
         private set
 
     fun onStamp(frame: Long, nanos: Long) {
         val error = nanos - nanosOf(frame)
-        stampNanos = if (!known || error > JUMP_NANOS || error < -JUMP_NANOS) nanos else nanos - error + error / 5
+        lateInARow = if (error > STEP_NANOS) lateInARow + 1 else 0
+        earlyInARow = if (error < -STEP_NANOS) earlyInARow + 1 else 0
+        val moved = lateInARow == 3 || earlyInARow == 3
+        val jump = !known || moved || error > JUMP_NANOS || error < -JUMP_NANOS
+        stampNanos = if (jump) nanos else nanos - error + error / 5
         stampFrame = frame
         known = true
+        if (jump) {
+            lateInARow = 0
+            earlyInARow = 0
+        }
     }
 
     fun nanosOf(frame: Long): Long = stampNanos + (frame - stampFrame) * 1_000_000_000L / sampleRate
 
     private companion object {
         const val JUMP_NANOS = 20_000_000L
+        const val STEP_NANOS = 3_000_000L
     }
 }
