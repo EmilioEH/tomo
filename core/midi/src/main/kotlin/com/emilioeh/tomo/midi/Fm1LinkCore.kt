@@ -1,0 +1,408 @@
+package com.emilioeh.tomo.midi
+
+import com.emilioeh.tomo.contracts.BeatClock
+import com.emilioeh.tomo.contracts.ChipSource
+import com.emilioeh.tomo.contracts.FirmwareId
+import com.emilioeh.tomo.contracts.FirmwareProfile
+import com.emilioeh.tomo.contracts.Fm1KeyListener
+import com.emilioeh.tomo.contracts.Fm1Link
+import com.emilioeh.tomo.contracts.Fm1Readout
+import com.emilioeh.tomo.contracts.LinkState
+import com.emilioeh.tomo.contracts.PlayGesture
+import com.emilioeh.tomo.contracts.SettingsStore
+import com.emilioeh.tomo.contracts.TomoSettings
+import com.emilioeh.tomo.profiles.GestureMidi
+import com.emilioeh.tomo.profiles.Match
+import com.emilioeh.tomo.profiles.MidiWrites
+import com.emilioeh.tomo.profiles.Profiles
+import com.emilioeh.tomo.profiles.findFirmware
+import com.emilioeh.tomo.profiles.gestureMidiFor
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Pure-Kotlin core of [Fm1Link] testable on the JVM against any scripted [MidiTransport].
+ */
+class Fm1LinkCore(
+    private val transport: MidiTransport,
+    private val settings: SettingsStore,
+    private val startTransport: () -> Unit = {},
+    private val stopTransport: () -> Unit = {},
+    private val scheduleAfter: (delayMs: Long, action: () -> Unit) -> Unit,
+    private val gate: OutboundGate = OutboundGate(),
+    private val clock: () -> Long = System::nanoTime,
+    private val shortTimeoutMs: Long = 1000L,
+    private val fullTimeoutMs: Long = 500L,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+) : Fm1Link {
+
+    private class Session(
+        val generation: Long,
+        val usbName: String,
+        val profile: FirmwareProfile,
+        val version: String?,
+        val reportedChip: Int?,
+        val gestureMidi: GestureMidi,
+    )
+
+    private val stateLock = Any()
+    private val echoFilter = EchoFilter()
+    private val heldNotes = HeldNotes()
+
+    private val _state = MutableStateFlow<LinkState>(LinkState.Unplugged)
+    override val state: StateFlow<LinkState> = _state
+
+    private val _readout = MutableStateFlow(Fm1Readout())
+    override val readout: StateFlow<Fm1Readout> = _readout
+
+    private val _externalClock = MutableStateFlow<BeatClock?>(null)
+    override val externalClock: StateFlow<BeatClock?> = _externalClock
+
+    @Volatile
+    override var keyListener: Fm1KeyListener? = null
+
+    @Volatile
+    var drivenClock: BeatClock? = null
+        private set
+
+    @Volatile
+    private var latestSettings: TomoSettings = TomoSettings()
+
+    private val pendingShort = AtomicReference<CompletableDeferred<IdentityAnswer.Name>?>(null)
+    private val pendingFull = AtomicReference<CompletableDeferred<IdentityAnswer.Name>?>(null)
+
+    private var started = false
+    private var generationCounter = 0L
+    private var activeSession: Session? = null
+    private var pendingAskUsbName: String? = null
+    private var pendingAskVersion: String? = null
+    private var pendingAskChip: Int? = null
+    private var settingsJob: Job? = null
+    private var usbJob: Job? = null
+    private var probeJob: Job? = null
+
+    private val midiSink = object : MidiSink {
+        override fun onShort(status: Int, data1: Int, data2: Int, nanos: Long) {
+            if (status !in 0x80..0xEF) return
+            val accepted = synchronized(stateLock) {
+                if (activeSession == null) return@synchronized false
+                echoFilter.shouldAcceptIncoming(status, data1, data2, nanos)
+            }
+            if (!accepted) return
+
+            val type = status and 0xF0
+            val channel = (status and 0x0F) + 1
+            if (type == 0x90 && data2 > 0) {
+                keyListener?.onNote(channel, data1, data2, nanos)
+            } else if (type == 0x80 || (type == 0x90 && data2 == 0)) {
+                keyListener?.onNote(channel, data1, 0, nanos)
+            }
+        }
+
+        override fun onSysEx(bytes: ByteArray, nanos: Long) {
+            val answer = parseIdentityReply(bytes) as? IdentityAnswer.Name ?: return
+            val waitingFull = pendingFull.get()
+            if (waitingFull != null && !waitingFull.isCompleted) {
+                waitingFull.complete(answer)
+                return
+            }
+            val waitingShort = pendingShort.get()
+            if (waitingShort != null && !waitingShort.isCompleted) {
+                waitingShort.complete(answer)
+            }
+        }
+
+        override fun onLost(nanos: Long) {
+            val shouldRelease = synchronized(stateLock) {
+                echoFilter.reset()
+                activeSession != null
+            }
+            if (shouldRelease) {
+                keyListener?.onReleaseAll()
+            }
+        }
+    }
+
+    override fun start() {
+        synchronized(stateLock) {
+            if (started) return
+            started = true
+            transport.sink = midiSink
+        }
+        startTransport()
+        settingsJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            settings.settings.collect { latestSettings = it }
+        }
+        usbJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            transport.connected.collect { device ->
+                if (device == null) {
+                    disconnectLocked()
+                } else {
+                    beginConnecting(device.productName)
+                }
+            }
+        }
+    }
+
+    override fun stop() {
+        val jobs: List<Job?>
+        synchronized(stateLock) {
+            if (!started) return
+            started = false
+            jobs = listOf(probeJob, usbJob, settingsJob)
+            probeJob = null
+            usbJob = null
+            settingsJob = null
+        }
+        jobs.forEach { it?.cancel() }
+        disconnectLocked()
+        transport.sink = null
+        stopTransport()
+    }
+
+    override fun chooseFirmware(id: FirmwareId) {
+        val usbName: String
+        val version: String?
+        val chip: Int?
+        synchronized(stateLock) {
+            val current = _state.value
+            usbName = when (current) {
+                is LinkState.AskWhichFirmware -> current.usbName
+                is LinkState.Ready -> activeSession?.usbName ?: return
+                else -> return
+            }
+            version = pendingAskVersion ?: activeSession?.version
+            chip = pendingAskChip ?: activeSession?.reportedChip
+            activateSessionLocked(usbName, id, version, chip)
+            latestSettings = latestSettings.copy(
+                firmwareByUsbName = latestSettings.firmwareByUsbName + (usbName to id.name),
+            )
+        }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            settings.update { old ->
+                old.copy(firmwareByUsbName = old.firmwareByUsbName + (usbName to id.name))
+            }
+        }
+    }
+
+    override fun perform(gesture: PlayGesture): Boolean {
+        synchronized(stateLock) {
+            val session = activeSession ?: return false
+            if (gesture === PlayGesture.LetGoOfEverything) {
+                val releaseBytes = heldNotes.releaseAllBytes(
+                    includeAllNotesOffCc = session.profile.id != FirmwareId.FOMNI,
+                )
+                // Reset GestureMidi's internal chord memory without double-sending note-offs.
+                session.gestureMidi.write(PlayGesture.PlayChord(null), NOOP_WRITES)
+                if (releaseBytes.isNotEmpty()) {
+                    sendGatedLocked(releaseBytes, clock())
+                }
+                return true
+            }
+
+            val gen = session.generation
+            val writes = object : MidiWrites {
+                override fun now(bytes: ByteArray) {
+                    sendGatedLocked(bytes, clock())
+                }
+
+                override fun after(ms: Long, bytes: ByteArray) {
+                    val copy = bytes.copyOf()
+                    scheduleAfter(ms) {
+                        synchronized(stateLock) {
+                            if (activeSession?.generation == gen) {
+                                sendGatedLocked(copy, clock())
+                            }
+                        }
+                    }
+                }
+            }
+            return session.gestureMidi.write(gesture, writes)
+        }
+    }
+
+    override fun driveClock(clock: BeatClock?) {
+        drivenClock = clock
+    }
+
+    private fun beginConnecting(usbName: String) {
+        val oldProbe: Job?
+        val gen: Long
+        val shouldNotify: Boolean
+        synchronized(stateLock) {
+            oldProbe = probeJob
+            shouldNotify = if (_state.value != LinkState.Unplugged) {
+                releaseSessionLocked(notifyListener = false)
+            } else {
+                false
+            }
+            gen = ++generationCounter
+            pendingAskUsbName = usbName
+            pendingAskVersion = null
+            pendingAskChip = null
+            _state.value = LinkState.Connecting(usbName)
+        }
+        oldProbe?.cancel()
+        if (shouldNotify) {
+            keyListener?.onReleaseAll()
+        }
+
+        val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val shortDeferred = CompletableDeferred<IdentityAnswer.Name>()
+            pendingShort.set(shortDeferred)
+            pendingFull.set(null)
+
+            val shortQuery = gate.admit(IdentityProtocol.shortQuery())
+            if (shortQuery == null || !transport.send(shortQuery)) {
+                synchronized(stateLock) {
+                    if (generationCounter == gen && started) {
+                        _state.value = LinkState.Failed("Could not talk to the FM-1 over USB.")
+                    }
+                }
+                return@launch
+            }
+
+            val shortAnswer = withTimeoutOrNull(shortTimeoutMs) { shortDeferred.await() }
+            pendingShort.set(null)
+            if (shortAnswer == null) {
+                synchronized(stateLock) {
+                    if (generationCounter == gen && started) {
+                        _state.value = LinkState.Failed("The FM-1 did not answer the identity check.")
+                    }
+                }
+                return@launch
+            }
+
+            var fullText: String? = null
+            var reportedChip = shortAnswer.chip
+            if (IdentityProtocol.shouldQueryFull(shortAnswer.text)) {
+                val fullDeferred = CompletableDeferred<IdentityAnswer.Name>()
+                pendingFull.set(fullDeferred)
+                val fullQuery = gate.admit(IdentityProtocol.fullQuery())
+                if (fullQuery != null && transport.send(fullQuery)) {
+                    val fullAnswer = withTimeoutOrNull(fullTimeoutMs) { fullDeferred.await() }
+                    if (fullAnswer != null) {
+                        fullText = fullAnswer.text
+                        if (fullAnswer.chip != null) reportedChip = fullAnswer.chip
+                    }
+                }
+                pendingFull.set(null)
+            }
+
+            synchronized(stateLock) {
+                if (generationCounter != gen || !started) return@synchronized
+                val remembered = latestSettings.firmwareByUsbName[usbName]
+                    ?.let { savedName -> FirmwareId.entries.firstOrNull { it.name == savedName } }
+                when (val match = findFirmware(usbName, shortAnswer.text, fullText, remembered)) {
+                    is Match.Found -> activateSessionLocked(usbName, match.id, match.version, reportedChip)
+                    is Match.Ask -> {
+                        pendingAskUsbName = usbName
+                        pendingAskVersion = null
+                        pendingAskChip = reportedChip
+                        _state.value = LinkState.AskWhichFirmware(usbName, match.choices)
+                    }
+                }
+            }
+        }
+        synchronized(stateLock) {
+            if (generationCounter == gen) probeJob = job
+        }
+    }
+
+    private fun activateSessionLocked(
+        usbName: String,
+        firmwareId: FirmwareId,
+        version: String?,
+        reportedChip: Int?,
+    ) {
+        val profile = Profiles.of(firmwareId)
+        val gen = ++generationCounter
+        heldNotes.clear()
+        echoFilter.reset()
+        echoFilter.fomniMode = firmwareId == FirmwareId.FOMNI
+        gate.screenReaderAllowed = profile.hasScreenReader
+        activeSession = Session(
+            generation = gen,
+            usbName = usbName,
+            profile = profile,
+            version = version,
+            reportedChip = reportedChip,
+            gestureMidi = gestureMidiFor(firmwareId),
+        )
+        pendingAskUsbName = null
+        pendingAskVersion = null
+        pendingAskChip = null
+
+        val (chipName, chipSource) = resolveChipBadge(reportedChip, latestSettings.flashChip)
+        _state.value = LinkState.Ready(
+            profile = profile,
+            version = version,
+            chip = chipName,
+            chipSource = chipSource,
+        )
+    }
+
+    private fun resolveChipBadge(reportedChip: Int?, savedChip: String): Pair<String, ChipSource> =
+        when (reportedChip) {
+            IdentityProtocol.CHIP_UC25HQ80 -> "UC25HQ80" to ChipSource.REPORTED
+            IdentityProtocol.CHIP_P25Q80 -> "P25Q80" to ChipSource.REPORTED
+            else -> savedChip to ChipSource.SET_BY_YOU
+        }
+
+    private fun sendGatedLocked(bytes: ByteArray, nanos: Long): Boolean {
+        val gated = gate.admit(bytes) ?: return false
+        heldNotes.recordBytes(bytes)
+        echoFilter.recordOutgoing(bytes, nanos)
+        return transport.send(gated, 0L)
+    }
+
+    private fun disconnectLocked() {
+        val shouldNotify: Boolean
+        synchronized(stateLock) {
+            pendingShort.getAndSet(null)?.cancel()
+            pendingFull.getAndSet(null)?.cancel()
+            probeJob?.cancel()
+            probeJob = null
+            shouldNotify = releaseSessionLocked(notifyListener = false)
+        }
+        if (shouldNotify) {
+            keyListener?.onReleaseAll()
+        }
+    }
+
+    private fun releaseSessionLocked(notifyListener: Boolean): Boolean {
+        val wasActive = _state.value != LinkState.Unplugged
+        activeSession = null
+        pendingAskUsbName = null
+        pendingAskVersion = null
+        pendingAskChip = null
+        ++generationCounter
+        heldNotes.clear()
+        echoFilter.reset()
+        echoFilter.fomniMode = false
+        gate.screenReaderAllowed = false
+        _state.value = LinkState.Unplugged
+        _readout.value = Fm1Readout()
+        _externalClock.value = null
+        if (notifyListener && wasActive) {
+            keyListener?.onReleaseAll()
+        }
+        return wasActive
+    }
+
+    private companion object {
+        val NOOP_WRITES = object : MidiWrites {
+            override fun now(bytes: ByteArray) = Unit
+            override fun after(ms: Long, bytes: ByteArray) = Unit
+        }
+    }
+}
