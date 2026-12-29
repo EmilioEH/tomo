@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what shows before Compose draws: the night background, and no title bar. The rest is in ui/theme. -->
+<resources>
+    <style name="Tomo" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
+    </style>
+</resources>

@@ -15,6 +15,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,6 +28,11 @@ class MainActivityTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
     private val app = ApplicationProvider.getApplicationContext<Application>()
+
+    @Test
+    fun androids_old_title_bar_does_not_cover_the_page() {
+        assertNull(compose.activity.actionBar)
+    }
 
     @Test
     fun asks_for_the_microphone_before_the_first_check() {
