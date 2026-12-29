@@ -45,7 +45,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 
 | Stage | Claude Duet | Status |
 |---|---|---|
-| 1. Check the cable | C1 to C4 | C1 done; C2 and C3 going in; C4 waits for A3 |
+| 1. Check the cable | C1 to C4 | C1 to C3 done; C4 (draft pull request) waits for A3 |
 | 2. Play | C5 to C8 | |
 | 3. Loop | C9 to C13 | |
 | 4. Shape the sound | C14 to C18 | |
