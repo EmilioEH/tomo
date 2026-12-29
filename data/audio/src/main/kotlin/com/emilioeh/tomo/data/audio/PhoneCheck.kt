@@ -7,6 +7,7 @@ import com.emilioeh.tomo.audio.check.findOnsets
 import com.emilioeh.tomo.audio.check.measureDelay
 import com.emilioeh.tomo.audio.check.renderTone
 import com.emilioeh.tomo.contracts.MidiCheck
+import com.emilioeh.tomo.contracts.OutputRoute
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -33,6 +34,9 @@ data class LongRunCheck(
     val wantedSeconds: Int,
     val outputDropouts: Int = 0,
     val outputDriftPpm: Double? = null,
+    /** Where the tone really came out, and why Tomo kept it silent if it did. */
+    val route: OutputRoute? = null,
+    val mutedReason: String? = null,
     /** Null when nothing could be recorded; the tone still played. */
     val listenedTo: CaptureOwner? = null,
     val inputDropouts: Int? = null,
@@ -50,16 +54,35 @@ data class PhoneCheckReport(
  * Measures what no page can tell us: how late, how steady and how whole the sound is on this phone.
  * Run one check at a time. [report] fills up as they go, so a check that is cancelled leaves what it has.
  */
+interface SoundCheck {
+    val report: StateFlow<PhoneCheckReport>
+
+    /** Plays 20 clicks and listens for them with the phone's own mic. Takes about 12 seconds. */
+    suspend fun speakerToMic()
+
+    /** Sends 20 test notes and finds them in the FM-1's own sound. Takes about 12 seconds. */
+    suspend fun notesToFm1(midi: MidiCheck)
+
+    /** Plays a quiet tone and, where it may, listens to [listenTo] at the same time. */
+    suspend fun longRun(listenTo: CaptureOwner, seconds: Int = 600)
+
+    /** Empties [report] before a fresh start. */
+    fun forget()
+}
+
 class PhoneCheck(
     private val host: AudioHost,
     private val thinking: CoroutineDispatcher = Dispatchers.Default,
     private val now: () -> Long = System::nanoTime,
-) {
+) : SoundCheck {
     private val _report = MutableStateFlow(PhoneCheckReport())
-    val report: StateFlow<PhoneCheckReport> = _report
+    override val report: StateFlow<PhoneCheckReport> = _report
 
-    /** Plays 20 clicks and listens for them with the phone's own mic. Takes about 12 seconds. */
-    suspend fun speakerToMic() {
+    override fun forget() {
+        _report.value = PhoneCheckReport()
+    }
+
+    override suspend fun speakerToMic() {
         _report.update { it.copy(speakerToMic = null) }
         val result = quietAfterwards {
             val clicks = ClickTrain()
@@ -84,8 +107,7 @@ class PhoneCheck(
         _report.update { it.copy(speakerToMic = result) }
     }
 
-    /** Sends 20 test notes and finds them in the FM-1's own sound. Takes about 12 seconds. */
-    suspend fun notesToFm1(midi: MidiCheck) {
+    override suspend fun notesToFm1(midi: MidiCheck) {
         _report.update { it.copy(noteToFm1Sound = null) }
         val result = quietAfterwards {
             val recording = Recording(seconds = 15)
@@ -115,8 +137,7 @@ class PhoneCheck(
         _report.update { it.copy(noteToFm1Sound = result) }
     }
 
-    /** Plays a quiet tone and, where it may, listens to [listenTo] at the same time. */
-    suspend fun longRun(listenTo: CaptureOwner, seconds: Int = 600) {
+    override suspend fun longRun(listenTo: CaptureOwner, seconds: Int) {
         _report.update { it.copy(longRun = LongRunCheck(0, seconds)) }
         quietAfterwards {
             val steady = SteadyListener(now)
@@ -134,6 +155,8 @@ class PhoneCheck(
                             wantedSeconds = seconds,
                             outputDropouts = status.outputDropouts,
                             outputDriftPpm = tone.driftPpm,
+                            route = status.route,
+                            mutedReason = status.mutedReason,
                             listenedTo = listenTo.takeIf { listening },
                             inputDropouts = steady.dropouts.takeIf { listening },
                             inputDriftPpm = steady.driftPpm.takeIf { listening },
