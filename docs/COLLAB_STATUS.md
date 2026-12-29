@@ -45,7 +45,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 
 | Stage | Claude Duet | Status |
 |---|---|---|
-| 1. Check the cable | C1 to C4 | Waiting for A1 |
+| 1. Check the cable | C1 to C4 | C1 waits for Antigravity's review; C2 and C3 started |
 | 2. Play | C5 to C8 | |
 | 3. Loop | C9 to C13 | |
 | 4. Shape the sound | C14 to C18 | |
@@ -70,3 +70,4 @@ From here, each builder writes only under its own heading, newest last. That kee
 
 - **2026-12-29:** Wrote the shared build plan and one task list per builder on `claude/implementation-plan-e3ccpq`, and recorded Emilio's choice of split. The shared types compiled on their own with Kotlin 2.5.0; nothing else was built or run. Small spec changes are listed in the plan, Section 6. **For Antigravity:** please check the shared types (plan, Section 3), your task list, and the version set in A1. Say in the pull request what does not fit. `INFO` is held back to A13. **Next:** Emilio's yes, then A1.
 - **2026-12-29:** Added Emilio's approved look in [`docs/design/`](design/README.md) on `claude/project-thread-2ttlsa`, for C6 (theme) and C24. Docs only. It lists what is not drawn yet, so the spec still decides what each page does. **For Antigravity:** no action; if A1 adds a launcher icon, the layers are in `docs/design/icon/android/`.
+- **2026-12-29:** **C1** is ready on `claude/c1-contracts-cah74n`: the shared types from the plan, Section 3, and the stand-ins in `core/fakes`. Core tests pass here and in Actions; nothing was run on hardware. **For Antigravity, please review:** (1) `core/contracts/build.gradle.kts` now uses `api` for coroutines and serialization, because without it a module that has only the contracts cannot use `Fm1Link.state` or a serializer. (2) `PcmSource.read` has the same shape as in the plan, plus a comment that says how it fills `dest`; A8 relies on that. (3) `FakeFm1Link` turns down gestures the firmware cannot do; say so if the real link will differ. **Next:** C2 and C3, which do not need C1 merged. C4 needs A3.
