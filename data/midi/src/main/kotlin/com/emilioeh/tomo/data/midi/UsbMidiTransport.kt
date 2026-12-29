@@ -13,6 +13,7 @@ import com.emilioeh.tomo.midi.Inbox
 import com.emilioeh.tomo.midi.MidiParser
 import com.emilioeh.tomo.midi.MidiSink
 import com.emilioeh.tomo.midi.MidiTransport
+import com.emilioeh.tomo.midi.SendTail
 import com.emilioeh.tomo.midi.UsbMidiDevice
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -64,6 +65,7 @@ class UsbMidiTransport(context: Context) : MidiTransport {
     private var opening: Boolean = false
 
     private val sendLock = Any()
+    private val tail = SendTail()
 
     private val parserSink = object : MidiSink {
         override fun onShort(status: Int, data1: Int, data2: Int, nanos: Long) {
@@ -135,8 +137,10 @@ class UsbMidiTransport(context: Context) : MidiTransport {
         }
     }
 
+    /** Lets everything that was sent reach the FM-1, then lets go of it. Blocks for up to half a second. */
     fun stop() {
         if (!started.compareAndSet(true, false)) return
+        if (activeInputPort != null) tail.waitUntilOut()
         midiManager?.unregisterDeviceCallback(deviceCallback)
         running.set(false)
         inbox.wakeUp()
@@ -154,6 +158,7 @@ class UsbMidiTransport(context: Context) : MidiTransport {
             val port = activeInputPort ?: return false
             try {
                 port.send(bytes, 0, bytes.size, atNanos)
+                tail.sent(atNanos)
                 true
             } catch (_: IOException) {
                 false
@@ -255,6 +260,7 @@ class UsbMidiTransport(context: Context) : MidiTransport {
         }
         opening = false
         portOpenMs = null
+        tail.forget()
         runCatching { output?.disconnect(receiver) }
         runCatching { output?.close() }
         runCatching { input?.close() }

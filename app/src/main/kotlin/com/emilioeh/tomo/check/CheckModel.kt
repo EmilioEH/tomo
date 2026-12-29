@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class CheckStep { READY, CLICKS, TONE, FINDING_FM1, NOTES, LISTENING_TO_FM1 }
 
@@ -53,6 +55,8 @@ class CheckModel(
     facts: PhoneFacts,
     /** True while a check runs, so the sound goes on when Tomo is not on screen. */
     private val keepAwake: (Boolean) -> Unit,
+    /** Only one side at a time can talk to the FM-1. Returns when playing can have it back. */
+    private val letGoOfFm1: suspend () -> Unit,
 ) {
     private val _state = MutableStateFlow(CheckState(facts))
     val state: StateFlow<CheckState> = _state
@@ -70,13 +74,21 @@ class CheckModel(
     }
 
     fun checkFm1() = run {
+        try {
+            lookAndListen()
+        } finally {
+            withContext(NonCancellable) { letGoOfFm1() } // also when he stops halfway
+        }
+    }
+
+    private suspend fun lookAndListen() {
         fm1Side.forget()
         _state.update { it.copy(midi = null, fm1 = PhoneCheckReport(), fm1NotFound = false) }
         step(CheckStep.FINDING_FM1)
         val found = findFm1()
         if (found.usbName == null) {
             _state.update { it.copy(fm1NotFound = true) }
-            return@run
+            return
         }
         _state.update { it.copy(midi = found) }
         following(fm1Side, { state, report -> state.copy(fm1 = report) }) {

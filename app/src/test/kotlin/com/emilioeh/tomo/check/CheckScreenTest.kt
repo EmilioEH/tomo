@@ -103,11 +103,10 @@ class CheckScreenTest {
     @Test
     fun normal_playing_is_shown_and_can_be_shared() {
         compose.setContent {
-            TomoTheme { CheckScreen(fresh.copy(played = PlayedSoFar(seconds = 750, gaps = 2)), {}, null, {}, { pressed += "share" }, onBack = { pressed += "back" }) }
+            TomoTheme { CheckScreen(fresh.copy(played = PlayedSoFar(seconds = 750, gaps = 2)), {}, {}, {}, { pressed += "share" }, onBack = { pressed += "back" }) }
         }
         compose.onNodeWithText("Played since you opened Tomo").assertTextContains("12 minutes")
         compose.onNodeWithText("Gaps in the sound").assertTextContains("2")
-        compose.onNodeWithText("Check FM-1").assertDoesNotExist()
         compose.onNodeWithText("Share results").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Back to playing").performScrollTo().performClick()
         assertEquals(listOf("share", "back"), pressed)

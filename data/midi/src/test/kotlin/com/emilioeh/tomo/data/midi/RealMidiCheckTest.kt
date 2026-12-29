@@ -185,4 +185,48 @@ class RealMidiCheckTest {
         assertEquals(2, transport.sent.size)
         assertContentEquals(byteArrayOf(0x80.toByte(), 60, 0), transport.sent[1].first)
     }
+
+    @Test
+    fun close_lets_go_of_the_fm1_and_the_next_check_starts_again() = runTest {
+        val log = mutableListOf<String>()
+        val check = RealMidiCheck(
+            transport = ScriptedTransport(UsbMidiDevice("Melodee FM-1")) { bytes, _ ->
+                if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_91061")
+                true
+            },
+            ensureStarted = { log += "start" },
+            stopTransport = { log += "stop" },
+            clock = { 0L },
+            delayMs = {},
+            jitterSampleCount = 0,
+        )
+        check.run()
+        check.close()
+        assertEquals(listOf("start", "stop"), log)
+
+        assertEquals("FM-1_91061", check.run().shortIdentity)
+        assertEquals(listOf("start", "stop", "start"), log)
+    }
+
+    @Test
+    fun close_ends_a_test_note_that_still_sounds() {
+        val order = mutableListOf<String>()
+        val scheduled = mutableListOf<() -> Unit>()
+        val transport = ScriptedTransport(UsbMidiDevice("Melodee FM-1")) { bytes, _ ->
+            order += if (bytes[0] == 0x80.toByte()) "note off" else "note on"
+            true
+        }
+        val check = RealMidiCheck(
+            transport = transport,
+            stopTransport = { order += "stop" },
+            scheduleNoteOff = { _, action -> scheduled += action },
+        )
+        check.playTestNote(atNanos = 0L)
+        check.close()
+        assertEquals(listOf("note on", "note off", "stop"), order)
+
+        // The late note-off finds the note already ended.
+        scheduled.single().invoke()
+        assertEquals(listOf("note on", "note off", "stop"), order)
+    }
 }
