@@ -11,6 +11,7 @@ import java.nio.ShortBuffer
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -51,8 +52,8 @@ class FactoriesTest {
         assertTrue(storage.sessions.delete("s1").isSuccess)
         assertEquals(emptyList(), storage.sessions.sessions.first())
 
-        // Robolectric has no MediaStore, so this only shows that a refusal is a plain failure.
-        assertTrue(storage.exporter.export("mix", tone).isFailure)
+        // What it writes is in RealWavExporterTest and MediaStoreShelfTest.
+        assertIs<RealWavExporter>(storage.exporter)
     }
 
     private fun readAll(source: PcmSource): ShortArray {
