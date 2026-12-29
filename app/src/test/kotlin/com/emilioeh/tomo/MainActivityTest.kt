@@ -2,6 +2,7 @@ package com.emilioeh.tomo
 
 import android.Manifest
 import android.content.Intent
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -137,7 +138,10 @@ class MainActivityTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Back to playing").performScrollTo().performClick()
 
-        compose.waitUntil(5_000) { app.fm1.state.value is LinkState.Ready }
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle() // letting go happens on another thread and then comes back here
+            app.fm1.state.value is LinkState.Ready
+        }
         assertEquals("check lets go", app.sound[app.sound.lastIndex - 1])
         assertEquals("sound on", app.sound.last())
         compose.onNodeWithContentDescription("Kick").assertIsDisplayed()
