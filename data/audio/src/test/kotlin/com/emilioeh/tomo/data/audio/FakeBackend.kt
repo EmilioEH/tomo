@@ -11,6 +11,8 @@ internal class FakeBackend : AudioBackend {
     var inputs = mutableMapOf<CaptureOwner, OpenInput>()
     val outputs = mutableListOf<FakeOutput>()
     var route: OutputRoute? = OutputRoute.SPEAKER
+    var there = setOf(OutputRoute.SPEAKER)
+    var asked: OutputRoute? = null
     private var onLost: () -> Unit = {}
 
     val output get() = outputs.last()
@@ -18,7 +20,13 @@ internal class FakeBackend : AudioBackend {
     override fun mayRecord() = permission
     override fun takeFocus(onLost: () -> Unit) = focusFree.also { this.onLost = onLost }
     override fun giveUpFocus() = Unit
-    override fun openOutput(wanted: OutputRoute) = if (outputWorks) FakeOutput(this).also { outputs += it } else null
+    override fun openOutput(wanted: OutputRoute): FakeOutput? {
+        asked = wanted
+        if (!outputWorks) return null
+        if (wanted in there) route = wanted
+        return FakeOutput(this).also { outputs += it }
+    }
+    override fun outputs() = there
     override fun openInput(owner: CaptureOwner) = inputs[owner] ?: OpenInput.NotThere
 
     fun someoneCalls() = onLost()

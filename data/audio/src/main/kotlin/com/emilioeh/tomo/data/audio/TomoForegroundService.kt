@@ -25,6 +25,15 @@ class TomoForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val mayRecord = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val playing = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        val sharing = onSharing
+        onSharing = null
+        if (sharing != null) {
+            // Android wants this type before Tomo may touch the other app's sound.
+            val allowed = goForeground(playing or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            if (allowed) _running.value = true
+            sharing(allowed)
+            if (allowed) return START_NOT_STICKY
+        }
         val on = (mayRecord && goForeground(playing or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)) || goForeground(playing)
         _running.value = on
         if (!on || !wanted) stopSelf()
@@ -75,6 +84,7 @@ class TomoForegroundService : Service() {
         val running: StateFlow<Boolean> = _running
 
         private var wanted = false
+        private var onSharing: ((Boolean) -> Unit)? = null
 
         /** Called when he swipes Tomo away. End the sound here. */
         var onSwipedAway: () -> Unit = {}
@@ -86,6 +96,15 @@ class TomoForegroundService : Service() {
             true
         } catch (_: ForegroundServiceStartNotAllowedException) {
             false
+        }
+
+        /** Once he allowed it to listen to another app. [then] is told whether Android went along. Main thread. */
+        fun share(context: Context, then: (Boolean) -> Unit) {
+            onSharing = then
+            if (!start(context)) {
+                onSharing = null
+                then(false)
+            }
         }
 
         /**

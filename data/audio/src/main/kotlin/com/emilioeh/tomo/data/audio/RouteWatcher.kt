@@ -40,7 +40,10 @@ internal class RouteWatcher(private val audio: AudioManager, handler: Handler, o
     }
 
     fun output(route: OutputRoute): AudioDeviceInfo? =
-        audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { routeOf(it.type, it.productName.toString()) == route }
+        audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in CHOICES && routeOf(it.type, it.productName.toString()) == route }
+
+    fun outputs(): Set<OutputRoute> =
+        audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter { it.type in CHOICES }.mapTo(mutableSetOf(OutputRoute.SPEAKER)) { routeOf(it.type, it.productName.toString()) }
 
     /** The FM-1 by name, or else any USB sound that is not a headset: a firmware we have not met yet. */
     fun fm1Input(): AudioDeviceInfo? {
@@ -51,4 +54,13 @@ internal class RouteWatcher(private val audio: AudioManager, handler: Handler, o
 
     fun phoneMic(): AudioDeviceInfo? =
         audio.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+
+    private companion object {
+        /** Android also lists the earpiece, the phone line and the like. Nobody plays music through those. */
+        val CHOICES = setOf(
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        )
+    }
 }

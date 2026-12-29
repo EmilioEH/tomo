@@ -14,6 +14,9 @@ internal interface AudioBackend {
     fun takeFocus(onLost: () -> Unit): Boolean
     fun giveUpFocus()
     fun openOutput(wanted: OutputRoute): OutputPort?
+
+    /** What is there to play through now. */
+    fun outputs(): Set<OutputRoute>
     fun openInput(owner: CaptureOwner): OpenInput
 }
 

@@ -22,6 +22,9 @@ interface AudioHost {
     /** Starts the sound, or starts it again after [HostStatus.stoppedReason]. */
     fun start(render: RenderCall)
 
+    /** Where the sound should go. When that disappears, see [HostStatus.lostOutput]. */
+    fun useOutput(route: OutputRoute)
+
     /** Ends sound in and out. */
     fun stop()
 
@@ -37,6 +40,12 @@ interface AudioHost {
 
 data class HostStatus(
     val running: Boolean = false,
+    /** Where he wants it. */
+    val wanted: OutputRoute = OutputRoute.SPEAKER,
+    /** What is there to choose from. */
+    val outputs: Set<OutputRoute> = setOf(OutputRoute.SPEAKER),
+    /** What he wanted is gone. Tomo stays silent until [AudioHost.useOutput], so that nothing blasts out loud. */
+    val lostOutput: OutputRoute? = null,
     /** Where Android really sends the sound. Null until it says. */
     val route: OutputRoute? = null,
     val outputRate: Int = 48_000,
