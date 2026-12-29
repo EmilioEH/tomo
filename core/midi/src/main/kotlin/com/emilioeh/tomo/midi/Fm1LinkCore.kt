@@ -12,6 +12,7 @@ import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.SettingsStore
 import com.emilioeh.tomo.contracts.TomoSettings
 import com.emilioeh.tomo.profiles.GestureMidi
+import com.emilioeh.tomo.profiles.KEY_LIGHTS
 import com.emilioeh.tomo.profiles.Match
 import com.emilioeh.tomo.profiles.MidiWrites
 import com.emilioeh.tomo.profiles.Profiles
@@ -56,14 +57,18 @@ class Fm1LinkCore(
         val version: String?,
         val reportedChip: Int?,
         val gestureMidi: GestureMidi,
+        val words: MidiWords,
         val knobs: KnobThinner,
         val board: ReadoutBoard,
-    )
+    ) {
+        fun isKeyLight(channel: Int, note: Int) = profile.hasKeyLights && channel == 1 && note < KEY_LIGHTS
+    }
 
     private val stateLock = Any()
     private val echoFilter = EchoFilter()
     private val heldNotes = HeldNotes()
     private val screenReader = ScreenReader()
+    private val clockFollower = ClockFollower { _externalClock.value = it }
     private val clockSender = ClockSender(gate) { msg, atNanos -> transport.send(msg, atNanos) }
 
     private val _state = MutableStateFlow<LinkState>(LinkState.Unplugged)
@@ -75,8 +80,12 @@ class Fm1LinkCore(
     private val _externalClock = MutableStateFlow<BeatClock?>(null)
     override val externalClock: StateFlow<BeatClock?> = _externalClock
 
-    @Volatile
-    override var keyListener: Fm1KeyListener? = null
+    private val keyEvents = KeyEvents()
+    override var keyListener: Fm1KeyListener?
+        get() = keyEvents.listener
+        set(value) {
+            keyEvents.listener = value
+        }
 
     @Volatile
     var drivenClock: BeatClock? = null
@@ -91,6 +100,9 @@ class Fm1LinkCore(
     private var started = false
     private var generationCounter = 0L
     private var activeSession: Session? = null
+
+    /** Note-offs for notes that were on when the cable came out. The FM-1 has a battery and may still ring. */
+    private var leftRinging: Pair<FirmwareId, ByteArray>? = null
     private var pendingAskUsbName: String? = null
     private var pendingAskVersion: String? = null
     private var pendingAskChip: Int? = null
@@ -99,12 +111,22 @@ class Fm1LinkCore(
     private var probeJob: Job? = null
     private var clockJob: Job? = null
     private var helloJob: Job? = null
+    private var tickWatchJob: Job? = null
 
     private val midiSink = object : MidiSink {
         override fun onShort(status: Int, data1: Int, data2: Int, nanos: Long) {
             if (status == 0xF8 || status == 0xFA || status == 0xFB || status == 0xFC || status == 0xF2) {
                 val forward = synchronized(stateLock) {
-                    activeSession != null && !clockSender.isLeading
+                    val follows = activeSession != null && !clockSender.isLeading
+                    if (follows) {
+                        clockFollower.onMessage(status, data1, data2, nanos)
+                        if (clockFollower.isRunning) watchTicksLocked()
+                        activeSession?.let { session ->
+                            val words = session.words.of(status, data1, data2)
+                            if (words != null) updateReadoutLocked(session) { it.copy(lastIn = words) }
+                        }
+                    }
+                    follows
                 }
                 if (forward) {
                     onIncomingClockMessage?.invoke(status, data1, data2, nanos)
@@ -116,7 +138,7 @@ class Fm1LinkCore(
                 val session = activeSession ?: return@synchronized false
                 val isNews = echoFilter.shouldAcceptIncoming(status, data1, data2, nanos)
                 if (isNews) {
-                    val words = shortWords(status, data1, data2)
+                    val words = session.words.of(status, data1, data2)
                     updateReadoutLocked(session) { if (words == null) it else it.copy(lastIn = words) }
                 }
                 isNews
@@ -126,9 +148,9 @@ class Fm1LinkCore(
             val type = status and 0xF0
             val channel = (status and 0x0F) + 1
             if (type == 0x90 && data2 > 0) {
-                keyListener?.onNote(channel, data1, data2, nanos)
+                keyEvents.onNote(channel, data1, data2, nanos)
             } else if (type == 0x80 || (type == 0x90 && data2 == 0)) {
-                keyListener?.onNote(channel, data1, 0, nanos)
+                keyEvents.onNote(channel, data1, 0, nanos)
             }
         }
 
@@ -164,7 +186,7 @@ class Fm1LinkCore(
                 activeSession != null
             }
             if (shouldRelease) {
-                keyListener?.onReleaseAll()
+                keyEvents.releaseAll()
             }
         }
     }
@@ -177,7 +199,10 @@ class Fm1LinkCore(
         }
         startTransport()
         settingsJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            settings.settings.collect { latestSettings = it }
+            settings.settings.collect {
+                latestSettings = it
+                synchronized(stateLock) { pickSampleKeysChannelLocked() }
+            }
         }
         usbJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             transport.connected.collect { device ->
@@ -188,6 +213,12 @@ class Fm1LinkCore(
                 }
             }
         }
+    }
+
+    /** FoMni-1's strings always come on Channel 1; its other channels are the chord and the bass. */
+    private fun pickSampleKeysChannelLocked() {
+        val isFomni = activeSession?.profile?.id == FirmwareId.FOMNI
+        keyEvents.channel = if (isFomni) 1 else latestSettings.sampleKeysChannel.coerceIn(1, 16)
     }
 
     override fun stop() {
@@ -210,7 +241,7 @@ class Fm1LinkCore(
         }
         jobs.forEach { it?.cancel() }
         if (shouldNotify) {
-            keyListener?.onReleaseAll()
+            keyEvents.releaseAll()
         }
         transport.sink = null
         stopTransport()
@@ -248,6 +279,7 @@ class Fm1LinkCore(
             if (gesture === PlayGesture.LetGoOfEverything) {
                 val releaseBytes = heldNotes.releaseAllBytes(
                     includeAllNotesOffCc = session.profile.id != FirmwareId.FOMNI,
+                    keep = { channel, note -> session.isKeyLight(channel, note) },
                 )
                 // Reset GestureMidi's internal chord memory without double-sending note-offs.
                 session.gestureMidi.write(PlayGesture.PlayChord(null), NOOP_WRITES)
@@ -284,11 +316,26 @@ class Fm1LinkCore(
     override fun driveClock(clock: BeatClock?) {
         synchronized(stateLock) {
             drivenClock = clock
-            if (clock != null) {
-                _externalClock.value = null
-            }
+            if (clock != null) clockFollower.reset()
             clockSender.setClock(clock, this.clock())
             syncClockPumpLocked()
+        }
+    }
+
+    /** Notices when the FM-1's ticks stop coming without a word. */
+    private fun watchTicksLocked() {
+        if (tickWatchJob?.isActive == true) return
+        tickWatchJob = scope.launch {
+            while (isActive) {
+                delay(TICK_WATCH_MS)
+                synchronized(stateLock) {
+                    clockFollower.checkStillTicking(this@Fm1LinkCore.clock())
+                    if (!clockFollower.isRunning) {
+                        tickWatchJob = null
+                        return@launch
+                    }
+                }
+            }
         }
     }
 
@@ -330,7 +377,7 @@ class Fm1LinkCore(
         }
         oldProbe?.cancel()
         if (shouldNotify) {
-            keyListener?.onReleaseAll()
+            keyEvents.releaseAll()
         }
 
         val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -416,6 +463,7 @@ class Fm1LinkCore(
             version = version,
             reportedChip = reportedChip,
             gestureMidi = gestureMidiFor(firmwareId),
+            words = MidiWords(firmwareId),
             knobs = KnobThinner(
                 send = { sendGatedLocked(it, clock()) },
                 callMeIn = { delayMs, action -> laterInSession(gen, delayMs, action) },
@@ -426,6 +474,7 @@ class Fm1LinkCore(
             ),
         )
         _readout.value = Fm1Readout()
+        pickSampleKeysChannelLocked()
         pendingAskUsbName = null
         pendingAskVersion = null
         pendingAskChip = null
@@ -442,6 +491,17 @@ class Fm1LinkCore(
         }
         syncClockPumpLocked()
         if (profile.hasScreenReader) startListeningToScreenLocked(gen)
+        leftRinging?.let { (id, noteOffs) -> if (id == firmwareId) sendGatedLocked(noteOffs, clock()) }
+        leftRinging = null
+        if (profile.hasKeyLights) {
+            // Lights left on when the cable came out last time. An "off" makes no sound.
+            val allOff = ByteArray(KEY_LIGHTS * 3)
+            for (key in 0 until KEY_LIGHTS) {
+                allOff[key * 3] = 0x90.toByte()
+                allOff[key * 3 + 1] = key.toByte()
+            }
+            sendGatedLocked(allOff, clock())
+        }
     }
 
     private fun startListeningToScreenLocked(generation: Long) {
@@ -477,14 +537,11 @@ class Fm1LinkCore(
         session.board.change(now) { edit(it).copy(text = text, chord = chord) }
     }
 
-    /** The chord from keys held on the FM-1 and in Tomo together. Drums have no pitch. */
+    /** The chord from keys held on the FM-1 and in Tomo together. */
     private fun chordLocked(session: Session): String? {
-        // On FoMni-1 only Channel 2 is the chord: 1 and 3 are strings and bass, and Tomo's Channel 3 is keys, not notes.
-        val isFomni = session.profile.id == FirmwareId.FOMNI
         val notes = HashSet<Int>()
         val add = { channel: Int, note: Int ->
-            val hasPitch = if (isFomni) channel == 2 else channel != DRUM_CHANNEL
-            if (hasPitch) notes += note
+            if (session.words.hasPitch(channel, note)) notes += note
         }
         echoFilter.forEachSounding(add)
         heldNotes.forEach(add)
@@ -504,7 +561,7 @@ class Fm1LinkCore(
         echoFilter.recordOutgoing(bytes, nanos)
         val sent = transport.send(gated, 0L)
         activeSession?.let { session ->
-            val words = midiWords(bytes)
+            val words = session.words.of(bytes)
             updateReadoutLocked(session) { if (words == null) it else it.copy(lastOut = words) }
         }
         return sent
@@ -517,10 +574,14 @@ class Fm1LinkCore(
             pendingFull.getAndSet(null)?.cancel()
             probeJob?.cancel()
             probeJob = null
+            activeSession?.takeIf { heldNotes.count() > 0 }?.let { session ->
+                val id = session.profile.id
+                leftRinging = id to heldNotes.releaseAllBytes(includeAllNotesOffCc = id != FirmwareId.FOMNI)
+            }
             shouldNotify = releaseSessionLocked(notifyListener = false)
         }
         if (shouldNotify) {
-            keyListener?.onReleaseAll()
+            keyEvents.releaseAll()
         }
     }
 
@@ -552,15 +613,17 @@ class Fm1LinkCore(
         gate.screenReaderAllowed = false
         _state.value = LinkState.Unplugged
         _readout.value = Fm1Readout()
-        _externalClock.value = null
+        clockFollower.reset()
+        tickWatchJob?.cancel()
+        tickWatchJob = null
         if (notifyListener && wasActive) {
-            keyListener?.onReleaseAll()
+            keyEvents.releaseAll()
         }
         return wasActive
     }
 
     private companion object {
-        const val DRUM_CHANNEL = 10
+        const val TICK_WATCH_MS = 250L
 
         val NOOP_WRITES = object : MidiWrites {
             override fun now(bytes: ByteArray) = Unit

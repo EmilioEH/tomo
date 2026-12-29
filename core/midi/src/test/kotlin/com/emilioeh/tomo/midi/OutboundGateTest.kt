@@ -127,10 +127,26 @@ class OutboundGateTest {
             0x52, 0x53, 0x7D, 0x7E, 0x7F, 0x90.toByte(), 0x3C, 0x64,
         )
 
+        // Real messages, good and forbidden ones, to be bent a little or run together.
+        val real = (allowWithSr.map { it.toByteArray() } + listOf(
+            "F0 22 24 35 7F F7", "F0 22 24 35 7D F7", "F0 7D 46 4C 01 F7", "F0 7D 46 4C 10 00 F7", "90 3C 64", "B0 4A 7F",
+        ).map(::hex)).toTypedArray()
+
+        // Before a 1.0 build: TOMO_GATE_ROUNDS=10000000 (plan, A15).
+        val rounds = System.getenv("TOMO_GATE_ROUNDS")?.toInt() ?: 1_000_000
+        println("gate_random_bytes_never_leak: $rounds rounds")
         val buf = ByteArray(16)
-        repeat(1_000_000) { iter ->
-            val srAllowed = iter >= 500_000
-            if (iter == 500_000) gate.screenReaderAllowed = true
+        repeat(rounds) { iter ->
+            val srAllowed = iter >= rounds / 2
+            if (iter == rounds / 2) gate.screenReaderAllowed = true
+            val allowed = if (srAllowed) allowWithSr else allowNoSr
+            if (iter % 4 == 3) {
+                val bent = real[rng.nextInt(real.size)] + if (rng.nextBoolean()) real[rng.nextInt(real.size)] else ByteArray(0)
+                if (rng.nextInt(4) > 0) bent[rng.nextInt(bent.size)] = rng.nextInt(256).toByte()
+                gate.admit(if (rng.nextInt(4) == 0) bent.copyOf(rng.nextInt(1, bent.size)) else bent)
+                    ?.let { verifyNoUnlistedSysEx(it.copyBytes(), allowed) }
+                return@repeat
+            }
             val len = 1 + (iter % 16)
             val input = if (len == buf.size) buf else ByteArray(len)
             if ((iter and 1) == 0) {
@@ -139,7 +155,6 @@ class OutboundGateTest {
                 for (j in 0 until len) input[j] = biased[rng.nextInt(biased.size)]
             }
             val admitted = gate.admit(input) ?: return@repeat
-            val allowed = if (srAllowed) allowWithSr else allowNoSr
             verifyNoUnlistedSysEx(admitted.copyBytes(), allowed)
         }
     }

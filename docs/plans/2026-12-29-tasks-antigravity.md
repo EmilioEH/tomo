@@ -236,22 +236,22 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 **Files:** `core/midi/ClockFollower.kt`, test; fills `externalClock`.
 
 **Tests** (120 BPM, 24 ticks a beat):
-- [ ] `ticks_alone_never_run`: 10 s of `F8` gives `bpm` 120 within 0.1 and `running = false`. This is Melodee standing still.
-- [ ] `start_then_first_tick_is_bar_one`: `barOneNanos` is the time of the first `F8` after `FA`.
-- [ ] `song_position_and_continue`: `F2` at 20 sixteenths, then `FB`. `barOneNanos` is 2.5 s before the next tick.
-- [ ] `stop_keeps_position_for_continue`.
-- [ ] `jitter_is_smoothed`: ticks shaken by up to 3 ms move `bpm` by less than 0.2.
-- [ ] `real_tempo_change_is_followed_within_2_beats`: 120 to 140.
-- [ ] `ticks_stop_for_1_second`: `running = false`. A missing tick alone does not stop it.
+- [x] `ticks_alone_never_run`: 10 s of `F8` gives `bpm` 120 within 0.1 and `running = false`. This is Melodee standing still.
+- [x] `start_then_first_tick_is_bar_one`: `barOneNanos` is the time of the first `F8` after `FA`.
+- [x] `song_position_and_continue`: `F2` at 20 sixteenths, then `FB`. `barOneNanos` is 2.5 s before the next tick.
+- [x] `stop_keeps_position_for_continue`.
+- [x] `jitter_is_smoothed`: ticks shaken by up to 3 ms move `bpm` by less than 0.2.
+- [x] `real_tempo_change_is_followed_within_2_beats`: 120 to 140.
+- [x] `ticks_stop_for_1_second`: `running = false`. A missing tick alone does not stop it.
 
 ### A13. The other firmwares
 
 **Files:** LOOM-8 and Stock V16 `GestureMidi`; the rest of the profile text; tests. `INFO` is its own pull request.
 
 **Tests:**
-- [ ] `loom_throws_and_scenes`: `Throw(72,true)` is `9A 48 64`; scene 7 is `CA 07`; page knobs use CC 113 to 116.
-- [ ] `v16_key_lights`: `KeyLight(26,true)` is `90 1A 64`, off is velocity 0, and none is left on after unplug or stop.
-- [ ] `loom_audio_tip` says to pick Stereo; `sloop_old_version_note` shows when the version is unknown.
+- [x] `loom_throws_and_scenes`: `Throw(72,true)` is `9A 48 64`; scene 7 is `CA 07`; page knobs use CC 113 to 116.
+- [x] `v16_key_lights`: `KeyLight(26,true)` is `90 1A 64`, off is velocity 0, and none is left on after unplug or stop.
+- [x] `loom_audio_tip` says to pick Stereo; `sloop_old_version_note` shows when the version is unknown.
 - [ ] **`INFO`, only on Emilio's yes:** quote from SLOOP, ORBIT and Felucca source that `F0 7D 46 4C 01 F7` only reads. Admit exactly those bytes, only after `FM-1_900`. `gate_drops_editor_commands` keeps passing for the other 127. Without his yes, or without that proof, asking once stays.
 
 ### A14. FM-1 keys for the sampler
@@ -259,10 +259,10 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 **Files:** `core/midi/KeyEvents.kt`, test.
 
 **Tests:**
-- [ ] `only_the_chosen_channel`: Channel 1 by default. Chord, bass and drum channels never reach the listener.
-- [ ] `fomni_strum_events`: a real strum from the FM-1 arrives; Tomo's own ribbon echo does not.
-- [ ] `key_to_listener_under_2_ms` on the JVM with the parser running at full speed.
-- [ ] `unplug_or_disarm_releases`.
+- [x] `only_the_chosen_channel`: Channel 1 by default. Chord, bass and drum channels never reach the listener.
+- [x] `fomni_strum_events`: a real strum from the FM-1 arrives; Tomo's own ribbon echo does not.
+- [x] `key_to_listener_under_2_ms` on the JVM with the parser running at full speed.
+- [x] `unplug_or_disarm_releases`.
 
 ---
 
@@ -272,6 +272,6 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 
 **Files:** `docs/hardware/firmware-table.md`, fixes in owned folders.
 
-- [ ] `one_hour_soak`: scripted FM-1 with plug and unplug every 30 s, clock and notes at full speed. No stuck note, no growing memory.
-- [ ] Table of each firmware: tried on a real FM-1, or only checked against source. Never mark the second as the first.
-- [ ] Re-run A2's random-bytes test at 10,000,000 before the 1.0 build.
+- [x] `one_hour_soak`: scripted FM-1 with plug and unplug every 30 s, clock and notes at full speed. No stuck note, no growing memory.
+- [x] Table of each firmware: tried on a real FM-1, or only checked against source. Never mark the second as the first.
+- [x] Re-run A2's random-bytes test at 10,000,000 before the 1.0 build. *(Done on 2026-12-29 with `TOMO_GATE_ROUNDS=10000000`; run it again on the code that becomes 1.0.)*

@@ -188,6 +188,8 @@ class Fm1LinkCoreTest {
         transport.sent.clear()
         transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
         runCurrent()
+        // The FM-1 has a battery, so the chord may still ring there: that is the first thing to end.
+        assertContentEquals(hex("80 30 00 80 34 00 80 37 00 B0 7B 00"), transport.sent.last())
         assertTrue(link.perform(PlayGesture.LetGoOfEverything))
         assertContentEquals(hex("B0 7B 00"), transport.sent.last())
     }
@@ -607,4 +609,88 @@ class Fm1LinkCoreTest {
 
         link.stop()
     }
+
+    @Test
+    fun no_key_light_is_left_on() = runTest(UnconfinedTestDispatcher()) {
+        val transport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_016")
+            true
+        }
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, _ -> },
+            scope = backgroundScope,
+        )
+        link.start()
+        transport.deviceFlow.value = UsbMidiDevice("FM-1")
+        advanceTimeBy(501L)
+        runCurrent()
+        assertEquals(FirmwareId.STOCK_V16, assertIs<LinkState.Ready>(link.state.value).profile.id)
+
+        // Letting go of the music leaves the lights alone.
+        listOf(0, 4, 7).forEach { assertTrue(link.perform(PlayGesture.KeyLight(it, true))) }
+        link.perform(PlayGesture.Pad(60, 100))
+        link.perform(PlayGesture.LetGoOfEverything)
+        assertContentEquals(hex("80 3C 00 B0 7B 00"), transport.sent.last())
+        assertEquals(null, link.readout.value.chord)
+
+        // The cable comes out with three lights on: the next plug-in turns every light off.
+        transport.deviceFlow.value = null
+        runCurrent()
+        transport.sent.clear()
+        transport.deviceFlow.value = UsbMidiDevice("FM-1")
+        advanceTimeBy(501L)
+        runCurrent()
+        val off = transport.sent.last()
+        assertEquals((0..26).flatMap { listOf(0x90, it, 0) }, off.map { it.toInt() and 0xFF })
+
+        // And so does closing Tomo.
+        link.perform(PlayGesture.KeyLight(26, true))
+        link.stop()
+        assertContentEquals(hex("80 1A 00 B0 7B 00"), transport.sent.last())
+    }
+
+    @Test
+    fun fm1_clock_is_passed_on_until_it_goes_quiet_or_tomo_leads() = runTest(UnconfinedTestDispatcher()) {
+        val transport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_91061")
+            true
+        }
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, _ -> },
+            clock = { testScheduler.currentTime * 1_000_000L },
+            scope = backgroundScope,
+        )
+        link.start()
+        transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+        fun ticks(count: Int) = repeat(count) {
+            transport.sink?.onShort(0xF8, -1, -1, testScheduler.currentTime * 1_000_000L)
+            advanceTimeBy(20) // 125 beats a minute
+        }
+
+        ticks(60)
+        assertEquals(125.0, link.externalClock.value!!.bpm, 0.01)
+        assertFalse(link.externalClock.value!!.running)
+        transport.sink?.onShort(0xFA, -1, -1, testScheduler.currentTime * 1_000_000L)
+        ticks(10)
+        assertTrue(link.externalClock.value!!.running)
+        advanceTimeBy(1_500)
+        assertFalse(link.externalClock.value!!.running)
+
+        link.driveClock(BeatClock(running = false, bpm = 90.0, barOneNanos = 0L))
+        assertEquals(null, link.externalClock.value)
+        ticks(60)
+        assertEquals(null, link.externalClock.value)
+        link.driveClock(null)
+        ticks(60)
+        assertEquals(125.0, link.externalClock.value!!.bpm, 0.01)
+        transport.deviceFlow.value = null
+        runCurrent()
+        assertEquals(null, link.externalClock.value)
+    }
+
 }

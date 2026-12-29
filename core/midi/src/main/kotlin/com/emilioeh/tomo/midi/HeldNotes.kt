@@ -34,9 +34,15 @@ class HeldNotes {
 
     fun count(): Int = held.size + pedals.size
 
-    fun releaseAllBytes(includeAllNotesOffCc: Boolean): ByteArray {
+    /** Forgets what is held and gives the bytes that let it go. Notes that [keep] says yes to stay. */
+    fun releaseAllBytes(
+        includeAllNotesOffCc: Boolean,
+        keep: (channel: Int, note: Int) -> Boolean = { _, _ -> false },
+    ): ByteArray {
         val channels = sortedSetOf<Int>()
         val out = ArrayList<Byte>(held.size * 3 + 6)
+        val staying = held.filter { keep(it.channelIndex + 1, it.note) }
+        held.removeAll(staying.toSet())
         for (key in held) {
             out.add((0x80 + key.channelIndex).toByte())
             out.add(key.note.toByte())
@@ -44,6 +50,7 @@ class HeldNotes {
             channels.add(key.channelIndex)
         }
         held.clear()
+        held.addAll(staying)
         for (ch in pedals) {
             out.add((0xB0 + ch).toByte())
             out.add(PEDAL.toByte())
