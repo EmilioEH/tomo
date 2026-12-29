@@ -12,6 +12,7 @@ import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.SettingsStore
 import com.emilioeh.tomo.contracts.TomoSettings
 import com.emilioeh.tomo.profiles.GestureMidi
+import com.emilioeh.tomo.profiles.KEY_LIGHTS
 import com.emilioeh.tomo.profiles.Match
 import com.emilioeh.tomo.profiles.MidiWrites
 import com.emilioeh.tomo.profiles.Profiles
@@ -56,9 +57,12 @@ class Fm1LinkCore(
         val version: String?,
         val reportedChip: Int?,
         val gestureMidi: GestureMidi,
+        val words: MidiWords,
         val knobs: KnobThinner,
         val board: ReadoutBoard,
-    )
+    ) {
+        fun isKeyLight(channel: Int, note: Int) = profile.hasKeyLights && channel == 1 && note < KEY_LIGHTS
+    }
 
     private val stateLock = Any()
     private val echoFilter = EchoFilter()
@@ -110,8 +114,10 @@ class Fm1LinkCore(
                     if (follows) {
                         clockFollower.onMessage(status, data1, data2, nanos)
                         if (clockFollower.isRunning) watchTicksLocked()
-                        val words = shortWords(status, data1, data2)
-                        if (words != null) activeSession?.let { s -> updateReadoutLocked(s) { it.copy(lastIn = words) } }
+                        activeSession?.let { session ->
+                            val words = session.words.of(status, data1, data2)
+                            if (words != null) updateReadoutLocked(session) { it.copy(lastIn = words) }
+                        }
                     }
                     follows
                 }
@@ -125,7 +131,7 @@ class Fm1LinkCore(
                 val session = activeSession ?: return@synchronized false
                 val isNews = echoFilter.shouldAcceptIncoming(status, data1, data2, nanos)
                 if (isNews) {
-                    val words = shortWords(status, data1, data2)
+                    val words = session.words.of(status, data1, data2)
                     updateReadoutLocked(session) { if (words == null) it else it.copy(lastIn = words) }
                 }
                 isNews
@@ -257,6 +263,7 @@ class Fm1LinkCore(
             if (gesture === PlayGesture.LetGoOfEverything) {
                 val releaseBytes = heldNotes.releaseAllBytes(
                     includeAllNotesOffCc = session.profile.id != FirmwareId.FOMNI,
+                    keep = { channel, note -> session.isKeyLight(channel, note) },
                 )
                 // Reset GestureMidi's internal chord memory without double-sending note-offs.
                 session.gestureMidi.write(PlayGesture.PlayChord(null), NOOP_WRITES)
@@ -440,6 +447,7 @@ class Fm1LinkCore(
             version = version,
             reportedChip = reportedChip,
             gestureMidi = gestureMidiFor(firmwareId),
+            words = MidiWords(firmwareId),
             knobs = KnobThinner(
                 send = { sendGatedLocked(it, clock()) },
                 callMeIn = { delayMs, action -> laterInSession(gen, delayMs, action) },
@@ -466,6 +474,15 @@ class Fm1LinkCore(
         }
         syncClockPumpLocked()
         if (profile.hasScreenReader) startListeningToScreenLocked(gen)
+        if (profile.hasKeyLights) {
+            // Lights left on when the cable came out last time. An "off" makes no sound.
+            val allOff = ByteArray(KEY_LIGHTS * 3)
+            for (key in 0 until KEY_LIGHTS) {
+                allOff[key * 3] = 0x90.toByte()
+                allOff[key * 3 + 1] = key.toByte()
+            }
+            sendGatedLocked(allOff, clock())
+        }
     }
 
     private fun startListeningToScreenLocked(generation: Long) {
@@ -501,14 +518,11 @@ class Fm1LinkCore(
         session.board.change(now) { edit(it).copy(text = text, chord = chord) }
     }
 
-    /** The chord from keys held on the FM-1 and in Tomo together. Drums have no pitch. */
+    /** The chord from keys held on the FM-1 and in Tomo together. */
     private fun chordLocked(session: Session): String? {
-        // On FoMni-1 only Channel 2 is the chord: 1 and 3 are strings and bass, and Tomo's Channel 3 is keys, not notes.
-        val isFomni = session.profile.id == FirmwareId.FOMNI
         val notes = HashSet<Int>()
         val add = { channel: Int, note: Int ->
-            val hasPitch = if (isFomni) channel == 2 else channel != DRUM_CHANNEL
-            if (hasPitch) notes += note
+            if (session.words.hasPitch(channel, note)) notes += note
         }
         echoFilter.forEachSounding(add)
         heldNotes.forEach(add)
@@ -528,7 +542,7 @@ class Fm1LinkCore(
         echoFilter.recordOutgoing(bytes, nanos)
         val sent = transport.send(gated, 0L)
         activeSession?.let { session ->
-            val words = midiWords(bytes)
+            val words = session.words.of(bytes)
             updateReadoutLocked(session) { if (words == null) it else it.copy(lastOut = words) }
         }
         return sent
@@ -586,7 +600,6 @@ class Fm1LinkCore(
     }
 
     private companion object {
-        const val DRUM_CHANNEL = 10
         const val TICK_WATCH_MS = 250L
 
         val NOOP_WRITES = object : MidiWrites {

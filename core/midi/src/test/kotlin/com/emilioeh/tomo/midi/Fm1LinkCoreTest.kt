@@ -609,6 +609,47 @@ class Fm1LinkCoreTest {
     }
 
     @Test
+    fun no_key_light_is_left_on() = runTest(UnconfinedTestDispatcher()) {
+        val transport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_016")
+            true
+        }
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, _ -> },
+            scope = backgroundScope,
+        )
+        link.start()
+        transport.deviceFlow.value = UsbMidiDevice("FM-1")
+        advanceTimeBy(501L)
+        runCurrent()
+        assertEquals(FirmwareId.STOCK_V16, assertIs<LinkState.Ready>(link.state.value).profile.id)
+
+        // Letting go of the music leaves the lights alone.
+        listOf(0, 4, 7).forEach { assertTrue(link.perform(PlayGesture.KeyLight(it, true))) }
+        link.perform(PlayGesture.Pad(60, 100))
+        link.perform(PlayGesture.LetGoOfEverything)
+        assertContentEquals(hex("80 3C 00 B0 7B 00"), transport.sent.last())
+        assertEquals(null, link.readout.value.chord)
+
+        // The cable comes out with three lights on: the next plug-in turns every light off.
+        transport.deviceFlow.value = null
+        runCurrent()
+        transport.sent.clear()
+        transport.deviceFlow.value = UsbMidiDevice("FM-1")
+        advanceTimeBy(501L)
+        runCurrent()
+        val off = transport.sent.last()
+        assertEquals((0..26).flatMap { listOf(0x90, it, 0) }, off.map { it.toInt() and 0xFF })
+
+        // And so does closing Tomo.
+        link.perform(PlayGesture.KeyLight(26, true))
+        link.stop()
+        assertContentEquals(hex("80 1A 00 B0 7B 00"), transport.sent.last())
+    }
+
+    @Test
     fun fm1_clock_is_passed_on_until_it_goes_quiet_or_tomo_leads() = runTest(UnconfinedTestDispatcher()) {
         val transport = ScriptedTransport { bytes, _ ->
             if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_91061")

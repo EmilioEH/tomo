@@ -24,6 +24,8 @@ object FomniKeys {
 
 fun gestureMidiFor(id: FirmwareId): GestureMidi = when (id) {
     FirmwareId.FOMNI -> FomniGestureMidi()
+    FirmwareId.LOOM8 -> Loom8GestureMidi(KeyboardGestureMidi(knobControlsFor(id)))
+    FirmwareId.STOCK_V16 -> StockV16GestureMidi(KeyboardGestureMidi(knobControlsFor(id)))
     else -> KeyboardGestureMidi(knobControlsFor(id))
 }
 
@@ -186,5 +188,47 @@ private class KeyboardGestureMidi(knobs: List<KnobControl>) : GestureMidi {
         -> false
     }
 }
+
+/**
+ * LOOM-8 (`midicc.c`): Channel 11 is the whole song. Its notes 72 to 95 hold throws, its programs pick scenes.
+ * Channel 10 is an effect there, so Tomo's drum pads would play nothing.
+ */
+private class Loom8GestureMidi(private val keys: GestureMidi) : GestureMidi {
+    override fun write(gesture: PlayGesture, out: MidiWrites): Boolean = when (gesture) {
+        is PlayGesture.Throw -> {
+            if (gesture.note !in 72..95) return false
+            val note = gesture.note.toByte()
+            out.now(if (gesture.on) byteArrayOf(0x9A.toByte(), note, 100) else byteArrayOf(0x8A.toByte(), note, 0))
+            true
+        }
+
+        is PlayGesture.Scene -> {
+            if (gesture.index !in 0..31) return false
+            out.now(byteArrayOf(0xCA.toByte(), gesture.index.toByte()))
+            true
+        }
+
+        is PlayGesture.Drum -> false
+        else -> keys.write(gesture, out)
+    }
+}
+
+/** Stock V16: notes 0 to 26 light the 27 keys, left to right, without a sound (brief, Section 4.5). */
+private class StockV16GestureMidi(private val keys: GestureMidi) : GestureMidi {
+    override fun write(gesture: PlayGesture, out: MidiWrites): Boolean = when (gesture) {
+        is PlayGesture.KeyLight -> {
+            if (gesture.key !in 0 until KEY_LIGHTS) return false
+            out.now(byteArrayOf(0x90.toByte(), gesture.key.toByte(), if (gesture.on) 100 else 0))
+            true
+        }
+
+        // A note this low would light a key, not play.
+        is PlayGesture.Pad -> gesture.note >= KEY_LIGHTS && keys.write(gesture, out)
+        else -> keys.write(gesture, out)
+    }
+}
+
+/** How many keys can light up on Stock V16; also the first note there that plays. */
+const val KEY_LIGHTS: Int = 27
 
 private const val DRUM_NOTE_OFF_DELAY_MS = 30L
