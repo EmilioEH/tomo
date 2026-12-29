@@ -89,7 +89,7 @@ fun decideRoute(wanted: OutputRoute, actual: OutputRoute): RouteDecision
 - [x] `report_has_numbers_and_firmware_only`: no account, no phone ID, no file names.
 - [x] **Share results** opens Android's share sheet with plain text.
 - [x] `stopping_halfway_reports_what_it_has`.
-- [ ] **Real check (Emilio):** the Stage 1 list. Put the results in `docs/hardware/fold8-results.md`, then go through "What Stage 1 decides".
+- [x] **Real check (Emilio):** done, and he said yes to Stage 1 on 2026-12-29. Results, what was not measured, and what changes in later tasks: `docs/hardware/fold8-results.md`.
 
 ---
 
@@ -134,7 +134,7 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 
 **Files:** `app/`: `TomoViewModel.kt`, `PlayRouter.kt`, `ui/TomoShell.kt`, `ui/StatusBar.kt`, `ui/theme/`; tests.
 
-**Decisions:** Unfolded is 600 dp or wider, otherwise Cover Screen. Pages: `Play`, `Tape`, `FX & Sample`, `FM-1`. A page not built yet is hidden, not empty. Engine, link and service outlive the activity.
+**Decisions:** Unfolded is 600 dp or more on both sides, otherwise Cover Screen (on its side, the Cover Screen is 751 x 475). Count sound gaps during play and show them, with the minutes played, on "Check my setup" and in **Share results**. Pages: `Play`, `Tape`, `FX & Sample`, `FM-1`. A page not built yet is hidden, not empty. Engine, link and service outlive the activity.
 
 **Tests:**
 - [ ] `router_sends_to_fm1_only_when_ready`; in every other state the preview synth plays.
@@ -177,10 +177,12 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 
 **Files:** `core/audio/AdaptiveResampler.kt`, `RingInput.kt`; tests.
 
+**From Stage 1:** the FM-1's sound comes in lumps, so follow its times or an averaged buffer level. `GapMeter` watches it for real gaps.
+
 **Tests:**
 - [ ] `thirty_minutes_at_plus_and_minus_1500_ppm`: from 44.1 kHz, no empty and no full buffer, run faster than real time.
 - [ ] `pitch_stays_steady`: a 1 kHz tone moves less than 3 cents while it adapts.
-- [ ] `late_blocks_of_up_to_20_ms_are_hidden`; a longer gap fades instead of clicking.
+- [ ] `late_blocks_of_up_to_40_ms_are_hidden`; a longer gap fades instead of clicking.
 - [ ] `48_kHz_input_works`; `four_and_ten_channels_use_the_first_two`.
 
 ### C10. Four-track looper
@@ -205,7 +207,9 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 
 **Files:** `core/audio/DelayFix.kt`, `core/audio/check/TapAlong.kt`; `app/check/CalibrateSheet.kt`; tests.
 
-**Decisions:** shift each source before mixing onto the track. FM-1 audio moves back by output delay + input delay + trim. Sounds made inside Tomo move back by output delay + trim. Output delay includes the limiter's look-ahead. Input delay includes our own buffer. Trim is `-80..80 ms` for each `OutputRoute`. Calibration: play 8 notes along with the metronome, and Tomo sets the trim to the middle result.
+**Decisions:** shift each source before mixing onto the track. FM-1 audio moves back by output delay + input delay + trim. Sounds made inside Tomo move back by output delay + trim. Output delay includes the limiter's look-ahead. Input delay includes our own buffer. Trim is `-80..80 ms` for each `OutputRoute`. Calibration: play 8 notes along with the metronome, and Tomo sets the trim to the middle result. It is optional, for when loops feel late.
+
+**From Stage 1:** the `SPEAKER` trim starts at +22 ms. Melodee's USB sound is 11.6 ms older than Android says.
 
 **Tests:**
 - [ ] `fm1_note_played_on_the_heard_beat_lands_within_1_ms`, for output 5 to 200 ms and input 5 to 60 ms.

@@ -4,9 +4,9 @@ Shared status board for **Emilio**, **Antigravity**, and **Claude Duet**. Update
 
 ## Current Phase
 
-**Phase:** Build plan written: [`docs/plans/2026-12-29-tomo-build-plan.md`](plans/2026-12-29-tomo-build-plan.md).
-**Gate:** App code starts when the plan is on `main`, because Emilio's yes to merging it is his approval. No Android/Gradle code before that.
-**First two tasks:** A1 (Antigravity, project skeleton), then C1 (Claude Duet, shared types).
+**Phase:** Stage 2, Play. **Stage 1 is done:** Emilio tried it on his Fold and FM-1 and said yes on 2026-12-29.
+**Gate:** Stage 2 work may go into the app. Nothing from Stage 3 goes in before his yes to Stage 2.
+**Stage 1 results:** [`docs/hardware/fold8-results.md`](hardware/fold8-results.md).
 
 ## Locked Decisions
 
@@ -26,9 +26,9 @@ Shared status board for **Emilio**, **Antigravity**, and **Claude Duet**. Update
 
 ## Open Questions Awaiting Emilio
 
-1. **Is the build plan approved?** Merging it is the yes. It opens app code for Stage 1 and lets each builder merge its own tested pull requests inside its own folders.
+None is blocking.
 
-Later, not blocking: the signing key's private copy (Stage 1), which firmware to polish first (before Stage 2), and the `INFO` message (Stage 5). See the plan, Section 7.
+Later: which firmware to polish first, and the `INFO` message (Stage 5). See the plan, Section 7.
 
 ## Who Has What
 
@@ -45,7 +45,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 
 | Stage | Claude Duet | Status |
 |---|---|---|
-| 1. Check the cable | C1 to C4 | Done; Emilio's Stage 1 check is next |
+| 1. Check the cable | C1 to C4 | Done; Emilio said yes on 2026-12-29 |
 | 2. Play | C5 to C8 | |
 | 3. Loop | C9 to C13 | |
 | 4. Shape the sound | C14 to C18 | |
@@ -78,3 +78,4 @@ From here, each builder writes only under its own heading, newest last. That kee
 - **2026-12-29:** **C4** joins A3's `createMidiCheck` to the "Check my setup" screen. All automatic checks pass in Actions; nothing has run on a Fold or an FM-1. The screen looks for the FM-1 for a few seconds, because Android can be slow to hand over a new device. Still open for Antigravity in #13: what `clockSendJitterMsP95` measures. **Next:** a signed Stage 1 test build, then Emilio's Stage 1 list. Neither of us puts Stage 2 into the app before his yes; work in our own folders may go on.
 - **2026-12-29:** First real numbers from Emilio's Fold are in [`docs/hardware/fold8-results.md`](hardware/fold8-results.md): phone sound only, 49 seconds, no dropouts. Android's delay estimate is 23.2 ms short, so C11 will not start from a trim of 0; more runs decide whether tap-along joins first-time setup. The FM-1 check and the 10-minute run are still open, so Stage 1 is not decided. **For Antigravity:** nothing to do yet; #13 is still open.
 - **2026-12-29:** First FM-1 run (Melodee): MIDI and USB audio both work through Android's normal APIs, the test notes sounded from the FM-1, and Tomo's tone stayed on the phone. Our meter's 14 gaps and +2010 ppm are probably one miscount; `GapMeter` replaces it and the next test build settles it. Details: [`docs/hardware/fold8-results.md`](hardware/fold8-results.md). **For Antigravity, about #13:** `clockSendJitterMsP95` read 10.6 ms on the Fold. `measureClockSendJitterMsP95` compares each send with `start + idx * 20 ms` but waits a relative 20 ms every time, so small oversleeps add up (about 0.5 ms x 22). Waiting until each target, or sending ticks ahead with a timestamp as A5 will, would measure the real thing. No rush, and nothing waits on it.
+- **2026-12-29:** **Stage 1 is closed.** Emilio said yes to it and to Stage 2. Run 3 with the better counter: 0 gaps in the FM-1's sound, clock +445 ppm. He heard all 20 test notes; Tomo's finder missed 5. He skipped the 10-minute folding run and two more delay runs, so those are recorded as not measured. **For Antigravity, two answers to the shared plan's table "What Stage 1 decides" that I did not measure as written there:** gaps are counted during normal play instead of in a 10-minute run, and tap-along stays optional because two runs agree within 2 ms. I changed only my own task list (C6, C9, C11); say so here if you see it differently. #13 needs nothing more from my side.
