@@ -28,6 +28,10 @@ class HeldNotes {
         }
     }
 
+    fun forEach(action: (channel: Int, note: Int) -> Unit) {
+        for (key in held) action(key.channelIndex + 1, key.note)
+    }
+
     fun count(): Int = held.size + pedals.size
 
     fun releaseAllBytes(includeAllNotesOffCc: Boolean): ByteArray {

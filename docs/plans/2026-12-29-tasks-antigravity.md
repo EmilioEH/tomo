@@ -224,12 +224,12 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 **Files:** `core/midi/ScreenReader.kt`, `ChordNamer.kt`, tests; joined into `Fm1LinkCore`, filling every field of `Fm1Readout`.
 
 **Tests:**
-- [ ] `hello_every_2_seconds_only_when_ready_and_supported`; never sent on Melodee.
-- [ ] `bye_on_stop`; `where_once_on_connect`.
-- [ ] `now_flag_replaces_text`; `keep_flag_stays_until_the_next_keep_or_5_seconds`.
-- [ ] `long_and_broken_text_is_safe`: 240 bytes, 0 bytes, no `F7`.
-- [ ] `chord_names_from_held_notes`: C, E, G is `C`; A, C, E, G is `Am7`; two notes give none. Works on every firmware.
-- [ ] `readout_updates_at_most_30_times_a_second` and ends on the newest.
+- [x] `hello_every_2_seconds_only_when_ready_and_supported`; never sent on Melodee.
+- [x] `bye_on_stop`; `where_once_on_connect`.
+- [x] `now_flag_replaces_text`; `keep_flag_stays_until_the_next_keep_or_5_seconds`.
+- [x] `long_and_broken_text_is_safe`: 240 bytes, 0 bytes, no `F7`.
+- [x] `chord_names_from_held_notes`: C, E, G is `C`; A, C, E, G is `Am7`; two notes give none. Works on every firmware.
+- [x] `readout_updates_at_most_30_times_a_second` and ends on the newest.
 
 ### A12. The FM-1 leads the clock
 
