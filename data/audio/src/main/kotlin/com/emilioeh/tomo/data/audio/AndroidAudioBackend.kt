@@ -272,7 +272,8 @@ internal class RealAudioThreads : AudioThreads {
 
         val thread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-            while (wanted && step()) Unit
+            var goOn = true
+            while (goOn && wanted) goOn = step()
         }, name)
 
         override fun askToStop() { wanted = false }
