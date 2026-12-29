@@ -2,7 +2,8 @@ package com.emilioeh.tomo.midi
 
 /**
  * Tracks outbound notes held on the FM-1 so [releaseAllBytes] emits clean note-offs
- * (plus CC 123 except on FoMni-1, which ignores CC input).
+ * (plus CC 123 except on FoMni-1, which ignores CC input). A sustain pedal Tomo pressed counts as held
+ * too: "all notes off" leaves pedalled notes ringing.
  */
 class HeldNotes {
     private data class HeldKey(val channelIndex: Int, val note: Int) : Comparable<HeldKey> {
@@ -11,6 +12,7 @@ class HeldNotes {
     }
 
     private val held = sortedSetOf<HeldKey>()
+    private val pedals = sortedSetOf<Int>()
 
     fun recordBytes(bytes: ByteArray) {
         forEachChannelMessage(bytes) { status, data1, data2 ->
@@ -20,11 +22,13 @@ class HeldNotes {
                 held.add(HeldKey(channelIndex, data1 and 0x7F))
             } else if (type == 0x80 || (type == 0x90 && data2 == 0)) {
                 held.remove(HeldKey(channelIndex, data1 and 0x7F))
+            } else if (type == 0xB0 && data1 == PEDAL) {
+                if (data2 >= 64) pedals.add(channelIndex) else pedals.remove(channelIndex)
             }
         }
     }
 
-    fun count(): Int = held.size
+    fun count(): Int = held.size + pedals.size
 
     fun releaseAllBytes(includeAllNotesOffCc: Boolean): ByteArray {
         val channels = sortedSetOf<Int>()
@@ -36,6 +40,13 @@ class HeldNotes {
             channels.add(key.channelIndex)
         }
         held.clear()
+        for (ch in pedals) {
+            out.add((0xB0 + ch).toByte())
+            out.add(PEDAL.toByte())
+            out.add(0)
+            channels.add(ch)
+        }
+        pedals.clear()
 
         if (includeAllNotesOffCc) {
             if (channels.isEmpty()) channels.add(0)
@@ -50,5 +61,10 @@ class HeldNotes {
 
     fun clear() {
         held.clear()
+        pedals.clear()
+    }
+
+    private companion object {
+        const val PEDAL = 64
     }
 }

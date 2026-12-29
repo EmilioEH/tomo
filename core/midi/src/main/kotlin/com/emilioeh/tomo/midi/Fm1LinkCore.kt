@@ -56,6 +56,7 @@ class Fm1LinkCore(
         val version: String?,
         val reportedChip: Int?,
         val gestureMidi: GestureMidi,
+        val knobs: KnobThinner,
     )
 
     private val stateLock = Any()
@@ -234,24 +235,27 @@ class Fm1LinkCore(
                 return true
             }
 
-            val gen = session.generation
+            val isKnob = gesture is PlayGesture.Knob
             val writes = object : MidiWrites {
                 override fun now(bytes: ByteArray) {
-                    sendGatedLocked(bytes, clock())
+                    if (isKnob) session.knobs.move(bytes, clock()) else sendGatedLocked(bytes, clock())
                 }
 
                 override fun after(ms: Long, bytes: ByteArray) {
                     val copy = bytes.copyOf()
-                    scheduleAfter(ms) {
-                        synchronized(stateLock) {
-                            if (activeSession?.generation == gen) {
-                                sendGatedLocked(copy, clock())
-                            }
-                        }
-                    }
+                    laterInSession(session.generation, ms) { sendGatedLocked(copy, clock()) }
                 }
             }
             return session.gestureMidi.write(gesture, writes)
+        }
+    }
+
+    /** Runs [action] under the lock, unless the cable came out or the firmware changed meanwhile. */
+    private fun laterInSession(generation: Long, delayMs: Long, action: () -> Unit) {
+        scheduleAfter(delayMs) {
+            synchronized(stateLock) {
+                if (activeSession?.generation == generation) action()
+            }
         }
     }
 
@@ -389,6 +393,10 @@ class Fm1LinkCore(
             version = version,
             reportedChip = reportedChip,
             gestureMidi = gestureMidiFor(firmwareId),
+            knobs = KnobThinner(
+                send = { sendGatedLocked(it, clock()) },
+                callMeIn = { delayMs, action -> laterInSession(gen, delayMs, action) },
+            ),
         )
         pendingAskUsbName = null
         pendingAskVersion = null
