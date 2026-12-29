@@ -104,6 +104,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(project(":core:contracts"))
     implementation(project(":core:audio"))
+    implementation(project(":core:profiles"))
     implementation(project(":data:midi"))
     implementation(project(":data:storage"))
     implementation(project(":data:audio"))

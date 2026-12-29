@@ -10,12 +10,14 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.emilioeh.tomo.PlayedSoFar
 import com.emilioeh.tomo.contracts.MidiCheckReport
 import com.emilioeh.tomo.contracts.OutputRoute
 import com.emilioeh.tomo.data.audio.CaptureOwner
@@ -96,6 +98,20 @@ class CheckScreenTest {
         compose.onNodeWithText("Share results").performScrollTo().performClick()
         assertEquals(listOf("share"), pressed)
         picture("cover-done")
+    }
+
+    @Test
+    fun normal_playing_is_shown_and_can_be_shared() {
+        compose.setContent {
+            TomoTheme { CheckScreen(fresh.copy(played = PlayedSoFar(seconds = 750, gaps = 2)), {}, null, {}, { pressed += "share" }, onBack = { pressed += "back" }) }
+        }
+        compose.onNodeWithText("Played since you opened Tomo").assertTextContains("12 minutes")
+        compose.onNodeWithText("Gaps in the sound").assertTextContains("2")
+        compose.onNodeWithText("Check FM-1").assertDoesNotExist()
+        compose.onNodeWithText("Share results").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Back to playing").performScrollTo().performClick()
+        assertEquals(listOf("share", "back"), pressed)
+        picture("cover-played")
     }
 
     @Test

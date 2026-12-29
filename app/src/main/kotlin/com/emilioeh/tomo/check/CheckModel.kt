@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.check
 
+import com.emilioeh.tomo.PlayedSoFar
 import com.emilioeh.tomo.contracts.MidiCheck
 import com.emilioeh.tomo.contracts.MidiCheckReport
 import com.emilioeh.tomo.data.audio.CaptureOwner
@@ -9,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,8 +38,10 @@ data class CheckState(
     val fm1: PhoneCheckReport = PhoneCheckReport(),
     val fm1NotFound: Boolean = false,
     val problem: String? = null,
+    /** Counted while he plays, so nobody has to sit through a long test. */
+    val played: PlayedSoFar? = null,
 ) {
-    val somethingToShare get() = phone != PhoneCheckReport() || midi != null
+    val somethingToShare get() = phone != PhoneCheckReport() || midi != null || (played?.seconds ?: 0) >= 60
 }
 
 /** Runs the two checks. It lives as long as the app, so folding the phone does not disturb it. */
@@ -86,6 +90,11 @@ class CheckModel(
     /** Ends the check that is running. What it found so far stays. */
     fun stop() {
         running?.cancel()
+    }
+
+    /** Like [stop], and waits until the check has let go of the sound. */
+    suspend fun finish() {
+        running?.cancelAndJoin()
     }
 
     fun windowSeen(widthDp: Int, heightDp: Int) {
