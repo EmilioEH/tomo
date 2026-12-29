@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34, 36])
 class FactoriesTest {
     @Test
-    fun create_storage_wires_settings_sessions_and_exporter() = runBlocking {
+    fun create_storage_wires_settings_sessions_and_exporter() = runBlocking<Unit> {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val storage = createStorage(context)
 
