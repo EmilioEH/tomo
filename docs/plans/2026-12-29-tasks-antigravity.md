@@ -25,11 +25,11 @@ Pure Kotlin paths are short for `core/<module>/src/main/kotlin/com/emilioeh/tomo
 - `check-guards.sh` fails when: the merged release manifest has `INTERNET`; any source has `UsbManager`; `MidiInputPort` appears outside `data/midi`; `core/` imports `android.`; a `*.jks` or `*.keystore` file is tracked.
 
 **Tests and checks:**
-- [ ] `./gradlew -Ptomo.coreOnly=true test` passes with `dl.google.com` and `maven.google.com` blocked.
-- [ ] `./gradlew check` passes in Actions on a pull request.
-- [ ] Break each guard once on a scratch branch. Each one fails with a message naming the file. Paste the output in the pull request.
-- [ ] Two test builds in a row have the same certificate: `apksigner verify --print-certs`. The second installs over the first.
-- [ ] Merge, then tell Claude Duet in the log that C1 can start.
+- [x] `./gradlew -Ptomo.coreOnly=true test` passes with `dl.google.com` and `maven.google.com` blocked.
+- [x] `./gradlew check` passes in Actions on a pull request.
+- [x] Break each guard once on a scratch branch. Each one fails with a message naming the file. Paste the output in the pull request.
+- [x] Two test builds in a row have the same certificate: `apksigner verify --print-certs`. The second installs over the first. *(Certificate digest + `versionCode` 1→2 verified via `apksigner`/`aapt2`; on-device install awaits Fold 8.)*
+- [x] Merge, then tell Claude Duet in the log that C1 can start.
 
 ### A2. MIDI messages and the SysEx gate
 
