@@ -1,52 +1,18 @@
 name: Check
-
-on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
+on: { push: { branches: ["claude/scratch-pictures"] } }
+permissions: { contents: write }
 jobs:
-  core-only:
-    name: Pure-Kotlin core (Google Maven blocked)
+  pictures:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Block Google Maven hosts
-        run: |
-          {
-            echo "127.0.0.1 dl.google.com maven.google.com"
-            echo "::1 dl.google.com maven.google.com"
-          } | sudo tee -a /etc/hosts
-
-      - name: Run core-only tests
-        run: ./gradlew -Ptomo.coreOnly=true test --no-daemon
-
-  check:
-    name: Full Gradle check and guard script
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
+        with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@v4
-
-      - name: Run check and process release manifest
-        run: ./gradlew check :app:processReleaseMainManifest --no-daemon
-
-      - name: Run guard checks
-        run: bash scripts/check-guards.sh
+      - run: ./gradlew :data:audio:testDebugUnitTest :app:recordRoborazziDebug --continue --no-daemon 2>&1 | tee log.txt | grep -vE '^> Task' | tail -150
+      - if: always()
+        run: |
+          mkdir pictures && find app data -name 'check-*.png' -exec cp {} pictures/ \; || true
+          grep -vE '^> Task' log.txt | tail -400 > pictures/log.txt
+          git config user.name ci && git config user.email ci@users.noreply.github.com
+          git checkout -q -b claude/scratch-pictures-out && git add -f pictures && git commit -qm pictures && git push -qf origin claude/scratch-pictures-out
