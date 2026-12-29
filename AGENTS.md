@@ -5,7 +5,7 @@ These rules apply to **all coding agents** working in `EmilioEH/tomo` (Antigravi
 ## Current Gate (STOP Before Scaffolding)
 
 **Do NOT scaffold Android/Gradle code, add dependencies, or create app modules yet.**
-Emilio must first explicitly approve [`docs/specs/2026-12-29-tomo-design.md`](docs/specs/2026-12-29-tomo-design.md) and settle the **2 open v1 questions** listed in [`docs/COLLAB_STATUS.md`](docs/COLLAB_STATUS.md). Docs, review feedback, and research refinements are welcome before approval.
+Emilio has approved [`docs/specs/2026-12-29-tomo-design.md`](docs/specs/2026-12-29-tomo-design.md) and locked all v1 scope decisions (see [`docs/COLLAB_STATUS.md`](docs/COLLAB_STATUS.md)). The next step after Claude Duet's spec review (or Emilio's go-ahead) is writing the shared implementation plan before scaffolding. Docs, review feedback, and research refinements are welcome now.
 
 ## Hardware & Platform Safety Invariants
 

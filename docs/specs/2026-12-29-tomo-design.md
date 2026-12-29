@@ -1,6 +1,6 @@
 # Tomo — Design Specification (v1)
 
-> **Status:** Hardened after independent builder review; **ready for Emilio's approval** (2 minor open v1 choices remain in §7). No Android/Gradle code has been scaffolded yet.
+> **Status:** **Approved by Emilio** (all v1 scope choices locked; awaiting final go-ahead / Claude Duet check before implementation plan & scaffold). No Android/Gradle code has been scaffolded yet.
 > **Shared Repository:** [`EmilioEH/tomo`](https://github.com/EmilioEH/tomo) (`/home/antigravity/EmilioEH/tomo`)
 > **Target Device:** Samsung Galaxy Z Fold 8 (Android 14+, fold-first UI) paired via USB-C to an **M-VAVE FM-1** pocket synthesizer (UC25HQ80 flash, JEDEC `0xB36014`, 1 MiB; stock backup `FM-1_015`).
 > **Protocol Reference:** [`docs/research/fm1-technical-brief.md`](../research/fm1-technical-brief.md)
@@ -142,6 +142,14 @@ Full wire-format tables, exact CC ceilings, Screen Reader SysEx bytes, and per-f
 - Save/load sessions locally (`filesDir/sessions/<id>/`: atomic `session.json` + 4 dry track WAVs + sample slot WAVs).
 - 1-tap stereo mix export (wet through Master FX Rack) to `Music/Tomo/` via `MediaStore` as 16-bit 48 kHz `.wav` + Android Share Sheet.
 
+### Unplugged / Standalone Mode *(confirmed by Emilio)*
+Without the FM-1 connected, **Tomo works fully standalone**:
+- **Phone Sampler:** Record from Fold mic, import audio files/voice memos, or capture capturable app audio; play from the 8 touch pads OR on-screen chromatic keyboard.
+- **`Play` Pads:** Driven by a lightweight built-in polyphonic preview synth (warm electric-piano/harp) + 4-drum voice in `:core:audio` so Chord Pads, Strum Ribbon, and Drum Pads make music offline anywhere — and **auto-mute the instant an FM-1 connects over USB-C**.
+- **4-Track Loop Deck + Metronome + Tape Stop + Phone FX Rack:** Record and layer the Sampler and Preview Synth onto Tracks 1–4, apply Compression/Delay/Reverb/Filter/Warmth, save sessions, and export WAVs.
+
+Plugging in the FM-1 over USB-C seamlessly hands `Play` over to FM-1 MIDI, enables USB FM-1 audio capture + Hardware Overlay (`FM-1`), and lets the FM-1's physical 27 keys play Tomo's samples chromatically.
+
 ---
 
 ## 6. Module Architecture & Data Flow
@@ -190,20 +198,18 @@ flowchart LR
 
 - **`:core:midi`** *(pure Kotlin JVM)* — Streaming parser, bounded discontinuity inbox, 200 ms echo suppressor, outbound `F0 22 24 35 ... F7` blocker, MIDI Clock + `FOLLOW` phase tracker with `Sync Bar 1`, chord detector, `0x11`/JEDEC parser, `F0 7D 53 52` Screen Reader client.
 - **`:core:profiles`** *(pure Kotlin JVM)* — Declarative `FirmwareProfile` definitions matching `docs/research/fm1-technical-brief.md` exactly.
-- **`:core:audio`** *(pure Kotlin JVM)* — `TomoAudioEngine` interface, lock-free command queue, zero-allocation `KotlinDspEngine` (48 kHz stereo float32), Hermite/cubic resampler, dry 4-track varispeed looper with 1-level undo & loop-bus Tape Stop, 8-slot 6-voice sampler, single shared post-loop FX rack (incl. `-1 dBFS` limiter).
+- **`:core:audio`** *(pure Kotlin JVM)* — `TomoAudioEngine` interface, lock-free command queue, zero-allocation `KotlinDspEngine` (48 kHz stereo float32), Hermite/cubic resampler, dry 4-track varispeed looper with 1-level undo & loop-bus Tape Stop, 8-slot 6-voice sampler, lightweight unplugged preview synth + 4-drum voice (auto-mutes on FM-1 USB-C connect), and single shared post-loop FX rack (incl. `-1 dBFS` limiter).
 - **`:data:android`** *(Android library)* — `UsbMidiTransport`, `UsbAudioDeviceFinder` (incl. LOOM-8 >2-ch warning), single-owner `AudioCaptureManager`, `PlaybackCaptureBridge`, `FileSampleDecoder`, `AndroidAudioHost`, `SessionStore`/`WavExporter`, `TomoForegroundService`.
 - **`:app`** *(Android app)* — Single-activity Compose UI + Material 3 Adaptive, `TomoViewModel`, Kid Lock, 4 workspaces.
 
 ---
 
-## 7. Open Questions for Emilio (Only 2 Left)
+## 7. Locked v1 Scope Decisions *(confirmed by Emilio)*
 
-Everything raised by the independent builder review except these two product choices has been settled inside the spec above:
+Everything raised by the independent builder review is now resolved:
 
-1. **Custom MIDI-Learn UI in v1?**
-   - *Our pick:* **Fixed built-in firmware profiles + saved X/Y CC presets per firmware in v1** (smaller, cleaner v1; full custom MIDI-learn editor deferred to v1.1).
-2. **Unplugged Preview Synth on `Play` pads?**
-   - *Our pick:* **Include a tiny built-in preview synth + 4-drum voice in `:core:audio`** so `Play` chord pads and the Strum Ribbon make music offline even with no FM-1 plugged in (auto-mutes on USB-C connect).
+1. **Fixed built-in firmware profiles + saved X/Y CC presets per firmware in v1** (full user custom MIDI-learn editor deferred to v1.1).
+2. **Built-in lightweight preview synth + 4-drum voice in `:core:audio`** so `Play` chord pads, the Strum Ribbon, and standalone Sampling/Looping all work offline with no FM-1 connected (auto-mutes on USB-C FM-1 connect).
 
 ---
 

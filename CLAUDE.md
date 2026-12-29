@@ -12,8 +12,8 @@ Welcome to **Tomo** (`EmilioEH/tomo`), shared with **Antigravity**.
 
 ## Current Phase & Gate
 
-We are in **Design Review (Pre-Scaffold)**. **Do not scaffold Android/Gradle files yet.**
-Help Emilio review the spec, sanity-check any technical trade-offs (especially DSP/latency, Android 14+ capture, and FM-1 protocols), and resolve the 2 open questions in `docs/COLLAB_STATUS.md`. Once Emilio approves the design spec, we'll create a shared implementation plan and split modules cleanly across `claude/<topic>` and `antigravity/<topic>` branches.
+We are in **Spec Approved — Ready for Claude Duet Check & Implementation Plan (Pre-Scaffold)**. **Do not scaffold Android/Gradle files yet.**
+All v1 scope decisions are now locked in `docs/COLLAB_STATUS.md`. Help Emilio sanity-check the design spec (especially DSP/latency, Android 14+ capture, and FM-1 protocols) before we write the shared implementation plan and split modules cleanly across `claude/<topic>` and `antigravity/<topic>` branches.
 
 ## Locked Decisions (Do Not Reopen Unless Emilio Asks)
 
@@ -23,7 +23,9 @@ Help Emilio review the spec, sanity-check any technical trade-offs (especially D
 - **Tomo's own features:** **Option 2 — Plain-English Control Deck**.
 - **4-Track Tape:** **Option B — Bar-Locked Loop Deck** (2/4/8/16 bars, metronome, `WAIT → REC → PLAY`, warmth, Tape Stop).
 - **Effects:** Phone-side stereo FX rack running identically on every firmware.
-- **Sampling:** Capture from Fold mic, local files, or Android internal playback, played **inside Tomo** (not uploaded to FM-1 flash).
+- **Sampler:** Capture from Fold mic, local files, or Android internal playback, played **inside Tomo** (not uploaded to FM-1 flash). Works fully standalone without the FM-1 connected.
+- **Unplugged / Standalone Mode:** Built-in lightweight preview synth + 4-drum voice in `:core:audio` drives `Play` chord pads, Strum Ribbon, and Drum Pads when unplugged (auto-mutes on USB-C FM-1 connect).
+- **Firmware Profiles:** Fixed built-in firmware profiles + saved X/Y CC presets per firmware in v1 (full custom MIDI-learn editor deferred to v1.1).
 - **Audio Engine:** Swappable `TomoAudioEngine` boundary — zero-allocation Kotlin DSP first (`48 kHz` stereo float32), ready to swap to C++/Oboe later if real Fold 8 latency testing calls for it.
 
 ## Git Convention
