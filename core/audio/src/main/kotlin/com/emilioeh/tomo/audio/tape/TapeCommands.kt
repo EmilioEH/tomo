@@ -1,0 +1,87 @@
+package com.emilioeh.tomo.audio.tape
+
+import com.emilioeh.tomo.audio.EngineCommand
+import com.emilioeh.tomo.contracts.PcmSource
+
+const val TRACKS = 4
+const val MOST_BARS = 16
+
+/** What a big loop pad does: record when empty, stop recording while it records, and mute or unmute when it plays. */
+data class TapTrack(val track: Int) : EngineCommand
+
+/** Starts all loops at bar 1, or stops them. Stopping keeps a recording that had begun. */
+data class SetTapePlaying(val playing: Boolean) : EngineCommand
+
+/** Adds what is played now on top of a loop, round after round, until it is turned off. */
+data class SetOverdub(val track: Int, val on: Boolean) : EngineCommand
+
+/** Back to how the loop was before the last recording on it, and with a second one, forward again. */
+data class Undo(val track: Int) : EngineCommand
+data class ClearTrack(val track: Int) : EngineCommand
+data class SetTrack(val track: Int, val volume: Float, val muted: Boolean) : EngineCommand
+
+/** 2, 4, 8 or 16. Loops that are longer keep what does not fit. */
+data class SetLoopBars(val bars: Int) : EngineCommand
+
+/** How long this loop is against the others: a half, 1 or 2. */
+data class SetTrackLength(val track: Int, val times: Float) : EngineCommand
+
+enum class RecordSource { FM1_AND_SAMPLER, FM1_ONLY, SAMPLER_ONLY }
+data class SetRecordSource(val source: RecordSource) : EngineCommand
+
+/** True slows the loops to a stop like a hand on a cassette; false lets them jump back in on the beat. */
+data class SetTapeStop(val held: Boolean) : EngineCommand
+
+internal class PutTake(val track: Int, val take: Take?, val volume: Float, val muted: Boolean, val times: Float) : EngineCommand
+
+enum class LoopState { EMPTY, WAITING, RECORDING, PLAYING, MUTED, SAVING, NO_ROOM }
+
+class LoopSnapshot(
+    val state: LoopState,
+    /** How long the recording is, 0 without one. */
+    val bars: Int,
+    val times: Float,
+    val volume: Float,
+    val muted: Boolean,
+    val overdub: Boolean,
+    val canUndo: Boolean,
+    val hasPhone: Boolean,
+    val hasFm1: Boolean,
+    /** [PEAKS] values from 0 to 1. Null without a recording. It fills up while recording. */
+    val peaks: FloatArray?,
+    /** While waiting or recording: where it begins and ends, in the clock's beats. */
+    val fromBeat: Double,
+    val untilBeat: Double,
+)
+
+class TapeSnapshot(
+    val playing: Boolean,
+    val loopBars: Int,
+    /** Where the loops begin, in the clock's beats. */
+    val zeroBeat: Double,
+    /** True while Tape Stop is held. */
+    val braking: Boolean,
+    val source: RecordSource,
+    val loops: List<LoopSnapshot>,
+    /** Goes up whenever a recording is finished, undone or erased. */
+    val changes: Int,
+) {
+    val hasLoops: Boolean get() = loops.any { it.bars > 0 }
+}
+
+/** A loop that holds still while it is saved. */
+class FrozenTrack internal constructor(
+    val index: Int, val source: PcmSource, val bars: Int, val bpm: Double, val volume: Float, val muted: Boolean, val times: Float,
+    internal val take: Take,
+)
+
+/** What [Looper] gives for saving. Close it, or its loops cannot take another layer. */
+class FrozenTracks internal constructor(val loopBars: Int, val tracks: List<FrozenTrack>, private val letGo: () -> Unit) : AutoCloseable {
+    private var open = true
+
+    @Synchronized
+    override fun close() {
+        if (open) letGo()
+        open = false
+    }
+}

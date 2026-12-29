@@ -1,0 +1,104 @@
+package com.emilioeh.tomo.audio
+
+import com.emilioeh.tomo.audio.fx.FxKnob
+import com.emilioeh.tomo.audio.fx.SetFx
+import com.emilioeh.tomo.audio.sampler.SampleEdits
+import com.emilioeh.tomo.audio.sampler.SampleOn
+import com.emilioeh.tomo.audio.sampler.SetSample
+import com.emilioeh.tomo.audio.sampler.Sound
+import com.emilioeh.tomo.audio.tape.LoopState
+import com.emilioeh.tomo.audio.tape.SetOverdub
+import com.emilioeh.tomo.audio.tape.SetTapePlaying
+import com.emilioeh.tomo.audio.tape.SetTapeStop
+import com.emilioeh.tomo.audio.tape.TapeMemory
+import com.emilioeh.tomo.contracts.BeatClock
+import com.emilioeh.tomo.contracts.Chord
+import com.emilioeh.tomo.contracts.ChordQuality
+import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.contracts.PlayGesture.Drum
+import com.emilioeh.tomo.contracts.PlayGesture.PlayChord
+import com.emilioeh.tomo.contracts.PlayGesture.Strum
+import com.emilioeh.tomo.contracts.SampleMode
+import com.emilioeh.tomo.fakes.TonePcmSource
+import java.lang.management.ManagementFactory
+import kotlin.math.PI
+import kotlin.math.sin
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** Four loops with a new layer on one, six of his sounds, all effects, the FM-1 coming in, chords, strings, drums and clicks. */
+class EverythingOnTest {
+    private var nanos = 1_000_000_000_000L
+    private val engine = KotlinDspEngine(SoundCharacter.SOFT_ORGAN, NanoClock { nanos }, TapeMemory())
+    private val out = FloatArray(BLOCK * 2)
+    private val fm1 = ShortArray(441 * 2) { (6_000 * sin(2 * PI * 440 * (it / 2) / 44_100)).toInt().toShort() }
+    private var cable = 0.0
+    private val c = Chord(0, ChordQuality.MAJOR)
+
+    private fun step() {
+        engine.renderBlock(out, BLOCK, nanos + 40_000_000)
+        nanos += BLOCK * 1_000_000_000L / 48_000
+    }
+
+    private fun plugFm1() {
+        cable += BLOCK / 480.0
+        while (cable >= 1) { engine.fm1Input.write(fm1, 441, nanos - 15_000_000); cable-- }
+    }
+
+    private fun allOn() {
+        engine.fm1Input.open(44_100, 2)
+        for (track in 0..3) assertTrue(engine.loadTrack(track, TonePcmSource(110.0 * (track + 1), 2, 192_000), 2, 120.0, .5f, false, if (track == 3) .5f else 1f, true, true))
+        for (slot in 0..5) engine.post(SetSample(slot, SampleEdits(Sound.of(TonePcmSource(200.0 + 90 * slot, 2, 48_000))!!, mode = SampleMode.LOOP, reversed = slot % 2 == 0)))
+        for (slot in 0..5) engine.post(SampleOn(slot, 57 + slot))
+        for (knob in FxKnob.entries) engine.post(SetFx(knob, .7f))
+        engine.post(SetMonitor(true)); engine.post(SetMetronome(true)); engine.post(SetTempo(97.0)); engine.post(SetTapePlaying(true))
+        step()
+        engine.post(SetOverdub(1, true))
+    }
+
+    private fun touch(block: Int) {
+        if (block % 40 == 0) engine.perform(PlayChord(c))
+        if (block % 6 == 0) engine.perform(Strum(block % 16, 60))
+        if (block % 25 == 0) engine.perform(Drum(DrumVoice.entries[block % 4], 60))
+        if (block % 90 == 0) engine.post(SetFx(FxKnob.entries[block / 90 % 7], .3f + (block % 7) * .1f))
+        if (block % 700 == 0) engine.post(SetTapeStop(true))
+        if (block % 700 == 200) engine.post(SetTapeStop(false))
+        if (block % 1_500 == 1_000) engine.post(Follow(BeatClock(true, 101.0, nanos)))
+        if (block % 1_500 == 1_400) engine.post(Follow(null))
+    }
+
+    @Test
+    fun render_allocates_nothing_with_everything_on() {
+        val meter = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        allOn()
+        var used = 0L
+        for (block in 0 until 12_000) {
+            touch(block)
+            val before = meter.currentThreadAllocatedBytes
+            plugFm1()
+            step()
+            if (block >= 2_000) used += meter.currentThreadAllocatedBytes - before
+        }
+        // When Java swaps in faster code it may put an object or two back by itself. Anything Tomo made would come every block.
+        assertTrue(used < 1_000, "$used bytes in 10,000 blocks")
+        assertEquals(63, engine.snapshot.soundsPlaying)
+        assertTrue(engine.snapshot.tape.loops.all { it.state == LoopState.PLAYING })
+        assertTrue(out.all { it.isFinite() } && out.peak() in .05f..1f)
+    }
+
+    /** Not a promise about the Fold, only a warning when a change makes the engine much slower. */
+    @Test
+    fun everything_on_leaves_plenty_of_time() {
+        allOn()
+        fun seconds(blocks: Int): Double { val from = System.nanoTime(); repeat(blocks) { touch(it + 1); plugFm1(); step() }; return (System.nanoTime() - from) / 1e9 }
+        seconds(3_000)
+        val share = seconds(3_750) / 10
+        println("Everything on takes ${(share * 1_000).toInt() / 10.0}% of the time there is on this computer")
+        assertTrue(share < .5, "$share")
+    }
+
+    private companion object {
+        const val BLOCK = 128
+    }
+}

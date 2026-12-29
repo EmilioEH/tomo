@@ -1,0 +1,790 @@
+package com.emilioeh.tomo.audio.tape
+
+import com.emilioeh.tomo.audio.SAMPLE_RATE
+import com.emilioeh.tomo.audio.Transport
+import com.emilioeh.tomo.audio.bpmOf
+import com.emilioeh.tomo.contracts.PcmSource
+import java.nio.ShortBuffer
+import java.util.concurrent.locks.LockSupport
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.round
+
+/** Does what the audio thread has no time for. */
+internal interface Helper {
+    /** Any thread, before the first [wake]. */
+    fun prepare()
+
+    /** Audio thread. Never waits. */
+    fun wake()
+}
+
+/** One quiet thread that sleeps until it is needed. */
+internal class HelperThread(work: () -> Unit) : Helper {
+    @Volatile private var wanted = false
+    private var started = false
+    private val thread = Thread({
+        while (true) {
+            if (wanted) {
+                wanted = false
+                work()
+            } else {
+                LockSupport.park(this)
+            }
+        }
+    }, "tomo-tape").apply { isDaemon = true }
+
+    @Synchronized
+    override fun prepare() {
+        if (!started) thread.start()
+        started = true
+    }
+
+    override fun wake() {
+        wanted = true
+        LockSupport.unpark(thread)
+    }
+}
+
+/**
+ * The four loops. Where a loop is follows from the beat alone, so they can never drift apart, and a new tempo bends
+ * them like a cassette. Audio thread only, except where it says otherwise.
+ *
+ * The engine never makes a piece of sound across a beat, so everything that starts or ends on a beat is exact.
+ */
+internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> Helper = ::HelperThread) {
+    private val tracks = Array(TRACKS) { Track() }
+    private val recordings = arrayOf(Recording(), Recording())
+    private val helper = helper(::help)
+    val bus = RecordBus()
+
+    @Volatile var playing = false
+        private set
+    @Volatile var loopBars = 4
+        private set
+    @Volatile var zeroBeat = 0.0
+        private set
+    @Volatile var source = RecordSource.FM1_AND_SAMPLER
+        private set
+    @Volatile var changes = 0
+        private set
+
+    /** The brake is on or the loops are still coming back from it. */
+    val braking get() = brake != Brake.OFF
+    val held get() = brake == Brake.ON
+
+    /** Before the first command for the tape. Any thread but the audio thread. */
+    fun prepare() = helper.prepare()
+
+    /** Something is on its way to tape, so what is lined up in [bus] must stay as it is. */
+    val busy get() = recordings.any { it.active } || tracks.any { it.overdub != Overdub.OFF }
+    val recording get() = recordings.any { it.active && it.started } || tracks.any { it.overdub == Overdub.ON }
+
+    /** The phone's own beat has been on tape for a whole round, so it now comes from there. */
+    var beatIsOnTape = false
+    private var beatOnTape = false
+    private var beatFrames = 0L
+
+    private enum class Overdub { OFF, PREPARING, ON, ENDING }
+
+    private class Track {
+        /** What plays. Read by whoever saves, so it is only ever a finished take. */
+        @Volatile var take: Take? = null
+        @Volatile var spare: Take? = null
+        @Volatile var volume = 0.8f
+        @Volatile var muted = false
+        @Volatile var times = 1f
+        @Volatile var noRoom = false
+
+        /** The layer being recorded. It plays already, but cannot be saved yet. */
+        @Volatile var layer: Take? = null
+        @Volatile var overdub = Overdub.OFF
+        @Volatile var waitsForSaving = false
+        var layerWait = 0
+        var layerFade = 0f
+
+        // For the helper: it takes the order, puts the tape in ready, and only then clears wanted.
+        @Volatile var wanted = NOTHING
+        var wantedFrames = 0
+        @Volatile var ready: Reel? = null
+        @Volatile var copy: Take? = null
+        @Volatile var refused = false
+
+        // Where it plays.
+        var from: Take? = null
+        var position = 0.0
+        var loud = 0f
+        var fade = 1f
+        var fadeStep = 0f
+        var oldTake: Take? = null
+        var oldPosition = 0.0
+        var oldStep = 0.0
+        var oldLeft = 0
+
+        val sounding: Take? get() = layer ?: take
+    }
+
+    // ---- what he asks for
+
+    /** True when the tape has to start by itself, with a count-in. */
+    fun tap(index: Int, transport: Transport): Boolean {
+        val track = tracks.getOrNull(index) ?: return false
+        val recording = recordings.firstOrNull { it.track == index }
+        when {
+            track.overdub != Overdub.OFF -> setOverdub(index, false)
+            recording == null && track.take == null -> return arm(index, transport)
+            recording == null || track.take != null -> track.muted = !track.muted
+            recording.started || transport.beatsIn >= recording.startBeat -> {
+                val bars = ceil((transport.beatsIn - recording.startBeat) / 4 - 1e-6).coerceAtLeast(1.0)
+                recording.endBeat = minOf(recording.endBeat, recording.startBeat + bars * 4)
+            }
+            else -> cancel(recording)
+        }
+        return false
+    }
+
+    private fun arm(index: Int, transport: Transport): Boolean {
+        // One at a time: whatever still waits gives way, and what is recording goes on to its end.
+        recordings.forEach { if (it.active && !it.started && transport.beatsIn < it.startBeat) cancel(it) }
+        val free = recordings.firstOrNull { !it.active } ?: return false
+        val track = tracks[index]
+        track.noRoom = false
+        val fresh = !playing
+        if (fresh) {
+            playing = true
+            zeroBeat = if (transport.running) nextBar(transport.beatsIn) else 0.0
+        } else if (tracks.all { it.take == null } && recordings.none { it.active }) {
+            zeroBeat = nextBar(transport.beatsIn)
+        }
+        val beats = laneBeats(track).toInt()
+        val now = maxOf(if (transport.running) transport.beatsIn else -4.0, recordings.maxOf { if (it.active) it.endBeat - 1e-3 else -4.0 })
+        // Later than the loop that is recording now, and never closer than the next beat.
+        val rounds = ceil((maxOf(now, zeroBeat) - zeroBeat) / beats - 1e-6)
+        var start = zeroBeat + rounds * beats
+        while (start < now + 1e-6) start += beats
+        free.arm(index, start, beats)
+        track.wantedFrames = beats * round(transport.framesPerBeat).toInt()
+        order(track, BLANK)
+        return fresh && !transport.running
+    }
+
+    private fun nextBar(beat: Double) = zeroOf(ceil(beat / 4 - 1e-6) * 4).let { if (it - beat < 1) it + 4 else it }
+    private fun zeroOf(beat: Double) = if (beat == 0.0) 0.0 else beat // no minus zero
+
+    private fun cancel(recording: Recording) {
+        recording.take?.reel?.users?.decrementAndGet()
+        recording.clear()
+        if (nothingThere) playing = false
+    }
+
+    private val nothingThere get() = tracks.all { it.take == null && it.layer == null } && recordings.none { it.active }
+
+    /** False when there is nothing to play. */
+    fun play(transport: Transport): Boolean {
+        if (playing) return false
+        if (nothingThere) return false
+        playing = true
+        zeroBeat = if (transport.running) nextBar(transport.beatsIn) else 0.0
+        return true
+    }
+
+    /** The FM-1 said Start: from bar 1, whatever was going on. */
+    fun startAtZero() {
+        if (nothingThere) return
+        playing = true
+        startAt(0.0)
+    }
+
+    /** Moves where the loops begin. What waits to record moves along. */
+    fun startAt(beat: Double) {
+        for (recording in recordings) if (recording.active && !recording.started) {
+            val beats = recording.endBeat - recording.startBeat
+            recording.startBeat = beat
+            while (recording.startBeat < seenBeat) recording.startBeat += beats
+            recording.endBeat = recording.startBeat + beats
+        }
+        zeroBeat = beat
+    }
+
+    fun stop() {
+        if (!playing) return
+        for (recording in recordings) if (recording.active) {
+            if (recording.started && recording.take != null) finish(recording, early = true) else cancel(recording)
+        }
+        tracks.forEach { if (it.overdub != Overdub.OFF) endLayer(it) }
+        playing = false
+        brake = Brake.OFF
+        beatFrames = 0
+    }
+
+    fun setOverdub(index: Int, on: Boolean) {
+        val track = tracks.getOrNull(index) ?: return
+        when {
+            on && track.overdub == Overdub.OFF && track.take?.finished == true && playing -> {
+                track.overdub = Overdub.PREPARING
+                track.muted = false
+                track.noRoom = false
+                val old = track.spare
+                track.spare = null
+                old?.reel?.users?.decrementAndGet()
+                track.wantedFrames = track.take!!.frames
+                order(track, COPY)
+            }
+            !on && track.overdub == Overdub.PREPARING -> {
+                track.overdub = Overdub.OFF
+                track.waitsForSaving = false
+            }
+            !on && track.overdub == Overdub.ON -> {
+                track.overdub = Overdub.ENDING
+                track.layerWait = bus.delay
+            }
+        }
+    }
+
+    fun undo(index: Int) {
+        val track = tracks.getOrNull(index) ?: return
+        recordings.firstOrNull { it.track == index }?.let {
+            cancel(it)
+            return
+        }
+        if (track.overdub != Overdub.OFF) endLayer(track)
+        if (track.take == null && track.spare == null) return
+        val back = track.spare
+        track.spare = track.take
+        track.take = back
+        track.muted = false
+        changes++
+    }
+
+    fun clear(index: Int) {
+        val track = tracks.getOrNull(index) ?: return
+        recordings.firstOrNull { it.track == index }?.let(::cancel)
+        if (track.overdub != Overdub.OFF) endLayer(track)
+        val had = track.take != null || track.spare != null
+        listOfTwo(track.take, track.spare)
+        track.take = null
+        track.spare = null
+        track.muted = false
+        track.noRoom = false
+        if (had) changes++
+        if (nothingThere) playing = false
+    }
+
+    private fun listOfTwo(a: Take?, b: Take?) {
+        a?.reel?.users?.decrementAndGet()
+        b?.reel?.users?.decrementAndGet()
+    }
+
+    fun set(index: Int, volume: Float, muted: Boolean) {
+        val track = tracks.getOrNull(index) ?: return
+        if (!volume.isNaN()) track.volume = volume.coerceIn(0f, 1f)
+        track.muted = muted
+    }
+
+    fun setLoopBars(bars: Int) {
+        if (bars != 2 && bars != 4 && bars != 8 && bars != 16) return
+        if (recordings.any { it.active }) return // its length is settled
+        loopBars = bars
+    }
+
+    fun setLength(index: Int, times: Float) {
+        val track = tracks.getOrNull(index) ?: return
+        if (times != .5f && times != 1f && times != 2f || recordings.any { it.track == index }) return
+        track.times = times
+    }
+
+    fun setSource(source: RecordSource) {
+        this.source = source
+    }
+
+    fun put(order: PutTake) {
+        clear(order.track)
+        val track = tracks.getOrNull(order.track) ?: return
+        track.take = order.take
+        track.volume = order.volume
+        track.muted = order.muted
+        track.times = order.times
+    }
+
+    private fun laneBeats(track: Track): Double = (loopBars * track.times).coerceIn(1f, MOST_BARS.toFloat()) * 4.0
+
+    // ---- each piece of sound
+
+    /**
+     * Call first for every piece. [heard] says which of the sources are loud enough to count as having made the loop,
+     * and [beat] whether the phone's own beat is on.
+     */
+    fun record(transport: Transport, frames: Int, phoneLoud: Boolean, fm1Loud: Boolean, beat: Boolean) {
+        // Three frames from the piece before, so the curve between frames has something to stand on.
+        for (i in 0 until HISTORY) {
+            left[i] = left[lastFrames + i]
+            right[i] = right[lastFrames + i]
+        }
+        bus.take(left, right, HISTORY, frames)
+        lastFrames = frames
+        if (!playing) return
+        val pace = transport.framesPerBeat
+        val now = transport.beatsIn
+        val then = now - bus.delay / pace // the beat that the first of these frames belongs to
+        val near = 0.6 / pace
+
+        for (recording in recordings) {
+            if (!recording.active) continue
+            val track = tracks[recording.track]
+            if (recording.take == null) collect(recording, track, transport)
+            val take = recording.take
+            if (take == null) {
+                if (now + near >= recording.startBeat) {
+                    // No tape yet, so it begins a round later. Without room it never will.
+                    val beats = recording.endBeat - recording.startBeat
+                    recording.startBeat += beats
+                    recording.endBeat += beats
+                }
+                continue
+            }
+            val from = (then - recording.startBeat) * take.framesPerBeat
+            write(from, take.framesPerBeat / pace, frames) { frame, l, r -> recording.put(frame, l, r) }
+            if (now + near >= recording.startBeat && now < recording.endBeat) {
+                if (phoneLoud) take.hasPhone = true
+                if (fm1Loud) take.hasFm1 = true
+                if (beat) beatOnTape = true
+            }
+            if (now + near >= recording.endBeat && track.take !== take) {
+                publish(recording, track)
+                if (beatOnTape) beatIsOnTape = true
+                beatOnTape = false
+            }
+            if (then + near >= recording.endBeat) finish(recording, early = false)
+        }
+        for (track in tracks) if (track.overdub != Overdub.OFF) layer(track, then, pace, frames, phoneLoud, fm1Loud, beat)
+    }
+
+    /** From here on it plays. Its last few milliseconds are still on their way to tape. */
+    private fun publish(recording: Recording, track: Track) {
+        val take = recording.take ?: return
+        val recorded = ((recording.endBeat - recording.startBeat) / 4 + 0.5).toInt()
+        var bars = 1
+        while (bars < recorded) bars *= 2
+        if (bars < take.bars) take.shorten(bars)
+        track.take = take
+        track.muted = false
+    }
+
+    private fun finish(recording: Recording, early: Boolean) {
+        val take = recording.take ?: return
+        val track = tracks[recording.track]
+        if (track.take !== take) {
+            if (early) recording.endBeat = recording.startBeat + ceil((lastBeat - recording.startBeat) / 4 - 1e-6).coerceIn(1.0, take.bars.toDouble()) * 4
+            publish(recording, track)
+        }
+        recording.finish(early)
+        take.finished = true
+        recording.clear()
+        changes++
+    }
+
+    private var lastBeat = 0.0
+
+    private fun collect(recording: Recording, track: Track, transport: Transport) {
+        if (track.wanted != NOTHING) return
+        val reel = track.ready
+        track.ready = null
+        if (reel != null && reel.frames < track.wantedFrames) {
+            reel.users.decrementAndGet() // for an order that he took back
+            order(track, BLANK)
+        } else if (reel != null) {
+            val beats = (recording.endBeat - recording.startBeat).toInt()
+            recording.take = Take(reel, track.wantedFrames / beats, beats / 4)
+        } else if (track.refused) {
+            track.refused = false
+            track.noRoom = true
+            cancel(recording)
+        }
+    }
+
+    private fun layer(track: Track, then: Double, pace: Double, frames: Int, phoneLoud: Boolean, fm1Loud: Boolean, beat: Boolean) {
+        if (track.overdub == Overdub.PREPARING) {
+            if (track.wanted != NOTHING) return
+            val copy = track.copy
+            track.copy = null
+            if (copy == null) {
+                track.overdub = Overdub.OFF
+                track.noRoom = true
+                return
+            }
+            track.layer = copy
+            track.overdub = Overdub.ON
+            track.layerWait = bus.delay // what was played before he asked for it stays off the tape
+            track.layerFade = 0f
+            beatFrames = 0
+        }
+        val take = track.layer ?: return
+        val ending = track.overdub == Overdub.ENDING
+        if (track.layerWait > 0) track.layerWait -= frames
+        val target = if (ending == (track.layerWait > 0)) 1f else 0f
+        val step = target.compareTo(track.layerFade) / Take.FADE.toFloat()
+        val lane = laneBeats(track).toLong() * take.framesPerBeat
+        var loud = track.layerFade
+        if (loud > 0 || target > 0) {
+            val from = (then - zeroBeat) * take.framesPerBeat
+            write(from, take.framesPerBeat / pace, frames) { frame, l, r ->
+                loud = (loud + step).coerceIn(0f, 1f)
+                if (loud > 0) take.add((frame.mod(lane) % take.frames).toInt(), l * loud, r * loud)
+            }
+            if (phoneLoud) take.hasPhone = true
+            if (fm1Loud) take.hasFm1 = true
+            if (beat && !ending) {
+                beatFrames += frames
+                if (beatFrames >= take.frames * pace / take.framesPerBeat) {
+                    beatIsOnTape = true
+                    beatFrames = 0
+                }
+            }
+        }
+        track.layerFade = loud
+        if (ending && track.layerWait <= 0 && loud <= 0f) endLayer(track)
+    }
+
+    private fun endLayer(track: Track) {
+        val layer = track.layer
+        track.layer = null
+        track.overdub = Overdub.OFF
+        track.waitsForSaving = false
+        beatFrames = 0
+        if (layer == null) return
+        track.spare = track.take
+        track.take = layer
+        changes++
+    }
+
+    private val left = FloatArray(HISTORY + MOST_FRAMES)
+    private val right = FloatArray(HISTORY + MOST_FRAMES)
+    private var lastFrames = 0
+
+    /**
+     * Gives [put] every whole tape frame that falls into this piece. The first frame of the piece lies at [from], and
+     * each one moves the tape by [step]. When both are whole, every frame goes to tape just as it is.
+     */
+    private inline fun write(from: Double, step: Double, frames: Int, put: (Long, Float, Float) -> Unit) {
+        val whole = round(from)
+        if (abs(step - 1) < 1e-9 && abs(from - whole) < 1e-3) {
+            val first = whole.toLong()
+            for (i in 0 until frames) put(first + i, left[HISTORY + i], right[HISTORY + i])
+            return
+        }
+        // Two frames late, because the curve needs one frame ahead.
+        val start = from - 2 * step
+        val end = start + frames * step
+        var frame = ceil(start).toLong()
+        while (frame < end) {
+            val at = ((frame - start) / step).coerceIn(0.0, frames - 1e-6)
+            val i = at.toInt() + 1
+            val t = (at - at.toInt()).toFloat()
+            put(
+                frame,
+                com.emilioeh.tomo.audio.curve(left[i - 1], left[i], left[i + 1], left[i + 2], t),
+                com.emilioeh.tomo.audio.curve(right[i - 1], right[i], right[i + 1], right[i + 2], t),
+            )
+            frame++
+        }
+    }
+
+    // ---- playing
+
+    private enum class Brake { OFF, ON, RETURNING }
+    private var brake = Brake.OFF
+    private var brakeSpeed = 1.0
+    private var tapeBeat = 0.0
+    private var returnLeft = 0
+
+    fun setTapeStop(held: Boolean, transport: Transport) {
+        if (held && brake != Brake.ON) {
+            if (!playing) return
+            if (brake == Brake.OFF) {
+                tapeBeat = transport.beatsIn
+                brakeSpeed = 1.0
+            }
+            brake = Brake.ON
+        } else if (!held && brake == Brake.ON) {
+            brake = Brake.RETURNING
+            returnLeft = RETURN_FRAMES
+            // Ahead by just as much as it loses while it speeds up, so it arrives exactly on the beat.
+            tapeBeat = transport.beatsIn + RETURN_FRAMES * (1 - brakeSpeed) / 2 / transport.framesPerBeat
+        }
+    }
+
+    /** A piece may not be longer than this, so that the loops are back on the beat to the very frame. */
+    val framesToNextChange: Int get() = if (brake == Brake.RETURNING) returnLeft else Int.MAX_VALUE
+
+    /** Adds the loops to both. */
+    fun render(transport: Transport, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+        lastBeat = transport.beatsIn
+        val pace = transport.framesPerBeat
+        var speed = 1.0
+        var faster = 0.0
+        var beat = transport.beatsIn
+        when (brake) {
+            Brake.OFF -> Unit
+            Brake.ON -> {
+                beat = tapeBeat
+                speed = brakeSpeed
+                faster = -minOf(1.0 / BRAKE_FRAMES, brakeSpeed / frames)
+            }
+            Brake.RETURNING -> {
+                beat = tapeBeat
+                speed = brakeSpeed
+                faster = (1 - brakeSpeed) / returnLeft
+            }
+        }
+        for (track in tracks) play(track, beat, speed / pace, faster / pace, speed, faster, toLeft, toRight, frames)
+        if (brake != Brake.OFF) {
+            tapeBeat += (speed * frames + faster * frames * (frames - 1) / 2) / pace
+            brakeSpeed = (speed + faster * frames).coerceIn(0.0, 1.0)
+            if (brake == Brake.RETURNING) {
+                returnLeft -= frames
+                if (returnLeft <= 0) {
+                    brake = Brake.OFF
+                    brakeSpeed = 1.0
+                }
+            }
+        }
+    }
+
+    private fun play(track: Track, beat: Double, beatStep: Double, beatFaster: Double, speed: Double, faster: Double, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+        val take = track.sounding?.takeIf { playing && beat >= zeroBeat - 1e-4 }
+        var step = 0.0
+        var stepFaster = 0.0
+        var at = 0.0
+        if (take != null) {
+            step = beatStep * take.framesPerBeat
+            stepFaster = beatFaster * take.framesPerBeat
+            if (brake == Brake.OFF && abs(step - 1) < 1e-9) step = 1.0
+            val lane = laneBeats(track)
+            at = ((beat - zeroBeat).mod(lane) * take.framesPerBeat).let { if (step == 1.0 && abs(it - round(it)) < 1e-3) round(it) else it } % take.frames
+        }
+        if (take !== track.from || (take != null && far(at, track.position, take.frames))) {
+            // Somewhere else on the tape, or another tape: the old spot fades out while the new one fades in.
+            if (track.from != null && track.loud > 0) {
+                track.oldTake = track.from
+                track.oldPosition = track.position
+                track.oldStep = step.takeIf { it > 0 } ?: 1.0
+                track.oldLeft = Take.FADE
+            }
+            // Coming out of silence, a first beat should not be softened, so that takes only a millisecond.
+            if (track.from == null) track.loud = if (track.muted) 0f else track.volume * track.volume * LOUDEST
+            track.from = take
+            track.fade = 0f
+            track.fadeStep = if (track.oldLeft > 0) 1f / Take.FADE else 1f / (Take.FADE / 10)
+        }
+        val old = track.oldTake
+        if (old != null) {
+            for (i in 0 until minOf(frames, track.oldLeft)) {
+                val loud = track.loud * track.oldLeft / Take.FADE * minOf(1.0, (speed + faster * i) * SOFTER_WHEN_SLOW).toFloat()
+                toLeft[i] += loud * old.between(track.oldPosition, 0)
+                toRight[i] += loud * old.between(track.oldPosition, 1)
+                track.oldPosition += track.oldStep
+                if (track.oldPosition >= old.frames) track.oldPosition -= old.frames
+                track.oldLeft--
+            }
+            if (track.oldLeft <= 0) track.oldTake = null
+        }
+        val target = if (take == null || track.muted) 0f else track.volume * track.volume * LOUDEST
+        if (take == null) {
+            if (track.oldTake == null) track.loud = 0f
+            return
+        }
+        var loud = track.loud
+        var position = at
+        for (i in 0 until frames) {
+            loud += (target - loud) * GLIDE
+            var now = loud * minOf(1.0, (speed + faster * i) * SOFTER_WHEN_SLOW).toFloat()
+            if (track.fade < 1) {
+                track.fade = minOf(1f, track.fade + track.fadeStep)
+                now *= track.fade
+            }
+            if (now > 1e-6f) {
+                toLeft[i] += now * take.between(position, 0)
+                toRight[i] += now * take.between(position, 1)
+            }
+            position += step
+            step += stepFaster
+            if (position >= take.frames) position -= take.frames
+        }
+        if (abs(target - loud) < 1e-5f) loud = target
+        track.loud = loud
+        track.position = position
+    }
+
+    private fun far(a: Double, b: Double, around: Int): Boolean {
+        val off = abs(a - b)
+        return minOf(off, around - off) > 1.5
+    }
+
+    // ---- the helper's side
+
+    private fun order(track: Track, what: Int) {
+        track.refused = false
+        track.wanted = what
+        helper.wake()
+    }
+
+    private fun help() {
+        for (track in tracks) when (track.wanted) {
+            BLANK -> {
+                track.ready?.users?.decrementAndGet() // nobody came for it
+                val reel = memory.take(track.wantedFrames)
+                track.ready = reel
+                track.refused = reel == null
+                track.wanted = NOTHING
+            }
+            COPY -> copy(track)
+        }
+    }
+
+    private fun copy(track: Track) {
+        val from = track.take
+        var reel: Reel? = null
+        if (from != null) {
+            while (true) {
+                reel = memory.take(from.frames)
+                // Only saving can be in the way of the tape it needs, and that ends soon.
+                if (reel != null || !beingSaved || track.overdub != Overdub.PREPARING) break
+                track.waitsForSaving = true
+                Thread.sleep(20)
+            }
+            track.waitsForSaving = false
+        }
+        track.copy?.reel?.users?.decrementAndGet() // nobody came for it
+        track.copy = if (from == null || reel == null) null else Take(reel, from.framesPerBeat, from.bars).also { to ->
+            to.finished = true
+            val source = from.reel.pcm.duplicate()
+            source.position(0).limit(from.frames * 2)
+            to.reel.pcm.duplicate().put(source)
+            from.peaks.copyInto(to.peaks)
+            to.hasPhone = from.hasPhone
+            to.hasFm1 = from.hasFm1
+        }
+        track.wanted = NOTHING
+    }
+
+    // ---- saving and loading, from any thread but the audio thread
+
+    @Volatile private var saves = 0
+    private val beingSaved get() = saves > 0
+
+    fun freeze(): FrozenTracks {
+        val frozen = tracks.indices.mapNotNull { index ->
+            val track = tracks[index]
+            val take = keep(track) ?: return@mapNotNull null
+            FrozenTrack(index, TakeSource(take), take.bars, bpmOf(take.framesPerBeat.toDouble()), track.volume, track.muted, track.times, take)
+        }
+        synchronized(memory) { saves++ }
+        return FrozenTracks(loopBars, frozen) {
+            frozen.forEach { it.take.reel.users.decrementAndGet() }
+            synchronized(memory) { saves-- }
+        }
+    }
+
+    private fun keep(track: Track): Take? {
+        while (true) {
+            val take = track.take ?: return null
+            val users = take.reel.users
+            val now = users.get()
+            if (now <= 0 || !users.compareAndSet(now, now + 1)) continue
+            if (track.take === take) {
+                var patience = 100
+                while (!take.finished && patience-- > 0) Thread.sleep(5)
+                return take
+            }
+            users.decrementAndGet() // it was swapped at that very moment
+        }
+    }
+
+    /** Null when there is no room for it. */
+    fun takeFrom(source: PcmSource, bars: Int, bpm: Double, hasPhone: Boolean, hasFm1: Boolean): Take? {
+        val framesPerBeat = com.emilioeh.tomo.audio.framesPerBeatAt(bpm)
+        val sane = bars.takeIf { it in 1..MOST_BARS } ?: return null
+        val reel = memory.take(sane * 4 * framesPerBeat) ?: return null
+        val take = Take(reel, framesPerBeat, sane)
+        val wide = source.channels.coerceAtLeast(1)
+        val block = ShortBuffer.allocate(4_096 * wide)
+        var at = 0
+        while (at < take.frames) {
+            block.clear()
+            val got = source.read(at, block, minOf(4_096, take.frames - at))
+            if (got <= 0) break
+            for (i in 0 until got) {
+                reel.pcm.put((at + i) * 2, block.get(i * wide))
+                reel.pcm.put((at + i) * 2 + 1, block.get(i * wide + if (wide > 1) 1 else 0))
+            }
+            at += got
+        }
+        take.findPeaks()
+        take.finished = true
+        take.hasPhone = hasPhone
+        take.hasFm1 = hasFm1
+        return take
+    }
+
+    fun snapshot(): TapeSnapshot {
+        val loops = tracks.mapIndexed { index, track ->
+            val recording = recordings.firstOrNull { it.track == index }
+            val take = recording?.take ?: track.sounding
+            LoopSnapshot(
+                state = when {
+                    track.waitsForSaving -> LoopState.SAVING
+                    recording != null && track.take == null -> if (recording.started || seenBeat >= recording.startBeat) LoopState.RECORDING else LoopState.WAITING
+                    track.take == null -> if (track.noRoom) LoopState.NO_ROOM else LoopState.EMPTY
+                    track.overdub == Overdub.ON || track.overdub == Overdub.PREPARING -> LoopState.RECORDING
+                    track.muted -> LoopState.MUTED
+                    else -> LoopState.PLAYING
+                },
+                bars = track.sounding?.bars ?: 0,
+                times = track.times,
+                volume = track.volume,
+                muted = track.muted,
+                overdub = track.overdub == Overdub.ON || track.overdub == Overdub.PREPARING,
+                canUndo = track.spare != null || track.take != null || track.layer != null,
+                hasPhone = take?.hasPhone ?: false,
+                hasFm1 = take?.hasFm1 ?: false,
+                peaks = take?.peaks,
+                fromBeat = recording?.startBeat ?: 0.0,
+                untilBeat = recording?.endBeat ?: 0.0,
+            )
+        }
+        return TapeSnapshot(playing, loopBars, zeroBeat, held, source, loops, changes)
+    }
+
+    /** What the audio thread is making now, for [snapshot]. */
+    @Volatile var seenBeat = 0.0
+
+    private companion object {
+        const val NOTHING = 0
+        const val BLANK = 1
+        const val COPY = 2
+        const val HISTORY = 3
+        const val MOST_FRAMES = 256
+        const val BRAKE_FRAMES = SAMPLE_RATE * 0.45
+        const val RETURN_FRAMES = SAMPLE_RATE / 5
+        const val GLIDE = 0.004f // about 5 ms
+        const val SOFTER_WHEN_SLOW = 4.0
+
+        /** All the way up is a little louder than it was played; the slider's 0.8 is just as loud. */
+        const val LOUDEST = 1 / 0.64f
+    }
+}
+
+/** The part of a reel that holds a take. */
+internal class TakeSource(private val take: Take) : PcmSource {
+    override val channels = 2
+    override val frames get() = take.frames
+    override fun read(startFrame: Int, dest: ShortBuffer, frameCount: Int): Int {
+        val count = minOf(frameCount, take.frames - startFrame, dest.remaining() / 2)
+        if (startFrame < 0 || count <= 0) return 0
+        val from = take.reel.pcm.duplicate()
+        from.position(startFrame * 2).limit((startFrame + count) * 2)
+        dest.put(from)
+        return count
+    }
+}
