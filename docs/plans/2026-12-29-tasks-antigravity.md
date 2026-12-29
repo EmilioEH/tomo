@@ -208,12 +208,12 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 **Files:** profiles and `GestureMidi` for Melodee, SLOOP, ORBIT, JAN3000, Stock V15 and V16, FM1 Open; tests.
 
 **Tests:**
-- [ ] `v16_filter_cutoff`: full is `B0 48 6B` (CC 72, value 107), middle position 64 gives 54.
-- [ ] `v15_uses_cc_0_to_23`; `v16_uses_70_to_93`; `on_off_flips_between_position_63_and_64`.
-- [ ] `every_cc_stays_under_its_limit` for all positions 0 to 127 on every firmware.
-- [ ] `repeats_are_not_sent`: the same value twice sends once.
-- [ ] `fast_drag_keeps_the_last_value`: 1,000 moves in 100 ms send at most 30 messages, the last one included.
-- [ ] `v16_volume_is_not_offered`: CC 7 is not in its knobs, because it changes the system volume there.
+- [x] `v16_filter_cutoff`: full is `B0 48 6B` (CC 72, value 107), middle position 64 gives 54.
+- [x] `v15_uses_cc_0_to_23`; `v16_uses_70_to_93`; `on_off_flips_between_position_63_and_64`.
+- [x] `every_cc_stays_under_its_limit` for all positions 0 to 127 on every firmware.
+- [x] `repeats_are_not_sent`: the same value twice sends once.
+- [x] `fast_drag_keeps_the_last_value`: 1,000 moves in 100 ms send at most 30 messages, the last one included.
+- [x] `v16_volume_is_not_offered`: CC 7 is not in its knobs, because it changes the system volume there.
 
 ---
 

@@ -4,7 +4,6 @@ import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.PlayGesture
-import kotlin.math.roundToInt
 
 interface MidiWrites {
     fun now(bytes: ByteArray)
@@ -25,8 +24,7 @@ object FomniKeys {
 
 fun gestureMidiFor(id: FirmwareId): GestureMidi = when (id) {
     FirmwareId.FOMNI -> FomniGestureMidi()
-    FirmwareId.MELODEE -> MelodeeGestureMidi()
-    else -> BaselineKeyboardGestureMidi()
+    else -> KeyboardGestureMidi(knobControlsFor(id))
 }
 
 private fun chordNotes(chord: Chord): IntArray {
@@ -127,8 +125,10 @@ private class FomniGestureMidi : GestureMidi {
     }
 }
 
-private class MelodeeGestureMidi : GestureMidi {
+/** Every firmware whose keys are a piano. They differ only in which knobs Tomo can turn. */
+private class KeyboardGestureMidi(knobs: List<KnobControl>) : GestureMidi {
     private val lock = Any()
+    private val knobs = knobs.associateBy { it.id }
     private var heldChordNotes: List<Int> = emptyList()
 
     override fun write(gesture: PlayGesture, out: MidiWrites): Boolean = when (gesture) {
@@ -154,90 +154,6 @@ private class MelodeeGestureMidi : GestureMidi {
         is PlayGesture.PlayChord -> {
             val packet = synchronized(lock) {
                 val nextNotes = gesture.chord?.let(::chordNotes) ?: IntArray(0)
-                val bytes = buildChordTransition(
-                    channelIndex = 0, // Ch 1
-                    oldNotes = heldChordNotes,
-                    newNotes = nextNotes,
-                    velocity = gesture.velocity,
-                )
-                heldChordNotes = nextNotes.toList()
-                bytes
-            }
-            if (packet.isNotEmpty()) out.now(packet)
-            true
-        }
-
-        is PlayGesture.Knob -> {
-            val cc = MELODEE_KNOB_CC[gesture.knobId] ?: return false
-            val value = (gesture.position.coerceIn(0f, 1f) * 127f).roundToInt().coerceIn(0, 127)
-            out.now(byteArrayOf(0xB0.toByte(), cc.toByte(), value.toByte()))
-            true
-        }
-
-        PlayGesture.LetGoOfEverything -> {
-            val packet = synchronized(lock) {
-                val release = buildChordTransition(0, heldChordNotes, IntArray(0), 0)
-                heldChordNotes = emptyList()
-                release + byteArrayOf(0xB0.toByte(), 123, 0)
-            }
-            out.now(packet)
-            true
-        }
-
-        is PlayGesture.Strum,
-        is PlayGesture.Throw,
-        is PlayGesture.Scene,
-        is PlayGesture.Rhythm,
-        is PlayGesture.KeyLight,
-        -> false
-    }
-
-    private companion object {
-        const val DRUM_NOTE_OFF_DELAY_MS = 30L
-        val MELODEE_KNOB_CC = mapOf(
-            "cutoff" to 74,
-            "cutoff_alt" to 74,
-            "resonance" to 71,
-            "res_alt" to 71,
-            "level" to 7,
-            "pan" to 10,
-            "attack" to 73,
-            "decay" to 75,
-            "sustain" to 64,
-            "release" to 72,
-            "mod" to 1,
-            "glide" to 5,
-        )
-    }
-}
-
-private class BaselineKeyboardGestureMidi : GestureMidi {
-    private val lock = Any()
-    private var heldChordNotes: List<Int> = emptyList()
-
-    override fun write(gesture: PlayGesture, out: MidiWrites): Boolean = when (gesture) {
-        is PlayGesture.Pad -> {
-            val note = gesture.note.coerceIn(0, 127).toByte()
-            val vel = gesture.velocity.coerceIn(0, 127)
-            if (vel > 0) {
-                out.now(byteArrayOf(0x90.toByte(), note, vel.toByte()))
-            } else {
-                out.now(byteArrayOf(0x80.toByte(), note, 0))
-            }
-            true
-        }
-
-        is PlayGesture.Drum -> {
-            val note = (gesture.voice.note and 0x7F).toByte()
-            val vel = gesture.velocity.coerceIn(1, 127).toByte()
-            out.now(byteArrayOf(0x99.toByte(), note, vel))
-            out.after(30L, byteArrayOf(0x89.toByte(), note, 0))
-            true
-        }
-
-        is PlayGesture.PlayChord -> {
-            val packet = synchronized(lock) {
-                val nextNotes = gesture.chord?.let(::chordNotes) ?: IntArray(0)
                 val bytes = buildChordTransition(0, heldChordNotes, nextNotes, gesture.velocity)
                 heldChordNotes = nextNotes.toList()
                 bytes
@@ -246,6 +162,12 @@ private class BaselineKeyboardGestureMidi : GestureMidi {
             true
         }
 
+        is PlayGesture.Knob -> {
+            val knob = knobs[gesture.knobId] ?: return false
+            out.now(byteArrayOf(0xB0.toByte(), knob.cc.toByte(), knob.valueAt(gesture.position).toByte()))
+            true
+        }
+
         PlayGesture.LetGoOfEverything -> {
             val packet = synchronized(lock) {
                 val release = buildChordTransition(0, heldChordNotes, IntArray(0), 0)
@@ -260,8 +182,9 @@ private class BaselineKeyboardGestureMidi : GestureMidi {
         is PlayGesture.Throw,
         is PlayGesture.Scene,
         is PlayGesture.Rhythm,
-        is PlayGesture.Knob,
         is PlayGesture.KeyLight,
         -> false
     }
 }
+
+private const val DRUM_NOTE_OFF_DELAY_MS = 30L

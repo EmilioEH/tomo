@@ -452,6 +452,48 @@ class Fm1LinkCoreTest {
     }
 
     @Test
+    fun knobs_are_thinned_and_a_pressed_pedal_is_let_go() = runTest(UnconfinedTestDispatcher()) {
+        val delayed = mutableListOf<() -> Unit>()
+        val transport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_953")
+            true
+        }
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, action -> delayed += action },
+            clock = { 1_000L },
+            scope = backgroundScope,
+        )
+        link.start()
+        transport.deviceFlow.value = UsbMidiDevice("Felucca")
+        advanceTimeBy(501L) // a three-digit answer asks for the full one, which never comes
+        runCurrent()
+        transport.sent.clear()
+
+        for (i in 0..127) assertTrue(link.perform(PlayGesture.Knob("cutoff", i / 127f)))
+        assertEquals(1, transport.sent.size)
+        assertEquals(1, delayed.size)
+        delayed.removeAt(0)()
+        assertContentEquals(hex("B0 4A 7F"), transport.sent.last())
+        assertFalse(link.perform(PlayGesture.Knob("no such knob", 1f)))
+
+        link.perform(PlayGesture.Knob("pedal", 1f))
+        link.perform(PlayGesture.Pad(60, 100))
+        link.perform(PlayGesture.LetGoOfEverything)
+        assertContentEquals(hex("80 3C 00 B0 40 00 B0 7B 00"), transport.sent.last())
+
+        // A move that still waits when the cable comes out must not reach the next FM-1.
+        link.perform(PlayGesture.Knob("level", 0.1f))
+        link.perform(PlayGesture.Knob("level", 0.9f))
+        transport.deviceFlow.value = null
+        runCurrent()
+        val count = transport.sent.size
+        delayed.forEach { it() }
+        assertEquals(count, transport.sent.size)
+    }
+
+    @Test
     fun plug_in_while_playing_joins_on_the_next_bar() = runTest(UnconfinedTestDispatcher()) {
         val sentWithTime = CopyOnWriteArrayList<Pair<ByteArray, Long>>()
         val transport = object : MidiTransport {

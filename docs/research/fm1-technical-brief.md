@@ -112,6 +112,7 @@ Shared byte-for-byte between **FoMni-1** and **LOOM-8** (from `fm1-base/device/a
 - **Standard CCs:**
   - `1` Mod wheel, `5` Glide, `7` Level, `10` Pan, `64` Sustain, `71` Engine Res/Q, `72` Release, `73` Attack, `74` Engine Cutoff / Track Filter, `75` Decay, `120` All Sound Off, `121` Reset All Controllers, `123` All Notes Off.
   - RPN 0 (`CC 101=0, 100=0, 6=semis, 38=cents`) pitch bend range (`0–24` st).
+  - `91`, `93` and `94` do nothing on Melodee. `71` and `74` only work on sounds with a filter of their own (`midi_parameter()`).
 - **Optional 8-Knob CC Profiles (`midi_knobs.c`):**
   - Profile 1: `[16, 17, 18, 19, 80, 81, 82, 83]`
   - Profile 2: `[74, 71, 76, 77, 93, 18, 19, 16]`
