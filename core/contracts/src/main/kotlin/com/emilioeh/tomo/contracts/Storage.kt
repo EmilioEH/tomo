@@ -53,6 +53,7 @@ interface WavExporter {
     val delayTrimMs: Map<OutputRoute, Int> = emptyMap(),
     val xyPresets: Map<String, List<XyPreset>> = emptyMap(), // by FirmwareId name
     val sampleKeysChannel: Int = 1,
+    val previewSound: String = "SOFT_PIANO", // a SoundCharacter name from :core:audio
 )
 interface SettingsStore {
     val settings: Flow<TomoSettings>
