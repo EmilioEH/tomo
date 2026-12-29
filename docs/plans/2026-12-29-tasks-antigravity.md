@@ -86,12 +86,12 @@ fun createMidiCheck(context: Context): MidiCheck
 **Decisions:** `getDevicesForTransport(TRANSPORT_MIDI_BYTE_STREAM)` plus `DeviceCallback`, filtered to `TYPE_USB`. One worker thread. Android source has a scheduler for timestamped MIDI sends; this task measures whether it holds up on the Fold. Copy the reply layout from the brief's reference, `Protocol.kt`.
 
 **Tests:**
-- [ ] `short_answer_with_three_digits_asks_for_full`: `FM-1_800` sends the full query. `FM-1_91061` does not.
-- [ ] `silence_after_full_query_keeps_short_answer` after 500 ms.
-- [ ] `chip_bytes`: `B3 60 14` and `85 60 14` are reported. `00 00 00` and `12 34 56` give `null`.
-- [ ] `reply_cut_short_or_not_identity_gives_NotIdentity`.
-- [ ] `RealMidiCheck` against a scripted transport: unplugged, no answer, and a full FoMni-1 answer each fill in the report.
-- [ ] `docs/hardware/README.md` says how to read a shared result and what may go in the public repo.
+- [x] `short_answer_with_three_digits_asks_for_full`: `FM-1_800` sends the full query. `FM-1_91061` does not.
+- [x] `silence_after_full_query_keeps_short_answer` after 500 ms.
+- [x] `chip_bytes`: `B3 60 14` and `85 60 14` are reported. `00 00 00` and `12 34 56` give `null`.
+- [x] `reply_cut_short_or_not_identity_gives_NotIdentity`.
+- [x] `RealMidiCheck` against a scripted transport: unplugged, no answer, and a full FoMni-1 answer each fill in the report.
+- [x] `docs/hardware/README.md` says how to read a shared result and what may go in the public repo.
 - [ ] **Real check (Emilio):** the FM-1 is named, test notes sound, and `clockSendJitterMsP95` is filled in. Save the real reply bytes as a test file.
 
 ---
