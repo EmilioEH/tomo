@@ -131,7 +131,9 @@ class FakeFm1Link : Fm1Link {
         is PlayGesture.Rhythm -> id == FirmwareId.FOMNI
         is PlayGesture.Knob -> knobs.any { it.id == gesture.knobId && it.live }
         is PlayGesture.KeyLight -> hasKeyLights
-        is PlayGesture.PlayChord, is PlayGesture.Pad, is PlayGesture.Drum, PlayGesture.LetGoOfEverything -> true
+        is PlayGesture.Pad -> id != FirmwareId.FOMNI
+        is PlayGesture.Drum -> id != FirmwareId.FOMNI && id != FirmwareId.LOOM8
+        is PlayGesture.PlayChord, PlayGesture.LetGoOfEverything -> true
     }
 
     private companion object {

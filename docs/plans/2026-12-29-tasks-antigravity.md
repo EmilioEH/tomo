@@ -249,9 +249,9 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 **Files:** LOOM-8 and Stock V16 `GestureMidi`; the rest of the profile text; tests. `INFO` is its own pull request.
 
 **Tests:**
-- [ ] `loom_throws_and_scenes`: `Throw(72,true)` is `9A 48 64`; scene 7 is `CA 07`; page knobs use CC 113 to 116.
-- [ ] `v16_key_lights`: `KeyLight(26,true)` is `90 1A 64`, off is velocity 0, and none is left on after unplug or stop.
-- [ ] `loom_audio_tip` says to pick Stereo; `sloop_old_version_note` shows when the version is unknown.
+- [x] `loom_throws_and_scenes`: `Throw(72,true)` is `9A 48 64`; scene 7 is `CA 07`; page knobs use CC 113 to 116.
+- [x] `v16_key_lights`: `KeyLight(26,true)` is `90 1A 64`, off is velocity 0, and none is left on after unplug or stop.
+- [x] `loom_audio_tip` says to pick Stereo; `sloop_old_version_note` shows when the version is unknown.
 - [ ] **`INFO`, only on Emilio's yes:** quote from SLOOP, ORBIT and Felucca source that `F0 7D 46 4C 01 F7` only reads. Admit exactly those bytes, only after `FM-1_900`. `gate_drops_editor_commands` keeps passing for the other 127. Without his yes, or without that proof, asking once stays.
 
 ### A14. FM-1 keys for the sampler

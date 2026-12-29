@@ -26,7 +26,7 @@ internal val fm1OpenProfile = FirmwareProfile(
     canPlayPhoneAudio = true,
     hasKeyLights = false,
     tips = mapOf(
-        "SOUND" to "The SOUND knobs only change sounds that have that part, such as a filter.",
+        "Sound" to "The Sound knobs only change sounds that have that part, such as a filter.",
         "Audio" to "FM1 Open supports duplex USB audio so it can play phone headphone return.",
     ),
 )
