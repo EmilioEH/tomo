@@ -51,7 +51,12 @@ class KidLockScreenTest {
         assertTrue(it.model.ui.value.kidLock)
     }
 
-    private fun settle(ms: Long = 100) = compose.mainClock.advanceTimeBy(ms)
+    private fun settle(ms: Long = 100) {
+        compose.waitForIdle() // the clock alone does not tell Compose about the last touch
+        compose.mainClock.advanceTimeBy(ms)
+        compose.waitForIdle()
+    }
+
     private val OnScreen.isLocked get() = model.ui.value.kidLock
     private fun lockAt(): Offset = compose.onNodeWithContentDescription(LOCK).fetchSemanticsNode().boundsInRoot.center
 
