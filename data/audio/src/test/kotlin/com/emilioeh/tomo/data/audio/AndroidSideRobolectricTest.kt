@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioTrack
 import androidx.test.core.app.ApplicationProvider
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -16,10 +17,13 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowAudioTrack
 
 /** Runs Tomo's Android code against a make-believe Android. It proves the calls are legal, not that sound comes out. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34, 36])
+@Config(sdk = [34, 36], shadows = [FloatAudioTrack::class])
 class AndroidSideRobolectricTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val service = Robolectric.buildService(TomoForegroundService::class.java, Intent()).create()
@@ -77,5 +81,16 @@ class AndroidSideRobolectricTest {
             check(System.nanoTime() < end) { "Waited 5 s for $what. Status: ${host?.status?.value}" }
             Thread.sleep(10)
         }
+    }
+}
+
+/** Robolectric's own stand-in takes bytes but no floats, and would say 0 were written. */
+@Implements(AudioTrack::class)
+class FloatAudioTrack : ShadowAudioTrack() {
+    @Suppress("FunctionName", "UNUSED_PARAMETER")
+    @Implementation
+    fun native_write_float(data: FloatArray, offset: Int, size: Int, format: Int, blocking: Boolean): Int {
+        Thread.sleep(1)
+        return size
     }
 }

@@ -20,6 +20,11 @@ android {
     }
 }
 
+// The checks run on GitHub only, so its log has to say why a test failed.
+tasks.withType<Test>().configureEach {
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+}
+
 dependencies {
     implementation(project(":core:contracts"))
     implementation(project(":core:audio"))
