@@ -1,0 +1,1 @@
+    isForeground=true foregroundId=1 types=0x00000082 foregroundNoti=Notification(channel=tomo-on shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=ONGOING_EVENT|FOREGROUND_SERVICE color=0x00000000 vis=PRIVATE)
