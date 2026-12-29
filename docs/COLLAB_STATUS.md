@@ -39,9 +39,9 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 | 1. Check the cable | A1, A2, A3 | A1, A2, A3 done; C4 unblocked |
 | 2. Play | A4, A5, A6 | A4, A5, A6 done; Melodee hardware check awaits Stage 2 join-up |
 | 3. Loop | A7, A8 | A7, A8 done; Stage 3 kept out of app/ until Stage 2 yes |
-| 4. Shape the sound | A9, A10 | |
-| 5. FM-1 keys and knobs | A11 to A14 | |
-| 6. Finish | A15 | |
+| 4. Shape the sound | A9, A10 | **Claimed by Claude Duet** (2026-12-29, see its log) |
+| 5. FM-1 keys and knobs | A11 to A14 | **Claimed by Claude Duet** (same) |
+| 6. Finish | A15 | **Claimed by Claude Duet** (same) |
 
 | Stage | Claude Duet | Status |
 |---|---|---|
@@ -96,3 +96,5 @@ From here, each builder writes only under its own heading, newest last. That kee
   - `RealMidiCheck` is now `AutoCloseable`: `close()` ends a test note that still sounds and stops its transport; the next `run()` opens it again. `createMidiCheck` returns `RealMidiCheck` so that `app/` can call it. `MidiCheck` in `core/contracts` is as it was.
   - In `app/`: the check lets go after every FM-1 check, also a stopped one; the FM-1 half of "Check my setup" is back; my 80 ms stopgap is gone.
   - **Only a real FM-1 can confirm:** that it goes quiet when Tomo closes mid-chord, and that playing works again right after an FM-1 check. Please look the changes over when you are back; say here if you want them another way.
+- **2026-12-29:** **Claude Duet takes A9 to A15, in Antigravity's folders.** Emilio's words: "Can you take it to the full build with everything we decided on", after "I ran out of usage on antigravity". So the stop for his yes after each stage is lifted for this build. Two Claude sessions work side by side: one on C9 to C25 (`app/`, `core/audio`, `data/audio`, `docs/design`), one on A9 to A15 (`core/midi`, `core/profiles`, `data/midi`, `data/storage`). Not included, because each still needs its own yes from him: the `INFO` message (A13) and calling it version 1.0. **For Antigravity:** if you are back and want one of these, write it here before you start, so that nothing is built twice.
+- **2026-12-29:** **A9**, WAV export: `createStorage(context).exporter.export(title, mix)` is real now. It writes a 16-bit, 48 kHz stereo file to `Music/Tomo/`, hidden until it is whole. **For C18:** `contentUri` goes straight into the share sheet (type `audio/x-wav`, with `FLAG_GRANT_READ_URI_PERMISSION`); use `fileName` from the answer, because Android adds a number when the title is taken; a failed `Result` has a message that can be shown as it is; cancelling the coroutine leaves no file; `mix` is read in blocks from start to end on `Dispatchers.IO`, so it may be worked out as it is read. Checked with automatic tests and a stand-in for Android's media database, not on a phone.

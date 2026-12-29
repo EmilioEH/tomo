@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34, 36])
 class FactoriesTest {
     @Test
-    fun create_storage_wires_settings_sessions_and_exporter_stub() = runBlocking {
+    fun create_storage_wires_settings_sessions_and_exporter() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val storage = createStorage(context)
 
@@ -51,7 +51,7 @@ class FactoriesTest {
         assertTrue(storage.sessions.delete("s1").isSuccess)
         assertEquals(emptyList(), storage.sessions.sessions.first())
 
-        // WAV export remains a failed-Result stub until A9.
+        // Robolectric has no MediaStore, so this only shows that a refusal is a plain failure.
         assertTrue(storage.exporter.export("mix", tone).isFailure)
     }
 

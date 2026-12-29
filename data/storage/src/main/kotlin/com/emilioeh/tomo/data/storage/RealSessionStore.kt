@@ -398,23 +398,13 @@ class RealSessionStore internal constructor(
     }
 
     private fun buildSaveFailureMessage(error: Exception, hadOld: Boolean): String {
-        val full = isDiskFull(error)
+        val full = isDiskFullError(error)
         return when {
             full && hadOld -> "Could not save the jam because storage is full. Your older saved jam is still safe."
             full -> "Could not save the jam because storage is full."
             hadOld -> "Could not save the jam. Your older saved jam is still safe."
             else -> "Could not save the jam."
         }
-    }
-
-    private fun isDiskFull(error: Throwable): Boolean {
-        var cur: Throwable? = error
-        while (cur != null) {
-            val msg = cur.message?.lowercase().orEmpty()
-            if ("no space" in msg || "enospc" in msg || "disk full" in msg) return true
-            cur = cur.cause
-        }
-        return false
     }
 
     companion object {
@@ -431,3 +421,9 @@ class RealSessionStore internal constructor(
         private val VALID_PCM_KEY = Regex("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(\\.wav)?$")
     }
 }
+
+internal fun isDiskFullError(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.any { cause ->
+        val message = cause.message?.lowercase().orEmpty()
+        "no space" in message || "enospc" in message || "disk full" in message
+    }
