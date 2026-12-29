@@ -14,7 +14,6 @@ import com.emilioeh.tomo.data.audio.TomoForegroundService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 class TomoApp : Application() {
     val graph by lazy { TomoGraph(this) }
@@ -33,20 +32,10 @@ class TomoGraph(private val context: Context, midiCheck: MidiCheck = NoFm1Yet) {
             scope = scope,
             facts = phoneFacts(),
             keepAwake = { if (it) TomoForegroundService.start(context) else TomoForegroundService.stop(context) },
-        ).also(::stopWhenSwipedAway)
+        ).also { TomoForegroundService.onSwipedAway = it::stop }
     }
 
     fun permissionChanged() = audio.permissionChanged()
-
-    private fun stopWhenSwipedAway(check: CheckModel) {
-        scope.launch {
-            var wasOn = false
-            TomoForegroundService.running.collect { on ->
-                if (wasOn && !on) check.stop()
-                wasOn = on
-            }
-        }
-    }
 
     private fun phoneFacts(): PhoneFacts {
         val memory = context.getSystemService(ActivityManager::class.java)
