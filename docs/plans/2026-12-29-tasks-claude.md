@@ -180,10 +180,10 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **From Stage 1:** the FM-1's sound comes in lumps, so follow its times or an averaged buffer level. `GapMeter` watches it for real gaps.
 
 **Tests:**
-- [ ] `thirty_minutes_at_plus_and_minus_1500_ppm`: from 44.1 kHz, no empty and no full buffer, run faster than real time.
-- [ ] `pitch_stays_steady`: a 1 kHz tone moves less than 3 cents while it adapts.
-- [ ] `late_blocks_of_up_to_40_ms_are_hidden`; a longer gap fades instead of clicking.
-- [ ] `48_kHz_input_works`; `four_and_ten_channels_use_the_first_two`.
+- [x] `thirty_minutes_at_plus_and_minus_1500_ppm`: from 44.1 kHz, no empty and no full buffer, run faster than real time.
+- [x] `pitch_stays_steady`: a 1 kHz tone moves less than 3 cents while it adapts.
+- [x] `late_blocks_of_up_to_40_ms_are_hidden`; a longer gap fades instead of clicking.
+- [x] `48_kHz_input_works`; `four_and_ten_channels_use_the_first_two`.
 
 ### C10. Four-track looper
 
@@ -194,14 +194,14 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Decisions:** tracks are dry. "Sampler" as a source includes the preview synth and drums. Reserve a track's memory when it is armed, off the audio thread. While tracks are frozen for saving, starting an overdub waits and the pad says "Saving". One recording at a time.
 
 **Tests** (4 bars at 120 BPM is 384,000 frames):
-- [ ] `empty_wait_rec_play`: tap mid-bar, recording starts at the next Bar 1 and loops after 384,000 frames.
-- [ ] `second_tap_ends_early_on_the_bar`; `tap_while_playing_mutes`.
-- [ ] `early_first_note_is_kept`: a note 100 ms before Bar 1 is heard at the end of the loop, not lost.
-- [ ] `loop_seam_has_no_click`.
-- [ ] `overdub_then_undo_is_exact`; undo swaps buffers and copies nothing on the audio thread.
-- [ ] `input_lost_mid_recording_fills_silence_and_stays_in_time`; `stop_mid_recording_keeps_it`.
-- [ ] `memory_at_the_worst_case`: 4 tracks with undo at 16 bars and 60 BPM use 100 MB of direct buffers or less. When memory is refused, the pad says so and nothing crashes.
-- [ ] `freeze_does_not_change_while_playing_and_overdubbing`.
+- [x] `empty_wait_rec_play`: tap mid-bar, recording starts at the next Bar 1 and loops after 384,000 frames.
+- [x] `second_tap_ends_early_on_the_bar`; `tap_while_playing_mutes`.
+- [x] `early_first_note_is_kept`: a note 100 ms before Bar 1 is heard at the end of the loop, not lost.
+- [x] `loop_seam_has_no_click`.
+- [x] `overdub_then_undo_is_exact`; undo swaps buffers and copies nothing on the audio thread.
+- [x] `input_lost_mid_recording_fills_silence_and_stays_in_time`; `stop_mid_recording_keeps_it`.
+- [x] `memory_at_the_worst_case`: 4 tracks with undo at 16 bars and 60 BPM use 100 MB of direct buffers or less. When memory is refused, the pad says so and nothing crashes.
+- [x] `freeze_does_not_change_while_playing_and_overdubbing`.
 
 ### C11. Recordings land on the beat
 
@@ -212,10 +212,10 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **From Stage 1:** the `SPEAKER` trim starts at +22 ms. Melodee's USB sound is 11.6 ms older than Android says.
 
 **Tests:**
-- [ ] `fm1_note_played_on_the_heard_beat_lands_within_1_ms`, for output 5 to 200 ms and input 5 to 60 ms.
-- [ ] `inside_sounds_shift_by_output_only`; `both_sources_on_one_track_line_up`.
-- [ ] `delay_changing_mid_recording_does_not_tear`: use the value from when recording started.
-- [ ] `tap_along_ignores_two_wild_taps`; fewer than 5 usable taps changes nothing and says so.
+- [x] `fm1_note_played_on_the_heard_beat_lands_within_1_ms`, for output 5 to 200 ms and input 5 to 60 ms.
+- [x] `inside_sounds_shift_by_output_only`; `both_sources_on_one_track_line_up`.
+- [x] `delay_changing_mid_recording_does_not_tear`: use the value from when recording started.
+- [x] `tap_along_ignores_two_wild_taps`; fewer than 5 usable taps changes nothing and says so.
 - [ ] `trim_is_kept_per_route`.
 
 ### C12. Tempo, loop length and Tape Stop
@@ -223,13 +223,13 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Files:** `core/audio/tape/Varispeed.kt`, `TapeStop.kt`; tests.
 
 **Tests:**
-- [ ] `120_to_130_raises_pitch_1.39_semitones`, and the loop stays in time.
-- [ ] `grow_4_to_8_repeats_and_shrink_8_to_4_loses_nothing`: growing back returns the whole take.
-- [ ] `half_and_double_length_tracks_stay_in_time` through 8 passes of the main loop.
-- [ ] `tape_stop_takes_450_ms_and_the_clock_runs_on`.
-- [ ] `release_rejoins_the_beat`: within 1 ms of the master position, with no click, after holds of 0.1, 1 and 10 s.
-- [ ] `metronome_is_quiet_during_the_brake`; the live FM-1 and samples are not braked.
-- [ ] `clear_or_resize_during_tape_stop_is_safe`.
+- [x] `120_to_130_raises_pitch_1.39_semitones`, and the loop stays in time.
+- [x] `grow_4_to_8_repeats_and_shrink_8_to_4_loses_nothing`: growing back returns the whole take.
+- [x] `half_and_double_length_tracks_stay_in_time` through 8 passes of the main loop.
+- [x] `tape_stop_takes_450_ms_and_the_clock_runs_on`.
+- [x] `release_rejoins_the_beat`: within 1 ms of the master position, with no click, after holds of 0.1, 1 and 10 s.
+- [x] `metronome_is_quiet_during_the_brake`; the live FM-1 and samples are not braked.
+- [x] `clear_or_resize_during_tape_stop_is_safe`.
 
 ### C13. `Tape` page, joined up for Stage 3
 
@@ -256,12 +256,12 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Presets:** `Clean`, `Warm Cassette`, `Dreamy Harp`, `Dub Echo`, `Lo-Fi Toy`.
 
 **Tests:**
-- [ ] `clean_preset_changes_nothing` apart from the limiter.
-- [ ] `delay_times_at_120`: `1/8` 12,000 frames, `1/8D` 18,000, `1/4` 24,000, `1/4D` 36,000, `1/2` 48,000. A tempo change glides.
-- [ ] `warmth_is_one_processor`: the `Tape` slider and the `FX` knob move the same value.
-- [ ] `presets_are_within_3_dB_of_each_other` on the same loop.
-- [ ] `every_knob_at_both_ends_is_stable` for 60 s, and turning a knob does not click.
-- [ ] `tails_ring_out_after_stop`.
+- [x] `clean_preset_changes_nothing` apart from the limiter.
+- [x] `delay_times_at_120`: `1/8` 12,000 frames, `1/8D` 18,000, `1/4` 24,000, `1/4D` 36,000, `1/2` 48,000. A tempo change glides.
+- [x] `warmth_is_one_processor`: the `Tape` slider and the `FX` knob move the same value.
+- [x] `presets_are_within_3_dB_of_each_other` on the same loop.
+- [x] `every_knob_at_both_ends_is_stable` for 60 s, and turning a knob does not click.
+- [x] `tails_ring_out_after_stop`.
 
 ### C15. Sample player
 
@@ -269,10 +269,10 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Produces:** commands `SampleOn(slot, note, velocity)`, `SampleOff(slot, note)`, `SetSample(slot, ...)`, `StartCapture(slot)`, `StopCapture`. Note 60 plays at the recorded pitch.
 
 **Tests:**
-- [ ] `note_72_is_twice_as_fast`; `seventh_voice_steals_the_oldest`.
-- [ ] `one_shot_loop_and_gate`; `reverse_and_normalize_do_not_change_the_original`.
-- [ ] `capture_stops_at_30_seconds`; `start_after_end_is_refused`; `trim_edges_do_not_click`.
-- [ ] `replacing_a_slot_while_it_plays_is_safe`.
+- [x] `note_72_is_twice_as_fast`; `seventh_voice_steals_the_oldest`.
+- [x] `one_shot_loop_and_gate`; `reverse_and_normalize_do_not_change_the_original`.
+- [x] `capture_stops_at_30_seconds`; `start_after_end_is_refused`; `trim_edges_do_not_click`.
+- [x] `replacing_a_slot_while_it_plays_is_safe`.
 
 ### C16. Sampling from the mic and from files
 
@@ -323,21 +323,21 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Files:** `core/audio/KeyRouter.kt`; status bar toggle; tests. Joins A14.
 
 **Tests:**
-- [ ] `piano_keys_play_notes`; `fomni_says_strum_your_sample`.
-- [ ] `arming_sets_sampler_only_and_disarming_restores` the record source he had.
+- [x] `piano_keys_play_notes`; `fomni_says_strum_your_sample`.
+- [x] `arming_sets_sampler_only_and_disarming_restores` the record source he had.
 - [ ] `stays_armed_when_changing_page`; `unplug_lets_go`.
-- [ ] `burst_of_200_notes_drops_none_and_never_blocks_midi`.
+- [x] `burst_of_200_notes_drops_none_and_never_blocks_midi`.
 
 ### C21. Following the FM-1's clock
 
 **Files:** `core/audio/ClockChaser.kt`; `INT` and `FOLLOW` switch and `Sync Bar 1`; tests. Joins A12.
 
 **Tests:**
-- [ ] `ticks_without_start_do_not_start_the_tape`.
-- [ ] `stays_within_5_ms_for_30_minutes` against a clock 1,500 ppm off, bending speed by at most 0.5% to catch up.
-- [ ] `sync_bar_1_starts_or_moves_the_bar`.
-- [ ] `song_position_wraps_to_the_loop`: `barOneNanos` 5 bars back in a 4-bar loop plays bar 2.
-- [ ] `fm1_stop_stops_the_tape_and_keeps_the_place`; `clock_lost_mid_recording_keeps_the_recording`.
+- [x] `ticks_without_start_do_not_start_the_tape`.
+- [x] `stays_within_5_ms_for_30_minutes` against a clock 1,500 ppm off, bending speed by at most 0.5% to catch up.
+- [x] `sync_bar_1_starts_or_moves_the_bar`.
+- [x] `song_position_wraps_to_the_loop`: `barOneNanos` 5 bars back in a 4-bar loop plays bar 2.
+- [x] `fm1_stop_stops_the_tape_and_keeps_the_place`; `clock_lost_mid_recording_keeps_the_recording`.
 
 ### C22. Where the sound goes
 
