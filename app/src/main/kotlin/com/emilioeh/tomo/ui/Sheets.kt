@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.TomoUi
+import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.play.Key
@@ -213,3 +214,12 @@ fun KeySheet(key: Key, onKey: (Key) -> Unit, onClose: () -> Unit, modifier: Modi
         }
     }
 }
+
+@Composable
+fun SoundSheet(sound: SoundCharacter, onSound: (SoundCharacter) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) =
+    SheetFrame("Your phone's sound", onClose, modifier) {
+        SoundCharacter.entries.forEach { one ->
+            SoftButton(one.title, { onSound(one) }, Modifier.fillMaxWidth().height(64.dp), on = one == sound, textSize = 20.sp)
+        }
+        Quiet("Tap one to hear it. With an FM-1 plugged in, the FM-1 makes the sound.")
+    }

@@ -1,5 +1,6 @@
 package com.emilioeh.tomo
 
+import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.PlayGesture
@@ -17,6 +18,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -128,6 +130,64 @@ class TomoModelTest {
         assertTrue(phone.clock.running)
         tomo.play.setRhythm(false)
         assertFalse(phone.clock.running)
+    }
+
+    // ---- the phone's three sounds
+
+    @Test
+    fun picking_a_sound_plays_a_taste_of_it_and_remembers_it() = test { tomo ->
+        assertEquals(SoundCharacter.SOFT_PIANO, tomo.ui.value.sound)
+        tomo.play.chordDown(1, CHORD_PADS[1])
+        tomo.play.chordUp(1)
+        phone.performed.clear()
+
+        tomo.setSound(SoundCharacter.MUSIC_BOX)
+        assertEquals(SoundCharacter.MUSIC_BOX, tomo.ui.value.sound)
+        assertEquals(SoundCharacter.MUSIC_BOX, phone.sound)
+        assertEquals("MUSIC_BOX", settings.settings.first().previewSound)
+        assertEquals(listOf<PlayGesture>(PlayGesture.PlayChord(CHORD_PADS[1])), phone.performed, "the chord the strings have")
+        testScheduler.advanceTimeBy(2_000)
+        assertEquals(PlayGesture.PlayChord(null), phone.performed.last())
+    }
+
+    @Test
+    fun a_held_chord_goes_on_in_the_new_sound() = test { tomo ->
+        tomo.play.setHold(true)
+        tomo.play.chordDown(1, CHORD_PADS[1])
+        tomo.play.chordUp(1)
+        phone.performed.clear()
+        tomo.setSound(SoundCharacter.SOFT_ORGAN)
+        testScheduler.advanceTimeBy(2_000)
+        assertEquals(listOf<PlayGesture>(PlayGesture.PlayChord(CHORD_PADS[1])), phone.performed)
+    }
+
+    @Test
+    fun the_last_pick_is_there_after_a_restart() = runTest(UnconfinedTestDispatcher()) {
+        settings.update { it.copy(previewSound = "SOFT_ORGAN") }
+        val tomo = model()
+        assertEquals(SoundCharacter.SOFT_ORGAN, tomo.ui.value.sound)
+        assertEquals(SoundCharacter.SOFT_ORGAN, phone.sound)
+        assertTrue(phone.performed.none { it is PlayGesture.PlayChord }, "without playing by itself")
+    }
+
+    @Test
+    fun an_fm1_closes_the_choice_of_phone_sounds() = test { tomo ->
+        tomo.open(Sheet.SOUND)
+        link.plugIn(Profiles.of(FirmwareId.MELODEE))
+        assertNull(tomo.ui.value.sheet)
+    }
+
+    @Test
+    fun all_quiet_ends_notes_drums_and_click() = test { tomo ->
+        tomo.setMetronome(true)
+        tomo.play.setRhythm(true)
+        tomo.play.setHold(true)
+        tomo.play.chordDown(1, CHORD_PADS[1])
+        assertTrue(tomo.keepsPlaying)
+        tomo.allQuiet()
+        assertFalse(tomo.keepsPlaying || phone.metronome || phone.clock.running)
+        assertNull(tomo.play.state.value.chord)
+        assertEquals(PlayGesture.LetGoOfEverything, phone.performed.last())
     }
 
     // ---- Kid Lock

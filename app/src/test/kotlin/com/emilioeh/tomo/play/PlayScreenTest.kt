@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.DpSize
+import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.DrumVoice
@@ -135,6 +136,20 @@ class PlayScreenTest {
             compose.waitForIdle()
             compose.onNodeWithText("Drums").assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun the_sound_button_is_there_only_while_the_phone_plays() {
+        val tomo = OnScreen(compose, OPEN).show()
+        compose.onNodeWithContentDescription("Sound: Soft piano").performClick()
+        tomo.picture("sound-open")
+        compose.onNodeWithText("Music box").performClick()
+        assertEquals(SoundCharacter.MUSIC_BOX, tomo.phone.sound)
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithContentDescription("Sound: Music box").assertExists()
+        tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(FirmwareId.FOMNI))
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Sound: Music box").assertDoesNotExist()
     }
 
     @Test

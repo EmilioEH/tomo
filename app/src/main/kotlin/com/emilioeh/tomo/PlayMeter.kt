@@ -21,6 +21,9 @@ class PlayMeter(private val now: () -> Long = System::nanoTime) {
         }
     }
 
+    /** Something else than playing uses the sound now. */
+    fun pause() = sound(running = false, gaps = gapsNow)
+
     fun soFar(): PlayedSoFar {
         val nanos = nanosBefore + (runningSince?.let { now() - it } ?: 0)
         return PlayedSoFar((nanos / 1_000_000_000).toInt(), gapsBefore + gapsNow)

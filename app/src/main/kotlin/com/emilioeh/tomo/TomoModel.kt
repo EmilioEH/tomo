@@ -1,5 +1,6 @@
 package com.emilioeh.tomo
 
+import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.contracts.ChipSource
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.Fm1Link
@@ -14,6 +15,8 @@ import com.emilioeh.tomo.data.audio.HostStatus
 import com.emilioeh.tomo.play.PlayModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -22,12 +25,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY }
+enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY, SOUND }
 
 data class TomoUi(
     val link: LinkState = LinkState.Unplugged,
     val bpm: Int = 96,
     val metronome: Boolean = false,
+    /** What the phone sounds like when it plays by itself. */
+    val sound: SoundCharacter = SoundCharacter.SOFT_PIANO,
     val kidLock: Boolean = false,
     val sheet: Sheet? = null,
     val route: OutputRoute? = null,
@@ -53,10 +58,10 @@ data class TomoUi(
 class TomoModel(
     private val link: Fm1Link,
     val phone: PhoneSound,
-    settings: SettingsStore,
+    private val settings: SettingsStore,
     audio: StateFlow<HostStatus>,
     private val restartSound: () -> Unit,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
 ) {
     private val _ui = MutableStateFlow(TomoUi())
     val ui: StateFlow<TomoUi> = _ui
@@ -72,11 +77,18 @@ class TomoModel(
     })
 
     private val taps = TapTempo()
+    private var soundKnown = false
+    private var taste: Job? = null
 
     init {
         phone.setTempo(_ui.value.bpm)
         fun follow(work: suspend () -> Unit) = scope.launch(start = CoroutineStart.UNDISPATCHED) { work() }
-        follow { settings.settings.collect { saved -> _ui.update { it.copy(chipInSettings = saved.flashChip) } } }
+        follow {
+            settings.settings.collect { saved ->
+                _ui.update { it.copy(chipInSettings = saved.flashChip) }
+                if (!soundKnown) useSound(SoundCharacter.named(saved.previewSound))
+            }
+        }
         follow {
             audio.collect { now ->
                 _ui.update { it.copy(route = now.route, soundProblem = now.stoppedReason ?: now.mutedReason, soundNeedsATap = now.stoppedReason != null) }
@@ -93,6 +105,7 @@ class TomoModel(
             sheet = when {
                 state is LinkState.AskWhichFirmware && it.link !is LinkState.AskWhichFirmware && !it.kidLock -> Sheet.FIRMWARE
                 state !is LinkState.AskWhichFirmware && it.sheet == Sheet.FIRMWARE -> null
+                state is LinkState.Ready && it.sheet == Sheet.SOUND -> null // the FM-1 has its own sounds
                 else -> it.sheet
             },
         )
@@ -143,6 +156,34 @@ class TomoModel(
 
     fun startSoundAgain() = restartSound()
 
+    /** True while something is meant to go on although nobody touches Tomo. */
+    val keepsPlaying: Boolean get() = _ui.value.metronome || play.state.value.rhythm
+
+    fun allQuiet() {
+        setMetronome(false)
+        play.letGo()
+    }
+
+    // ---- the phone's own sound
+
+    /** Picks what the phone sounds like and plays a little of it. */
+    fun setSound(sound: SoundCharacter) {
+        useSound(sound)
+        scope.launch { settings.update { it.copy(previewSound = sound.name) } }
+        taste?.cancel()
+        play.hearChord()
+        taste = scope.launch {
+            delay(TASTE_MS)
+            play.endHearChord()
+        }
+    }
+
+    private fun useSound(sound: SoundCharacter) {
+        soundKnown = true
+        _ui.update { it.copy(sound = sound) }
+        phone.setSound(sound)
+    }
+
     // ---- Kid Lock
 
     fun lock() {
@@ -165,4 +206,8 @@ class TomoModel(
             is PlayGesture.Rhythm -> playing
             else -> false
         }
+
+    private companion object {
+        const val TASTE_MS = 900L
+    }
 }

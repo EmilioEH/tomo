@@ -12,7 +12,7 @@ import kotlinx.coroutines.test.runTest
 class AwakeTest {
     private val log = mutableListOf<String>()
     private var busy = false
-    private fun TestScope.awake() = Awake(backgroundScope, { busy }, { log += "on" }, { log += "off" })
+    private fun TestScope.awake() = Awake(backgroundScope, { busy }, { log += "on" }, { log += "let go" }, { log += "off" })
     private fun TestScope.wait(seconds: Int) { advanceTimeBy(seconds * 1_000L); runCurrent() }
 
     @Test
@@ -34,11 +34,25 @@ class AwakeTest {
         awake.shown()
         awake.hidden()
         wait(59)
+        assertEquals(listOf("on", "let go"), log)
+        wait(2)
+        assertEquals(listOf("on", "let go", "off"), log)
+        awake.shown()
+        assertEquals(listOf("on", "let go", "off", "on"), log)
+    }
+
+    @Test
+    fun a_held_chord_ends_soon_after_leaving_but_not_while_folding() = runTest {
+        val awake = awake()
+        awake.shown()
+        awake.hidden()
+        wait(2)
         assertEquals(listOf("on"), log)
         wait(2)
-        assertEquals(listOf("on", "off"), log)
+        assertEquals(listOf("on", "let go"), log)
         awake.shown()
-        assertEquals(listOf("on", "off", "on"), log)
+        wait(600)
+        assertEquals(listOf("on", "let go"), log)
     }
 
     @Test

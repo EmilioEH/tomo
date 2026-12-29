@@ -19,6 +19,17 @@ class PlayMeterTest {
     }
 
     @Test
+    fun a_check_in_between_does_not_count() {
+        meter.sound(running = true, gaps = 2)
+        seconds = 60
+        meter.pause()
+        seconds = 700
+        meter.sound(running = true, gaps = 0)
+        seconds = 760
+        assertEquals(PlayedSoFar(seconds = 120, gaps = 2), meter.soFar())
+    }
+
+    @Test
     fun a_fresh_start_adds_to_what_was_there() {
         meter.sound(running = true, gaps = 0)
         seconds = 60

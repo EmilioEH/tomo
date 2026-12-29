@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,7 +36,7 @@ import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 
 /** What the page needs to know beyond [PlayState]. */
-class PlayPage(val ui: TomoUi, val state: PlayState, val model: PlayModel, val onKey: () -> Unit) {
+class PlayPage(val ui: TomoUi, val state: PlayState, val model: PlayModel, val onKey: () -> Unit, val onSound: () -> Unit) {
     val fm1 get() = ui.fm1Ready
     private val firmware get() = (ui.link as? LinkState.Ready)?.profile
 
@@ -62,7 +63,7 @@ private fun ChordsPage(page: PlayPage, layout: Layout, modifier: Modifier) {
         Row(modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1.1f)) {
                 ChordPads(page, Modifier.weight(1f), 12.dp)
-                ChordButtons(page, Modifier.padding(top = 6.dp))
+                ChordButtons(page, wide = false, Modifier.padding(top = 6.dp))
             }
             StringRibbon(page, Modifier.weight(1f).padding(top = 6.dp, bottom = 6.dp))
         }
@@ -70,7 +71,7 @@ private fun ChordsPage(page: PlayPage, layout: Layout, modifier: Modifier) {
         val open = layout == Layout.UNFOLDED
         Column(modifier.fillMaxSize()) {
             ChordPads(page, Modifier.weight(if (open) 304f else 284f), if (open) 22.dp else 14.dp)
-            ChordButtons(page, Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
+            ChordButtons(page, wide = open, Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
             StringRibbon(page, Modifier.weight(if (open) 236f else 252f).padding(top = 8.dp))
         }
     }
@@ -96,12 +97,17 @@ private fun ChordPads(page: PlayPage, modifier: Modifier, gap: Dp) {
 }
 
 @Composable
-private fun ChordButtons(page: PlayPage, modifier: Modifier) = ButtonRow(modifier.fillMaxWidth()) {
+private fun ChordButtons(page: PlayPage, wide: Boolean, modifier: Modifier) = ButtonRow(modifier.fillMaxWidth()) {
     val state = page.state
     SoftButton("Minor", { page.model.setMinor(!state.minor) }, Modifier.weight(1f), on = state.minor)
     SoftButton("+7th", { page.model.setSeventh(!state.seventh) }, Modifier.weight(1f), on = state.seventh, spoken = "Add a seventh")
     SoftButton("Hold", { page.model.setHold(!state.hold) }, Modifier.weight(1f), on = state.hold)
     if (page.hasRhythm) RhythmButton(page, Modifier.weight(1.2f))
+    // The FM-1 has its own sounds, so this is only here while the phone plays.
+    if (!page.fm1) {
+        val sound = page.ui.sound.title
+        SoftButton(if (wide) sound else "", page.onSound, if (wide) Modifier.weight(1.6f) else Modifier.width(56.dp), glyph = Glyph.NOTE, spoken = "Sound: $sound")
+    }
 }
 
 @Composable

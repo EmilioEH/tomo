@@ -102,6 +102,15 @@ class PlayModel(private val target: PlayTarget) {
         target.perform(PlayGesture.PlayChord(chord))
     }
 
+    /** Plays the chord that is on now, or else the last one, without any finger. */
+    fun hearChord() {
+        target.perform(PlayGesture.PlayChord(sounding ?: lastChord))
+    }
+
+    fun endHearChord() {
+        if (sounding == null) target.perform(PlayGesture.PlayChord(null))
+    }
+
     // ---- strings
 
     fun strum(finger: Long, string: Int) {

@@ -1,5 +1,6 @@
 package com.emilioeh.tomo
 
+import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.Fm1Link
 import com.emilioeh.tomo.contracts.LinkState
@@ -15,6 +16,8 @@ interface PhoneSound : PlayTarget {
     fun setTempo(bpm: Int)
     fun setRunning(running: Boolean)
     fun setMetronome(on: Boolean)
+
+    fun setSound(sound: SoundCharacter)
 
     /** False fades out whatever the phone's synth still plays. The metronome is not part of it. */
     fun setAudible(audible: Boolean)

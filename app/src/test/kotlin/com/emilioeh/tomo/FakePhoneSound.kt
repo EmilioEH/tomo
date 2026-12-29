@@ -1,5 +1,6 @@
 package com.emilioeh.tomo
 
+import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.PlayGesture
 
@@ -13,9 +14,13 @@ class FakePhoneSound : PhoneSound {
     override var clock = BeatClock(running = false, bpm = 96.0, barOneNanos = 0)
         private set
 
+    var sound = SoundCharacter.SOFT_PIANO
+        private set
+
     override fun perform(gesture: PlayGesture): Boolean = performed.add(gesture)
     override fun setTempo(bpm: Int) { clock = clock.copy(bpm = bpm.toDouble()) }
     override fun setRunning(running: Boolean) { clock = clock.copy(running = running) }
     override fun setMetronome(on: Boolean) { metronome = on }
+    override fun setSound(sound: SoundCharacter) { this.sound = sound }
     override fun setAudible(audible: Boolean) { this.audible = audible }
 }

@@ -63,7 +63,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     val ui by model.ui.collectAsState()
     val play by model.play.state.collectAsState()
     val beat = rememberBeat(ui.metronome || (play.rhythm && !ui.fm1Ready)) { model.phone.clock }
-    val page = PlayPage(ui, play, model.play, onKey = { model.open(Sheet.KEY) })
+    val page = PlayPage(ui, play, model.play, onKey = { model.open(Sheet.KEY) }, onSound = { model.open(Sheet.SOUND) })
     val status = StatusActions(model::openDevice, { model.open(Sheet.TEMPO) }, model::lock)
 
     BoxWithConstraints(modifier.fillMaxSize().background(Tomo.Night)) {
@@ -80,6 +80,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             Sheet.DEVICE -> DeviceSheet(ui, { model.open(Sheet.FIRMWARE) }, { model.closeSheet(); actions.onCheckSetup() }, model::closeSheet, inside)
             Sheet.FIRMWARE -> FirmwareSheet(ui.link, model::chooseFirmware, model::closeSheet, inside)
             Sheet.KEY -> KeySheet(play.key, model.play::setKey, model::closeSheet, inside)
+            Sheet.SOUND -> SoundSheet(ui.sound, model::setSound, model::closeSheet, inside)
             null -> Unit
         }
     }
