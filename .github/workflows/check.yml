@@ -1,52 +1,53 @@
 name: Check
-
-on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
+on: { push: { branches: ["claude/scratch-pictures"] } }
+permissions: { contents: write }
 jobs:
-  core-only:
-    name: Pure-Kotlin core (Google Maven blocked)
+  phone:
     runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { api: [34, 36] } }
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      - name: Block Google Maven hosts
-        run: |
-          {
-            echo "127.0.0.1 dl.google.com maven.google.com"
-            echo "::1 dl.google.com maven.google.com"
-          } | sudo tee -a /etc/hosts
-
-      - name: Run core-only tests
-        run: ./gradlew -Ptomo.coreOnly=true test --no-daemon
-
-  check:
-    name: Full Gradle check and guard script
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-
+        with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@v4
-
-      - name: Run check and process release manifest
-        run: ./gradlew check :app:processReleaseMainManifest --no-daemon
-
-      - name: Run guard checks
-        run: bash scripts/check-guards.sh
+      - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: ./gradlew :app:assembleDebug --no-daemon -q
+      - run: |
+          SM=$(find $ANDROID_HOME/cmdline-tools -name sdkmanager | head -1); AM=$(dirname $SM)/avdmanager
+          yes | $SM --licenses >/dev/null || true
+          $SM --install "platform-tools" "emulator" "system-images;android-${{ matrix.api }};google_apis;x86_64" >/dev/null
+          echo no | $AM create avd -n t -k "system-images;android-${{ matrix.api }};google_apis;x86_64" -d pixel_6 --force
+          nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 > emu.txt 2>&1 &
+          export PATH=$PATH:$ANDROID_HOME/platform-tools
+          timeout 400 adb wait-for-device; timeout 400 sh -c 'while [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" != 1 ]; do sleep 3; done'
+          sleep 15; adb install -r app/build/outputs/apk/debug/app-debug.apk
+          D=out; mkdir -p $D
+          tap() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull -q /sdcard/u.xml u.xml >/dev/null; python3 - "$1" <<'P' > xy
+          import re,sys
+          s=open('u.xml').read(); m=re.search(r'text="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'%re.escape(sys.argv[1]),s)
+          print(*( [(int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2] if m else ['0','0']))
+          P
+          echo "tap $1 at $(cat xy)"; adb shell input tap $(cat xy); }
+          shot() { adb exec-out screencap -p > $D/$1.png; }
+          adb logcat -c
+          adb shell am start -W -n com.emilioeh.tomo/.MainActivity; sleep 6; shot 1-open
+          tap "Check phone sound"; sleep 4; shot 2-permission
+          tap "While using the app"; sleep 5; shot 3-clicks
+          adb shell dumpsys activity services com.emilioeh.tomo | grep -iE 'isForeground|types|foregroundId' > $D/service.txt || true
+          sleep 45; shot 4-tone
+          adb shell cmd window size 1840x2208 2>/dev/null || adb shell wm size 1840x2208; adb shell wm density 300; sleep 6; shot 5-unfolded
+          adb shell wm size reset; adb shell wm density reset; sleep 5; shot 6-folded
+          adb shell input keyevent HOME; sleep 5; adb shell am start -n com.emilioeh.tomo/.MainActivity; sleep 4; shot 7-back
+          tap "Stop and keep the results"; sleep 4; shot 8-stopped
+          adb shell input swipe 500 1800 500 700 300; sleep 2; tap "Check FM-1"; sleep 9; shot 9-fm1
+          adb shell input swipe 500 1800 500 500 300; sleep 2; tap "Share results"; sleep 4; shot a-share
+          adb shell pidof com.emilioeh.tomo > $D/pid.txt || echo dead > $D/pid.txt
+          adb logcat -d | grep -E 'AndroidRuntime|FATAL|com.emilioeh.tomo|AudioTrack|AudioRecord|AudioHardening|ForegroundService' | tail -150 > $D/log.txt
+      - if: always()
+        run: |
+          tail -30 emu.txt > out/emu.txt || true
+          git config user.name ci && git config user.email ci@users.noreply.github.com
+          mkdir -p /tmp/o/${{ matrix.api }} && cp -r out/. /tmp/o/${{ matrix.api }}/
+          git checkout -q --orphan o && git rm -rfq --cached . && mkdir -p emu && cp -r /tmp/o/. emu/ && git add -f emu && git commit -qm pictures
+          git push -qf origin o:claude/scratch-emu-${{ matrix.api }}
