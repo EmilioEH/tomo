@@ -3,11 +3,13 @@ package com.emilioeh.tomo
 import android.Manifest
 import android.app.Application
 import android.content.Intent
+import android.os.Looper
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -37,6 +39,7 @@ class MainActivityTest {
     fun an_unplugged_fm1_is_still_explained_after_folding_and_can_be_shared_only_with_results() {
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
         compose.onNodeWithText("Check FM-1").performScrollTo().performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6)) // it looks for a few seconds
         compose.waitForIdle()
         compose.onNodeWithText("can't find an FM-1", substring = true).assertExists()
 

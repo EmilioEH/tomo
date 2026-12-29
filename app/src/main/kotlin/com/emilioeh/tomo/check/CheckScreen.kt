@@ -120,7 +120,7 @@ private fun Fm1Card(state: CheckState, onCheck: () -> Unit, onStop: () -> Unit, 
         }
         state.midi?.let { midi ->
             Fact("Found", listOfNotNull(midi.usbName, midi.fullIdentity ?: midi.shortIdentity).joinToString(", "))
-            midi.notes.forEach { Quiet(it) }
+            if (midi.shortIdentity == null) News("It did not say which firmware it has. Unplug it, plug it in again and check once more.")
         }
         state.fm1.noteToFm1Sound?.let { Delay("From note to sound", it) }
         state.fm1.longRun?.let { Run(it) }

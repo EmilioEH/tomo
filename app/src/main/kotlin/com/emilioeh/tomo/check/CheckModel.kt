@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -68,7 +69,7 @@ class CheckModel(
         fm1Side.forget()
         _state.update { it.copy(midi = null, fm1 = PhoneCheckReport(), fm1NotFound = false) }
         step(CheckStep.FINDING_FM1)
-        val found = midi.run()
+        val found = findFm1()
         if (found.usbName == null) {
             _state.update { it.copy(fm1NotFound = true) }
             return@run
@@ -90,6 +91,17 @@ class CheckModel(
     fun windowSeen(widthDp: Int, heightDp: Int) {
         val size = WindowSize(widthDp, heightDp)
         _state.update { if (size in it.windows) it else it.copy(windows = it.windows + size) }
+    }
+
+    /** Android can take a few seconds to hand over what was just plugged in, so one look is not enough. */
+    private suspend fun findFm1(): MidiCheckReport {
+        var found = midi.run()
+        repeat(LOOKS) {
+            if (found.usbName != null) return found
+            delay(BETWEEN_LOOKS_MS)
+            found = midi.run()
+        }
+        return found
     }
 
     private fun step(step: CheckStep) = _state.update { it.copy(step = step) }
@@ -126,5 +138,10 @@ class CheckModel(
             watching.cancel()
             _state.update { show(it, side.report.value) }
         }
+    }
+
+    private companion object {
+        const val LOOKS = 8
+        const val BETWEEN_LOOKS_MS = 500L
     }
 }

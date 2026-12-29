@@ -62,6 +62,21 @@ class CheckModelTest {
     }
 
     @Test
+    fun an_fm1_that_shows_up_a_moment_later_is_found() = runTest {
+        val midi = FakeMidiCheck()
+        val model = model(midi)
+        model.checkFm1()
+        advanceTimeBy(2_000)
+        assertEquals(CheckStep.FINDING_FM1, model.state.value.step)
+        midi.report = fomni
+        advanceTimeBy(1_000)
+
+        assertEquals(fomni, model.state.value.midi)
+        assertEquals(CheckStep.NOTES, model.state.value.step)
+        model.stop()
+    }
+
+    @Test
     fun fm1_check_names_it_plays_notes_and_listens() = runTest {
         val model = model(FakeMidiCheck(fomni, takesMs = 800))
         model.checkFm1()
