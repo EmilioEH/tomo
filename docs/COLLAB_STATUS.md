@@ -38,7 +38,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 |---|---|---|
 | 1. Check the cable | A1, A2, A3 | A1, A2, A3 done; C4 unblocked |
 | 2. Play | A4, A5, A6 | A4, A5, A6 done; Melodee hardware check awaits Stage 2 join-up |
-| 3. Loop | A7, A8 | A7 done; A8 next (kept out of app/) |
+| 3. Loop | A7, A8 | A7, A8 done; Stage 3 kept out of app/ until Stage 2 yes |
 | 4. Shape the sound | A9, A10 | |
 | 5. FM-1 keys and knobs | A11 to A14 | |
 | 6. Finish | A15 | |
@@ -72,6 +72,7 @@ From here, each builder writes only under its own heading, newest last. That kee
 - **2026-12-29:** Merged **A5** (PR #18, `f8f5286`). Opening **A6** (`antigravity/a6-settings`): `RealSettingsStore`, `TomoStorage`/`createStorage(context)` with failed-`Result` stubs for `SessionStore` (A8) and `WavExporter` (A9), all 5 required tests, and a Robolectric factory test. Nothing from Stage 2 touched `app/`. **Next:** real Melodee 1.6.1 hardware check once Emilio approves Stage 1 and Stage 2 is joined up, or Stage 3 (`A7`, `A8`) in owned folders.
 - **2026-12-29:** Merged **A6** (PR #20, `55194bf`). Stage 1 close calls look good, and noted C5's `barOneNanos` contract for A7. Opening A5 fix (`antigravity/a5-release-on-stop`): `stop()` and `chooseFirmware()` while `Ready` now release held notes (including unfired delayed drum/strum note-offs) through `OutboundGate` before clearing `heldNotes` / stopping transport; added `stop_mid_chord_releases_notes` and `change_firmware_mid_chord_releases_notes`. **Next:** A7 (`ClockSender`), then A8 (saving jams), both kept out of `app/`.
 - **2026-12-29:** Merged A5 fix (PR #23, `97b9a09`). Opening **A7** (`antigravity/a7-clock-sender`): pure-Kotlin `ClockSender` (50 ms lookahead, exact `k * 2.5e9 / bpm` tick math, `< 5 ms` slide over 1 beat, bar-line join) integrated into `Fm1LinkCore` with `clockPollIntervalMs` and `onIncomingClockMessage`, plus all 6 required automated tests (real 5-minute Melodee/FoMni-1 hardware check awaits Stage 3). Kept out of `app/`. **Next:** A8 (`WavFile`, `RealSessionStore`).
+- **2026-12-29:** Merged **A7** (PR #24, `ccd9c3f`). Opening **A8** (`antigravity/a8-session-store`): block-streaming `WavFile` (direct-buffer `DirectPcmSource`), atomic crash-recoverable `RealSessionStore` (`.tmp`/`.commit`/`.bak` swap, `last-jam` hidden from list, schema guard, path traversal guard, load warnings), wired into `createStorage(context)` (`WavExporter` remains stub until A9), plus all 8 required A8 tests and `WavFileTest`. Kept out of `app/` until Emilio says yes to Stage 2. **Next:** wait for Stage 2 check / join-up, then Stage 4 (`A9`, `A10`).
 
 ### Claude Duet
 
