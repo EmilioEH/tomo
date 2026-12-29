@@ -39,6 +39,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -203,6 +205,10 @@ private fun KidPads(pair: KidPair, index: Int, model: PlayModel, state: PlayStat
         val start = withFrameNanos { it }
         while (true) withFrameNanos { time = (it - start) / 1e9f }
     }
+    val density = LocalDensity.current
+    fun outlineIn(width: Float, height: Float) = with(density) {
+        iconPair(pair.moment, gap = .26f).into(width / 2, height / 2, width - 14.dp.toPx(), height - 26.dp.toPx())
+    }
     val outline = remember { arrayOfNulls<PairOutline>(1) }
     val on = remember { mutableMapOf<Long, Chord>() }
     val scope = rememberCoroutineScope()
@@ -211,6 +217,7 @@ private fun KidPads(pair: KidPair, index: Int, model: PlayModel, state: PlayStat
 
     Box(
         modifier
+            .onSizeChanged { outline[0] = outlineIn(it.width.toFloat(), it.height.toFloat()) }
             .fingers(
                 onTouch = { finger, at, _ ->
                     val chord = outline[0]?.let { pair.chordAt(it, at.x, at.y) } ?: return@fingers
@@ -223,9 +230,7 @@ private fun KidPads(pair: KidPair, index: Int, model: PlayModel, state: PlayStat
             )
             .drawWithCache {
                 val w = size.width - 14.dp.toPx()
-                val h = size.height - 26.dp.toPx()
-                val shapes = iconPair(pair.moment, gap = .26f).into(size.width / 2, size.height / 2, w, h)
-                outline[0] = shapes
+                val shapes = outlineIn(size.width, size.height)
                 val paths = shapes.toPaths()
                 val style = words(40.sp, 900, Tomo.Ink)
                 val left = measurer.oneLine(pair.left.name, style, w * .26f)

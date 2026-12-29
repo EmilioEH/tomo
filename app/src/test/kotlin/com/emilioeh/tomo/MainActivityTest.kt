@@ -32,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** All of Tomo on a pretend phone: only the speaker and the FM-1 are stand-ins. */
 class TestApp : TomoApp() {
@@ -41,6 +42,7 @@ class TestApp : TomoApp() {
 }
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = COVER_SCREEN, application = TestApp::class)
 class MainActivityTest {
     @get:Rule

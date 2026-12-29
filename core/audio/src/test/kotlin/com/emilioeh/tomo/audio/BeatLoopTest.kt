@@ -71,10 +71,16 @@ class BeatLoopTest {
         engine.perform(Rhythm(true))
         engine.post(SetRunning(true))
         val out = FloatArray(512)
-        repeat(1_000) { engine.renderBlock(out, 256, 0) }
-        val before = meter.currentThreadAllocatedBytes
-        repeat(5_000) { engine.renderBlock(out, 256, 0) }
-        assertEquals(0L, meter.currentThreadAllocatedBytes - before)
+        val used = LongArray(6_000)
+        for (block in used.indices) {
+            val before = meter.currentThreadAllocatedBytes
+            engine.renderBlock(out, 256, 0)
+            used[block] = meter.currentThreadAllocatedBytes - before
+        }
+        // The first blocks load classes. Later the JVM itself now and then takes 88 bytes once, when it swaps in faster
+        // code; anything of ours would show again with every drum.
+        val again = used.drop(1_000).filter { it != 0L }
+        assertTrue(again.size <= 1, "$again")
         assertTrue(abs(out.peak()) <= 1f)
     }
 }
