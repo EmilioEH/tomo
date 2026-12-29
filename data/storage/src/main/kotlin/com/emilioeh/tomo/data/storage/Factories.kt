@@ -1,8 +1,6 @@
 package com.emilioeh.tomo.data.storage
 
 import android.content.Context
-import com.emilioeh.tomo.contracts.ExportedWav
-import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.SessionStore
 import com.emilioeh.tomo.contracts.SettingsStore
 import com.emilioeh.tomo.contracts.WavExporter
@@ -20,11 +18,6 @@ fun createStorage(context: Context): TomoStorage {
     return TomoStorage(
         settings = RealSettingsStore(File(appFilesDir, "tomo")),
         sessions = RealSessionStore(File(appFilesDir, "sessions")),
-        exporter = StubWavExporter,
+        exporter = RealWavExporter(MediaStoreShelf(context.applicationContext.contentResolver)),
     )
-}
-
-private object StubWavExporter : WavExporter {
-    override suspend fun export(title: String, mix: PcmSource): Result<ExportedWav> =
-        Result.failure(UnsupportedOperationException("WAV export is implemented in A9."))
 }

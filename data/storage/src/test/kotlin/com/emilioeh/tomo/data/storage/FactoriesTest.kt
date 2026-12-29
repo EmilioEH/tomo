@@ -11,6 +11,7 @@ import java.nio.ShortBuffer
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -22,7 +23,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34, 36])
 class FactoriesTest {
     @Test
-    fun create_storage_wires_settings_sessions_and_exporter_stub() = runBlocking {
+    fun create_storage_wires_settings_sessions_and_exporter() = runBlocking<Unit> {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val storage = createStorage(context)
 
@@ -51,8 +52,8 @@ class FactoriesTest {
         assertTrue(storage.sessions.delete("s1").isSuccess)
         assertEquals(emptyList(), storage.sessions.sessions.first())
 
-        // WAV export remains a failed-Result stub until A9.
-        assertTrue(storage.exporter.export("mix", tone).isFailure)
+        // What it writes is in RealWavExporterTest and MediaStoreShelfTest.
+        assertIs<RealWavExporter>(storage.exporter)
     }
 
     private fun readAll(source: PcmSource): ShortArray {

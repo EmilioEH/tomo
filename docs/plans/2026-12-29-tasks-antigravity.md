@@ -198,9 +198,9 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 **Decisions:** `MediaStore`, `Music/Tomo/`, `IS_PENDING` until done, 16-bit 48 kHz stereo. The returned content address goes straight to Android's share sheet.
 
 **Tests:**
-- [ ] `header_and_length`: 48,000 frames of stereo is 192,044 bytes, and reads back equal.
-- [ ] `same_title_twice_makes_two_files`; `slashes_and_emoji_in_title_are_safe`.
-- [ ] `failure_removes_the_pending_file`.
+- [x] `header_and_length`: 48,000 frames of stereo is 192,044 bytes, and reads back equal.
+- [x] `same_title_twice_makes_two_files`; `slashes_and_emoji_in_title_are_safe`.
+- [x] `failure_removes_the_pending_file`.
 - [ ] **Real check (Emilio):** the file opens in another app.
 
 ### A10. Turning the FM-1's knobs from the phone
