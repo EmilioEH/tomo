@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tomo — 4-Track Tape Modes</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    button { cursor: pointer; }
+    .reel-spin { transform-origin: center; }
+    .hinge-bar {
+      background: repeating-linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--border) 60%, transparent) 0px,
+        color-mix(in srgb, var(--border) 60%, transparent) 10px,
+        transparent 10px,
+        transparent 18px
+      );
+    }
+    .soft-pill-1 { background: color-mix(in srgb, var(--chart-1) 18%, transparent); border-color: color-mix(in srgb, var(--chart-1) 55%, transparent); }
+    .soft-pill-2 { background: color-mix(in srgb, var(--chart-2) 18%, transparent); border-color: color-mix(in srgb, var(--chart-2) 55%, transparent); }
+    .soft-pill-3 { background: color-mix(in srgb, var(--chart-3) 18%, transparent); border-color: color-mix(in srgb, var(--chart-3) 55%, transparent); }
+    .soft-pill-4 { background: color-mix(in srgb, var(--chart-4) 18%, transparent); border-color: color-mix(in srgb, var(--chart-4) 55%, transparent); }
+    .loop-shade {
+      background: color-mix(in srgb, var(--primary) 14%, transparent);
+      border-left: 2px solid var(--primary);
+      border-right: 2px solid var(--primary);
+    }
+    .rec-glow {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--error) 45%, transparent);
+    }
+    .wait-pulse {
+      animation: waitPulse 0.7s ease-in-out infinite alternate;
+    }
+    @keyframes waitPulse {
+      from { opacity: 0.6; }
+      to { opacity: 1; }
+    }
+    input[type="range"] {
+      accent-color: var(--primary);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-4 py-5 space-y-5">
+    <!-- Top Header & Controls -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1 min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-lg font-semibold tracking-tight">Tomo · 4-Track Tape Modes</h1>
+            <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">
+              Galaxy Z Fold 8 Preview
+            </span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            Interactive concept comparison — click Play, Mute, Arm, Tape Stop, ruler scrub (Option A), or Track 4 record (Option B).
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Posture Switcher -->
+          <div class="inline-flex rounded-xl p-1 bg-[var(--secondary)] border border-[var(--border)] text-xs" role="group" aria-label="Device posture">
+            <button id="posture-unfolded" class="posture-btn px-3 py-1.5 rounded-lg font-medium transition-colors" data-posture="unfolded">Unfolded</button>
+            <button id="posture-tabletop" class="posture-btn px-3 py-1.5 rounded-lg font-medium transition-colors" data-posture="tabletop">90° Tabletop</button>
+            <button id="posture-cover" class="posture-btn px-3 py-1.5 rounded-lg font-medium transition-colors" data-posture="cover">Cover Screen</button>
+          </div>
+
+          <!-- View Filter -->
+          <div class="inline-flex rounded-xl p-1 bg-[var(--secondary)] border border-[var(--border)] text-xs" role="group" aria-label="Comparison view">
+            <button id="view-both" class="view-btn px-3 py-1.5 rounded-lg font-medium transition-colors" data-view="both">Side-by-Side</button>
+            <button id="view-a" class="view-btn px-3 py-1.5 rounded-lg font-medium transition-colors" data-view="a">Option A</button>
+            <button id="view-b" class="view-btn px-3 py-1.5 rounded-lg font-medium transition-colors" data-view="b">Option B</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Comparison Grid -->
+    <main id="compare-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+      <!-- ==================== OPTION A: CONTINUOUS TAPE REEL ==================== -->
+      <section id="card-a" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-4 min-w-0">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)]">Option A</span>
+              <h2 class="text-base font-semibold">Continuous Tape Reel</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">OP-1 / Portastudio-style 4-track strip with A–B loop markers &amp; tape physics</p>
+          </div>
+          <span id="a-speed-badge" class="text-xs font-mono px-2 py-1 rounded-lg bg-[var(--secondary)] border border-[var(--border)] text-[var(--foreground)] shrink-0">1.0× FWD</span>
+        </div>
+
+        <!-- Fold Device Frame A -->
+        <div id="frame-a" class="mx-auto w-full bg-[var(--background)] border-2 border-[var(--border)] rounded-2xl p-3 space-y-3 transition-all">
+          <!-- Top Half (Display area in Tabletop) -->
+          <div id="a-top-pane" class="space-y-3">
+            <!-- Hardware Status Strip -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="inline-block w-2 h-2 rounded-full shrink-0" style="background: var(--success);"></span>
+                <span class="font-medium truncate">USB-C · FoMni-1 0.5.1</span>
+                <span id="a-chord" class="px-2 py-0.5 rounded-md font-semibold bg-[var(--secondary)] border border-[var(--border)]">C maj</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="font-mono text-[var(--muted-foreground)]">116 BPM</span>
+                <div class="flex items-center gap-1" aria-label="Metronome beats">
+                  <span class="a-beat w-2 h-2 rounded-full border border-[var(--border)]"></span>
+                  <span class="a-beat w-2 h-2 rounded-full border border-[var(--border)]"></span>
+                  <span class="a-beat w-2 h-2 rounded-full border border-[var(--border)]"></span>
+                  <span class="a-beat w-2 h-2 rounded-full border border-[var(--border)]"></span>
+                </div>
+                <span class="a-fx-pill hidden sm:inline px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]">FX: Tape + Verb</span>
+              </div>
+            </div>
+
+            <!-- Spinning Dual Cassette Reels & Position -->
+            <div class="flex items-center justify-between gap-3 bg-[var(--card)] border border-[var(--card-border)] rounded-xl px-3 py-2">
+              <div class="flex items-center gap-3">
+                <svg width="42" height="42" viewBox="0 0 44 44" class="shrink-0 text-[var(--foreground)]" aria-hidden="true">
+                  <circle cx="22" cy="22" r="20" fill="none" stroke="var(--border)" stroke-width="2" />
+                  <circle cx="22" cy="22" r="14" fill="none" stroke="var(--chart-1)" stroke-width="3" opacity="0.45" />
+                  <g id="reel-left" class="reel-spin">
+                    <circle cx="22" cy="22" r="6" fill="none" stroke="currentColor" stroke-width="2" />
+                    <line x1="22" y1="7" x2="22" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    <line x1="9" y1="29.5" x2="16" y2="25.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    <line x1="35" y1="29.5" x2="28" y2="25.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                  </g>
+                </svg>
+                <div class="space-y-0.5">
+                  <div class="flex items-center gap-2 text-xs">
+                    <span id="a-bar-readout" class="font-mono font-semibold tabular-nums">Bar 05.1</span>
+                    <span id="a-time-readout" class="font-mono text-[var(--muted-foreground)] tabular-nums">00:08.3</span>
+                  </div>
+                  <div id="a-loop-status" class="text-xs text-[var(--muted-foreground)]">Loop A–B: Bars 5–8</div>
+                </div>
+              </div>
+
+              <svg width="42" height="42" viewBox="0 0 44 44" class="shrink-0 text-[var(--foreground)]" aria-hidden="true">
+                <circle cx="22" cy="22" r="20" fill="none" stroke="var(--border)" stroke-width="2" />
+                <circle cx="22" cy="22" r="11" fill="none" stroke="var(--chart-2)" stroke-width="3" opacity="0.45" />
+                <g id="reel-right" class="reel-spin">
+                  <circle cx="22" cy="22" r="6" fill="none" stroke="currentColor" stroke-width="2" />
+                  <line x1="22" y1="7" x2="22" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                  <line x1="9" y1="29.5" x2="16" y2="25.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                  <line x1="35" y1="29.5" x2="28" y2="25.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                </g>
+              </svg>
+            </div>
+
+            <!-- Interactive 16-Bar Ruler + 4 Horizontal Tracks -->
+            <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-2.5 space-y-2">
+              <!-- Bar Ruler (click to scrub) -->
+              <div class="flex items-center gap-2">
+                <div class="a-track-label-col w-28 shrink-0 text-xs text-[var(--muted-foreground)] font-medium">Scrub Ruler</div>
+                <div id="a-ruler" class="relative flex-1 h-7 rounded-md bg-[var(--secondary)] border border-[var(--border)] select-none overflow-hidden cursor-pointer" title="Click anywhere to jump playhead">
+                  <div id="a-ruler-loop" class="loop-shade absolute top-0 bottom-0 pointer-events-none" style="left: 25%; width: 25%;"></div>
+                  <div class="absolute inset-0 grid grid-cols-8 text-xs font-mono text-[var(--muted-foreground)] pointer-events-none">
+                    <span class="pl-1 leading-7 border-r border-[var(--card-border)]">1</span>
+                    <span class="pl-1 leading-7 border-r border-[var(--card-border)]">3</span>
+                    <span class="pl-1 leading-7 border-r border-[var(--card-border)]">5</span>
+                    <span class="pl-1 leading-7 border-r border-[var(--card-border)]">7</span>
+                    <span class="pl-1 leading-7 border-r border-[var(--card-border)]">9</span>
+                    <span class="pl-1 leading-7 border-r border-[var(--card-border)]">11</span>
+                    <span class="pl-1 leading-7 border-r border-[var(--card-border)]">13</span>
+                    <span class="pl-1 leading-7">15</span>
+                  </div>
+                  <div id="a-ruler-head" class="absolute top-0 bottom-0 w-0.5 pointer-events-none" style="left: 25%; background: var(--error);"></div>
+                </div>
+              </div>
+
+              <!-- Track Rows -->
+              <div id="a-tracks" class="space-y-1.5"></div>
+            </div>
+          </div>
+
+          <!-- Hinge Divider (Tabletop Mode Only) -->
+          <div id="a-hinge" class="hidden py-1.5">
+            <div class="hinge-bar h-3 rounded-full flex items-center justify-center">
+              <span class="text-xs px-2.5 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] font-mono">
+                HINGE · 90° FLEX
+              </span>
+            </div>
+          </div>
+
+          <!-- Bottom Half (Controls area in Tabletop) -->
+          <div id="a-bottom-pane" class="space-y-2.5">
+            <!-- Transport & Tape Physics Row -->
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <button id="a-play-btn" class="px-3 py-2 rounded-xl font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">Pause</button>
+              <button id="a-rec-btn" class="px-3 py-2 rounded-xl font-semibold bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]">● Rec</button>
+              <button id="a-loop-btn" class="px-2.5 py-2 rounded-xl font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Loop A–B</button>
+              <button id="a-half-btn" class="px-2.5 py-2 rounded-xl font-medium bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]">0.5×</button>
+              <button id="a-rev-btn" class="px-2.5 py-2 rounded-xl font-medium bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]">REV</button>
+              <button id="a-stop-btn" class="ml-auto px-3 py-2 rounded-xl font-semibold border border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] select-none">
+                TAPE STOP
+              </button>
+            </div>
+
+            <!-- Tabletop Extra Touch Strip (FX + Tap Chords) -->
+            <div id="a-tabletop-extras" class="hidden bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-2.5 space-y-2">
+              <div class="grid grid-cols-3 gap-2 text-xs">
+                <label class="space-y-1">
+                  <span class="flex justify-between text-[var(--muted-foreground)]"><span>Warmth</span><span id="a-fx-warmth-val" class="font-mono">58%</span></span>
+                  <input id="a-fx-warmth" type="range" min="0" max="100" value="58" class="w-full" />
+                </label>
+                <label class="space-y-1">
+                  <span class="flex justify-between text-[var(--muted-foreground)]"><span>Reverb</span><span id="a-fx-verb-val" class="font-mono">42%</span></span>
+                  <input id="a-fx-verb" type="range" min="0" max="100" value="42" class="w-full" />
+                </label>
+                <label class="space-y-1">
+                  <span class="flex justify-between text-[var(--muted-foreground)]"><span>Delay</span><span id="a-fx-delay-val" class="font-mono">30%</span></span>
+                  <input id="a-fx-delay" type="range" min="0" max="100" value="30" class="w-full" />
+                </label>
+              </div>
+              <div class="grid grid-cols-4 gap-1.5 text-xs">
+                <button class="a-tap-chord py-2 rounded-xl font-semibold border soft-pill-1" data-chord="C maj">C maj</button>
+                <button class="a-tap-chord py-2 rounded-xl font-semibold border soft-pill-2" data-chord="A min">A min</button>
+                <button class="a-tap-chord py-2 rounded-xl font-semibold border soft-pill-3" data-chord="F maj">F maj</button>
+                <button class="a-tap-chord py-2 rounded-xl font-semibold border soft-pill-4" data-chord="G 7">G 7</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Summary Bullets A -->
+        <ul class="text-xs text-[var(--muted-foreground)] space-y-1.5 list-disc pl-4">
+          <li><strong class="text-[var(--foreground)]">Full-song timeline:</strong> Record long multi-part jams or drop A–B markers to overdub any section.</li>
+          <li><strong class="text-[var(--foreground)]">True tape tricks:</strong> Scrub the bar ruler, flip to half-speed or reverse, and brake to a stop.</li>
+          <li><strong class="text-[var(--foreground)]">Trade-off:</strong> Slightly more controls on screen—closer to a mini studio recorder than a 1-tap looper.</li>
+        </ul>
+      </section>
+
+      <!-- ==================== OPTION B: BAR-LOCKED LOOP DECK ==================== -->
+      <section id="card-b" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-4 min-w-0">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)]">Option B</span>
+              <h2 class="text-base font-semibold">Bar-Locked Loop Deck</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">4-track beat-synced cassette pads — tap a track to record right on the beat</p>
+          </div>
+          <span id="b-bar-badge" class="text-xs font-mono px-2 py-1 rounded-lg bg-[var(--secondary)] border border-[var(--border)] text-[var(--foreground)] shrink-0 tabular-nums">Bar 1 / 4</span>
+        </div>
+
+        <!-- Fold Device Frame B -->
+        <div id="frame-b" class="mx-auto w-full bg-[var(--background)] border-2 border-[var(--border)] rounded-2xl p-3 space-y-3 transition-all">
+          <!-- Top Half (Display area in Tabletop) -->
+          <div id="b-top-pane" class="space-y-3">
+            <!-- Hardware Status Strip -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="inline-block w-2 h-2 rounded-full shrink-0" style="background: var(--success);"></span>
+                <span class="font-medium truncate">USB-C · FoMni-1 0.5.1</span>
+                <span id="b-chord" class="px-2 py-0.5 rounded-md font-semibold bg-[var(--secondary)] border border-[var(--border)]">C maj</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="font-mono text-[var(--muted-foreground)]">116 BPM</span>
+                <div class="flex items-center gap-1" aria-label="Metronome beats">
+                  <span class="b-beat w-2 h-2 rounded-full border border-[var(--border)]"></span>
+                  <span class="b-beat w-2 h-2 rounded-full border border-[var(--border)]"></span>
+                  <span class="b-beat w-2 h-2 rounded-full border border-[var(--border)]"></span>
+                  <span class="b-beat w-2 h-2 rounded-full border border-[var(--border)]"></span>
+                </div>
+                <span class="b-fx-pill hidden sm:inline px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]">FX: Tape + Verb</span>
+              </div>
+            </div>
+
+            <!-- Master Loop Header -->
+            <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-2.5 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[var(--muted-foreground)] font-medium">Loop:</span>
+                  <button class="b-len-btn px-2 py-0.5 rounded-md border border-[var(--border)]" data-bars="2">2</button>
+                  <button class="b-len-btn px-2 py-0.5 rounded-md border border-[var(--border)]" data-bars="4">4</button>
+                  <button class="b-len-btn px-2 py-0.5 rounded-md border border-[var(--border)]" data-bars="8">8</button>
+                  <button class="b-len-btn px-2 py-0.5 rounded-md border border-[var(--border)]" data-bars="16">16 Bars</button>
+                </div>
+                <span id="b-step-text" class="font-mono text-[var(--muted-foreground)] tabular-nums">Bar 1 · Beat 1</span>
+              </div>
+              <!-- Segmented Master Bar Progress -->
+              <div class="relative h-3 rounded-full bg-[var(--secondary)] overflow-hidden border border-[var(--card-border)]">
+                <div id="b-master-fill" class="h-full rounded-full transition-none" style="width: 0%; background: var(--primary);"></div>
+                <div id="b-master-ticks" class="absolute inset-0 grid grid-cols-4 pointer-events-none">
+                  <span class="border-r border-[var(--background)] opacity-60"></span>
+                  <span class="border-r border-[var(--background)] opacity-60"></span>
+                  <span class="border-r border-[var(--background)] opacity-60"></span>
+                  <span></span>
+                </div>
+              </div>
+              <!-- Tabletop Visual Banner (shown in Tabletop top pane) -->
+              <div id="b-tabletop-stage" class="hidden pt-1 flex items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="text-[var(--muted-foreground)]">Now Playing:</span>
+                  <span id="b-stage-chord" class="text-sm font-semibold px-2.5 py-0.5 rounded-lg bg-[var(--secondary)] border border-[var(--border)]">C maj</span>
+                </div>
+                <label class="flex items-center gap-2 text-[var(--muted-foreground)]">
+                  <span>Tape Warmth</span>
+                  <input id="b-warmth-top" type="range" min="0" max="100" value="62" class="w-24" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Hinge Divider (Tabletop Mode Only) -->
+          <div id="b-hinge" class="hidden py-1.5">
+            <div class="hinge-bar h-3 rounded-full flex items-center justify-center">
+              <span class="text-xs px-2.5 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] font-mono">
+                HINGE · 90° FLEX
+              </span>
+            </div>
+          </div>
+
+          <!-- Bottom Half (Pads + Master Strip) -->
+          <div id="b-bottom-pane" class="space-y-3">
+            <!-- 4 Large Tactile Loop Pads -->
+            <div id="b-pads-grid" class="grid grid-cols-2 gap-2.5"></div>
+
+            <!-- Master Controls Row -->
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <button id="b-play-btn" class="px-3 py-2 rounded-xl font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">Pause</button>
+              <button id="b-metro-btn" class="px-2.5 py-2 rounded-xl font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">Metro ON</button>
+              <button id="b-undo-btn" class="px-2.5 py-2 rounded-xl font-medium bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]">Undo</button>
+              <label id="b-warmth-wrap" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--card)] border border-[var(--card-border)] text-[var(--muted-foreground)]">
+                <span>Warmth</span>
+                <input id="b-warmth" type="range" min="0" max="100" value="62" class="w-16" />
+              </label>
+              <button id="b-stop-btn" class="ml-auto px-3 py-2 rounded-xl font-semibold border border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)] select-none">
+                TAPE STOP
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Summary Bullets B -->
+        <ul class="text-xs text-[var(--muted-foreground)] space-y-1.5 list-disc pl-4">
+          <li><strong class="text-[var(--foreground)]">Zero setup friction:</strong> Pick 4 or 8 bars, tap an empty pad, and it punches in cleanly on Bar 1.</li>
+          <li><strong class="text-[var(--foreground)]">Big, joyful tap targets:</strong> Effortless mid-jam and great for co-playing with a 3-year-old.</li>
+          <li><strong class="text-[var(--foreground)]">Trade-off:</strong> Built for fast looping grooves rather than editing long linear multi-section songs.</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const BPM = 116;
+      const BEATS_PER_BAR = 4;
+      const CHORDS = ['C maj', 'A min', 'F maj', 'G 7'];
+
+      // ---------- UI Layout State ----------
+      let posture = 'unfolded';
+      let viewMode = 'both';
+
+      // ---------- Option A State (Continuous Tape Reel) ----------
+      const stateA = {
+        playing: true,
+        recording: false,
+        loopEnabled: true,
+        loopStartBar: 4, // 0-indexed => Bar 5
+        loopEndBar: 8,   // exclusive => Bars 5..8
+        totalBars: 16,
+        posBars: 4.0,
+        halfSpeed: false,
+        reverse: false,
+        tapeBrake: false,
+        speedFactor: 1.0,
+        reelAngle: 0,
+        overrideChord: null,
+        tracks: [
+          { id: 0, name: 'T1 Chords', sub: 'FoMni', color: 'var(--chart-1)', muted: false, armed: false, level: 82, start: 0, end: 16, seed: 11 },
+          { id: 1, name: 'T2 Strum', sub: 'FoMni', color: 'var(--chart-2)', muted: false, armed: false, level: 74, start: 4, end: 12, seed: 23 },
+          { id: 2, name: 'T3 Kid Voice', sub: 'Sample', color: 'var(--chart-3)', muted: false, armed: false, level: 88, start: 4, end: 8, seed: 37 },
+          { id: 3, name: 'T4 Drums', sub: 'Melodee', color: 'var(--chart-4)', muted: false, armed: true, level: 78, start: 0, end: 8, seed: 53 }
+        ]
+      };
+
+      // ---------- Option B State (Bar-Locked Loop Deck) ----------
+      const stateB = {
+        playing: true,
+        metroOn: true,
+        masterBars: 4,
+        posBars: 0.0,
+        tapeBrake: false,
+        speedFactor: 1.0,
+        tracks: [
+          { id: 0, name: 'Chords', sub: 'FoMni', bars: 4, state: 'playing', color: 'var(--chart-1)', seed: 17 },
+          { id: 1, name: 'Harp Strum', sub: 'FoMni', bars: 4, state: 'playing', color: 'var(--chart-2)', seed: 29 },
+          { id: 2, name: 'Kid Laugh', sub: 'Phone Sample', bars: 2, state: 'playing', color: 'var(--chart-3)', seed: 41 },
+          { id: 3, name: 'Track 4', sub: 'Tap to Record', bars: 4, state: 'empty', color: 'var(--chart-4)', seed: 61, recProgress: 0 }
+        ]
+      };
+
+      // Deterministic pseudo-waveform SVG generator
+      function buildWaveSvg(seed, count, color, height) {
+        let bars = '';
+        const step = 100 / count;
+        for (let i = 0; i < count; i++) {
+          const v = Math.abs(Math.sin((i + 1) * 0.72 + seed) * Math.cos(i * 0.31 + seed * 0.5));
+          const h = Math.max(18, Math.round(v * 86));
+          const y = Math.round((100 - h) / 2);
+          bars += `<rect x="${(i * step + step * 0.15).toFixed(2)}" y="${y}" width="${(step * 0.65).toFixed(2)}" height="${h}" rx="1" fill="${color}" />`;
+        }
+        return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full" style="height:${height}px;display:block;">${bars}</svg>`;
+      }
+
+      // ---------- Render Option A Track Rows ----------
+      const aTracksEl = document.getElementById('a-tracks');
+      function renderATracks() {
+        const isCover = posture === 'cover';
+        aTracksEl.innerHTML = stateA.tracks.map((t) => {
+          const leftPct = (t.start / stateA.totalBars) * 100;
+          const widthPct = ((t.end - t.start) / stateA.totalBars) * 100;
+          const clipOpacity = t.muted ? '0.28' : '0.92';
+          const muteClasses = t.muted
+            ? 'bg-[var(--warning)] text-[var(--primary-foreground)] border-transparent'
+            : 'bg-[var(--secondary)] text-[var(--muted-foreground)] border-[var(--border)]';
+          const armClasses = t.armed
+            ? 'border-transparent text-[var(--primary-foreground)]'
+            : 'bg-[var(--secondary)] text-[var(--muted-foreground)] border-[var(--border)]';
+          const armStyle = t.armed ? 'background: var(--error);' : '';
+          const recRing = t.armed && stateA.recording ? 'rec-glow' : '';
+
+          if (isCover) {
+            return `
+              <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-[var(--background)] border border-[var(--card-border)] ${recRing} text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${t.color}; opacity:${t.muted ? 0.3 : 1};"></span>
+                  <span class="font-medium truncate">${t.name}</span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button class="a-arm-btn px-2 py-1 rounded-md border font-semibold ${armClasses}" style="${armStyle}" data-id="${t.id}">●</button>
+                  <button class="a-mute-btn px-2 py-1 rounded-md border font-semibold ${muteClasses}" data-id="${t.id}">M</button>
+                </div>
+              </div>
+            `;
+          }
+
+          return `
+            <div class="flex items-center gap-2 text-xs">
+              <div class="w-28 shrink-0 flex items-center justify-between gap-1 bg-[var(--background)] border border-[var(--card-border)] rounded-lg px-2 py-1 ${recRing}">
+                <div class="min-w-0">
+                  <div class="font-medium leading-tight truncate">${t.name}</div>
+                  <div class="text-[var(--muted-foreground)] leading-tight truncate">${t.sub}</div>
+                </div>
+                <div class="flex flex-col gap-0.5 shrink-0">
+                  <button class="a-arm-btn px-1.5 py-0.5 rounded border text-xs leading-none font-semibold ${armClasses}" style="${armStyle}" data-id="${t.id}" title="Arm track for recording">R</button>
+                  <button class="a-mute-btn px-1.5 py-0.5 rounded border text-xs leading-none font-semibold ${muteClasses}" data-id="${t.id}" title="Mute track">M</button>
+                </div>
+              </div>
+              <div class="relative flex-1 h-11 rounded-lg bg-[var(--background)] border border-[var(--card-border)] overflow-hidden">
+                <div class="a-track-loop loop-shade absolute top-0 bottom-0 pointer-events-none ${stateA.loopEnabled ? '' : 'hidden'}" style="left: 25%; width: 25%;"></div>
+                <div class="absolute top-1 bottom-1 rounded-md px-1 flex items-center border" style="left:${leftPct}%; width:${widthPct}%; opacity:${clipOpacity}; background: color-mix(in srgb, ${t.color} 16%, transparent); border-color: color-mix(in srgb, ${t.color} 55%, transparent);">
+                  ${buildWaveSvg(t.seed, Math.max(12, Math.round((t.end - t.start) * 3)), t.color, 26)}
+                </div>
+                ${t.armed && stateA.recording ? `<div class="a-rec-bar absolute top-1 bottom-1 rounded-md pointer-events-none" style="left:25%; width:0%; background: color-mix(in srgb, var(--error) 35%, transparent); border: 1px solid var(--error);"></div>` : ''}
+                <div class="a-track-head absolute top-0 bottom-0 w-0.5 pointer-events-none" style="left: 25%; background: var(--error);"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        aTracksEl.querySelectorAll('.a-mute-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const tr = stateA.tracks[Number(btn.dataset.id)];
+            tr.muted = !tr.muted;
+            renderATracks();
+          });
+        });
+        aTracksEl.querySelectorAll('.a-arm-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = Number(btn.dataset.id);
+            stateA.tracks.forEach((tr) => { tr.armed = tr.id === id; });
+            renderATracks();
+          });
+        });
+      }
+
+      // ---------- Render Option B Loop Pads ----------
+      const bPadsEl = document.getElementById('b-pads-grid');
+      function renderBPads() {
+        bPadsEl.className = posture === 'cover' ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-2.5';
+        bPadsEl.innerHTML = stateB.tracks.map((t) => {
+          const isMuted = t.state === 'muted';
+          const isEmpty = t.state === 'empty';
+          const isWait = t.state === 'waiting';
+          const isRec = t.state === 'recording';
+
+          let statusLabel = 'PLAYING';
+          let badgeStyle = `background: color-mix(in srgb, ${t.color} 22%, transparent); color: var(--foreground);`;
+          let cardClass = 'bg-[var(--card)] border-[var(--border)]';
+
+          if (isMuted) {
+            statusLabel = 'MUTED';
+            badgeStyle = 'background: var(--secondary); color: var(--muted-foreground);';
+          } else if (isEmpty) {
+            statusLabel = 'EMPTY · TAP TO REC';
+            badgeStyle = 'background: var(--secondary); color: var(--muted-foreground);';
+            cardClass = 'bg-[var(--card)] border-dashed border-[var(--border)]';
+          } else if (isWait) {
+            statusLabel = 'WAIT · NEXT BAR 1';
+            badgeStyle = 'background: var(--warning); color: var(--primary-foreground);';
+            cardClass = 'bg-[var(--card)] border-[var(--warning)] wait-pulse';
+          } else if (isRec) {
+            statusLabel = '● RECORDING';
+            badgeStyle = 'background: var(--error); color: var(--primary-foreground);';
+            cardClass = 'bg-[var(--card)] border-[var(--error)] rec-glow';
+          }
+
+          return `
+            <div class="b-pad relative rounded-xl border-2 ${cardClass} p-3 flex flex-col justify-between gap-2 select-none transition-opacity cursor-pointer" data-id="${t.id}" style="min-height:${posture === 'cover' ? '82px' : '118px'}; opacity:${isMuted ? '0.55' : '1'};">
+              <div class="flex items-start justify-between gap-2 text-xs">
+                <div class="min-w-0">
+                  <div class="font-semibold truncate flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${t.color};"></span>
+                    <span>${t.name}</span>
+                  </div>
+                  <div class="text-[var(--muted-foreground)] truncate">${isEmpty ? 'Tap to punch in' : `${t.sub} · ${t.bars} bars`}</div>
+                </div>
+                <span class="px-2 py-0.5 rounded-md font-mono font-semibold shrink-0" style="${badgeStyle}">${statusLabel}</span>
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="h-7 rounded-md px-1 flex items-center overflow-hidden bg-[var(--background)] border border-[var(--card-border)]">
+                  ${isEmpty || isWait
+                    ? `<span class="text-xs text-[var(--muted-foreground)] mx-auto">${isWait ? 'Count-in to Bar 1…' : 'Ready for FM-1 or Sample'}</span>`
+                    : buildWaveSvg(t.seed, 24, isRec ? 'var(--error)' : t.color, 20)}
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex-1 h-2 rounded-full bg-[var(--secondary)] overflow-hidden">
+                    <div class="b-pad-prog h-full rounded-full" data-id="${t.id}" style="width:0%; background:${isRec ? 'var(--error)' : t.color};"></div>
+                  </div>
+                  ${t.id === 3 && !isEmpty ? `<button class="b-clear-btn text-xs px-2 py-0.5 rounded bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]" data-id="${t.id}">Clear</button>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        bPadsEl.querySelectorAll('.b-pad').forEach((pad) => {
+          pad.addEventListener('click', (e) => {
+            if (e.target.closest('.b-clear-btn')) return;
+            const tr = stateB.tracks[Number(pad.dataset.id)];
+            if (tr.state === 'empty') {
+              tr.bars = stateB.masterBars;
+              tr.state = stateB.playing ? 'waiting' : 'recording';
+              if (!stateB.playing) {
+                stateB.playing = true;
+                syncBControls();
+              }
+            } else if (tr.state === 'waiting') {
+              tr.state = 'empty';
+            } else if (tr.state === 'recording') {
+              tr.state = 'playing';
+              tr.sub = 'FM-1 Loop';
+            } else if (tr.state === 'playing') {
+              tr.state = 'muted';
+            } else if (tr.state === 'muted') {
+              tr.state = 'playing';
+            }
+            renderBPads();
+          });
+        });
+
+        bPadsEl.querySelectorAll('.b-clear-btn').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const tr = stateB.tracks[Number(btn.dataset.id)];
+            tr.state = 'empty';
+            tr.sub = 'Tap to Record';
+            renderBPads();
+          });
+        });
+      }
+
+      // ---------- Posture & View Switcher ----------
+      function applyLayout() {
+        document.querySelectorAll('.posture-btn').forEach((btn) => {
+          const active = btn.dataset.posture === posture;
+          btn.className = `posture-btn px-3 py-1.5 rounded-lg font-medium transition-colors ${
+            active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'
+          }`;
+        });
+        document.querySelectorAll('.view-btn').forEach((btn) => {
+          const active = btn.dataset.view === viewMode;
+          btn.className = `view-btn px-3 py-1.5 rounded-lg font-medium transition-colors ${
+            active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'
+          }`;
+        });
+
+        const grid = document.getElementById('compare-grid');
+        const cardA = document.getElementById('card-a');
+        const cardB = document.getElementById('card-b');
+        if (viewMode === 'both') {
+          grid.className = 'grid grid-cols-1 lg:grid-cols-2 gap-5 items-start';
+          cardA.classList.remove('hidden');
+          cardB.classList.remove('hidden');
+        } else if (viewMode === 'a') {
+          grid.className = 'grid grid-cols-1 max-w-3xl mx-auto gap-5';
+          cardA.classList.remove('hidden');
+          cardB.classList.add('hidden');
+        } else {
+          grid.className = 'grid grid-cols-1 max-w-3xl mx-auto gap-5';
+          cardA.classList.add('hidden');
+          cardB.classList.remove('hidden');
+        }
+
+        const frameA = document.getElementById('frame-a');
+        const frameB = document.getElementById('frame-b');
+        const isCover = posture === 'cover';
+        const isTabletop = posture === 'tabletop';
+
+        [frameA, frameB].forEach((f) => {
+          f.style.maxWidth = isCover ? '300px' : '100%';
+        });
+
+        document.getElementById('a-hinge').classList.toggle('hidden', !isTabletop);
+        document.getElementById('b-hinge').classList.toggle('hidden', !isTabletop);
+        document.getElementById('a-tabletop-extras').classList.toggle('hidden', !isTabletop);
+        document.getElementById('b-tabletop-stage').classList.toggle('hidden', !isTabletop);
+        document.getElementById('b-warmth-wrap').classList.toggle('hidden', isTabletop || isCover);
+
+        // Hide ruler label column on Cover
+        const aRulerRow = document.getElementById('a-ruler').parentElement;
+        aRulerRow.classList.toggle('hidden', isCover);
+
+        renderATracks();
+        renderBPads();
+      }
+
+      document.querySelectorAll('.posture-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { posture = btn.dataset.posture; applyLayout(); });
+      });
+      document.querySelectorAll('.view-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { viewMode = btn.dataset.view; applyLayout(); });
+      });
+
+      // ---------- Option A Controls ----------
+      function syncAControls() {
+        const playBtn = document.getElementById('a-play-btn');
+        playBtn.textContent = stateA.playing ? 'Pause' : 'Play';
+
+        const recBtn = document.getElementById('a-rec-btn');
+        recBtn.style.background = stateA.recording ? 'var(--error)' : '';
+        recBtn.style.color = stateA.recording ? 'var(--primary-foreground)' : '';
+        recBtn.textContent = stateA.recording ? '● Recording' : '● Rec';
+
+        const loopBtn = document.getElementById('a-loop-btn');
+        loopBtn.className = `px-2.5 py-2 rounded-xl font-medium ${
+          stateA.loopEnabled
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]'
+        }`;
+        document.getElementById('a-ruler-loop').classList.toggle('hidden', !stateA.loopEnabled);
+        document.getElementById('a-loop-status').textContent = stateA.loopEnabled ? 'Loop A–B: Bars 5–8' : 'Linear Reel (Bars 1–16)';
+
+        const halfBtn = document.getElementById('a-half-btn');
+        halfBtn.className = `px-2.5 py-2 rounded-xl font-medium ${
+          stateA.halfSpeed
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]'
+        }`;
+
+        const revBtn = document.getElementById('a-rev-btn');
+        revBtn.className = `px-2.5 py-2 rounded-xl font-medium ${
+          stateA.reverse
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]'
+        }`;
+
+        const stopBtn = document.getElementById('a-stop-btn');
+        stopBtn.style.background = stateA.tapeBrake ? 'var(--warning)' : '';
+        stopBtn.style.color = stateA.tapeBrake ? 'var(--primary-foreground)' : '';
+        stopBtn.textContent = stateA.tapeBrake ? 'BRAKING…' : 'TAPE STOP';
+      }
+
+      document.getElementById('a-play-btn').addEventListener('click', () => {
+        stateA.playing = !stateA.playing;
+        if (!stateA.playing) stateA.recording = false;
+        syncAControls();
+        renderATracks();
+      });
+      document.getElementById('a-rec-btn').addEventListener('click', () => {
+        stateA.recording = !stateA.recording;
+        if (stateA.recording) stateA.playing = true;
+        syncAControls();
+        renderATracks();
+      });
+      document.getElementById('a-loop-btn').addEventListener('click', () => {
+        stateA.loopEnabled = !stateA.loopEnabled;
+        syncAControls();
+        renderATracks();
+      });
+      document.getElementById('a-half-btn').addEventListener('click', () => {
+        stateA.halfSpeed = !stateA.halfSpeed;
+        syncAControls();
+      });
+      document.getElementById('a-rev-btn').addEventListener('click', () => {
+        stateA.reverse = !stateA.reverse;
+        syncAControls();
+      });
+
+      const aStopBtn = document.getElementById('a-stop-btn');
+      aStopBtn.addEventListener('pointerdown', () => { stateA.tapeBrake = true; syncAControls(); });
+      window.addEventListener('pointerup', () => {
+        if (stateA.tapeBrake) { stateA.tapeBrake = false; syncAControls(); }
+        if (stateB.tapeBrake) { stateB.tapeBrake = false; syncBControls(); }
+      });
+
+      document.getElementById('a-ruler').addEventListener('click', (e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / rect.width));
+        stateA.posBars = ratio * stateA.totalBars;
+      });
+
+      // Tabletop FX sliders & Chord tap buttons
+      [['a-fx-warmth', 'a-fx-warmth-val'], ['a-fx-verb', 'a-fx-verb-val'], ['a-fx-delay', 'a-fx-delay-val']].forEach(([id, out]) => {
+        const el = document.getElementById(id);
+        el.addEventListener('input', () => { document.getElementById(out).textContent = `${el.value}%`; });
+      });
+      document.querySelectorAll('.a-tap-chord').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          stateA.overrideChord = btn.dataset.chord;
+          document.getElementById('a-chord').textContent = btn.dataset.chord;
+          setTimeout(() => { stateA.overrideChord = null; }, 1600);
+        });
+      });
+
+      // ---------- Option B Controls ----------
+      function syncBControls() {
+        document.getElementById('b-play-btn').textContent = stateB.playing ? 'Pause' : 'Play';
+        const metroBtn = document.getElementById('b-metro-btn');
+        metroBtn.textContent = stateB.metroOn ? 'Metro ON' : 'Metro OFF';
+        metroBtn.className = `px-2.5 py-2 rounded-xl font-medium ${
+          stateB.metroOn
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+            : 'bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]'
+        }`;
+
+        document.querySelectorAll('.b-len-btn').forEach((btn) => {
+          const active = Number(btn.dataset.bars) === stateB.masterBars;
+          btn.className = `b-len-btn px-2 py-0.5 rounded-md border ${
+            active
+              ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-semibold'
+              : 'bg-[var(--secondary)] text-[var(--muted-foreground)] border-[var(--border)]'
+          }`;
+        });
+
+        const ticks = document.getElementById('b-master-ticks');
+        const cols = Math.min(stateB.masterBars, 8);
+        ticks.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+        ticks.innerHTML = Array.from({ length: cols }, (_, i) =>
+          `<span class="${i < cols - 1 ? 'border-r border-[var(--background)] opacity-60' : ''}"></span>`
+        ).join('');
+
+        const stopBtn = document.getElementById('b-stop-btn');
+        stopBtn.style.background = stateB.tapeBrake ? 'var(--warning)' : '';
+        stopBtn.style.color = stateB.tapeBrake ? 'var(--primary-foreground)' : '';
+        stopBtn.textContent = stateB.tapeBrake ? 'BRAKING…' : 'TAPE STOP';
+      }
+
+      document.getElementById('b-play-btn').addEventListener('click', () => {
+        stateB.playing = !stateB.playing;
+        syncBControls();
+      });
+      document.getElementById('b-metro-btn').addEventListener('click', () => {
+        stateB.metroOn = !stateB.metroOn;
+        syncBControls();
+      });
+      document.getElementById('b-undo-btn').addEventListener('click', () => {
+        const t4 = stateB.tracks[3];
+        if (t4.state !== 'empty') {
+          t4.state = 'empty';
+          t4.sub = 'Tap to Record';
+          renderBPads();
+        }
+      });
+      document.querySelectorAll('.b-len-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          stateB.masterBars = Number(btn.dataset.bars);
+          stateB.posBars = stateB.posBars % stateB.masterBars;
+          syncBControls();
+        });
+      });
+
+      const bStopBtn = document.getElementById('b-stop-btn');
+      bStopBtn.addEventListener('pointerdown', () => { stateB.tapeBrake = true; syncBControls(); });
+
+      // Keep top and bottom warmth sliders in sync
+      const bWarmth = document.getElementById('b-warmth');
+      const bWarmthTop = document.getElementById('b-warmth-top');
+      bWarmth.addEventListener('input', () => { bWarmthTop.value = bWarmth.value; });
+      bWarmthTop.addEventListener('input', () => { bWarmth.value = bWarmthTop.value; });
+
+      // ---------- Animation Loop ----------
+      let lastTs = performance.now();
+      const aBeats = Array.from(document.querySelectorAll('.a-beat'));
+      const bBeats = Array.from(document.querySelectorAll('.b-beat'));
+      const reelLeft = document.getElementById('reel-left');
+      const reelRight = document.getElementById('reel-right');
+
+      function updateBeatDots(dots, beatIdx, active) {
+        dots.forEach((dot, i) => {
+          if (active && i === beatIdx) {
+            dot.style.background = i === 0 ? 'var(--primary)' : 'var(--chart-2)';
+            dot.style.borderColor = 'transparent';
+          } else {
+            dot.style.background = 'transparent';
+            dot.style.borderColor = 'var(--border)';
+          }
+        });
+      }
+
+      function tick(now) {
+        const dt = Math.min(0.05, (now - lastTs) / 1000);
+        lastTs = now;
+        const barsPerSec = BPM / 60 / BEATS_PER_BAR;
+
+        // ---- Update Option A ----
+        const targetSpeedA = !stateA.playing ? 0 : stateA.tapeBrake ? 0 : (stateA.halfSpeed ? 0.5 : 1.0) * (stateA.reverse ? -1 : 1);
+        const accelA = stateA.tapeBrake ? 3.2 : 6.0;
+        stateA.speedFactor += (targetSpeedA - stateA.speedFactor) * Math.min(1, dt * accelA);
+        if (Math.abs(stateA.speedFactor) < 0.005 && targetSpeedA === 0) stateA.speedFactor = 0;
+
+        stateA.posBars += dt * barsPerSec * stateA.speedFactor;
+        if (stateA.loopEnabled) {
+          if (stateA.posBars >= stateA.loopEndBar) stateA.posBars = stateA.loopStartBar + (stateA.posBars - stateA.loopEndBar);
+          if (stateA.posBars < stateA.loopStartBar) stateA.posBars = stateA.loopEndBar - (stateA.loopStartBar - stateA.posBars);
+        } else {
+          if (stateA.posBars >= stateA.totalBars) stateA.posBars -= stateA.totalBars;
+          if (stateA.posBars < 0) stateA.posBars += stateA.totalBars;
+        }
+
+        stateA.reelAngle = (stateA.reelAngle + dt * 135 * stateA.speedFactor) % 360;
+        reelLeft.style.transform = `rotate(${stateA.reelAngle.toFixed(1)}deg)`;
+        reelRight.style.transform = `rotate(${(stateA.reelAngle * 1.15).toFixed(1)}deg)`;
+
+        const pctA = (stateA.posBars / stateA.totalBars) * 100;
+        document.getElementById('a-ruler-head').style.left = `${pctA.toFixed(2)}%`;
+        document.querySelectorAll('.a-track-head').forEach((el) => { el.style.left = `${pctA.toFixed(2)}%`; });
+
+        if (stateA.recording) {
+          const recBars = document.querySelectorAll('.a-rec-bar');
+          const startPct = stateA.loopEnabled ? (stateA.loopStartBar / stateA.totalBars) * 100 : 0;
+          const wPct = Math.max(0.5, pctA - startPct);
+          recBars.forEach((el) => {
+            el.style.left = `${startPct}%`;
+            el.style.width = `${wPct.toFixed(2)}%`;
+          });
+        }
+
+        const barNumA = Math.floor(stateA.posBars) + 1;
+        const beatNumA = Math.floor((stateA.posBars % 1) * 4);
+        const secondsA = (stateA.posBars * BEATS_PER_BAR * 60) / BPM;
+        document.getElementById('a-bar-readout').textContent = `Bar ${String(barNumA).padStart(2, '0')}.${beatNumA + 1}`;
+        document.getElementById('a-time-readout').textContent = `00:${secondsA.toFixed(1).padStart(4, '0')}`;
+        if (!stateA.overrideChord) {
+          document.getElementById('a-chord').textContent = CHORDS[(barNumA - 1) % CHORDS.length];
+        }
+        const spLabel = Math.abs(stateA.speedFactor) < 0.04
+          ? (stateA.tapeBrake ? 'BRAKE 0.0×' : 'STOPPED')
+          : `${Math.abs(stateA.speedFactor).toFixed(1)}× ${stateA.speedFactor < 0 ? 'REV' : 'FWD'}`;
+        document.getElementById('a-speed-badge').textContent = spLabel;
+        updateBeatDots(aBeats, beatNumA, Math.abs(stateA.speedFactor) > 0.1);
+
+        // ---- Update Option B ----
+        const targetSpeedB = !stateB.playing ? 0 : stateB.tapeBrake ? 0 : 1.0;
+        const accelB = stateB.tapeBrake ? 3.2 : 7.0;
+        stateB.speedFactor += (targetSpeedB - stateB.speedFactor) * Math.min(1, dt * accelB);
+        if (Math.abs(stateB.speedFactor) < 0.005 && targetSpeedB === 0) stateB.speedFactor = 0;
+
+        const prevBarB = stateB.posBars;
+        stateB.posBars += dt * barsPerSec * stateB.speedFactor;
+        let wrappedBar1 = false;
+        if (stateB.posBars >= stateB.masterBars) {
+          stateB.posBars -= stateB.masterBars;
+          wrappedBar1 = true;
+        }
+        // Also allow Track 4 Wait -> Rec on any downbeat wrap if master loop wrapped
+        if (wrappedBar1 || (Math.floor(prevBarB) > Math.floor(stateB.posBars))) {
+          const t4 = stateB.tracks[3];
+          if (t4.state === 'waiting') {
+            t4.state = 'recording';
+            renderBPads();
+          } else if (t4.state === 'recording') {
+            t4.state = 'playing';
+            t4.sub = 'FM-1 Loop';
+            renderBPads();
+          }
+        }
+
+        const barNumB = Math.floor(stateB.posBars) + 1;
+        const beatNumB = Math.floor((stateB.posBars % 1) * 4);
+        const masterPct = (stateB.posBars / stateB.masterBars) * 100;
+        document.getElementById('b-master-fill').style.width = `${masterPct.toFixed(2)}%`;
+        document.getElementById('b-bar-badge').textContent = stateB.tapeBrake ? 'BRAKE' : `Bar ${barNumB} / ${stateB.masterBars}`;
+        document.getElementById('b-step-text').textContent = `Bar ${barNumB} · Beat ${beatNumB + 1}`;
+        const chordB = CHORDS[(barNumB - 1) % CHORDS.length];
+        document.getElementById('b-chord').textContent = chordB;
+        document.getElementById('b-stage-chord').textContent = chordB;
+        updateBeatDots(bBeats, beatNumB, stateB.metroOn && stateB.speedFactor > 0.1);
+
+        document.querySelectorAll('.b-pad-prog').forEach((bar) => {
+          const tr = stateB.tracks[Number(bar.dataset.id)];
+          if (tr.state === 'empty' || tr.state === 'waiting') {
+            bar.style.width = '0%';
+          } else {
+            const localPct = ((stateB.posBars % tr.bars) / tr.bars) * 100;
+            bar.style.width = `${localPct.toFixed(2)}%`;
+          }
+        });
+
+        requestAnimationFrame(tick);
+      }
+
+      // Initialize
+      syncAControls();
+      syncBControls();
+      applyLayout();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

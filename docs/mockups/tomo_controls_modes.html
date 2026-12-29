@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tomo — Obvious Controls Comparison</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    button { cursor: pointer; touch-action: manipulation; }
+    .hinge-bar {
+      background: repeating-linear-gradient(
+        90deg,
+        color-mix(in srgb, var(--border) 60%, transparent) 0px,
+        color-mix(in srgb, var(--border) 60%, transparent) 10px,
+        transparent 10px,
+        transparent 18px
+      );
+    }
+    .tint-1 { background: color-mix(in srgb, var(--chart-1) 18%, transparent); border-color: color-mix(in srgb, var(--chart-1) 60%, transparent); }
+    .tint-2 { background: color-mix(in srgb, var(--chart-2) 18%, transparent); border-color: color-mix(in srgb, var(--chart-2) 60%, transparent); }
+    .tint-3 { background: color-mix(in srgb, var(--chart-3) 18%, transparent); border-color: color-mix(in srgb, var(--chart-3) 60%, transparent); }
+    .tint-4 { background: color-mix(in srgb, var(--chart-4) 18%, transparent); border-color: color-mix(in srgb, var(--chart-4) 60%, transparent); }
+    .tint-5 { background: color-mix(in srgb, var(--chart-5) 18%, transparent); border-color: color-mix(in srgb, var(--chart-5) 60%, transparent); }
+    .key-lit {
+      background: var(--primary) !important;
+      color: var(--primary-foreground) !important;
+      border-color: var(--primary) !important;
+      transform: scale(0.97);
+    }
+    .strum-lit {
+      background: color-mix(in srgb, var(--chart-1) 55%, var(--card)) !important;
+      border-color: var(--chart-1) !important;
+    }
+    .ribbon-string {
+      transition: background-color 80ms ease, transform 80ms ease;
+    }
+    .ribbon-active {
+      background: var(--chart-1) !important;
+      transform: scaleY(1.06);
+    }
+    input[type="range"] {
+      accent-color: var(--primary);
+    }
+    .ticker-mono {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-7xl mx-auto px-4 py-5 space-y-5">
+    <!-- Top Header & Switchers -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1 min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-lg font-semibold tracking-tight">Tomo · Obvious Controls Comparison</h1>
+            <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] border border-[var(--border)]">
+              Galaxy Z Fold 8 Preview
+            </span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)]">
+            Switch firmware, flip Fold posture, press page buttons, toggle ENV/LFO chord modifiers, drag the strum keys, or move live CC sliders.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Firmware Switcher -->
+          <div class="inline-flex rounded-xl p-1 bg-[var(--secondary)] border border-[var(--border)] text-xs" role="group" aria-label="Detected firmware">
+            <button class="fw-btn px-2.5 py-1.5 rounded-lg font-medium transition-colors" data-fw="fomni">FoMni-1 0.5.1</button>
+            <button class="fw-btn px-2.5 py-1.5 rounded-lg font-medium transition-colors" data-fw="melodee">Melodee 1.6.1</button>
+            <button class="fw-btn px-2.5 py-1.5 rounded-lg font-medium transition-colors" data-fw="loom8">LOOM-8</button>
+          </div>
+
+          <!-- Posture Switcher -->
+          <div class="inline-flex rounded-xl p-1 bg-[var(--secondary)] border border-[var(--border)] text-xs" role="group" aria-label="Fold posture">
+            <button class="posture-btn px-2.5 py-1.5 rounded-lg font-medium transition-colors" data-posture="unfolded">Unfolded</button>
+            <button class="posture-btn px-2.5 py-1.5 rounded-lg font-medium transition-colors" data-posture="tabletop">90° Tabletop</button>
+            <button class="posture-btn px-2.5 py-1.5 rounded-lg font-medium transition-colors" data-posture="cover">Cover Screen</button>
+          </div>
+
+          <!-- View Switcher -->
+          <div class="inline-flex rounded-xl p-1 bg-[var(--secondary)] border border-[var(--border)] text-xs" role="group" aria-label="View filter">
+            <button class="view-btn px-2.5 py-1.5 rounded-lg font-medium transition-colors" data-view="both">Side-by-Side</button>
+            <button class="view-btn px-2.5 py-1.5 rounded-lg font-medium transition-colors" data-view="1">Option 1</button>
+            <button class="view-btn px-2.5 py-1.5 rounded-lg font-medium transition-colors" data-view="2">Option 2</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Comparison Grid -->
+    <main id="compare-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+      <!-- ==================== OPTION 1: VISUAL HARDWARE OVERLAY ==================== -->
+      <section id="card-1" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-4 min-w-0">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)]">Option 1</span>
+              <h2 class="text-base font-semibold">Visual Hardware Overlay</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">Mirrors the FM-1 faceplate — every knob, button, and key relabeled live for the active firmware</p>
+          </div>
+          <span id="opt1-sync-pill" class="text-xs font-mono px-2 py-1 rounded-lg bg-[var(--secondary)] border border-[var(--border)] text-[var(--foreground)] shrink-0">SysEx Sync</span>
+        </div>
+
+        <!-- Fold Frame 1 -->
+        <div id="frame-1" class="mx-auto w-full bg-[var(--background)] border-2 border-[var(--border)] rounded-2xl p-3 space-y-3 transition-all">
+          <div id="opt1-top-pane" class="space-y-2.5"></div>
+
+          <div id="opt1-hinge" class="hidden py-1">
+            <div class="hinge-bar h-3 rounded-full flex items-center justify-center">
+              <span class="text-xs px-2.5 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] font-mono">
+                HINGE · 90° FLEX
+              </span>
+            </div>
+          </div>
+
+          <div id="opt1-bottom-pane" class="space-y-2.5"></div>
+
+          <!-- Live MIDI / SysEx Ticker 1 -->
+          <div class="pt-2 border-t border-[var(--card-border)] flex items-center justify-between gap-2 text-xs font-mono ticker-mono">
+            <span class="text-[var(--muted-foreground)] truncate" id="opt1-ticker">RX SysEx · F0 7D 53 52 · Page: Play · C maj</span>
+            <span class="inline-block w-2 h-2 rounded-full shrink-0" id="opt1-led" style="background: var(--success);"></span>
+          </div>
+        </div>
+
+        <!-- Trade-off Bullets 1 -->
+        <ul class="text-xs text-[var(--muted-foreground)] space-y-1.5 list-disc pl-4">
+          <li><strong class="text-[var(--foreground)]">Instant spatial memory:</strong> You look at the phone and immediately know which real FM-1 button or knob to grab.</li>
+          <li><strong class="text-[var(--foreground)]">Tracks hidden pages live:</strong> On FoMni-1 &amp; LOOM-8, switching pages on the hardware flips <code class="text-[var(--foreground)]">KN1–KN4</code> automatically.</li>
+          <li><strong class="text-[var(--foreground)]">Trade-off:</strong> Smaller key targets when mirroring all 27 silicone keys — less forgiving for tiny 3-year-old fingers.</li>
+        </ul>
+      </section>
+
+      <!-- ==================== OPTION 2: PLAIN-ENGLISH CONTROL DECK ==================== -->
+      <section id="card-2" class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-4 min-w-0">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-xs font-semibold px-2 py-0.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)]">Option 2</span>
+              <h2 class="text-base font-semibold">Plain-English Control Deck</h2>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)] mt-1">Skips box geometry — simple tabs for instant play, clear sound sliders, and a button cheat sheet</p>
+          </div>
+          <span id="opt2-mode-pill" class="text-xs font-mono px-2 py-1 rounded-lg bg-[var(--secondary)] border border-[var(--border)] text-[var(--foreground)] shrink-0">Tap-First</span>
+        </div>
+
+        <!-- Fold Frame 2 -->
+        <div id="frame-2" class="mx-auto w-full bg-[var(--background)] border-2 border-[var(--border)] rounded-2xl p-3 space-y-3 transition-all">
+          <div id="opt2-top-pane" class="space-y-2.5"></div>
+
+          <div id="opt2-hinge" class="hidden py-1">
+            <div class="hinge-bar h-3 rounded-full flex items-center justify-center">
+              <span class="text-xs px-2.5 py-0.5 rounded-full bg-[var(--background)] border border-[var(--border)] text-[var(--muted-foreground)] font-mono">
+                HINGE · 90° FLEX
+              </span>
+            </div>
+          </div>
+
+          <div id="opt2-bottom-pane" class="space-y-2.5"></div>
+
+          <!-- Live MIDI / SysEx Ticker 2 -->
+          <div class="pt-2 border-t border-[var(--card-border)] flex items-center justify-between gap-2 text-xs font-mono ticker-mono">
+            <span class="text-[var(--muted-foreground)] truncate" id="opt2-ticker">TX USB-C · Ready — tap a chord pad or swipe the ribbon</span>
+            <span class="inline-block w-2 h-2 rounded-full shrink-0" id="opt2-led" style="background: var(--success);"></span>
+          </div>
+        </div>
+
+        <!-- Trade-off Bullets 2 -->
+        <ul class="text-xs text-[var(--muted-foreground)] space-y-1.5 list-disc pl-4">
+          <li><strong class="text-[var(--foreground)]">Zero synth jargon:</strong> Huge, mistake-proof pads and friendly labels that work effortlessly with a 3-year-old.</li>
+          <li><strong class="text-[var(--foreground)]">Phone FX + MIDI together:</strong> Blends hardware control with Tomo's own Comp / Delay / Reverb in one place.</li>
+          <li><strong class="text-[var(--foreground)]">Trade-off:</strong> One extra tap to check the Cheat Sheet when you're trying to locate a real button on the FM-1.</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      // ---------- Verified Real Firmware Definitions ----------
+      const FIRMWARES = {
+        fomni: {
+          id: 'fomni',
+          name: 'FoMni-1 0.5.1',
+          badge: 'USB-C · SysEx Live Sync · Ch 1–3 Notes In (No CC)',
+          syncLabel: 'SysEx Sync',
+          hasCcIn: false,
+          hasSysEx: true,
+          defaultPage: 'HOME',
+          encoders: [
+            { printed: 'SELECT', role: 'Tempo', value: '116' },
+            { printed: 'ALGO', role: 'Rhythm', value: 'Waltz' },
+            { printed: 'PRESETS', role: 'Transpose', value: '0' },
+            { printed: 'MASTER', role: 'Vol + USB!', value: '75%', warn: true }
+          ],
+          buttons: [
+            { printed: 'ENV', role: 'Hold: Minor', key: 'env', isToggle: true },
+            { printed: 'LFO', role: 'Hold: 7th', key: 'lfo', isToggle: true },
+            { printed: 'ARP', role: 'Chord Hold', key: 'hold', isToggle: true },
+            { printed: 'PLAY', role: 'Rhythm Play', key: 'play', isToggle: true },
+            { printed: 'REC', role: 'Sync Start', key: 'sync', isToggle: true },
+            { printed: 'OCT−/+', role: 'Strum Oct', key: 'oct', isToggle: false }
+          ],
+          pages: [
+            {
+              id: 'HOME', label: 'Play',
+              knobs: [
+                { id: 'v1', name: 'Voice 1', friendly: 'Shimmer Harp', hint: 'Turn KNOB 1 on FM-1', val: 80, min: 0, max: 100, unit: '' },
+                { id: 'v2', name: 'Voice 2', friendly: 'Plain Harp', hint: 'Turn KNOB 2 on FM-1', val: 45, min: 0, max: 100, unit: '' },
+                { id: 'sus', name: 'Sustain', friendly: 'String Ring', hint: 'Turn KNOB 3 on FM-1', val: 50, min: 0, max: 100, unit: '' },
+                { id: 'clvl', name: 'Chord Lvl', friendly: 'Organ & Bass', hint: 'Turn KNOB 4 on FM-1', val: 60, min: 0, max: 100, unit: '' }
+              ]
+            },
+            {
+              id: 'SEQ', label: 'Rhythm',
+              knobs: [
+                { id: 'rhy', name: 'Rhythm', friendly: 'Beat Style', hint: 'Turn KNOB 1 on FM-1', val: 2, min: 0, max: 9, labels: ['Rock', 'Slow', 'Waltz', 'Swing', 'Latin', 'Bossa', 'Disco', 'Funk', 'March', 'Pop'] },
+                { id: 'bpm', name: 'Tempo', friendly: 'Speed (BPM)', hint: 'Turn KNOB 2 or SELECT', val: 116, min: 60, max: 240, unit: '' },
+                { id: 'drm', name: 'Drums', friendly: 'Drum Level', hint: 'Turn KNOB 3 on FM-1', val: 70, min: 0, max: 100, unit: '' },
+                { id: 'abc', name: 'Auto Bass', friendly: 'Auto Bass', hint: 'Turn KNOB 4 on FM-1', val: 1, min: 0, max: 1, labels: ['Off', 'On'] }
+              ]
+            },
+            {
+              id: 'FX', label: 'Sound',
+              knobs: [
+                { id: 'rev', name: 'Reverb', friendly: 'Harp Echo', hint: 'Turn KNOB 1 on FM-1', val: 30, min: 0, max: 100, unit: '' },
+                { id: 'spc', name: 'Space', friendly: 'Room Size', hint: 'Turn KNOB 2 on FM-1', val: 55, min: 0, max: 100, unit: '' },
+                { id: 'wid', name: 'Width', friendly: 'Stereo Spread', hint: 'Turn KNOB 3 on FM-1', val: 60, min: 0, max: 100, unit: '' },
+                { id: 'crev', name: 'Chord Rev', friendly: 'Chord Echo', hint: 'Turn KNOB 4 on FM-1', val: 25, min: 0, max: 100, unit: '' }
+              ]
+            },
+            {
+              id: 'SEL', label: 'Chords',
+              knobs: [
+                { id: 'rt', name: 'Root', friendly: 'Chord Note', hint: 'Turn KNOB 1 on FM-1', val: 0, min: 0, max: 11, labels: ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'] },
+                { id: 'ty', name: 'Type', friendly: 'Chord Mood', hint: 'Turn KNOB 2 on FM-1', val: 0, min: 0, max: 4, labels: ['Maj','Min','7th','Maj7','m7'] },
+                { id: 'tr', name: 'Transpose', friendly: 'Key Shift', hint: 'Turn KNOB 3 or PRESETS', val: 0, min: -6, max: 6, unit: '' },
+                { id: 'oc', name: 'Octave', friendly: 'High / Low', hint: 'Turn KNOB 4 or OCT−/+', val: 0, min: -1, max: 1, unit: '' }
+              ]
+            },
+            {
+              id: 'GLO', label: 'Setup',
+              knobs: [
+                { id: 'tn', name: 'Tune', friendly: 'Fine Tune', hint: 'Turn KNOB 1 on FM-1', val: 0, min: -50, max: 50, unit: 'c' },
+                { id: 'mo', name: 'MIDI Out', friendly: 'Send to Fold', hint: 'Turn KNOB 2 on FM-1', val: 1, min: 0, max: 1, labels: ['Off', 'On'] },
+                { id: 'lg', name: 'Lights', friendly: 'Key LEDs', hint: 'Turn KNOB 3 on FM-1', val: 1, min: 0, max: 2, labels: ['Off', 'On', 'Keys'] },
+                { id: 'st', name: 'Strings', friendly: 'Chord Glide', hint: 'Turn KNOB 4 on FM-1', val: 0, min: 0, max: 1, labels: ['Ring', 'Follow'] }
+              ]
+            }
+          ],
+          blackKeys: ['F', 'C', 'G', 'Dm', 'Am', 'Em', 'G7', 'E7', 'D7', 'Bb', 'A7'],
+          cheatSheet: [
+            { group: 'Playing Chords', printed: '11 Black Keys', meaning: 'Pick a chord (F, C, G, Dm, Am…)' },
+            { group: 'Playing Chords', printed: '16 White Keys', meaning: 'Strum plate — slide finger across' },
+            { group: 'Playing Chords', printed: 'ENV (hold)', meaning: 'Turns chord Minor (e.g. C → Cm)' },
+            { group: 'Playing Chords', printed: 'LFO (hold)', meaning: 'Adds 7th (e.g. C → C7 · both = Cm7)' },
+            { group: 'Transport', printed: 'PLAY', meaning: 'Starts / stops OM-84 rhythm' },
+            { group: 'Transport', printed: 'REC', meaning: 'Sync Start (waits for first chord)' },
+            { group: 'Transport', printed: 'ARP', meaning: 'Chord Hold (keeps playing on lift)' },
+            { group: 'Knobs', printed: 'SELECT / ALGO', meaning: 'Tempo / Rhythm style' },
+            { group: 'Knobs', printed: 'PRESETS', meaning: 'Transpose (−6 to +6)' },
+            { group: 'Knobs', printed: 'MASTER', meaning: 'Volume (also scales USB audio!)' }
+          ]
+        },
+
+        melodee: {
+          id: 'melodee',
+          name: 'Melodee 1.6.1',
+          badge: 'USB-C · Bidirectional MIDI CC + 8-Knob Profiles',
+          syncLabel: 'Live CC In',
+          hasCcIn: true,
+          hasSysEx: false,
+          defaultPage: 'HOME',
+          encoders: [
+            { printed: 'SELECT', role: 'Scroll / Pick', value: 'Trk 1' },
+            { printed: 'ALGO', role: 'Engine', value: 'Prophet' },
+            { printed: 'PRESETS', role: 'Sound', value: '042' },
+            { printed: 'MASTER', role: 'Final Out', value: '82%' }
+          ],
+          buttons: [
+            { printed: 'ARP', role: 'AUTO Harmony', key: 'hold', isToggle: true },
+            { printed: 'FX', role: '27 Punch FX', key: 'env', isToggle: true },
+            { printed: 'SEL', role: 'Track 1–8', key: 'lfo', isToggle: false },
+            { printed: 'PLAY', role: 'Song Play', key: 'play', isToggle: true },
+            { printed: 'REC', role: 'Arm Track', key: 'sync', isToggle: true },
+            { printed: 'GLO', role: 'BLE / Learn', key: 'oct', isToggle: false }
+          ],
+          pages: [
+            {
+              id: 'HOME', label: 'Track & Sound',
+              knobs: [
+                { id: 'cc74', name: 'Cutoff', cc: 74, friendly: 'Brightness', hint: 'Ch 1 · CC 74 (live)', val: 78, min: 0, max: 127 },
+                { id: 'cc71', name: 'Res / Q', cc: 71, friendly: 'Filter Bite', hint: 'Ch 1 · CC 71 (live)', val: 42, min: 0, max: 127 },
+                { id: 'cc5', name: 'Glide', cc: 5, friendly: 'Note Slide', hint: 'Ch 1 · CC 5 (live)', val: 18, min: 0, max: 127 },
+                { id: 'cc7', name: 'Level', cc: 7, friendly: 'Track Vol', hint: 'Ch 1 · CC 7 (live)', val: 102, min: 0, max: 127 }
+              ]
+            },
+            {
+              id: 'ENV', label: 'Shape',
+              knobs: [
+                { id: 'cc73', name: 'Attack', cc: 73, friendly: 'Fade In', hint: 'Ch 1 · CC 73 (live)', val: 12, min: 0, max: 127 },
+                { id: 'cc75', name: 'Decay', cc: 75, friendly: 'Drop Time', hint: 'Ch 1 · CC 75 (live)', val: 58, min: 0, max: 127 },
+                { id: 'cc72', name: 'Release', cc: 72, friendly: 'Tail Ring', hint: 'Ch 1 · CC 72 (live)', val: 64, min: 0, max: 127 },
+                { id: 'cc10', name: 'Pan', cc: 10, friendly: 'Left / Right', hint: 'Ch 1 · CC 10 (live)', val: 64, min: 0, max: 127 }
+              ]
+            },
+            {
+              id: 'FX', label: 'Punch & Rack',
+              knobs: [
+                { id: 'pch', name: 'Punch', friendly: 'Punch FX #', hint: 'On FM-1 FX page', val: 5, min: 1, max: 27 },
+                { id: 'wd', name: 'Wet/Dry', friendly: 'FX Blend', hint: 'Shared 3-slot rack', val: 62, min: 0, max: 100 },
+                { id: 'rck', name: 'Rack Slot', friendly: 'Slot 1–3', hint: 'CHAIN / SPLIT send', val: 1, min: 1, max: 3 },
+                { id: 'lim', name: 'Limit', friendly: 'Master Safety', hint: '-2 dBFS limiter', val: 90, min: 0, max: 100 }
+              ]
+            },
+            {
+              id: 'SEQ', label: 'Song / Auto',
+              knobs: [
+                { id: 'pat', name: 'Pattern', friendly: 'Pattern 1–16', hint: 'On FM-1 SEQ page', val: 3, min: 1, max: 16 },
+                { id: 'sec', name: 'Section', friendly: 'Section 1–64', hint: 'Song section bar', val: 1, min: 1, max: 64 },
+                { id: 'har', name: 'Harmony', friendly: 'AUTO Chords', hint: 'AUTO / AUTO2 mode', val: 1, min: 0, max: 2, labels: ['Off', 'AUTO', 'AUTO2'] },
+                { id: 'str', name: 'Strum', friendly: 'Chord Spread', hint: 'Down / Up / Alt', val: 24, min: 0, max: 100 }
+              ]
+            }
+          ],
+          chords: ['C', 'Dm', 'Em', 'F', 'G', 'Am'],
+          drums: [
+            { label: 'Kick', note: 36, tint: 'tint-1' },
+            { label: 'Snare', note: 38, tint: 'tint-2' },
+            { label: 'Hat', note: 42, tint: 'tint-3' },
+            { label: 'Clap', note: 39, tint: 'tint-4' }
+          ],
+          blackKeys: ['Tr1', 'Tr2', 'Tr3', 'Tr4', 'M1', 'M2', 'M3', 'M4', 'P1', 'P2', 'P3'],
+          cheatSheet: [
+            { group: 'Performance', printed: 'ARP', meaning: 'AUTO / AUTO2 smart chord harmony' },
+            { group: 'Performance', printed: 'FX', meaning: '27 live Punch FX (up to 4 timed/sec)' },
+            { group: 'Tracks', printed: 'SEL', meaning: 'Switch 4 synth + 4 MIDI tracks' },
+            { group: 'Settings', printed: 'GLO', meaning: 'BLE MIDI, USB Host, MIDI Learn (RAM)' },
+            { group: 'Live CC', printed: 'CC 74 / 71', meaning: 'Cutoff & Resonance on active track' },
+            { group: 'Live CC', printed: 'CC 73/75/72', meaning: 'Attack / Decay / Release' },
+            { group: 'Audio', printed: 'USB Duplex', meaning: '44.1 kHz two-way audio + headphone return' }
+          ]
+        },
+
+        loom8: {
+          id: 'loom8',
+          name: 'LOOM-8',
+          badge: 'USB-C · SysEx Live Sync + CC 113–116 + Ch 11 Throws',
+          syncLabel: 'SysEx + CC',
+          hasCcIn: true,
+          hasSysEx: true,
+          defaultPage: 'LIVE',
+          encoders: [
+            { printed: 'SELECT', role: 'Cursor / Menu', value: 'T1' },
+            { printed: 'ALGO', role: 'Value / Shift', value: 'Knit' },
+            { printed: 'PRESETS', role: 'Sound / Kit', value: '018' },
+            { printed: 'MASTER', role: 'Stereo Mix', value: '80%' }
+          ],
+          buttons: [
+            { printed: 'PLAY', role: 'Transport', key: 'play', isToggle: true },
+            { printed: 'REC', role: 'Live Rec', key: 'sync', isToggle: true },
+            { printed: 'FX', role: 'Live Throws', key: 'env', isToggle: true },
+            { printed: 'SEQ', role: '256-Step/Weave', key: 'lfo', isToggle: false },
+            { printed: 'SEL', role: 'Track Engine', key: 'hold', isToggle: false },
+            { printed: 'OCT−/+', role: 'Bar / Octave', key: 'oct', isToggle: false }
+          ],
+          pages: [
+            {
+              id: 'LIVE', label: 'Current Page',
+              knobs: [
+                { id: 'cc113', name: 'Page K1', cc: 113, friendly: 'Context Knob 1', hint: 'Any ch · CC 113', val: 72, min: 0, max: 127 },
+                { id: 'cc114', name: 'Page K2', cc: 114, friendly: 'Context Knob 2', hint: 'Any ch · CC 114', val: 48, min: 0, max: 127 },
+                { id: 'cc115', name: 'Page K3', cc: 115, friendly: 'Context Knob 3', hint: 'Any ch · CC 115', val: 90, min: 0, max: 127 },
+                { id: 'cc116', name: 'Page K4', cc: 116, friendly: 'Context Knob 4', hint: 'Any ch · CC 116', val: 36, min: 0, max: 127 }
+              ]
+            },
+            {
+              id: 'THROW', label: 'Live Throws',
+              knobs: [
+                { id: 'tw', name: 'Throw Target', friendly: 'Drums / Synth', hint: 'Ch 11 Notes 72–95', val: 1, min: 0, max: 1, labels: ['Drums', 'Synth'] },
+                { id: 'tl', name: 'Latch', friendly: 'Hold Throw', hint: 'Stays active on lift', val: 0, min: 0, max: 1, labels: ['Mom', 'Latch'] },
+                { id: 'fx1', name: 'FX1 Send', friendly: 'Reverb Lush', hint: 'Shared send track', val: 44, min: 0, max: 100 },
+                { id: 'fx2', name: 'FX2 Send', friendly: 'Tempo Delay', hint: 'Shared send track', val: 32, min: 0, max: 100 }
+              ]
+            },
+            {
+              id: 'SCENE', label: 'Scenes',
+              knobs: [
+                { id: 'sc', name: 'Scene', friendly: 'Active Scene', hint: 'Ch 11 PC 0–31', val: 1, min: 1, max: 8 },
+                { id: 'wv', name: 'Weave', friendly: 'Cross Pattern', hint: 'Bar/step cross', val: 0, min: 0, max: 2, labels: ['Off', 'Bar', 'Step'] },
+                { id: 'trp', name: 'Conductor', friendly: 'Song Key', hint: 'Moves progression', val: 0, min: -6, max: 6 },
+                { id: 'cmp', name: 'Master Comp', friendly: 'Glue / Pump', hint: 'Mixer master bus', val: 40, min: 0, max: 100 }
+              ]
+            }
+          ],
+          throws: [
+            { label: 'Stutter', note: 74, tint: 'tint-1' },
+            { label: 'Repeat', note: 76, tint: 'tint-2' },
+            { label: 'Echo', note: 77, tint: 'tint-3' },
+            { label: 'Octave', note: 78, tint: 'tint-4' },
+            { label: 'Warble', note: 85, tint: 'tint-5' },
+            { label: 'Chop', note: 92, tint: 'tint-1' }
+          ],
+          blackKeys: ['Mute', 'Wrb', 'Stut', 'Pan', 'Rpt', 'Echo', 'Oct', 'Bld', 'Chop', 'Flr', 'Ring'],
+          cheatSheet: [
+            { group: 'Live Control', printed: 'CC 113–116', meaning: 'Controls 4 knobs of whichever page is open' },
+            { group: 'Performance', printed: 'FX', meaning: 'Live Throws (Ch 11 Notes 72–95)' },
+            { group: 'Arrangement', printed: 'Ch 11 PC 0–31', meaning: 'Jump between up to 32 Scenes' },
+            { group: 'Sequencer', printed: 'SEQ', meaning: '256-step patterns + Weave crossover' },
+            { group: 'Engine', printed: 'SEL', meaning: 'Track engine & MIDI channel setup' },
+            { group: 'Audio Note', printed: 'USB Audio', meaning: 'Switch to Stereo mode for Android phone' }
+          ]
+        }
+      };
+
+      // ---------- App State ----------
+      let activeFw = 'fomni';
+      let posture = 'unfolded';
+      let viewMode = 'both';
+      let activePage = 'HOME';
+      let deckTab = 'play'; // 'play' | 'sound' | 'sheet'
+      let activeChordBase = 'C';
+      let activeScene = 1;
+      let toggleState = { env: false, lfo: false, hold: false, play: true, sync: false };
+      let phoneFx = { comp: 38, delay: 28, verb: 46 };
+      let opt1Ticker = 'RX SysEx · F0 7D 53 52 · Page: Play · C maj';
+      let opt2Ticker = 'TX USB-C · Ready — tap a chord pad or swipe the ribbon';
+      let knobValues = {};
+
+      // Seed knob values
+      Object.values(FIRMWARES).forEach((fw) => {
+        knobValues[fw.id] = {};
+        fw.pages.forEach((p) => {
+          p.knobs.forEach((k) => { knobValues[fw.id][k.id] = k.val; });
+        });
+      });
+
+      // Compute FoMni-1 chord name with ENV (minor) and LFO (7th) modifiers
+      function getFomniChord(base) {
+        const root = base.replace(/m7|m|7/g, '');
+        const isPresetMinor = base.includes('m');
+        const isPreset7 = base.includes('7');
+        const minor = toggleState.env ? true : isPresetMinor;
+        const sev = toggleState.lfo ? true : isPreset7;
+        if (minor && sev) return root + 'm7';
+        if (minor) return root + 'm';
+        if (sev) return root + '7';
+        return root + ' maj';
+      }
+
+      function formatKnobValue(k, val) {
+        if (k.labels) return k.labels[val] ?? String(val);
+        return `${val}${k.unit || ''}`;
+      }
+
+      function setTicker(which, msg, toneVar) {
+        if (which === 1 || which === 'both') {
+          opt1Ticker = msg;
+          const el = document.getElementById('opt1-ticker');
+          if (el) el.textContent = msg;
+          const led = document.getElementById('opt1-led');
+          if (led && toneVar) led.style.background = `var(${toneVar})`;
+        }
+        if (which === 2 || which === 'both') {
+          opt2Ticker = msg;
+          const el = document.getElementById('opt2-ticker');
+          if (el) el.textContent = msg;
+          const led = document.getElementById('opt2-led');
+          if (led && toneVar) led.style.background = `var(${toneVar})`;
+        }
+      }
+
+      // Build mini SVG rotary knob arc
+      function renderDialSvg(val, min, max, colorVar) {
+        const pct = max === min ? 0.5 : (val - min) / (max - min);
+        const startAngle = -135;
+        const sweep = 270;
+        const angle = startAngle + pct * sweep;
+        const rad = (angle - 90) * Math.PI / 180;
+        const px = (20 + Math.cos(rad) * 11).toFixed(1);
+        const py = (20 + Math.sin(rad) * 11).toFixed(1);
+        const dashTotal = 75.4;
+        const dashFill = (pct * dashTotal).toFixed(1);
+        return `
+          <svg width="38" height="38" viewBox="0 0 40 40" class="shrink-0" aria-hidden="true">
+            <circle cx="20" cy="20" r="16" fill="none" stroke="var(--border)" stroke-width="3"
+              stroke-dasharray="${dashTotal} 120" stroke-linecap="round" transform="rotate(135 20 20)" />
+            <circle cx="20" cy="20" r="16" fill="none" stroke="var(${colorVar})" stroke-width="3"
+              stroke-dasharray="${dashFill} 120" stroke-linecap="round" transform="rotate(135 20 20)" />
+            <circle cx="20" cy="20" r="10" fill="var(--secondary)" stroke="var(--border)" stroke-width="1" />
+            <line x1="20" y1="20" x2="${px}" y2="${py}" stroke="var(--foreground)" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        `;
+      }
+
+      // Shared helper for hardware 27-key silicone keyboard
+      function buildKeyboard27(fw, compact) {
+        const blacks = fw.blackKeys;
+        const whiteLabels = fw.id === 'fomni'
+          ? ['F','A','C','F','A','C','F','A','C','F','A','C','F','A','C','F']
+          : fw.id === 'melodee'
+            ? ['C','D','E','F','G','A','B','C','D','E','F','G','A','B','C','D']
+            : ['1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16'];
+
+        const blackRow = blacks.map((b, i) => {
+          const isActive = fw.id === 'fomni' && activeChordBase === b;
+          const display = fw.id === 'fomni' && isActive ? getFomniChord(b) : b;
+          return `<button class="hw-black flex-1 min-w-[26px] ${compact ? 'py-1.5' : 'py-2'} rounded-md border text-xs font-semibold transition-transform ${
+            isActive ? 'key-lit' : 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--border)]'
+          }" data-idx="${i}" data-label="${b}">${display}</button>`;
+        }).join('');
+
+        const whiteRow = whiteLabels.map((w, i) => {
+          return `<button class="hw-white flex-1 min-w-[16px] ${compact ? 'h-9' : 'h-12'} rounded-md border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--muted-foreground)] flex items-end justify-center pb-1 select-none" data-idx="${i}" data-note="${53 + i}">${compact ? '' : w}</button>`;
+        }).join('');
+
+        return `
+          <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-2 space-y-1.5">
+            <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+              <span>${fw.id === 'fomni' ? '11 Black Keys · Chords' : fw.id === 'melodee' ? 'Black Keys · Track / Mute / Prog' : 'Black Keys · Throw Select'}</span>
+              <span>${fw.id === 'fomni' ? 'Drag white keys to strum' : '16 White Keys'}</span>
+            </div>
+            <div class="flex flex-wrap gap-1">${blackRow}</div>
+            <div class="hw-strum-row flex gap-0.5 select-none touch-none">${whiteRow}</div>
+          </div>
+        `;
+      }
+
+      // ---------- Render Option 1: Visual Hardware Overlay ----------
+      function renderOption1() {
+        const fw = FIRMWARES[activeFw];
+        const page = fw.pages.find((p) => p.id === activePage) || fw.pages[0];
+        const isCover = posture === 'cover';
+        const isTabletop = posture === 'tabletop';
+        const colors = ['--chart-1', '--chart-2', '--chart-3', '--chart-4'];
+        const chordText = fw.id === 'fomni' ? getFomniChord(activeChordBase) : fw.id === 'melodee' ? 'C maj · Tr1' : `Scene ${activeScene}`;
+
+        document.getElementById('opt1-sync-pill').textContent = fw.syncLabel;
+
+        // Top mini TFT screen
+        const tftHtml = `
+          <div class="bg-[var(--card)] border-2 border-[var(--border)] rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs">
+            <div class="space-y-0.5 min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="inline-block w-2 h-2 rounded-full" style="background: var(--success);"></span>
+                <span class="font-semibold">${fw.name}</span>
+                <span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--muted-foreground)] font-mono">${page.id}: ${page.label}</span>
+              </div>
+              <div class="text-[var(--muted-foreground)] truncate">${fw.hasSysEx ? 'Live mirror synced over USB-C' : 'Bidirectional MIDI CC · Local phone state'}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-sm font-bold font-mono text-[var(--foreground)]">${chordText}</div>
+              <div class="text-xs text-[var(--muted-foreground)] font-mono">${toggleState.play ? '▶ 116 BPM' : '■ STOPPED'}</div>
+            </div>
+          </div>
+        `;
+
+        // 4 Top Encoders
+        const encHtml = `
+          <div class="grid ${isCover ? 'grid-cols-2' : 'grid-cols-4'} gap-1.5 text-xs">
+            ${fw.encoders.map((e) => `
+              <div class="rounded-lg bg-[var(--card)] border ${e.warn ? 'border-[var(--warning)]' : 'border-[var(--card-border)]'} px-2 py-1.5">
+                <div class="text-[var(--muted-foreground)] uppercase tracking-wide leading-tight">${e.printed}</div>
+                <div class="font-semibold leading-tight mt-0.5 truncate">${e.role}</div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+
+        // Page switcher buttons
+        const pageTabsHtml = `
+          <div class="flex flex-wrap gap-1 text-xs">
+            ${fw.pages.map((p) => `
+              <button class="opt1-page-btn px-2.5 py-1 rounded-lg border font-medium ${
+                p.id === page.id
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+                  : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)]'
+              }" data-page="${p.id}">
+                <span class="opacity-70 font-mono mr-1">${p.id}</span>${p.label}
+              </button>
+            `).join('')}
+          </div>
+        `;
+
+        // 4 Page Knobs (KN1–KN4)
+        const knobsHtml = `
+          <div class="grid ${isCover ? 'grid-cols-2' : 'grid-cols-4'} gap-2 text-xs">
+            ${page.knobs.map((k, idx) => {
+              const v = knobValues[fw.id][k.id];
+              const isInteractive = fw.hasCcIn && k.cc !== undefined;
+              return `
+                <div class="rounded-xl bg-[var(--card)] border border-[var(--card-border)] p-2 flex flex-col items-center gap-1 text-center">
+                  <span class="text-[var(--muted-foreground)] font-mono">KN${idx + 1}${k.cc ? ` · CC${k.cc}` : ''}</span>
+                  ${renderDialSvg(v, k.min, k.max, colors[idx % 4])}
+                  <div class="font-semibold leading-tight">${k.name}</div>
+                  <div class="font-mono text-[var(--muted-foreground)]">${formatKnobValue(k, v)}</div>
+                  ${isInteractive
+                    ? `<input type="range" min="${k.min}" max="${k.max}" value="${v}" class="opt1-cc-slider w-full mt-0.5" data-kid="${k.id}" data-cc="${k.cc}" data-name="${k.name}" />`
+                    : `<span class="text-xs text-[var(--muted-foreground)]">HW knob</span>`}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+
+        // Remapped function buttons (printed label -> firmware meaning)
+        const btnStripHtml = `
+          <div class="grid ${isCover ? 'grid-cols-3' : 'grid-cols-6'} gap-1.5 text-xs">
+            ${fw.buttons.map((b) => {
+              const isOn = b.isToggle && toggleState[b.key];
+              return `
+                <button class="opt1-fn-btn rounded-lg border p-1.5 text-left transition-colors ${
+                  isOn
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+                    : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)]'
+                }" data-key="${b.key}" data-printed="${b.printed}" data-role="${b.role}" data-toggle="${b.isToggle}">
+                  <div class="font-mono ${isOn ? 'opacity-80' : 'text-[var(--muted-foreground)]'} leading-tight">${b.printed}</div>
+                  <div class="font-semibold leading-tight mt-0.5 truncate">${b.role}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `;
+
+        // Keyboard / bottom area
+        const keysHtml = isCover
+          ? `
+            <div class="grid grid-cols-4 gap-1.5 text-xs">
+              ${(fw.id === 'fomni' ? ['F', 'C', 'G', 'Am'] : fw.id === 'melodee' ? ['C', 'Dm', 'F', 'G'] : ['S1', 'S2', 'Stut', 'Echo']).map((lbl, i) => `
+                <button class="hw-cover-pad py-3 rounded-xl border font-semibold tint-${(i % 4) + 1}" data-label="${lbl}">${lbl}</button>
+              `).join('')}
+            </div>
+          `
+          : buildKeyboard27(fw, !isTabletop);
+
+        const topPane = document.getElementById('opt1-top-pane');
+        const bottomPane = document.getElementById('opt1-bottom-pane');
+
+        if (isTabletop) {
+          topPane.innerHTML = tftHtml + encHtml + pageTabsHtml + knobsHtml + btnStripHtml;
+          bottomPane.innerHTML = `
+            <div class="text-xs text-[var(--muted-foreground)] font-medium">Tabletop Playing Surface · Flat on table</div>
+            ${keysHtml}
+          `;
+        } else {
+          topPane.innerHTML = tftHtml + encHtml + pageTabsHtml + knobsHtml;
+          bottomPane.innerHTML = btnStripHtml + keysHtml;
+        }
+
+        // Bind Option 1 events
+        document.querySelectorAll('.opt1-page-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            activePage = btn.dataset.page;
+            const p = fw.pages.find((x) => x.id === activePage);
+            setTicker('both', fw.hasSysEx ? `RX SysEx · F0 7D 53 52 · Page: ${p.label}` : `UI · Switched to ${p.label}`, '--chart-2');
+            renderAll();
+          });
+        });
+
+        document.querySelectorAll('.opt1-cc-slider').forEach((sl) => {
+          sl.addEventListener('input', () => {
+            const val = Number(sl.value);
+            knobValues[fw.id][sl.dataset.kid] = val;
+            setTicker('both', `TX USB-C · Ch1 CC ${sl.dataset.cc} (${sl.dataset.name}) = ${val}`, '--chart-1');
+            // Update adjacent readout text without full re-render to keep drag smooth
+            const card = sl.parentElement;
+            const readout = card.querySelector('.font-mono.text-\\[var\\(--muted-foreground\\)\\]');
+            if (readout) readout.textContent = String(val);
+            const svg = card.querySelector('svg');
+            const k = page.knobs.find((x) => x.id === sl.dataset.kid);
+            if (svg && k) svg.outerHTML = renderDialSvg(val, k.min, k.max, colors[page.knobs.indexOf(k) % 4]);
+          });
+        });
+
+        document.querySelectorAll('.opt1-fn-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.key;
+            if (btn.dataset.toggle === 'true') {
+              toggleState[key] = !toggleState[key];
+              setTicker('both', `TX USB-C · ${btn.dataset.printed} → ${btn.dataset.role}: ${toggleState[key] ? 'ON' : 'OFF'}`, '--chart-3');
+            } else {
+              setTicker('both', `Info · Press physical ${btn.dataset.printed} for ${btn.dataset.role}`, '--chart-4');
+            }
+            renderAll();
+          });
+        });
+
+        document.querySelectorAll('.hw-black').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (fw.id === 'fomni') {
+              activeChordBase = btn.dataset.label;
+              const chord = getFomniChord(activeChordBase);
+              setTicker('both', `TX USB-C · Ch2 Chord: ${chord} (Ch3 Key ${53 + Number(btn.dataset.idx)})`, '--chart-1');
+            } else if (fw.id === 'melodee') {
+              setTicker('both', `TX USB-C · Melodee ${btn.dataset.label}`, '--chart-2');
+            } else {
+              setTicker('both', `TX USB-C · LOOM-8 Throw: ${btn.dataset.label}`, '--chart-4');
+            }
+            renderAll();
+          });
+        });
+
+        // White-key strum drag
+        const strumRow = document.querySelector('.hw-strum-row');
+        if (strumRow) {
+          let down = false;
+          let lastIdx = -1;
+          const hit = (el) => {
+            if (!el || !el.classList.contains('hw-white')) return;
+            const idx = el.dataset.idx;
+            if (idx === lastIdx) return;
+            lastIdx = idx;
+            el.classList.add('strum-lit');
+            setTimeout(() => el.classList.remove('strum-lit'), 180);
+            const note = Number(el.dataset.note);
+            setTicker(1, `TX USB-C · Ch1 Strum String ${Number(idx) + 1} (Note ${note})`, '--chart-1');
+          };
+          strumRow.addEventListener('pointerdown', (e) => { down = true; hit(e.target); });
+          strumRow.addEventListener('pointermove', (e) => {
+            if (!down) return;
+            hit(document.elementFromPoint(e.clientX, e.clientY));
+          });
+          window.addEventListener('pointerup', () => { down = false; lastIdx = -1; });
+        }
+
+        document.querySelectorAll('.hw-cover-pad').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (fw.id === 'fomni') activeChordBase = btn.dataset.label;
+            setTicker(1, `TX USB-C · Tap ${btn.dataset.label}`, '--chart-1');
+            renderAll();
+          });
+        });
+      }
+
+      // ---------- Render Option 2: Plain-English Control Deck ----------
+      function renderOption2() {
+        const fw = FIRMWARES[activeFw];
+        const page = fw.pages.find((p) => p.id === activePage) || fw.pages[0];
+        const isCover = posture === 'cover';
+        const isTabletop = posture === 'tabletop';
+        const chordText = fw.id === 'fomni' ? getFomniChord(activeChordBase) : fw.id === 'melodee' ? 'C maj' : `Scene ${activeScene}`;
+
+        const topHeader = `
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)] text-xs">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="inline-block w-2 h-2 rounded-full shrink-0" style="background: var(--success);"></span>
+              <span class="font-semibold truncate">${fw.name}</span>
+              <span class="px-2 py-0.5 rounded-md font-bold bg-[var(--secondary)] border border-[var(--border)]">${chordText}</span>
+            </div>
+            <button id="opt2-play-toggle" class="px-2.5 py-1 rounded-lg font-semibold ${
+              toggleState.play
+                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                : 'bg-[var(--secondary)] text-[var(--foreground)] border border-[var(--border)]'
+            }">${toggleState.play ? '▶ Playing' : '■ Stopped'}</button>
+          </div>
+        `;
+
+        // Task Tabs
+        const tabsHtml = `
+          <div class="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[var(--secondary)] border border-[var(--border)] text-xs" role="tablist">
+            ${[
+              ['play', 'Play Now'],
+              ['sound', 'Shape Sound'],
+              ['sheet', 'Cheat Sheet']
+            ].map(([id, lbl]) => `
+              <button class="opt2-tab-btn py-1.5 rounded-lg font-semibold transition-colors ${
+                deckTab === id
+                  ? 'bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]'
+                  : 'text-[var(--muted-foreground)]'
+              }" data-tab="${id}">${lbl}</button>
+            `).join('')}
+          </div>
+        `;
+
+        // Build Play Now Surface (Instant-Tap)
+        let playSurfaceHtml = '';
+        if (fw.id === 'fomni') {
+          const pads = ['F', 'C', 'G', 'Dm', 'Am', 'Em', 'G7', 'Bb'];
+          const shownPads = isCover ? pads.slice(0, 6) : pads;
+          const colors = ['tint-1', 'tint-2', 'tint-3', 'tint-4', 'tint-5', 'tint-1', 'tint-2', 'tint-3'];
+          playSurfaceHtml = `
+            <div class="space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="text-[var(--muted-foreground)] font-medium">Tap a chord — every note stays in key</span>
+                <div class="flex gap-1">
+                  <button class="opt2-mod-btn px-2 py-1 rounded-lg border font-semibold ${toggleState.env ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent' : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)]'}" data-key="env">Minor</button>
+                  <button class="opt2-mod-btn px-2 py-1 rounded-lg border font-semibold ${toggleState.lfo ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent' : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)]'}" data-key="lfo">+7th</button>
+                  <button class="opt2-mod-btn px-2 py-1 rounded-lg border font-semibold ${toggleState.hold ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent' : 'bg-[var(--card)] border-[var(--border)] text-[var(--muted-foreground)]'}" data-key="hold">Hold</button>
+                </div>
+              </div>
+              <div class="grid ${isCover ? 'grid-cols-3' : 'grid-cols-4'} gap-2">
+                ${shownPads.map((p, i) => {
+                  const selected = activeChordBase === p;
+                  const lbl = selected ? getFomniChord(p) : p;
+                  return `<button class="opt2-chord-pad py-3 rounded-xl border-2 text-sm font-bold transition-transform ${selected ? 'key-lit' : colors[i]}" data-chord="${p}">${lbl}</button>`;
+                }).join('')}
+              </div>
+              <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-2.5 space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold">Touch Strum Ribbon</span>
+                  <span class="text-[var(--muted-foreground)]">Swipe across to play harp strings</span>
+                </div>
+                <div class="opt2-ribbon flex items-center gap-1 ${isTabletop ? 'h-16' : 'h-12'} touch-none select-none">
+                  ${Array.from({ length: isCover ? 10 : 16 }, (_, i) => `
+                    <div class="ribbon-string flex-1 h-full rounded-md border border-[var(--border)] bg-[var(--secondary)]" data-str="${i + 1}"></div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (fw.id === 'melodee') {
+          playSurfaceHtml = `
+            <div class="space-y-2.5">
+              <div class="text-xs text-[var(--muted-foreground)] font-medium">Scale Chords (Ch 1) · Always in C Major</div>
+              <div class="grid ${isCover ? 'grid-cols-3' : 'grid-cols-6'} gap-2">
+                ${fw.chords.map((c, i) => `
+                  <button class="opt2-chord-pad py-3.5 rounded-xl border-2 text-sm font-bold tint-${(i % 5) + 1}" data-chord="${c}">${c}</button>
+                `).join('')}
+              </div>
+              <div class="text-xs text-[var(--muted-foreground)] font-medium">Instant Drum Hits (Ch 10)</div>
+              <div class="grid grid-cols-4 gap-2">
+                ${fw.drums.map((d) => `
+                  <button class="opt2-drum-pad py-3 rounded-xl border-2 text-xs font-bold ${d.tint}" data-note="${d.note}" data-label="${d.label}">${d.label}</button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        } else {
+          playSurfaceHtml = `
+            <div class="space-y-2.5">
+              <div class="text-xs text-[var(--muted-foreground)] font-medium">Live Throw FX (Ch 11 · Hold or Tap)</div>
+              <div class="grid grid-cols-3 gap-2">
+                ${fw.throws.map((t) => `
+                  <button class="opt2-throw-pad py-3.5 rounded-xl border-2 text-xs font-bold ${t.tint}" data-note="${t.note}" data-label="${t.label}">${t.label}</button>
+                `).join('')}
+              </div>
+              <div class="text-xs text-[var(--muted-foreground)] font-medium">Jump Scene (Ch 11 Program Change)</div>
+              <div class="grid ${isCover ? 'grid-cols-4' : 'grid-cols-8'} gap-1.5">
+                ${[1,2,3,4,5,6,7,8].map((s) => `
+                  <button class="opt2-scene-btn py-2 rounded-lg border text-xs font-semibold ${
+                    activeScene === s
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent'
+                      : 'bg-[var(--card)] border-[var(--border)] text-[var(--foreground)]'
+                  }" data-scene="${s}">S${s}</button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }
+
+        // Build Shape Sound Panel
+        const soundHtml = `
+          <div class="space-y-2.5 text-xs">
+            <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-2.5 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold">${fw.name} · ${page.label}</span>
+                <span class="text-[var(--muted-foreground)]">${fw.hasCcIn ? 'Controls FM-1 directly' : 'Guide · turn on FM-1'}</span>
+              </div>
+              <div class="grid ${isCover ? 'grid-cols-1' : 'grid-cols-2'} gap-2.5">
+                ${page.knobs.map((k) => {
+                  const v = knobValues[fw.id][k.id];
+                  return `
+                    <label class="space-y-1">
+                      <span class="flex justify-between gap-2">
+                        <span class="font-medium">${k.friendly}</span>
+                        <span class="font-mono text-[var(--muted-foreground)]">${formatKnobValue(k, v)}</span>
+                      </span>
+                      <input type="range" min="${k.min}" max="${k.max}" value="${v}" class="opt2-knob-slider w-full" data-kid="${k.id}" data-cc="${k.cc || ''}" data-friendly="${k.friendly}" ${fw.hasCcIn && k.cc ? '' : 'data-readonly="1"'} />
+                      <span class="block text-[var(--muted-foreground)]">${k.hint}</span>
+                    </label>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl p-2.5 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-semibold">Tomo Phone FX Rack</span>
+                <span class="text-[var(--muted-foreground)]">Works on every firmware</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                ${[
+                  ['comp', 'Comp'],
+                  ['delay', 'Delay'],
+                  ['verb', 'Reverb']
+                ].map(([id, lbl]) => `
+                  <label class="space-y-1">
+                    <span class="flex justify-between text-[var(--muted-foreground)]"><span>${lbl}</span><span class="font-mono opt2-fx-val-${id}">${phoneFx[id]}%</span></span>
+                    <input type="range" min="0" max="100" value="${phoneFx[id]}" class="opt2-fx-slider w-full" data-fx="${id}" data-label="${lbl}" />
+                  </label>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+
+        // Build Plain-English Button Cheat Sheet
+        const sheetHtml = `
+          <div class="bg-[var(--card)] border border-[var(--card-border)] rounded-xl overflow-hidden text-xs">
+            <div class="grid grid-cols-5 bg-[var(--secondary)] border-b border-[var(--border)] px-3 py-1.5 font-semibold text-[var(--muted-foreground)]">
+              <span class="col-span-2">Printed on FM-1</span>
+              <span class="col-span-3">What it does in ${fw.name}</span>
+            </div>
+            <div class="divide-y divide-[var(--card-border)]">
+              ${fw.cheatSheet.map((row) => `
+                <div class="grid grid-cols-5 px-3 py-2 items-center gap-2">
+                  <span class="col-span-2 font-mono font-semibold text-[var(--foreground)]">${row.printed}</span>
+                  <span class="col-span-3 text-[var(--muted-foreground)]">${row.meaning}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+
+        const topPane = document.getElementById('opt2-top-pane');
+        const bottomPane = document.getElementById('opt2-bottom-pane');
+
+        if (isTabletop) {
+          // Tabletop puts display/cheat-sheet/sound on top, giant Play Now pads below the hinge!
+          const upperContent = deckTab === 'sheet' ? sheetHtml : soundHtml;
+          topPane.innerHTML = topHeader + tabsHtml + upperContent;
+          bottomPane.innerHTML = `
+            <div class="text-xs text-[var(--muted-foreground)] font-medium">Co-Play Touch Deck · Big targets for quick jams</div>
+            ${playSurfaceHtml}
+          `;
+        } else {
+          const mainContent = deckTab === 'play' ? playSurfaceHtml : deckTab === 'sound' ? soundHtml : sheetHtml;
+          topPane.innerHTML = topHeader + tabsHtml;
+          bottomPane.innerHTML = mainContent;
+        }
+
+        // Bind Option 2 events
+        document.getElementById('opt2-play-toggle').addEventListener('click', () => {
+          toggleState.play = !toggleState.play;
+          setTicker('both', `TX USB-C · Transport ${toggleState.play ? 'START' : 'STOP'}`, toggleState.play ? '--success' : '--warning');
+          renderAll();
+        });
+
+        document.querySelectorAll('.opt2-tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            deckTab = btn.dataset.tab;
+            renderOption2();
+          });
+        });
+
+        document.querySelectorAll('.opt2-mod-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const key = btn.dataset.key;
+            toggleState[key] = !toggleState[key];
+            setTicker('both', `TX USB-C · ${btn.textContent} ${toggleState[key] ? 'ON' : 'OFF'} → ${getFomniChord(activeChordBase)}`, '--chart-3');
+            renderAll();
+          });
+        });
+
+        document.querySelectorAll('.opt2-chord-pad').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const ch = btn.dataset.chord;
+            if (fw.id === 'fomni') {
+              activeChordBase = ch;
+              setTicker('both', `TX USB-C · Ch2 Chord: ${getFomniChord(ch)}`, '--chart-1');
+            } else {
+              setTicker(2, `TX USB-C · Ch1 Chord: ${ch} maj`, '--chart-2');
+            }
+            renderAll();
+          });
+        });
+
+        document.querySelectorAll('.opt2-drum-pad').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            btn.classList.add('key-lit');
+            setTimeout(() => btn.classList.remove('key-lit'), 140);
+            setTicker(2, `TX USB-C · Ch10 Drum: ${btn.dataset.label} (Note ${btn.dataset.note})`, '--chart-3');
+          });
+        });
+
+        document.querySelectorAll('.opt2-throw-pad').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            btn.classList.add('key-lit');
+            setTimeout(() => btn.classList.remove('key-lit'), 200);
+            setTicker(2, `TX USB-C · Ch11 Throw: ${btn.dataset.label} (Note ${btn.dataset.note})`, '--chart-4');
+          });
+        });
+
+        document.querySelectorAll('.opt2-scene-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            activeScene = Number(btn.dataset.scene);
+            setTicker('both', `TX USB-C · Ch11 Program Change ${activeScene - 1} → Scene ${activeScene}`, '--chart-5');
+            renderAll();
+          });
+        });
+
+        document.querySelectorAll('.opt2-knob-slider').forEach((sl) => {
+          sl.addEventListener('input', () => {
+            const val = Number(sl.value);
+            knobValues[fw.id][sl.dataset.kid] = val;
+            const k = page.knobs.find((x) => x.id === sl.dataset.kid);
+            const valSpan = sl.parentElement.querySelector('.font-mono');
+            if (valSpan && k) valSpan.textContent = formatKnobValue(k, val);
+            if (sl.dataset.cc) {
+              setTicker('both', `TX USB-C · Ch1 CC ${sl.dataset.cc} (${sl.dataset.friendly}) = ${val}`, '--chart-1');
+            } else {
+              setTicker(2, `Guide · Turn physical knob for ${sl.dataset.friendly}`, '--chart-3');
+            }
+          });
+        });
+
+        document.querySelectorAll('.opt2-fx-slider').forEach((sl) => {
+          sl.addEventListener('input', () => {
+            const id = sl.dataset.fx;
+            phoneFx[id] = Number(sl.value);
+            const span = document.querySelector(`.opt2-fx-val-${id}`);
+            if (span) span.textContent = `${sl.value}%`;
+            setTicker(2, `Phone FX · ${sl.dataset.label} = ${sl.value}% (Zero MIDI needed)`, '--chart-2');
+          });
+        });
+
+        // Strum Ribbon interaction
+        const ribbon = document.querySelector('.opt2-ribbon');
+        if (ribbon) {
+          let down = false;
+          let lastStr = null;
+          const hitStr = (el) => {
+            if (!el || !el.classList.contains('ribbon-string')) return;
+            const s = el.dataset.str;
+            if (s === lastStr) return;
+            lastStr = s;
+            el.classList.add('ribbon-active');
+            setTimeout(() => el.classList.remove('ribbon-active'), 170);
+            setTicker(2, `TX USB-C · Ch1 Harp Strum String ${s} (${getFomniChord(activeChordBase)})`, '--chart-1');
+          };
+          ribbon.addEventListener('pointerdown', (e) => { down = true; hitStr(e.target); });
+          ribbon.addEventListener('pointermove', (e) => {
+            if (!down) return;
+            hitStr(document.elementFromPoint(e.clientX, e.clientY));
+          });
+          window.addEventListener('pointerup', () => { down = false; lastStr = null; });
+        }
+      }
+
+      // ---------- Global Layout Sync ----------
+      function applyGlobalControls() {
+        document.querySelectorAll('.fw-btn').forEach((b) => {
+          const active = b.dataset.fw === activeFw;
+          b.className = `fw-btn px-2.5 py-1.5 rounded-lg font-medium transition-colors ${
+            active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'
+          }`;
+        });
+        document.querySelectorAll('.posture-btn').forEach((b) => {
+          const active = b.dataset.posture === posture;
+          b.className = `posture-btn px-2.5 py-1.5 rounded-lg font-medium transition-colors ${
+            active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'
+          }`;
+        });
+        document.querySelectorAll('.view-btn').forEach((b) => {
+          const active = b.dataset.view === viewMode;
+          b.className = `view-btn px-2.5 py-1.5 rounded-lg font-medium transition-colors ${
+            active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'
+          }`;
+        });
+
+        const grid = document.getElementById('compare-grid');
+        const c1 = document.getElementById('card-1');
+        const c2 = document.getElementById('card-2');
+        if (viewMode === 'both') {
+          grid.className = 'grid grid-cols-1 lg:grid-cols-2 gap-5 items-start';
+          c1.classList.remove('hidden');
+          c2.classList.remove('hidden');
+        } else if (viewMode === '1') {
+          grid.className = 'grid grid-cols-1 max-w-3xl mx-auto gap-5';
+          c1.classList.remove('hidden');
+          c2.classList.add('hidden');
+        } else {
+          grid.className = 'grid grid-cols-1 max-w-3xl mx-auto gap-5';
+          c1.classList.add('hidden');
+          c2.classList.remove('hidden');
+        }
+
+        const isCover = posture === 'cover';
+        const isTabletop = posture === 'tabletop';
+        document.getElementById('frame-1').style.maxWidth = isCover ? '300px' : '100%';
+        document.getElementById('frame-2').style.maxWidth = isCover ? '300px' : '100%';
+        document.getElementById('opt1-hinge').classList.toggle('hidden', !isTabletop);
+        document.getElementById('opt2-hinge').classList.toggle('hidden', !isTabletop);
+      }
+
+      function renderAll() {
+        applyGlobalControls();
+        renderOption1();
+        renderOption2();
+        document.getElementById('opt1-ticker').textContent = opt1Ticker;
+        document.getElementById('opt2-ticker').textContent = opt2Ticker;
+      }
+
+      document.querySelectorAll('.fw-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeFw = btn.dataset.fw;
+          activePage = FIRMWARES[activeFw].defaultPage;
+          const fw = FIRMWARES[activeFw];
+          setTicker('both', `Connected · ${fw.badge}`, '--success');
+          renderAll();
+        });
+      });
+
+      document.querySelectorAll('.posture-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { posture = btn.dataset.posture; renderAll(); });
+      });
+
+      document.querySelectorAll('.view-btn').forEach((btn) => {
+        btn.addEventListener('click', () => { viewMode = btn.dataset.view; renderAll(); });
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
