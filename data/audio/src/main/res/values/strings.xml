@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tomo_service_channel">Tomo is on</string>
+    <string name="tomo_service_title">Tomo is on</string>
+    <string name="tomo_service_text">Tap to go back to it.</string>
+</resources>

@@ -29,9 +29,9 @@ class TonePcmSource(hz: Double, override val channels: Int, override val frames:
 ```
 
 **Tests:**
-- [ ] `fake_link_goes_through_connecting_to_ready`; `unplug_releases_everything_once`.
-- [ ] `in_memory_store_round_trip`; `session_doc_json_round_trip`.
-- [ ] `tone_source_reads_the_same_in_any_block_size`.
+- [x] `fake_link_goes_through_connecting_to_ready`; `unplug_releases_everything_once`.
+- [x] `in_memory_store_round_trip`; `session_doc_json_round_trip`.
+- [x] `tone_source_reads_the_same_in_any_block_size`.
 
 ### C2. Sound in and out on Android
 
