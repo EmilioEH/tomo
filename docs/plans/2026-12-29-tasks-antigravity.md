@@ -149,9 +149,9 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 **Produces:** `fun createStorage(context: Context): TomoStorage`, where `TomoStorage` holds `settings`, `sessions` and `exporter`. Sessions and exporter return a failed `Result` until A8 and A9.
 
 **Tests:**
-- [ ] `defaults_when_empty`: equals `TomoSettings()`.
-- [ ] `survives_restart`, `damaged_file_gives_defaults_and_keeps_a_copy`, `two_updates_at_once_both_land`.
-- [ ] `trim_is_clamped` to `-80..80`.
+- [x] `defaults_when_empty`: equals `TomoSettings()`.
+- [x] `survives_restart`, `damaged_file_gives_defaults_and_keeps_a_copy`, `two_updates_at_once_both_land`.
+- [x] `trim_is_clamped` to `-80..80`.
 
 ---
 
