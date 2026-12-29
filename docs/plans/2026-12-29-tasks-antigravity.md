@@ -236,13 +236,13 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 **Files:** `core/midi/ClockFollower.kt`, test; fills `externalClock`.
 
 **Tests** (120 BPM, 24 ticks a beat):
-- [ ] `ticks_alone_never_run`: 10 s of `F8` gives `bpm` 120 within 0.1 and `running = false`. This is Melodee standing still.
-- [ ] `start_then_first_tick_is_bar_one`: `barOneNanos` is the time of the first `F8` after `FA`.
-- [ ] `song_position_and_continue`: `F2` at 20 sixteenths, then `FB`. `barOneNanos` is 2.5 s before the next tick.
-- [ ] `stop_keeps_position_for_continue`.
-- [ ] `jitter_is_smoothed`: ticks shaken by up to 3 ms move `bpm` by less than 0.2.
-- [ ] `real_tempo_change_is_followed_within_2_beats`: 120 to 140.
-- [ ] `ticks_stop_for_1_second`: `running = false`. A missing tick alone does not stop it.
+- [x] `ticks_alone_never_run`: 10 s of `F8` gives `bpm` 120 within 0.1 and `running = false`. This is Melodee standing still.
+- [x] `start_then_first_tick_is_bar_one`: `barOneNanos` is the time of the first `F8` after `FA`.
+- [x] `song_position_and_continue`: `F2` at 20 sixteenths, then `FB`. `barOneNanos` is 2.5 s before the next tick.
+- [x] `stop_keeps_position_for_continue`.
+- [x] `jitter_is_smoothed`: ticks shaken by up to 3 ms move `bpm` by less than 0.2.
+- [x] `real_tempo_change_is_followed_within_2_beats`: 120 to 140.
+- [x] `ticks_stop_for_1_second`: `running = false`. A missing tick alone does not stop it.
 
 ### A13. The other firmwares
 

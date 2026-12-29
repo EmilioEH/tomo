@@ -607,4 +607,47 @@ class Fm1LinkCoreTest {
 
         link.stop()
     }
+
+    @Test
+    fun fm1_clock_is_passed_on_until_it_goes_quiet_or_tomo_leads() = runTest(UnconfinedTestDispatcher()) {
+        val transport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_91061")
+            true
+        }
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, _ -> },
+            clock = { testScheduler.currentTime * 1_000_000L },
+            scope = backgroundScope,
+        )
+        link.start()
+        transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+        fun ticks(count: Int) = repeat(count) {
+            transport.sink?.onShort(0xF8, -1, -1, testScheduler.currentTime * 1_000_000L)
+            advanceTimeBy(20) // 125 beats a minute
+        }
+
+        ticks(60)
+        assertEquals(125.0, link.externalClock.value!!.bpm, 0.01)
+        assertFalse(link.externalClock.value!!.running)
+        transport.sink?.onShort(0xFA, -1, -1, testScheduler.currentTime * 1_000_000L)
+        ticks(10)
+        assertTrue(link.externalClock.value!!.running)
+        advanceTimeBy(1_500)
+        assertFalse(link.externalClock.value!!.running)
+
+        link.driveClock(BeatClock(running = false, bpm = 90.0, barOneNanos = 0L))
+        assertEquals(null, link.externalClock.value)
+        ticks(60)
+        assertEquals(null, link.externalClock.value)
+        link.driveClock(null)
+        ticks(60)
+        assertEquals(125.0, link.externalClock.value!!.bpm, 0.01)
+        transport.deviceFlow.value = null
+        runCurrent()
+        assertEquals(null, link.externalClock.value)
+    }
+
 }

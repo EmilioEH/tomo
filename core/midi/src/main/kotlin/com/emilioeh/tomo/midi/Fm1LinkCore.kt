@@ -64,6 +64,7 @@ class Fm1LinkCore(
     private val echoFilter = EchoFilter()
     private val heldNotes = HeldNotes()
     private val screenReader = ScreenReader()
+    private val clockFollower = ClockFollower { _externalClock.value = it }
     private val clockSender = ClockSender(gate) { msg, atNanos -> transport.send(msg, atNanos) }
 
     private val _state = MutableStateFlow<LinkState>(LinkState.Unplugged)
@@ -99,12 +100,20 @@ class Fm1LinkCore(
     private var probeJob: Job? = null
     private var clockJob: Job? = null
     private var helloJob: Job? = null
+    private var tickWatchJob: Job? = null
 
     private val midiSink = object : MidiSink {
         override fun onShort(status: Int, data1: Int, data2: Int, nanos: Long) {
             if (status == 0xF8 || status == 0xFA || status == 0xFB || status == 0xFC || status == 0xF2) {
                 val forward = synchronized(stateLock) {
-                    activeSession != null && !clockSender.isLeading
+                    val follows = activeSession != null && !clockSender.isLeading
+                    if (follows) {
+                        clockFollower.onMessage(status, data1, data2, nanos)
+                        if (clockFollower.isRunning) watchTicksLocked()
+                        val words = shortWords(status, data1, data2)
+                        if (words != null) activeSession?.let { s -> updateReadoutLocked(s) { it.copy(lastIn = words) } }
+                    }
+                    follows
                 }
                 if (forward) {
                     onIncomingClockMessage?.invoke(status, data1, data2, nanos)
@@ -284,11 +293,26 @@ class Fm1LinkCore(
     override fun driveClock(clock: BeatClock?) {
         synchronized(stateLock) {
             drivenClock = clock
-            if (clock != null) {
-                _externalClock.value = null
-            }
+            if (clock != null) clockFollower.reset()
             clockSender.setClock(clock, this.clock())
             syncClockPumpLocked()
+        }
+    }
+
+    /** Notices when the FM-1's ticks stop coming without a word. */
+    private fun watchTicksLocked() {
+        if (tickWatchJob?.isActive == true) return
+        tickWatchJob = scope.launch {
+            while (isActive) {
+                delay(TICK_WATCH_MS)
+                synchronized(stateLock) {
+                    clockFollower.checkStillTicking(this@Fm1LinkCore.clock())
+                    if (!clockFollower.isRunning) {
+                        tickWatchJob = null
+                        return@launch
+                    }
+                }
+            }
         }
     }
 
@@ -552,7 +576,9 @@ class Fm1LinkCore(
         gate.screenReaderAllowed = false
         _state.value = LinkState.Unplugged
         _readout.value = Fm1Readout()
-        _externalClock.value = null
+        clockFollower.reset()
+        tickWatchJob?.cancel()
+        tickWatchJob = null
         if (notifyListener && wasActive) {
             keyListener?.onReleaseAll()
         }
@@ -561,6 +587,7 @@ class Fm1LinkCore(
 
     private companion object {
         const val DRUM_CHANNEL = 10
+        const val TICK_WATCH_MS = 250L
 
         val NOOP_WRITES = object : MidiWrites {
             override fun now(bytes: ByteArray) = Unit
