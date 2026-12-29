@@ -85,10 +85,10 @@ fun decideRoute(wanted: OutputRoute, actual: OutputRoute): RouteDecision
 **Consumes:** A3's `createMidiCheck`, C2, C3.
 
 **Tests:**
-- [ ] Two buttons, **Check phone sound** and **Check FM-1**. The second explains itself when nothing is plugged in.
-- [ ] `report_has_numbers_and_firmware_only`: no account, no phone ID, no file names.
-- [ ] **Share results** opens Android's share sheet with plain text.
-- [ ] `stopping_halfway_reports_what_it_has`.
+- [x] Two buttons, **Check phone sound** and **Check FM-1**. The second explains itself when nothing is plugged in.
+- [x] `report_has_numbers_and_firmware_only`: no account, no phone ID, no file names.
+- [x] **Share results** opens Android's share sheet with plain text.
+- [x] `stopping_halfway_reports_what_it_has`.
 - [ ] **Real check (Emilio):** the Stage 1 list. Put the results in `docs/hardware/fold8-results.md`, then go through "What Stage 1 decides".
 
 ---
