@@ -57,11 +57,13 @@ class Fm1LinkCore(
         val reportedChip: Int?,
         val gestureMidi: GestureMidi,
         val knobs: KnobThinner,
+        val board: ReadoutBoard,
     )
 
     private val stateLock = Any()
     private val echoFilter = EchoFilter()
     private val heldNotes = HeldNotes()
+    private val screenReader = ScreenReader()
     private val clockSender = ClockSender(gate) { msg, atNanos -> transport.send(msg, atNanos) }
 
     private val _state = MutableStateFlow<LinkState>(LinkState.Unplugged)
@@ -96,6 +98,7 @@ class Fm1LinkCore(
     private var usbJob: Job? = null
     private var probeJob: Job? = null
     private var clockJob: Job? = null
+    private var helloJob: Job? = null
 
     private val midiSink = object : MidiSink {
         override fun onShort(status: Int, data1: Int, data2: Int, nanos: Long) {
@@ -110,8 +113,13 @@ class Fm1LinkCore(
             }
             if (status !in 0x80..0xEF) return
             val accepted = synchronized(stateLock) {
-                if (activeSession == null) return@synchronized false
-                echoFilter.shouldAcceptIncoming(status, data1, data2, nanos)
+                val session = activeSession ?: return@synchronized false
+                val isNews = echoFilter.shouldAcceptIncoming(status, data1, data2, nanos)
+                if (isNews) {
+                    val words = shortWords(status, data1, data2)
+                    updateReadoutLocked(session) { if (words == null) it else it.copy(lastIn = words) }
+                }
+                isNews
             }
             if (!accepted) return
 
@@ -125,6 +133,18 @@ class Fm1LinkCore(
         }
 
         override fun onSysEx(bytes: ByteArray, nanos: Long) {
+            val aboutScreen = synchronized(stateLock) {
+                val session = activeSession?.takeIf { it.profile.hasScreenReader }
+                if (session != null && screenReader.hear(bytes, clock())) {
+                    updateReadoutLocked(session)
+                    // Take a warning down again when its time is up.
+                    laterInSession(session.generation, ScreenReader.KEEP_NANOS / 1_000_000L) { updateReadoutLocked(session) }
+                    true
+                } else {
+                    false
+                }
+            }
+            if (aboutScreen) return
             val answer = parseIdentityReply(bytes) as? IdentityAnswer.Name ?: return
             val waitingFull = pendingFull.get()
             if (waitingFull != null && !waitingFull.isCompleted) {
@@ -140,6 +160,7 @@ class Fm1LinkCore(
         override fun onLost(nanos: Long) {
             val shouldRelease = synchronized(stateLock) {
                 echoFilter.reset()
+                activeSession?.let { updateReadoutLocked(it) }
                 activeSession != null
             }
             if (shouldRelease) {
@@ -181,6 +202,7 @@ class Fm1LinkCore(
             settingsJob = null
             clockJob = null
             activeSession?.let { releaseHeldNotesIfAnyLocked(it) }
+            stopListeningToScreenLocked(sayBye = true)
             clockSender.stopOnDevice()
             pendingShort.getAndSet(null)?.cancel()
             pendingFull.getAndSet(null)?.cancel()
@@ -380,6 +402,7 @@ class Fm1LinkCore(
         reportedChip: Int?,
     ) {
         val wasAlreadyReady = activeSession != null
+        stopListeningToScreenLocked(sayBye = wasAlreadyReady)
         val profile = Profiles.of(firmwareId)
         val gen = ++generationCounter
         heldNotes.clear()
@@ -397,7 +420,12 @@ class Fm1LinkCore(
                 send = { sendGatedLocked(it, clock()) },
                 callMeIn = { delayMs, action -> laterInSession(gen, delayMs, action) },
             ),
+            board = ReadoutBoard(
+                publish = { _readout.value = it },
+                callMeIn = { delayMs, action -> laterInSession(gen, delayMs, action) },
+            ),
         )
+        _readout.value = Fm1Readout()
         pendingAskUsbName = null
         pendingAskVersion = null
         pendingAskChip = null
@@ -413,6 +441,54 @@ class Fm1LinkCore(
             clockSender.onConnected(clock())
         }
         syncClockPumpLocked()
+        if (profile.hasScreenReader) startListeningToScreenLocked(gen)
+    }
+
+    private fun startListeningToScreenLocked(generation: Long) {
+        sendQuestionLocked(OutboundGate.screenReaderHello())
+        sendQuestionLocked(OutboundGate.screenReaderWhere())
+        helloJob = scope.launch {
+            while (isActive) {
+                delay(ScreenReader.HELLO_EVERY_MS)
+                synchronized(stateLock) {
+                    if (activeSession?.generation != generation) return@launch
+                    sendQuestionLocked(OutboundGate.screenReaderHello())
+                }
+            }
+        }
+    }
+
+    private fun stopListeningToScreenLocked(sayBye: Boolean) {
+        val wasListening = helloJob != null
+        helloJob?.cancel()
+        helloJob = null
+        screenReader.reset()
+        if (wasListening && sayBye) sendQuestionLocked(OutboundGate.screenReaderBye())
+    }
+
+    private fun sendQuestionLocked(bytes: ByteArray) {
+        gate.admit(bytes)?.let { transport.send(it, 0L) }
+    }
+
+    private fun updateReadoutLocked(session: Session, edit: (Fm1Readout) -> Fm1Readout = { it }) {
+        val now = clock()
+        val text = screenReader.textAt(now)
+        val chord = chordLocked(session)
+        session.board.change(now) { edit(it).copy(text = text, chord = chord) }
+    }
+
+    /** The chord from keys held on the FM-1 and in Tomo together. Drums have no pitch. */
+    private fun chordLocked(session: Session): String? {
+        // On FoMni-1 only Channel 2 is the chord: 1 and 3 are strings and bass, and Tomo's Channel 3 is keys, not notes.
+        val isFomni = session.profile.id == FirmwareId.FOMNI
+        val notes = HashSet<Int>()
+        val add = { channel: Int, note: Int ->
+            val hasPitch = if (isFomni) channel == 2 else channel != DRUM_CHANNEL
+            if (hasPitch) notes += note
+        }
+        echoFilter.forEachSounding(add)
+        heldNotes.forEach(add)
+        return ChordNamer.name(notes)
     }
 
     private fun resolveChipBadge(reportedChip: Int?, savedChip: String): Pair<String, ChipSource> =
@@ -426,7 +502,12 @@ class Fm1LinkCore(
         val gated = gate.admit(bytes) ?: return false
         heldNotes.recordBytes(bytes)
         echoFilter.recordOutgoing(bytes, nanos)
-        return transport.send(gated, 0L)
+        val sent = transport.send(gated, 0L)
+        activeSession?.let { session ->
+            val words = midiWords(bytes)
+            updateReadoutLocked(session) { if (words == null) it else it.copy(lastOut = words) }
+        }
+        return sent
     }
 
     private fun disconnectLocked() {
@@ -457,6 +538,7 @@ class Fm1LinkCore(
     private fun releaseSessionLocked(notifyListener: Boolean): Boolean {
         val wasActive = _state.value != LinkState.Unplugged
         activeSession = null
+        stopListeningToScreenLocked(sayBye = false)
         pendingAskUsbName = null
         pendingAskVersion = null
         pendingAskChip = null
@@ -478,6 +560,8 @@ class Fm1LinkCore(
     }
 
     private companion object {
+        const val DRUM_CHANNEL = 10
+
         val NOOP_WRITES = object : MidiWrites {
             override fun now(bytes: ByteArray) = Unit
             override fun after(ms: Long, bytes: ByteArray) = Unit

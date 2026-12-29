@@ -43,4 +43,16 @@ class EchoFilterTest {
         assertTrue(filter.shouldAcceptIncoming(0x80, 72, 0, nanos = 610_000_000L))
         assertFalse(filter.shouldAcceptIncoming(0x80, 72, 0, nanos = 620_000_000L))
     }
+
+    @Test
+    fun letting_go_of_a_held_key_always_gets_through() {
+        for (fomni in listOf(false, true)) {
+            val filter = EchoFilter().apply { fomniMode = fomni }
+            assertTrue(filter.shouldAcceptIncoming(0x90, 60, 90, 0L))
+            // Tomo lets go of the same note just before he does.
+            filter.recordOutgoing(byteArrayOf(0x80.toByte(), 60, 0), 1_000_000L)
+            assertTrue(filter.shouldAcceptIncoming(0x80, 60, 0, 2_000_000L))
+            assertFalse(filter.shouldAcceptIncoming(0x80, 60, 0, 3_000_000L))
+        }
+    }
 }

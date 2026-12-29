@@ -71,6 +71,9 @@ class EchoFilter(
             return true
         }
 
+        // Letting go of a key that is down is never an echo to drop: the note would hang.
+        if (isNoteOff && soundingIncoming.remove(NoteKey(channel, data1))) return true
+
         val lastSent = recentOutgoing[ShortKey(status, data1, data2)]
         if (lastSent != null && nanos - lastSent <= windowNanos) {
             return false
@@ -81,17 +84,16 @@ class EchoFilter(
                 if (channel == 1 && nanos <= suppressCh1UntilNanos) return false
                 if (channel == 2 && nanos <= suppressCh2UntilNanos) return false
             }
-            if (isNoteOff) {
-                return soundingIncoming.remove(NoteKey(channel, data1))
-            }
+            if (isNoteOff) return false
         }
 
-        if (isNoteOn) {
-            soundingIncoming.add(NoteKey(channel, data1))
-        } else if (isNoteOff) {
-            soundingIncoming.remove(NoteKey(channel, data1))
-        }
+        if (isNoteOn) soundingIncoming.add(NoteKey(channel, data1))
         return true
+    }
+
+    /** Keys that are down on the FM-1 itself, echoes left out. */
+    fun forEachSounding(action: (channel: Int, note: Int) -> Unit) {
+        for (key in soundingIncoming) action(key.channel, key.note)
     }
 
     fun reset() {

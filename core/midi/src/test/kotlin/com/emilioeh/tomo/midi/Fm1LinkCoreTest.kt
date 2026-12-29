@@ -42,8 +42,15 @@ class Fm1LinkCoreTest {
 
         val sent = CopyOnWriteArrayList<ByteArray>()
 
+        /** Screen Reader questions, kept apart from the music. */
+        val asked = CopyOnWriteArrayList<ByteArray>()
+
         override fun send(message: GatedMessage, atNanos: Long): Boolean {
             val bytes = message.copyBytes()
+            if (bytes.size == 7 && bytes[1] == 0x7D.toByte()) {
+                asked += bytes
+                return true
+            }
             sent += bytes
             return onSend(bytes, atNanos)
         }
