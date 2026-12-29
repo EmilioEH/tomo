@@ -8,8 +8,12 @@ import kotlin.test.assertTrue
 
 class KidLockTest {
     private val lock = HoldToLeave()
-    private fun at(ms: Long, vararg fingers: Pair<Long, Boolean>) = lock.fingers(ms * 1_000_000, fingers.toMap())
-    private fun Int.s() = this * 1_000L
+
+    /** The fingers as they are at [ms], and a frame at that moment. */
+    private fun at(ms: Long, vararg fingers: Pair<Long, Boolean>): Boolean {
+        lock.fingers(fingers.toMap())
+        return lock.frame(ms * 1_000_000)
+    }
 
     @Test
     fun two_second_hold_out() {
@@ -46,6 +50,14 @@ class KidLockTest {
     }
 
     @Test
+    fun slipping_off_and_back_between_two_frames_counts() {
+        at(0, 1L to true)
+        lock.fingers(mapOf(1L to false))
+        lock.fingers(mapOf(1L to true))
+        assertFalse(lock.frame(9_000_000_000))
+    }
+
+    @Test
     fun mashing_never_unlocks() {
         val random = Random(7)
         var now = 0L
@@ -54,7 +66,8 @@ class KidLockTest {
             now += random.nextLong(5, 250)
             val finger = random.nextLong(10)
             if (finger in down) down -= finger else down[finger] = random.nextInt(20) == 0 // the button is 1/20 of the glass
-            assertFalse(lock.fingers(now * 1_000_000, down.toMap()), "unlocked at $now ms with $down")
+            lock.fingers(down.toMap())
+            assertFalse(lock.frame(now * 1_000_000), "unlocked at $now ms with $down")
         }
     }
 }

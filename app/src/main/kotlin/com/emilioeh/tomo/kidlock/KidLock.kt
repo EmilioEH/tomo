@@ -6,32 +6,43 @@ package com.emilioeh.tomo.kidlock
  */
 class HoldToLeave {
     private var finger: Long? = null
-    private var since = 0L
+    private var since: Long? = null
     private var spoiled = false
+
+    val holding: Boolean get() = finger != null
 
     /** How much of the 2 seconds is done, 0 to 1. */
     var progress = 0f
         private set
 
-    /** Tell it every finger on the screen, and whether that finger is on the lock. True when he may leave. */
-    fun fingers(nanos: Long, onLock: Map<Long, Boolean>): Boolean {
-        if (onLock.isEmpty()) {
-            finger = null
-            spoiled = false
-        }
+    /** Tell it every finger on the screen, and whether that finger is on the lock, each time something changes. */
+    fun fingers(onLock: Map<Long, Boolean>) {
         val only = onLock.entries.singleOrNull()
         when {
+            onLock.isEmpty() -> {
+                end()
+                spoiled = false
+            }
             only == null || !only.value || (finger != null && finger != only.key) -> {
-                if (onLock.isNotEmpty()) spoiled = true
-                finger = null
+                end()
+                spoiled = true
             }
-            !spoiled && finger == null -> {
-                finger = only.key
-                since = nanos
-            }
+            !spoiled && finger == null -> finger = only.key
         }
-        progress = if (finger == null) 0f else ((nanos - since).toFloat() / HOLD_NANOS).coerceIn(0f, 1f)
-        return finger != null && nanos - since >= HOLD_NANOS
+    }
+
+    /** Call for every frame while [holding]. The time starts at the first one. True when he may leave. */
+    fun frame(nanos: Long): Boolean {
+        if (!holding) return false
+        val held = nanos - (since ?: nanos.also { since = it })
+        progress = (held.toFloat() / HOLD_NANOS).coerceIn(0f, 1f)
+        return held >= HOLD_NANOS
+    }
+
+    private fun end() {
+        finger = null
+        since = null
+        progress = 0f
     }
 
     private companion object {

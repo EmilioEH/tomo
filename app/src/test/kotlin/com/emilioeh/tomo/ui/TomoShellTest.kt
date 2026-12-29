@@ -1,0 +1,193 @@
+package com.emilioeh.tomo.ui
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import com.emilioeh.tomo.Sheet
+import com.emilioeh.tomo.contracts.FirmwareId
+import com.emilioeh.tomo.contracts.LinkState
+import com.emilioeh.tomo.data.audio.HostStatus
+import com.emilioeh.tomo.play.Key
+import com.emilioeh.tomo.play.Scale
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import org.junit.Rule
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = OPEN_SCREEN)
+class TomoShellTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun half_opened_keeps_unfolded() {
+        // The layout knows only the window, which a half open fold does not change.
+        assertEquals(Layout.UNFOLDED, layoutFor(933f, 704f))
+        assertEquals(Layout.UNFOLDED, layoutFor(704f, 933f))
+        assertEquals(Layout.COVER, layoutFor(475f, 751f))
+        assertEquals(Layout.COVER_SIDEWAYS, layoutFor(751f, 475f))
+    }
+
+    @Test
+    fun folding_keeps_everything_that_was_set() {
+        val tomo = OnScreen(compose, OPEN).show()
+        tomo.model.setBpm(133)
+        tomo.model.play.setMinor(true)
+        tomo.model.play.setHold(true)
+        tomo.model.play.setKey(Key(2, Scale.MINOR))
+        compose.onNodeWithContentDescription("F minor").performClick()
+        val before = tomo.model.play.state.value
+
+        tomo.size = COVER
+        compose.waitForIdle()
+        compose.onNodeWithText("On your phone").assertIsDisplayed()
+        compose.onNodeWithText("133").assertExists()
+        tomo.size = OPEN
+        compose.waitForIdle()
+
+        assertEquals(before, tomo.model.play.state.value)
+        assertEquals("F", com.emilioeh.tomo.play.CHORD_PADS[0].let { if (tomo.model.play.state.value.chord == it) "F" else "lost" })
+    }
+
+    @Test
+    fun a_page_that_is_not_built_yet_does_not_show() {
+        OnScreen(compose, OPEN).show()
+        compose.onNodeWithContentDescription("Play").assertExists()
+        for (page in listOf("Tape", "Sound", "FM-1")) {
+            compose.onNodeWithContentDescription(page).assertDoesNotExist()
+            compose.onNodeWithText(page).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun status_bar_sets_tempo() {
+        val tomo = OnScreen(compose, OPEN).show()
+        compose.onNodeWithContentDescription("Tempo 96 beats a minute").performClick()
+        compose.onNodeWithContentDescription("Beats a minute").performClick()
+        compose.onNodeWithContentDescription("Beats a minute").performTextInput("124")
+        compose.onNodeWithContentDescription("Beats a minute").performImeAction()
+        assertEquals(124, tomo.model.ui.value.bpm)
+        compose.onNodeWithContentDescription("Faster").performClick()
+        assertEquals(125, tomo.model.ui.value.bpm)
+        compose.onNodeWithContentDescription("Slower").performClick()
+        assertEquals(124, tomo.model.ui.value.bpm)
+        compose.onNodeWithText("Tap the beat").assertExists()
+        tomo.picture("tempo-open")
+    }
+
+    @Test
+    fun the_metronome_moves_the_beat_dots() {
+        val tomo = OnScreen(compose, OPEN).show()
+        compose.mainClock.autoAdvance = false // the dots never rest while a beat runs
+        tomo.model.setMetronome(true)
+        compose.mainClock.advanceTimeBy(100)
+        assertTrue(tomo.phone.clock.running && tomo.phone.metronome)
+        compose.onNodeWithContentDescription("Tempo 96 beats a minute, metronome on").assertExists()
+        tomo.picture("metronome-open")
+        tomo.model.setMetronome(false)
+        compose.mainClock.advanceTimeBy(100)
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun ask_which_firmware_shows_a_choice_once() {
+        val tomo = OnScreen(compose, COVER).show()
+        tomo.link.plugInUnknown(listOf(FirmwareId.SLOOP, FirmwareId.ORBIT))
+        compose.waitForIdle()
+        compose.onNodeWithText("Which one is on your FM-1?").assertExists()
+        tomo.picture("which-firmware-cover")
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithText("Which one is on your FM-1?").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Which FM-1?. Tap to choose").performClick()
+        compose.onNodeWithText("ORBIT").performClick()
+        assertEquals(FirmwareId.ORBIT, (tomo.model.ui.value.link as LinkState.Ready).profile.id)
+        assertNull(tomo.model.ui.value.sheet)
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun badge_reads_uc25hq80_set_by_you() {
+        val tomo = OnScreen(compose, COVER, FirmwareId.MELODEE).show()
+        compose.onNodeWithContentDescription("Melodee. Plugged in").performClick()
+        compose.onNodeWithText("UC25HQ80 (set by you)", useUnmergedTree = true).assertExists()
+        tomo.picture("device-cover")
+        compose.onNodeWithText("It's another firmware").performClick()
+        compose.onNodeWithText("Which one is on your FM-1?").assertExists()
+    }
+
+    @Test
+    fun stopped_sound_says_so_and_takes_a_tap() {
+        val tomo = OnScreen(compose, OPEN).show()
+        tomo.audio.value = HostStatus(stoppedReason = "A call or another app is using the sound. Tap to start Tomo again.")
+        compose.waitForIdle()
+        compose.onNodeWithText("Tap to start Tomo again", substring = true).assertIsDisplayed()
+        tomo.picture("sound-stopped-open")
+    }
+
+    @Test
+    fun nothing_hides_under_system_bars_unfolded() = nothingHides(OPEN)
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun nothing_hides_under_system_bars_cover() = nothingHides(COVER)
+
+    private fun nothingHides(size: androidx.compose.ui.unit.DpSize) {
+        val tomo = OnScreen(compose, size).show(bars = PaddingValues(start = 12.dp, top = 40.dp, end = 12.dp, bottom = 24.dp), lessMotion = true)
+        fun check(what: String) {
+            compose.waitForIdle()
+            with(compose.density) {
+                fun SemanticsNode.inside() = boundsInRoot.let {
+                    it.top >= 40.dp.toPx() - 1 && it.left >= 12.dp.toPx() - 1 && it.right <= (size.width - 12.dp).toPx() + 1 && it.bottom <= (size.height - 24.dp).toPx() + 1
+                }
+                val nodes = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+                assertTrue(nodes.size > 5)
+                nodes.forEach { assertTrue(it.inside(), "$what: ${it.config} at ${it.boundsInRoot}") }
+            }
+        }
+        check("play")
+        tomo.model.open(Sheet.KEY)
+        check("sheet")
+        tomo.model.lock()
+        compose.mainClock.autoAdvance = false
+        check("kid lock")
+    }
+
+    @Test
+    fun every_button_is_big_enough_and_has_a_name_at_large_text() {
+        val tomo = OnScreen(compose, OPEN).show(fontScale = 1.5f)
+        tomo.everyButtonIsFine()
+        for (sheet in Sheet.entries) {
+            tomo.model.open(sheet)
+            compose.waitForIdle()
+            tomo.everyButtonIsFine()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun every_button_is_big_enough_and_has_a_name_at_large_text_on_the_cover() {
+        val tomo = OnScreen(compose, COVER, FirmwareId.MELODEE).show(fontScale = 1.5f)
+        tomo.everyButtonIsFine()
+        for (sheet in Sheet.entries) {
+            tomo.model.open(sheet)
+            compose.waitForIdle()
+            tomo.everyButtonIsFine()
+            tomo.picture("sheet-${sheet.name.lowercase()}-cover-large-text")
+        }
+    }
+}
