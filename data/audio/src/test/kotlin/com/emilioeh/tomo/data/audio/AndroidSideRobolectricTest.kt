@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -36,9 +37,22 @@ class AndroidSideRobolectricTest {
     }
 
     @Test
+    fun ending_it_before_it_is_up_waits_until_it_is() {
+        TomoForegroundService.start(app)
+        TomoForegroundService.stop(app)
+        assertNull(shadowOf(app).nextStoppedService, "Android would close Tomo for this")
+
+        service.startCommand(0, 1)
+        assertNotNull(shadowOf(service.get()).lastForegroundNotification)
+        assertTrue(shadowOf(service.get()).isStoppedBySelf)
+    }
+
+    @Test
     fun service_adds_the_microphone_only_after_permission() {
+        TomoForegroundService.start(app)
         service.startCommand(0, 1)
         assertTrue(TomoForegroundService.running.value)
+        assertFalse(shadowOf(service.get()).isStoppedBySelf)
         assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK, service.get().foregroundServiceType)
         assertNotNull(shadowOf(service.get()).lastForegroundNotification)
 
@@ -52,8 +66,13 @@ class AndroidSideRobolectricTest {
 
     @Test
     fun service_ends_when_tomo_is_swiped_away() {
+        var told = false
+        TomoForegroundService.onSwipedAway = { told = true }
+        TomoForegroundService.start(app)
         service.startCommand(0, 1)
         service.get().onTaskRemoved(null)
+        TomoForegroundService.onSwipedAway = {}
+        assertTrue(told)
         assertTrue(shadowOf(service.get()).isStoppedBySelf)
     }
 
