@@ -132,15 +132,15 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 **Consumes:** A2 to A4, `SettingsStore`. **Produces:** `fun createFm1Link(context: Context, settings: SettingsStore): Fm1Link`, with a `Fm1LinkCore` that runs on the JVM against a scripted transport.
 
 **Tests:**
-- [ ] `ready_only_after_identity_and_open_port`: states go `Unplugged`, `Connecting`, `Ready`. A cable alone never gives `Ready`.
-- [ ] `ask_then_remember`: `chooseFirmware(SLOOP)` gives `Ready`, is saved by USB name, and the next plug-in does not ask.
-- [ ] `chip_badge`: no chip in the reply gives the saved setting with `SET_BY_YOU`.
-- [ ] `plain_echo_dropped_within_200ms`, and the same message at 201 ms gets through.
-- [ ] `fomni_echo_windows`: after a strum, Channel 1 note-ons are ignored for 200 ms; after a chord, Channel 2 note-ons. Channel 10 is never ignored. A note-off with no sounding note is ignored.
-- [ ] `unplug_mid_chord`: the listener gets one `onReleaseAll`, and plugging in again starts with nothing held.
-- [ ] `lost_messages_release_all`.
-- [ ] `let_go_of_everything` sends a note-off for each held note, then CC 123 except on FoMni-1, which takes no CC.
-- [ ] `perform_from_many_threads`: 8 threads, 10,000 gestures, no lost note-off.
+- [x] `ready_only_after_identity_and_open_port`: states go `Unplugged`, `Connecting`, `Ready`. A cable alone never gives `Ready`.
+- [x] `ask_then_remember`: `chooseFirmware(SLOOP)` gives `Ready`, is saved by USB name, and the next plug-in does not ask.
+- [x] `chip_badge`: no chip in the reply gives the saved setting with `SET_BY_YOU`.
+- [x] `plain_echo_dropped_within_200ms`, and the same message at 201 ms gets through.
+- [x] `fomni_echo_windows`: after a strum, Channel 1 note-ons are ignored for 200 ms; after a chord, Channel 2 note-ons. Channel 10 is never ignored. A note-off with no sounding note is ignored.
+- [x] `unplug_mid_chord`: the listener gets one `onReleaseAll`, and plugging in again starts with nothing held.
+- [x] `lost_messages_release_all`.
+- [x] `let_go_of_everything` sends a note-off for each held note, then CC 123 except on FoMni-1, which takes no CC.
+- [x] `perform_from_many_threads`: 8 threads, 10,000 gestures, no lost note-off.
 - [ ] **Real check (Emilio):** the Stage 2 list. Tune the 200 ms and 30 ms values here and note them in the brief.
 
 ### A6. Settings

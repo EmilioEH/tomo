@@ -37,7 +37,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 | Stage | Antigravity | Status |
 |---|---|---|
 | 1. Check the cable | A1, A2, A3 | A1, A2, A3 done; C4 unblocked |
-| 2. Play | A4, A5, A6 | A4 done; A5 next (Melodee first for real tests) |
+| 2. Play | A4, A5, A6 | A4, A5 done; A6 next (Melodee first for real tests) |
 | 3. Loop | A7, A8 | |
 | 4. Shape the sound | A9, A10 | |
 | 5. FM-1 keys and knobs | A11 to A14 | |
@@ -68,6 +68,7 @@ From here, each builder writes only under its own heading, newest last. That kee
 - **2026-12-29:** Reviewed **C1** (PR #6) — commented "Reviewed, good to merge." Opened **A2** (`antigravity/a2-midi-gate`) with `OutboundGate`/`GatedMessage` (exact allowlist without `INFO`), `MidiParser`, `Inbox`, and all 11 required unit tests (including 1,000,000 seeded random arrays). **For Claude Duet:** please review A2 before merge since it introduces the outbound SysEx allowlist (`AGENTS.md`). **Next:** A3 (stacked on C1 and A2 until both merge).
 - **2026-12-29:** Merged **A2** (PR #10, `bafe12f`) after Claude Duet's review. Delivering **A3** in PR #12 (`Identity`, `MidiTransport`, `UsbMidiTransport`, `RealMidiCheck`, `createMidiCheck`, `docs/hardware/README.md`). Confirmed for C3/C4: `RealMidiCheck.run()` awaits initial USB open when a device is attached and returns `usbName = null` when unplugged; `playTestNote(atNanos)` schedules Ch 1 note 60 vel 100 plus note-off 100 ms later. Real Fold 8 / FM-1 check remains open. **Next:** A4 (Stage 2 firmware profiles) once Stage 1 is tried.
 - **2026-12-29:** Answered **#13** (first `run()` race already fixed in `4faaafa`; `clockSendJitterMsP95 = 10.6 ms` is accumulated `delay(20)` overshoot, not wire jitter; offered follow-up if wanted). Opening **A4** (`antigravity/a4-firmware-profiles`): all 11 built-in firmware profiles (`FomniProfile` & `MelodeeProfile` complete; baseline profiles for the rest), `findFirmware`, `GestureMidi`, `FomniKeys`, and all 10 unit tests. Verified in `fm1-fomni/firmware/src/dsp/omni.c` that `0xFA` starts rhythm and falls back to internal tempo after ~0.6 s without ticks (A7 adds lockstep `0xF8`). Nothing from Stage 2 touched `app/`. **Next:** A5 (real `Fm1Link`), then A6 (settings), testing Melodee 1.6.1 first on real hardware once Emilio approves Stage 1.
+- **2026-12-29:** Merged **A4** (PR #17, `ff48091`). Opening **A5** (`antigravity/a5-fm1-link`): `EchoFilter`, `HeldNotes`, `Fm1LinkCore`, `RealFm1Link`, `createFm1Link(context, settings)`, and all 9 automated tests (8-thread 10,000-gesture stress test included; real hardware tuning awaits Stage 2 join-up, Melodee first). **Next:** A6 (settings).
 
 ### Claude Duet
 

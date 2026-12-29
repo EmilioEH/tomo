@@ -1,0 +1,323 @@
+package com.emilioeh.tomo.midi
+
+import com.emilioeh.tomo.contracts.Chord
+import com.emilioeh.tomo.contracts.ChordQuality
+import com.emilioeh.tomo.contracts.ChipSource
+import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.contracts.FirmwareId
+import com.emilioeh.tomo.contracts.LinkState
+import com.emilioeh.tomo.contracts.PlayGesture
+import com.emilioeh.tomo.contracts.TomoSettings
+import com.emilioeh.tomo.fakes.InMemorySettingsStore
+import com.emilioeh.tomo.fakes.RecordingKeyListener
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class Fm1LinkCoreTest {
+    private class ScriptedTransport(
+        private val onSend: ScriptedTransport.(ByteArray, Long) -> Boolean = { _, _ -> true },
+    ) : MidiTransport {
+        val deviceFlow = MutableStateFlow<UsbMidiDevice?>(null)
+        override val connected: StateFlow<UsbMidiDevice?> = deviceFlow
+        override var sink: MidiSink? = null
+
+        val sent = CopyOnWriteArrayList<ByteArray>()
+
+        override fun send(message: GatedMessage, atNanos: Long): Boolean {
+            val bytes = message.copyBytes()
+            sent += bytes
+            return onSend(bytes, atNanos)
+        }
+
+        fun replyIdentity(text: String, chip: ByteArray = byteArrayOf(0, 0, 0)) {
+            val payload = text.encodeToByteArray().copyOf(27).also {
+                it[24] = chip[0]
+                it[25] = chip[1]
+                it[26] = chip[2]
+            }
+            sink?.onSysEx(IdentityProtocol.buildReplyFrame(payload), nanos = 100L)
+        }
+    }
+
+    @Test
+    fun ready_only_after_identity_and_open_port() = runTest(UnconfinedTestDispatcher()) {
+        val transport = ScriptedTransport() // stays silent until test replies
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, action -> action() },
+            scope = backgroundScope,
+        )
+        val states = mutableListOf<LinkState>()
+        backgroundScope.launch { link.state.collect { states += it } }
+
+        link.start()
+        transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+
+        // Cable alone must never report Ready.
+        assertEquals(LinkState.Unplugged, states[0])
+        assertIs<LinkState.Connecting>(link.state.value)
+
+        transport.replyIdentity("FM-1_91061")
+        runCurrent()
+
+        val ready = assertIs<LinkState.Ready>(link.state.value)
+        assertEquals(FirmwareId.MELODEE, ready.profile.id)
+        assertEquals("1.6.1", ready.version)
+        assertEquals(listOf(LinkState.Unplugged, LinkState.Connecting("Melodee FM-1"), ready), states)
+    }
+
+    @Test
+    fun ask_then_remember() = runTest(UnconfinedTestDispatcher()) {
+        val settings = InMemorySettingsStore()
+        val transport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_900")
+            true
+        }
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = settings,
+            scheduleAfter = { _, action -> action() },
+            scope = backgroundScope,
+        )
+        link.start()
+
+        transport.deviceFlow.value = UsbMidiDevice("Felucca")
+        advanceTimeBy(501L)
+        runCurrent()
+
+        val ask = assertIs<LinkState.AskWhichFirmware>(link.state.value)
+        assertEquals(listOf(FirmwareId.SLOOP, FirmwareId.ORBIT, FirmwareId.FELUCCA), ask.choices)
+
+        link.chooseFirmware(FirmwareId.SLOOP)
+        runCurrent()
+        assertEquals(FirmwareId.SLOOP, assertIs<LinkState.Ready>(link.state.value).profile.id)
+        assertEquals("SLOOP", settings.settings.first().firmwareByUsbName["Felucca"])
+
+        // Unplug and replug: remembered choice opens Ready without asking.
+        transport.deviceFlow.value = null
+        runCurrent()
+        transport.deviceFlow.value = UsbMidiDevice("Felucca")
+        advanceTimeBy(501L)
+        runCurrent()
+
+        assertEquals(FirmwareId.SLOOP, assertIs<LinkState.Ready>(link.state.value).profile.id)
+    }
+
+    @Test
+    fun chip_badge() = runTest(UnconfinedTestDispatcher()) {
+        val settings = InMemorySettingsStore(TomoSettings(flashChip = "UC25HQ80"))
+        val transport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) {
+                replyIdentity("FM-1_91061", byteArrayOf(0, 0, 0))
+            }
+            true
+        }
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = settings,
+            scheduleAfter = { _, action -> action() },
+            scope = backgroundScope,
+        )
+        link.start()
+        transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+
+        val ready = assertIs<LinkState.Ready>(link.state.value)
+        assertEquals("UC25HQ80", ready.chip)
+        assertEquals(ChipSource.SET_BY_YOU, ready.chipSource)
+    }
+
+    @Test
+    fun unplug_mid_chord() = runTest(UnconfinedTestDispatcher()) {
+        val transport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_91061")
+            true
+        }
+        val keys = RecordingKeyListener()
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, action -> action() },
+            scope = backgroundScope,
+        ).apply { keyListener = keys }
+        link.start()
+
+        transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+        assertTrue(link.perform(PlayGesture.PlayChord(Chord(0, ChordQuality.MAJOR), 100)))
+        transport.sink?.onShort(0x90, 60, 100, nanos = 10L)
+
+        // Unplug twice: listener gets exactly one release-all.
+        transport.deviceFlow.value = null
+        transport.deviceFlow.value = null
+        runCurrent()
+
+        assertEquals(1, keys.releaseAllCount)
+        assertEquals(emptySet(), keys.held)
+        assertEquals(LinkState.Unplugged, link.state.value)
+
+        // Plugging in again starts with nothing held.
+        transport.sent.clear()
+        transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+        assertTrue(link.perform(PlayGesture.LetGoOfEverything))
+        assertContentEquals(hex("B0 7B 00"), transport.sent.last())
+    }
+
+    @Test
+    fun lost_messages_release_all() = runTest(UnconfinedTestDispatcher()) {
+        val transport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_91061")
+            true
+        }
+        val keys = RecordingKeyListener()
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, action -> action() },
+            scope = backgroundScope,
+        ).apply { keyListener = keys }
+        link.start()
+        transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+
+        transport.sink?.onShort(0x90, 64, 100, nanos = 10L)
+        transport.sink?.onLost(nanos = 20L)
+
+        assertEquals(1, keys.releaseAllCount)
+        assertEquals(emptySet(), keys.held)
+    }
+
+    @Test
+    fun let_go_of_everything() = runTest(UnconfinedTestDispatcher()) {
+        // 1. Melodee sends note-offs plus CC 123.
+        val melodeeTransport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_91061")
+            true
+        }
+        val melodeeLink = Fm1LinkCore(
+            transport = melodeeTransport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, _ -> },
+            scope = backgroundScope,
+        )
+        melodeeLink.start()
+        melodeeTransport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+        melodeeTransport.sent.clear()
+        assertTrue(melodeeLink.perform(PlayGesture.Pad(60, 100)))
+        assertTrue(melodeeLink.perform(PlayGesture.LetGoOfEverything))
+        assertContentEquals(hex("80 3C 00 B0 7B 00"), melodeeTransport.sent.last())
+
+        // 2. FoMni-1 sends note-offs only, never CC 123.
+        val fomniTransport = ScriptedTransport { bytes, _ ->
+            when {
+                bytes.contentEquals(IdentityProtocol.shortQuery()) -> replyIdentity("FM-1_800")
+                bytes.contentEquals(IdentityProtocol.fullQuery()) -> replyIdentity("FM-1_8000501")
+            }
+            true
+        }
+        val fomniLink = Fm1LinkCore(
+            transport = fomniTransport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, _ -> },
+            scope = backgroundScope,
+        )
+        fomniLink.start()
+        fomniTransport.deviceFlow.value = UsbMidiDevice("FoMni FM-1")
+        runCurrent()
+        fomniTransport.sent.clear()
+        assertTrue(fomniLink.perform(PlayGesture.PlayChord(Chord(0, ChordQuality.MAJOR), 100)))
+        assertTrue(fomniLink.perform(PlayGesture.LetGoOfEverything))
+        assertContentEquals(hex("81 30 00 81 34 00 81 37 00"), fomniTransport.sent.last())
+        assertFalse(fomniTransport.sent.any { it.contains(123.toByte()) })
+    }
+
+    @Test
+    fun perform_from_many_threads() = runTest(UnconfinedTestDispatcher()) {
+        val scheduled = CopyOnWriteArrayList<() -> Unit>()
+        val transport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_91061")
+            true
+        }
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, action -> scheduled += action },
+            scope = backgroundScope,
+        )
+        link.start()
+        transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+        transport.sent.clear()
+
+        val threads = 8
+        val total = 10_000
+        val perThread = total / threads
+        val pool = Executors.newFixedThreadPool(threads)
+        val latch = CountDownLatch(threads)
+        try {
+            repeat(threads) { t ->
+                pool.execute {
+                    try {
+                        repeat(perThread) { i ->
+                            val note = 48 + ((t * 13 + i) % 24)
+                            if (i % 5 == 0) {
+                                link.perform(PlayGesture.Drum(DrumVoice.KICK, 100))
+                            } else {
+                                link.perform(PlayGesture.Pad(note, 100))
+                                link.perform(PlayGesture.Pad(note, 0))
+                            }
+                        }
+                    } finally {
+                        latch.countDown()
+                    }
+                }
+            }
+            assertTrue(latch.await(30, TimeUnit.SECONDS))
+        } finally {
+            pool.shutdownNow()
+        }
+
+        // Fire all delayed drum note-offs, then release anything still held.
+        scheduled.forEach { it() }
+        assertTrue(link.perform(PlayGesture.LetGoOfEverything))
+
+        // Count final balance per (channel, note): zero stuck notes!
+        val active = HashMap<Pair<Int, Int>, Int>()
+        for (packet in transport.sent) {
+            forEachChannelMessage(packet) { status, d1, d2 ->
+                val ch = status and 0x0F
+                val type = status and 0xF0
+                val key = ch to d1
+                if (type == 0x90 && d2 > 0) {
+                    active[key] = (active[key] ?: 0) + 1
+                } else if (type == 0x80 || (type == 0x90 && d2 == 0)) {
+                    active[key] = ((active[key] ?: 0) - 1).coerceAtLeast(0)
+                }
+            }
+        }
+        assertTrue(active.values.all { it == 0 }, "Expected zero stuck notes, found $active")
+        advanceTimeBy(1)
+    }
+}
