@@ -241,6 +241,23 @@ class TomoModelTest {
     }
 
     @Test
+    fun playing_the_fm1_along_with_another_app_leaves_that_app_alone() = test { tomo ->
+        link.plugIn(Profiles.of(FirmwareId.MELODEE))
+        audio.value = HostStatus(stoppedReason = "Another app")
+        assertNull(tomo.ui.value.soundProblem, "the FM-1 makes the sound")
+        tomo.play.padDown(1, 0)
+        assertEquals(0, restarts)
+
+        tomo.setMetronome(true)
+        assertEquals("Another app", tomo.ui.value.soundProblem, "the click comes from the phone")
+        tomo.setMetronome(false)
+        link.unplug()
+        assertEquals("Another app", tomo.ui.value.soundProblem)
+        tomo.play.chordDown(1, CHORD_PADS[0])
+        assertEquals(1, restarts)
+    }
+
+    @Test
     fun muted_sound_says_why() = test { tomo ->
         audio.value = HostStatus(running = true, mutedReason = "Went quiet")
         assertEquals("Went quiet", tomo.ui.value.soundProblem)

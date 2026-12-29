@@ -36,12 +36,18 @@ data class TomoUi(
     val kidLock: Boolean = false,
     val sheet: Sheet? = null,
     val route: OutputRoute? = null,
-    /** Why he hears nothing, in plain words. */
-    val soundProblem: String? = null,
-    val soundNeedsATap: Boolean = false,
+    private val phoneProblem: String? = null,
+    private val phoneNeedsATap: Boolean = false,
     private val chipInSettings: String = TomoSettings().flashChip,
 ) {
     val fm1Ready: Boolean get() = link is LinkState.Ready
+
+    /** With an FM-1 the phone only clicks, so he can play along with music from another app. */
+    private val phoneMatters get() = !fm1Ready || metronome
+
+    /** Why he hears nothing, in plain words. */
+    val soundProblem: String? get() = phoneProblem.takeIf { phoneMatters }
+    val soundNeedsATap: Boolean get() = phoneNeedsATap && phoneMatters
 
     /** With no FM-1, the phone has chords and strings. */
     val surface: PlaySurface get() = (link as? LinkState.Ready)?.profile?.playSurface ?: PlaySurface.CHORDS_AND_RIBBON
@@ -91,7 +97,7 @@ class TomoModel(
         }
         follow {
             audio.collect { now ->
-                _ui.update { it.copy(route = now.route, soundProblem = now.stoppedReason ?: now.mutedReason, soundNeedsATap = now.stoppedReason != null) }
+                _ui.update { it.copy(route = now.route, phoneProblem = now.stoppedReason ?: now.mutedReason, phoneNeedsATap = now.stoppedReason != null) }
             }
         }
         follow { link.state.collect(::onLink) }
