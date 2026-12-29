@@ -1,0 +1,16 @@
+== back to play
+12-29 17:16:35:787 requestAudioFocus() from uid/pid 10216/2648 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC clientId=android.media.AudioManager@fdaa7cccom.emilioeh.tomo.data.audio.AndroidAudioBackend$$ExternalSyntheticLambda1@301ca15 callingPack=com.emilioeh.tomo req=1 flags=0x0 sdk=35
+12-29 17:16:55:975 abandonAudioFocus() from uid/pid 10216/2648 clientId=android.media.AudioManager@fdaa7cccom.emilioeh.tomo.data.audio.AndroidAudioBackend$$ExternalSyntheticLambda1@301ca15 callingPack=com.emilioeh.tomo
+12-29 17:17:12:859 requestAudioFocus() from uid/pid 10216/2648 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC clientId=android.media.AudioManager@fdaa7cccom.emilioeh.tomo.data.audio.AndroidAudioBackend$$ExternalSyntheticLambda1@93786ee callingPack=com.emilioeh.tomo req=1 flags=0x0 sdk=35
+  AudioPlaybackConfiguration piid:183 deviceIds:[2] type:android.media.AudioTrack u/pid:10216/2648 state:started attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0x900 tags= bundle=null sessionId:177 mutedState:none  FormatInfo{isSpatialized=false, channelMask=0x3, sampleRate=48000}
+12-29 17:16:35:899 new player piid:175 uid/pid:10216/2648 package:com.emilioeh.tomo type:android.media.AudioTrack attr:AudioAttributes: usage=USAGE_MEDIA content=CONTENT_TYPE_MUSIC flags=0x900 tags= bundle=null session:169
+  * ServiceRecord{e467c90 u0 com.emilioeh.tomo/.data.audio.TomoForegroundService c:com.emilioeh.tomo}
+    isForeground=true foregroundId=1 types=0x00000082 foregroundNoti=Notification(channel=tomo-on shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=ONGOING_EVENT|FOREGROUND_SERVICE color=0x00000000 vis=PRIVATE)
+== stopped halfway
+12-29 17:16:35:787 requestAudioFocus() from uid/pid 10216/2648 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC clientId=android.media.AudioManager@fdaa7cccom.emilioeh.tomo.data.audio.AndroidAudioBackend$$ExternalSyntheticLambda1@301ca15 callingPack=com.emilioeh.tomo req=1 flags=0x0 sdk=35
+12-29 17:16:55:975 abandonAudioFocus() from uid/pid 10216/2648 clientId=android.media.AudioManager@fdaa7cccom.emilioeh.tomo.data.audio.AndroidAudioBackend$$ExternalSyntheticLambda1@301ca15 callingPack=com.emilioeh.tomo
+12-29 17:17:12:859 requestAudioFocus() from uid/pid 10216/2648 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC clientId=android.media.AudioManager@fdaa7cccom.emilioeh.tomo.data.audio.AndroidAudioBackend$$ExternalSyntheticLambda1@93786ee callingPack=com.emilioeh.tomo req=1 flags=0x0 sdk=35
+12-29 17:17:24:642 abandonAudioFocus() from uid/pid 10216/2648 clientId=android.media.AudioManager@fdaa7cccom.emilioeh.tomo.data.audio.AndroidAudioBackend$$ExternalSyntheticLambda1@93786ee callingPack=com.emilioeh.tomo
+12-29 17:17:33:350 requestAudioFocus() from uid/pid 10216/2648 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC clientId=android.media.AudioManager@fdaa7cccom.emilioeh.tomo.data.audio.AndroidAudioBackend$$ExternalSyntheticLambda1@5f78b51 callingPack=com.emilioeh.tomo req=1 flags=0x0 sdk=35
+  * ServiceRecord{9dab6a5 u0 com.emilioeh.tomo/.data.audio.TomoForegroundService c:com.emilioeh.tomo}
+    isForeground=true foregroundId=1 types=0x00000082 foregroundNoti=Notification(channel=tomo-on shortcut=null contentView=null vibrate=null sound=null defaults=0 flags=ONGOING_EVENT|FOREGROUND_SERVICE color=0x00000000 vis=PRIVATE)
