@@ -23,11 +23,13 @@ import java.util.concurrent.TimeUnit
 internal class AndroidAudioBackend(private val context: Context) : AudioBackend {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
-    private val devices = RouteWatcher(audio, main) { onChanged() }
-    private var focus: AudioFocusRequest? = null
 
     @Volatile
     override var onChanged: () -> Unit = {}
+
+    // Below onChanged, because Android may call back while this line still runs.
+    private val devices = RouteWatcher(audio, main) { onChanged() }
+    private var focus: AudioFocusRequest? = null
 
     override fun mayRecord() =
         context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
