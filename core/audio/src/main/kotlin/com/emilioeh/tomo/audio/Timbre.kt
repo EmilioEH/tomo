@@ -99,9 +99,9 @@ internal enum class SoundCharacter(val keys: Timbre, val strings: Timbre) {
                 Partial(6.0, 0.05, 0.9, 1.2),
                 Partial(7.07, 0.12, 0.18, 1.4),
             ),
-            level = 0.085, attackFrames = 96, evenness = 0.35,
+            level = 0.09, attackFrames = 96, evenness = 0.35,
         ),
-        strings = Timbre(harp(), level = 0.10, attackFrames = 24, evenness = 0.75, lowRich = 0.9),
+        strings = Timbre(harp(), level = 0.115, attackFrames = 24, evenness = 0.75, lowRich = 0.9),
     ),
 
     /** Little bells, an octave up. */
@@ -114,17 +114,18 @@ internal enum class SoundCharacter(val keys: Timbre, val strings: Timbre) {
                 Partial(5.52, 0.22, 0.7, 0.6),
                 Partial(10.8, 0.12, 0.25, 1.0),
             ),
-            level = 0.11, attackFrames = 24, evenness = 0.35, lowRich = 0.2,
+            level = 0.081, attackFrames = 24, evenness = 0.35, lowRich = 0.2,
         ),
         strings = Timbre(
             listOf(
                 Partial(1.0, 1.0, 4.5),
-                Partial(2.0, 0.10, 2.5, 0.3),
+                Partial(2.0, 0.22, 3.5, 0.3),
+                Partial(3.0, 0.10, 2.5, 0.4),
                 Partial(2.76, 0.28, 0.9, 0.5),
                 Partial(5.40, 0.18, 0.35, 0.9),
                 Partial(8.93, 0.10, 0.15, 1.2),
             ),
-            level = 0.10, attackFrames = 12, evenness = 0.75, lowRich = 0.8,
+            level = 0.115, attackFrames = 12, evenness = 0.75, lowRich = 0.8,
         ),
     ),
 
@@ -140,16 +141,17 @@ internal enum class SoundCharacter(val keys: Timbre, val strings: Timbre) {
                 Partial(4.0, 0.16, 0.0),
                 Partial(6.0, 0.05, 0.0),
             ),
-            level = 0.055, attackFrames = 1_920, evenness = 0.35,
+            level = 0.0715, attackFrames = 1_920, evenness = 0.35,
         ),
         strings = Timbre(
             listOf(
                 Partial(1.0, 1.0, 5.5),
-                Partial(2.0, 0.15, 3.0, 0.2),
-                Partial(4.0, 0.22, 1.4, 0.5),
+                Partial(2.0, 0.24, 4.0, 0.2),
+                Partial(3.0, 0.08, 2.5, 0.4),
+                Partial(4.0, 0.22, 1.6, 0.5),
                 Partial(9.9, 0.08, 0.2, 1.2),
             ),
-            level = 0.10, attackFrames = 24, evenness = 0.75, lowRich = 0.8,
+            level = 0.115, attackFrames = 24, evenness = 0.75, lowRich = 0.8,
         ),
     ),
 }
