@@ -121,14 +121,14 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 ```
 
 **Tests:**
-- [ ] `render_allocates_nothing`: thread allocation counter stays at 0 over 10,000 blocks with every feature on. Later tasks extend this same test.
-- [ ] `same_commands_same_sound`: two runs match, and blocks of 128 and 256 match.
-- [ ] `metronome_is_on_the_beat`: at 120 BPM, clicks at frames 0, 24,000, 48,000.
-- [ ] `clock_is_when_it_is_heard`: `barOneNanos` includes the output delay, and is republished every 500 ms or sooner.
-- [ ] `strings_follow_the_chord`: after C major, zones 0 to 3 play C, E, G, C.
-- [ ] `limiter_never_passes_minus_1_dBFS` (0.8913) on full-scale noise. Its look-ahead delay is reported for C11.
-- [ ] `no_bad_numbers`: 1,000,000 random commands give no NaN or infinity.
-- [ ] `twenty_notes_at_once_steal_the_oldest` without a click.
+- [x] `render_allocates_nothing`: thread allocation counter stays at 0 over 10,000 blocks with every feature on. Later tasks extend this same test.
+- [x] `same_commands_same_sound`: two runs match, and blocks of 128 and 256 match.
+- [x] `metronome_is_on_the_beat`: at 120 BPM, clicks at frames 0, 24,000, 48,000.
+- [x] `clock_is_when_it_is_heard`: `barOneNanos` includes the output delay, and is republished every 500 ms or sooner.
+- [x] `strings_follow_the_chord`: after C major, zones 0 to 3 play C, E, G, C.
+- [x] `limiter_never_passes_minus_1_dBFS` (0.8913) on full-scale noise. Its look-ahead delay is reported for C11.
+- [x] `no_bad_numbers`: 1,000,000 random commands give no NaN or infinity.
+- [x] `twenty_notes_at_once_steal_the_oldest` without a click.
 
 ### C6. App shell
 
