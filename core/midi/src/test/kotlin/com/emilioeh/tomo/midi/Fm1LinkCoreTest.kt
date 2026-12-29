@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.midi
 
+import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.ChipSource
@@ -448,5 +449,113 @@ class Fm1LinkCoreTest {
         assertContentEquals(hex("81 30 00 81 34 00 81 37 00"), transport.sent.single())
         assertFalse(transport.sent.single().contains(123.toByte()))
         assertEquals(FirmwareId.MELODEE, assertIs<LinkState.Ready>(link.state.value).profile.id)
+    }
+
+    @Test
+    fun plug_in_while_playing_joins_on_the_next_bar() = runTest(UnconfinedTestDispatcher()) {
+        val sentWithTime = CopyOnWriteArrayList<Pair<ByteArray, Long>>()
+        val transport = object : MidiTransport {
+            val deviceFlow = MutableStateFlow<UsbMidiDevice?>(null)
+            override val connected: StateFlow<UsbMidiDevice?> = deviceFlow
+            override var sink: MidiSink? = null
+
+            override fun send(message: GatedMessage, atNanos: Long): Boolean {
+                val bytes = message.copyBytes()
+                sentWithTime += bytes to atNanos
+                if (bytes.contentEquals(IdentityProtocol.shortQuery())) {
+                    val payload = "FM-1_91061".encodeToByteArray().copyOf(27)
+                    sink?.onSysEx(IdentityProtocol.buildReplyFrame(payload), nanos = 100L)
+                }
+                return true
+            }
+        }
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, _ -> },
+            clock = { testScheduler.currentTime * 1_000_000L },
+            scope = backgroundScope,
+        )
+        link.start()
+        link.driveClock(BeatClock(running = true, bpm = 120.0, barOneNanos = 0L))
+
+        advanceTimeBy(500L)
+        runCurrent()
+        assertTrue(sentWithTime.isEmpty())
+
+        transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+
+        advanceTimeBy(1440L) // t = 1940 ms, still > 50 ms before Bar 2 (2000 ms)
+        runCurrent()
+        assertTrue(sentWithTime.none { it.first.size == 1 && (it.first[0].toInt() and 0xFF) in listOf(0xFA, 0xF8) })
+
+        advanceTimeBy(20L) // t = 1960 ms, within 50 ms lookahead of Bar 2 (2000 ms)
+        runCurrent()
+        val clockEvents = sentWithTime.filter { it.first.size == 1 && (it.first[0].toInt() and 0xFF) in listOf(0xFA, 0xF8) }
+        assertEquals(2, clockEvents.size)
+        assertEquals(0xFA, clockEvents[0].first[0].toInt() and 0xFF)
+        assertEquals(2_000_000_000L, clockEvents[0].second)
+        assertEquals(0xF8, clockEvents[1].first[0].toInt() and 0xFF)
+        assertEquals(2_000_000_000L, clockEvents[1].second)
+
+        link.stop()
+    }
+
+    @Test
+    fun incoming_clock_ignored_while_leading() = runTest(UnconfinedTestDispatcher()) {
+        val incomingClock = mutableListOf<Int>()
+        val transport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_91061")
+            true
+        }
+        val keys = RecordingKeyListener()
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, _ -> },
+            clock = { testScheduler.currentTime * 1_000_000L },
+            scope = backgroundScope,
+            onIncomingClockMessage = { status, _, _, _ -> incomingClock += status },
+        ).apply { keyListener = keys }
+        link.start()
+        transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+
+        link.driveClock(BeatClock(running = true, bpm = 120.0, barOneNanos = 0L))
+        advanceTimeBy(60L)
+        runCurrent()
+        val ticksBefore = transport.sent.count { it.size == 1 && (it[0].toInt() and 0xFF) == 0xF8 }
+        assertTrue(ticksBefore > 0)
+
+        // Inject incoming clock & transport messages while leading.
+        listOf(0xFA, 0xF8, 0xFB, 0xFC, 0xF2).forEach { status ->
+            val d1 = if (status == 0xF2) 4 else -1
+            val d2 = if (status == 0xF2) 0 else -1
+            transport.sink?.onShort(status, d1, d2, nanos = 100L)
+        }
+        assertTrue(incomingClock.isEmpty())
+        assertEquals(null, link.externalClock.value)
+        assertEquals(0, keys.releaseAllCount)
+        assertTrue(keys.held.isEmpty())
+
+        // Outgoing ticks keep flowing undisturbed.
+        advanceTimeBy(100L)
+        runCurrent()
+        val ticksAfter = transport.sent.count { it.size == 1 && (it[0].toInt() and 0xFF) == 0xF8 }
+        assertTrue(ticksAfter > ticksBefore)
+
+        // Calling driveClock(null) sends 0xFC, stops ticks, and lets incoming clock through again.
+        link.driveClock(null)
+        assertEquals(0xFC, transport.sent.last()[0].toInt() and 0xFF)
+        val countAtStop = transport.sent.size
+        advanceTimeBy(100L)
+        runCurrent()
+        assertEquals(countAtStop, transport.sent.size)
+
+        transport.sink?.onShort(0xF8, -1, -1, nanos = 200L)
+        assertEquals(listOf(0xF8), incomingClock)
+
+        link.stop()
     }
 }
