@@ -18,9 +18,12 @@ class DriftMeter(private val nominalRate: Int) {
     private var together = 0.0
 
     /** Parts per million: +1000 means 0.1% fast. Null until there are 10 seconds in a row to go on. */
-    val ppm: Double?
+    val ppm: Double? get() = ppmOrNaN.takeIf { !it.isNaN() }
+
+    /** The same without a null, which would cost an allocation on the audio thread. */
+    val ppmOrNaN: Double
         get() {
-            if (lastNanos - firstNanos < SHORTEST_NANOS || timeSpread == 0.0) return null
+            if (lastNanos - firstNanos < SHORTEST_NANOS || timeSpread == 0.0) return Double.NaN
             return (together / timeSpread / nominalRate - 1) * 1e6
         }
 

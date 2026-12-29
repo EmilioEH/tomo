@@ -42,11 +42,12 @@ class TonePcmSource(hz: Double, override val channels: Int, override val frames:
 enum class CaptureOwner { IDLE, USB_FM1, FOLD_MIC, APP_PLAYBACK }
 // fun interfaces with plain numbers, because Kotlin lambdas would box them on the audio thread
 fun interface RenderCall { fun render(output: FloatArray, frames: Int, heardAtNanos: Long) }
-fun interface CaptureSink { fun onAudio(samples: ShortArray, frames: Int, channels: Int, sampleRate: Int) }
+fun interface CaptureSink { fun onAudio(samples: ShortArray, frames: Int, channels: Int, sampleRate: Int, soundedAtNanos: Long) }
 interface AudioHost {
     val status: StateFlow<HostStatus>   // route, sample rates, output and input delay in ms, dropouts, muted reason
     fun start(render: RenderCall); fun stop()
     fun setCapture(owner: CaptureOwner, sink: CaptureSink)
+    fun permissionChanged()             // after he answers Android's microphone question
 }
 data class RouteDecision(val mute: Boolean, val plainReason: String?)
 fun decideRoute(wanted: OutputRoute, actual: OutputRoute): RouteDecision
@@ -55,13 +56,13 @@ fun decideRoute(wanted: OutputRoute, actual: OutputRoute): RouteDecision
 **Decisions:** low-latency `AudioTrack` with float output at 48 kHz. Record at the FM-1's own rate, so our resampler sees the drift. Start the foreground service while Tomo is visible, as media playback; add the microphone type only after permission. Android 17 silences background audio without an error, so check for a running service rather than for an exception.
 
 **Tests:**
-- [ ] `speaker_wanted_but_fm1_got_it_mutes`, with a plain reason; it unmutes when the route is right again.
-- [ ] `only_one_capture_owner`: mic pauses USB, and USB comes back after.
-- [ ] `no_microphone_permission`: output still runs and status says what is missing. Asking again works.
-- [ ] `losing_the_sound_to_a_call_stops_and_waits_for_a_tap`.
-- [ ] `usb_audio_arriving_after_midi_and_before_it_both_work`.
-- [ ] `more_than_two_channels_warns`: 4 (Melodee) and 10 (LOOM-8).
-- [ ] `render_callback_error_goes_silent_and_reports`.
+- [x] `speaker_wanted_but_fm1_got_it_mutes`, with a plain reason; it unmutes when the route is right again.
+- [x] `only_one_capture_owner`: mic pauses USB, and USB comes back after.
+- [x] `no_microphone_permission`: output still runs and status says what is missing. Asking again works.
+- [x] `losing_the_sound_to_a_call_stops_and_waits_for_a_tap`.
+- [x] `usb_audio_arriving_after_midi_and_before_it_both_work`.
+- [x] `more_than_two_channels_warns`: 4 (Melodee) and 10 (LOOM-8).
+- [x] `render_callback_error_goes_silent_and_reports`.
 
 ### C3. Measuring delay, drift and dropouts
 
@@ -74,9 +75,9 @@ fun decideRoute(wanted: OutputRoute, actual: OutputRoute): RouteDecision
 - **10-minute run:** dropouts, drift in ppm, `getMemoryClass()`, and window sizes in dp for both screens.
 
 **Tests** (made-up audio):
-- [ ] `finds_20_clicks_in_noise` at 20 dB above noise, each within 1 ms. With no clicks it reports none, not a guess.
-- [ ] `drift_of_plus_and_minus_1500_ppm_is_measured_within_20_ppm`.
-- [ ] `a_missing_block_counts_as_one_dropout`.
+- [x] `finds_20_clicks_in_noise` at 20 dB above noise, each within 1 ms. With no clicks it reports none, not a guess.
+- [x] `drift_of_plus_and_minus_1500_ppm_is_measured_within_20_ppm`.
+- [x] `a_missing_block_counts_as_one_dropout`.
 
 ### C4. "Check my setup" screen, joined up
 
