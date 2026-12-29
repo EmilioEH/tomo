@@ -100,6 +100,9 @@ class Fm1LinkCore(
     private var started = false
     private var generationCounter = 0L
     private var activeSession: Session? = null
+
+    /** Note-offs for notes that were on when the cable came out. The FM-1 has a battery and may still ring. */
+    private var leftRinging: Pair<FirmwareId, ByteArray>? = null
     private var pendingAskUsbName: String? = null
     private var pendingAskVersion: String? = null
     private var pendingAskChip: Int? = null
@@ -488,6 +491,8 @@ class Fm1LinkCore(
         }
         syncClockPumpLocked()
         if (profile.hasScreenReader) startListeningToScreenLocked(gen)
+        leftRinging?.let { (id, noteOffs) -> if (id == firmwareId) sendGatedLocked(noteOffs, clock()) }
+        leftRinging = null
         if (profile.hasKeyLights) {
             // Lights left on when the cable came out last time. An "off" makes no sound.
             val allOff = ByteArray(KEY_LIGHTS * 3)
@@ -569,6 +574,10 @@ class Fm1LinkCore(
             pendingFull.getAndSet(null)?.cancel()
             probeJob?.cancel()
             probeJob = null
+            activeSession?.takeIf { heldNotes.count() > 0 }?.let { session ->
+                val id = session.profile.id
+                leftRinging = id to heldNotes.releaseAllBytes(includeAllNotesOffCc = id != FirmwareId.FOMNI)
+            }
             shouldNotify = releaseSessionLocked(notifyListener = false)
         }
         if (shouldNotify) {

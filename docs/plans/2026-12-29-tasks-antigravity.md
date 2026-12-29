@@ -272,6 +272,6 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 
 **Files:** `docs/hardware/firmware-table.md`, fixes in owned folders.
 
-- [ ] `one_hour_soak`: scripted FM-1 with plug and unplug every 30 s, clock and notes at full speed. No stuck note, no growing memory.
-- [ ] Table of each firmware: tried on a real FM-1, or only checked against source. Never mark the second as the first.
-- [ ] Re-run A2's random-bytes test at 10,000,000 before the 1.0 build.
+- [x] `one_hour_soak`: scripted FM-1 with plug and unplug every 30 s, clock and notes at full speed. No stuck note, no growing memory.
+- [x] Table of each firmware: tried on a real FM-1, or only checked against source. Never mark the second as the first.
+- [x] Re-run A2's random-bytes test at 10,000,000 before the 1.0 build. *(Done on 2026-12-29 with `TOMO_GATE_ROUNDS=10000000`; run it again on the code that becomes 1.0.)*

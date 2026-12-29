@@ -188,6 +188,8 @@ class Fm1LinkCoreTest {
         transport.sent.clear()
         transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
         runCurrent()
+        // The FM-1 has a battery, so the chord may still ring there: that is the first thing to end.
+        assertContentEquals(hex("80 30 00 80 34 00 80 37 00 B0 7B 00"), transport.sent.last())
         assertTrue(link.perform(PlayGesture.LetGoOfEverything))
         assertContentEquals(hex("B0 7B 00"), transport.sent.last())
     }
