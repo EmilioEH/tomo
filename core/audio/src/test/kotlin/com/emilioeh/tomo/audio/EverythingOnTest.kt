@@ -83,7 +83,11 @@ class EverythingOnTest {
         // When Java swaps in faster code it may put an object or two back by itself. Anything Tomo made would come every block.
         assertTrue(used < 1_000, "$used bytes in 10,000 blocks")
         assertEquals(63, engine.snapshot.soundsPlaying)
-        assertTrue(engine.snapshot.tape.loops.all { it.state == LoopState.PLAYING })
+        assertEquals(
+            listOf(LoopState.PLAYING, LoopState.RECORDING, LoopState.PLAYING, LoopState.PLAYING),
+            engine.snapshot.tape.loops.map { it.state },
+        )
+        assertTrue(engine.snapshot.tape.loops[1].overdub)
         assertTrue(out.all { it.isFinite() } && out.peak() in .05f..1f)
     }
 

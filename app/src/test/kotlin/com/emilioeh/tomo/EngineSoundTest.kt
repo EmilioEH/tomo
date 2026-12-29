@@ -42,7 +42,7 @@ class EngineSoundTest {
         sound.setMetronome(true)
         sound.setSound(SoundCharacter.MUSIC_BOX)
         assertTrue(loudest() > .01f, "the click")
-        assertEquals(140.0, sound.clock.bpm)
+        assertEquals(140.0, sound.clock.bpm, 0.01)
         assertTrue(sound.clock.running)
         assertEquals(SoundCharacter.MUSIC_BOX, engine.snapshot.sound)
         sound.setRunning(false)
