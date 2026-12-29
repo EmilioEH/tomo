@@ -1,0 +1,21 @@
+> Task :core:fakes:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:contracts:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:midi:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:audio:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :core:profiles:checkKotlinGradlePluginConfigurationErrors SKIPPED
+MainActivityTest > the_screen_stays_on_in_kid_lock FAILED
+MainActivityTest > tomo_opens_ready_to_play FAILED
+MainActivityTest > share_opens_androids_own_sheet_with_plain_text FAILED
+MainActivityTest > androids_old_title_bar_does_not_cover_the_page FAILED
+MainActivityTest > asks_for_the_microphone_before_the_first_check FAILED
+MainActivityTest > check_my_setup_opens_from_the_fm1_details_and_goes_back_to_playing FAILED
+MainActivityTest > back_closes_a_sheet_and_does_nothing_in_kid_lock FAILED
+MainActivityTest > swiping_tomo_away_lets_go_of_the_fm1 FAILED
+MainActivityTest > a_new_window_keeps_the_sound_and_the_chord FAILED
+KidLockScreenTest > one_tap_in_two_second_hold_out FAILED
+    java.lang.AssertionError: 2 seconds
+KidLockScreenTest > the_middle_of_a_pair_plays_both FAILED
+    java.lang.AssertionError: expected:<[PlayChord(chord=Chord(root=9, quality=MINOR_SEVENTH), velocity=100), PlayChord(chord=null, velocity=100)]> but was:<[]>
+151 tests completed, 11 failed
+> Task :app:testDebugUnitTest FAILED
+BUILD FAILED in 1m 35s
