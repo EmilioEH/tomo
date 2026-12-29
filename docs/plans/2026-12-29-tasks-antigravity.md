@@ -53,17 +53,17 @@ class Inbox(capacityMessages: Int = 1024)            // one writer, one reader; 
 The first allowlist is the spec's table **without** `INFO`.
 
 **Tests:**
-- [ ] `gate_admits_both_identity_queries`: the exact bytes in the brief, Section 2.
-- [ ] `gate_admits_screen_reader_only_when_allowed`: `F0 7D 53 52 01 01 F7` is dropped before `screenReaderAllowed`, admitted after.
-- [ ] `gate_drops_update_commands`: `F0 22 24 35 7F F7`, `F0 22 24 35 7D F7`.
-- [ ] `gate_drops_editor_commands`: every `F0 7D 46 4C xx F7` for `xx` in `00..7F`, `INFO` included.
-- [ ] `gate_drops_split_sysex`: `F0 22 24` then `35 7F F7` in two calls. Both dropped, and so is any call that starts with a data byte or has `F0` without `F7`.
-- [ ] `gate_drops_sysex_with_realtime_inside`: `F0 22 F8 24 35 7F F7`, and an allowed query with `F8` inside it.
-- [ ] `gate_drops_whole_call_when_one_part_is_bad`: a note-on followed by a blocked SysEx.
-- [ ] `gate_admits_notes_cc_program_and_realtime`, including several messages in one call.
-- [ ] `gate_random_bytes_never_leak`: 1,000,000 seeded random arrays. No admitted array holds a SysEx outside the list.
-- [ ] `parser_handles_running_status_split_messages_and_realtime_inside_sysex`.
-- [ ] `inbox_overflow_marks_loss_and_never_joins_a_cut_sysex`.
+- [x] `gate_admits_both_identity_queries`: the exact bytes in the brief, Section 2.
+- [x] `gate_admits_screen_reader_only_when_allowed`: `F0 7D 53 52 01 01 F7` is dropped before `screenReaderAllowed`, admitted after.
+- [x] `gate_drops_update_commands`: `F0 22 24 35 7F F7`, `F0 22 24 35 7D F7`.
+- [x] `gate_drops_editor_commands`: every `F0 7D 46 4C xx F7` for `xx` in `00..7F`, `INFO` included.
+- [x] `gate_drops_split_sysex`: `F0 22 24` then `35 7F F7` in two calls. Both dropped, and so is any call that starts with a data byte or has `F0` without `F7`.
+- [x] `gate_drops_sysex_with_realtime_inside`: `F0 22 F8 24 35 7F F7`, and an allowed query with `F8` inside it.
+- [x] `gate_drops_whole_call_when_one_part_is_bad`: a note-on followed by a blocked SysEx.
+- [x] `gate_admits_notes_cc_program_and_realtime`, including several messages in one call.
+- [x] `gate_random_bytes_never_leak`: 1,000,000 seeded random arrays. No admitted array holds a SysEx outside the list.
+- [x] `parser_handles_running_status_split_messages_and_realtime_inside_sysex`.
+- [x] `inbox_overflow_marks_loss_and_never_joins_a_cut_sysex`.
 
 ### A3. USB link and the "Check FM-1" probe
 
@@ -86,12 +86,12 @@ fun createMidiCheck(context: Context): MidiCheck
 **Decisions:** `getDevicesForTransport(TRANSPORT_MIDI_BYTE_STREAM)` plus `DeviceCallback`, filtered to `TYPE_USB`. One worker thread. Android source has a scheduler for timestamped MIDI sends; this task measures whether it holds up on the Fold. Copy the reply layout from the brief's reference, `Protocol.kt`.
 
 **Tests:**
-- [ ] `short_answer_with_three_digits_asks_for_full`: `FM-1_800` sends the full query. `FM-1_91061` does not.
-- [ ] `silence_after_full_query_keeps_short_answer` after 500 ms.
-- [ ] `chip_bytes`: `B3 60 14` and `85 60 14` are reported. `00 00 00` and `12 34 56` give `null`.
-- [ ] `reply_cut_short_or_not_identity_gives_NotIdentity`.
-- [ ] `RealMidiCheck` against a scripted transport: unplugged, no answer, and a full FoMni-1 answer each fill in the report.
-- [ ] `docs/hardware/README.md` says how to read a shared result and what may go in the public repo.
+- [x] `short_answer_with_three_digits_asks_for_full`: `FM-1_800` sends the full query. `FM-1_91061` does not.
+- [x] `silence_after_full_query_keeps_short_answer` after 500 ms.
+- [x] `chip_bytes`: `B3 60 14` and `85 60 14` are reported. `00 00 00` and `12 34 56` give `null`.
+- [x] `reply_cut_short_or_not_identity_gives_NotIdentity`.
+- [x] `RealMidiCheck` against a scripted transport: unplugged, no answer, and a full FoMni-1 answer each fill in the report.
+- [x] `docs/hardware/README.md` says how to read a shared result and what may go in the public repo.
 - [ ] **Real check (Emilio):** the FM-1 is named, test notes sound, and `clockSendJitterMsP95` is filled in. Save the real reply bytes as a test file.
 
 ---
