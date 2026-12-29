@@ -114,16 +114,16 @@ fun gestureMidiFor(id: FirmwareId): GestureMidi
 FoMni-1 and Melodee are complete here. The others get their name, key style, play surface, page and button labels, and tips; A10 and A13 add their knobs and special gestures.
 
 **Tests** (facts from the brief, Sections 2 and 4):
-- [ ] `usb_name_wins`: `FoMni FM-1` with `FM-1_8000100` is FoMni-1. An unknown name with `FM-1_8000014` is FM1 Open.
-- [ ] `versions`: `FM-1_8000501` is `0.5.1`; `FM-1_91061` is `1.6.1`.
-- [ ] `same_looking_firmwares_ask`: `Felucca` with `FM-1_900` asks SLOOP, ORBIT or Felucca, and does not ask when one is remembered.
-- [ ] `fomni_chord_is_one_write`: C to Am sends one array, `81 30 00 81 34 00 81 37 00 91 39 64 91 3C 64 91 40 64`.
-- [ ] `fomni_strum_uses_exact_strings`: zones 0, 5 and 15 send Channel 3 notes 53, 62 and 79, each with its note-off 30 ms later.
-- [ ] `fomni_has_no_knob_control`: every `KnobSpec.live` is false, and `Knob` returns false.
-- [ ] `fomni_rhythm`: play is `FA`, stop is `FC`. Check in FoMni's source whether it also needs ticks. If it does, `Rhythm` waits for A7.
-- [ ] `melodee_pads_and_drums`: `Pad(60,100)` is `90 3C 64`; `Drum(SNARE)` is `99 26 64` with a note-off.
-- [ ] `melodee_tips`: `ROUT`, `CLK` and `USB VOLUME` each have a one-line tip.
-- [ ] `every_firmware_is_complete`: 16 white and 11 black key labels, 4 knobs per page, no empty text.
+- [x] `usb_name_wins`: `FoMni FM-1` with `FM-1_8000100` is FoMni-1. An unknown name with `FM-1_8000014` is FM1 Open.
+- [x] `versions`: `FM-1_8000501` is `0.5.1`; `FM-1_91061` is `1.6.1`.
+- [x] `same_looking_firmwares_ask`: `Felucca` with `FM-1_900` asks SLOOP, ORBIT or Felucca, and does not ask when one is remembered.
+- [x] `fomni_chord_is_one_write`: C to Am sends one array, `81 30 00 81 34 00 81 37 00 91 39 64 91 3C 64 91 40 64`.
+- [x] `fomni_strum_uses_exact_strings`: zones 0, 5 and 15 send Channel 3 notes 53, 62 and 79, each with its note-off 30 ms later.
+- [x] `fomni_has_no_knob_control`: every `KnobSpec.live` is false, and `Knob` returns false.
+- [x] `fomni_rhythm`: play is `FA`, stop is `FC`. Check in FoMni's source whether it also needs ticks. If it does, `Rhythm` waits for A7.
+- [x] `melodee_pads_and_drums`: `Pad(60,100)` is `90 3C 64`; `Drum(SNARE)` is `99 26 64` with a note-off.
+- [x] `melodee_tips`: `ROUT`, `CLK` and `USB VOLUME` each have a one-line tip.
+- [x] `every_firmware_is_complete`: 16 white and 11 black key labels, 4 knobs per page, no empty text.
 
 ### A5. The real FM-1 link
 
