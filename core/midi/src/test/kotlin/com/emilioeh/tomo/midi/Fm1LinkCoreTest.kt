@@ -102,6 +102,7 @@ class Fm1LinkCoreTest {
         link.start()
 
         transport.deviceFlow.value = UsbMidiDevice("Felucca")
+        advanceTimeBy(501L)
         runCurrent()
 
         val ask = assertIs<LinkState.AskWhichFirmware>(link.state.value)
@@ -116,6 +117,7 @@ class Fm1LinkCoreTest {
         transport.deviceFlow.value = null
         runCurrent()
         transport.deviceFlow.value = UsbMidiDevice("Felucca")
+        advanceTimeBy(501L)
         runCurrent()
 
         assertEquals(FirmwareId.SLOOP, assertIs<LinkState.Ready>(link.state.value).profile.id)
