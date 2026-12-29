@@ -320,4 +320,133 @@ class Fm1LinkCoreTest {
         assertTrue(active.values.all { it == 0 }, "Expected zero stuck notes, found $active")
         advanceTimeBy(1)
     }
+
+    @Test
+    fun stop_mid_chord_releases_notes() = runTest(UnconfinedTestDispatcher()) {
+        // 1. Melodee: held chord + pending drum note-off are released before stopTransport().
+        val delayedMelodee = mutableListOf<() -> Unit>()
+        var melodeeTransportStopped = false
+        val stoppedAtSend = mutableListOf<Boolean>()
+        lateinit var melodeeTransport: ScriptedTransport
+        melodeeTransport = ScriptedTransport { bytes, _ ->
+            stoppedAtSend += melodeeTransportStopped
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_91061")
+            true
+        }
+        val melodeeLink = Fm1LinkCore(
+            transport = melodeeTransport,
+            settings = InMemorySettingsStore(),
+            stopTransport = { melodeeTransportStopped = true },
+            scheduleAfter = { _, action -> delayedMelodee += action },
+            scope = backgroundScope,
+        )
+        melodeeLink.start()
+        melodeeTransport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+
+        assertTrue(melodeeLink.perform(PlayGesture.PlayChord(Chord(0, ChordQuality.MAJOR), 100)))
+        assertTrue(melodeeLink.perform(PlayGesture.Drum(DrumVoice.KICK, 100)))
+        melodeeTransport.sent.clear()
+        stoppedAtSend.clear()
+
+        melodeeLink.stop()
+
+        assertEquals(1, melodeeTransport.sent.size)
+        assertContentEquals(
+            hex("80 30 00 80 34 00 80 37 00 89 24 00 B0 7B 00 B9 7B 00"),
+            melodeeTransport.sent.single(),
+        )
+        assertEquals(listOf(false), stoppedAtSend)
+        assertTrue(melodeeTransportStopped)
+
+        delayedMelodee.forEach { it() }
+        assertEquals(1, melodeeTransport.sent.size)
+
+        // 2. FoMni-1: releases chord note-offs without CC 123 before stopTransport().
+        var fomniTransportStopped = false
+        val fomniStoppedAtSend = mutableListOf<Boolean>()
+        val fomniTransport = ScriptedTransport { bytes, _ ->
+            fomniStoppedAtSend += fomniTransportStopped
+            when {
+                bytes.contentEquals(IdentityProtocol.shortQuery()) -> replyIdentity("FM-1_800")
+                bytes.contentEquals(IdentityProtocol.fullQuery()) -> replyIdentity("FM-1_8000501")
+            }
+            true
+        }
+        val fomniLink = Fm1LinkCore(
+            transport = fomniTransport,
+            settings = InMemorySettingsStore(),
+            stopTransport = { fomniTransportStopped = true },
+            scheduleAfter = { _, _ -> },
+            scope = backgroundScope,
+        )
+        fomniLink.start()
+        fomniTransport.deviceFlow.value = UsbMidiDevice("FoMni FM-1")
+        runCurrent()
+
+        assertTrue(fomniLink.perform(PlayGesture.PlayChord(Chord(0, ChordQuality.MAJOR), 100)))
+        fomniTransport.sent.clear()
+        fomniStoppedAtSend.clear()
+
+        fomniLink.stop()
+
+        assertEquals(1, fomniTransport.sent.size)
+        assertContentEquals(hex("81 30 00 81 34 00 81 37 00"), fomniTransport.sent.single())
+        assertFalse(fomniTransport.sent.single().contains(123.toByte()))
+        assertEquals(listOf(false), fomniStoppedAtSend)
+        assertTrue(fomniTransportStopped)
+    }
+
+    @Test
+    fun change_firmware_mid_chord_releases_notes() = runTest(UnconfinedTestDispatcher()) {
+        val delayed = mutableListOf<() -> Unit>()
+        val transport = ScriptedTransport { bytes, _ ->
+            if (bytes.contentEquals(IdentityProtocol.shortQuery())) replyIdentity("FM-1_91061")
+            true
+        }
+        val link = Fm1LinkCore(
+            transport = transport,
+            settings = InMemorySettingsStore(),
+            scheduleAfter = { _, action -> delayed += action },
+            scope = backgroundScope,
+        )
+        link.start()
+        transport.deviceFlow.value = UsbMidiDevice("Melodee FM-1")
+        runCurrent()
+
+        // 1. Melodee -> FoMni-1 releases chord + pending snare note-off (plus CC 123).
+        assertTrue(link.perform(PlayGesture.PlayChord(Chord(0, ChordQuality.MAJOR), 100)))
+        assertTrue(link.perform(PlayGesture.Drum(DrumVoice.SNARE, 100)))
+        transport.sent.clear()
+
+        link.chooseFirmware(FirmwareId.FOMNI)
+        runCurrent()
+
+        assertEquals(1, transport.sent.size)
+        assertContentEquals(
+            hex("80 30 00 80 34 00 80 37 00 89 26 00 B0 7B 00 B9 7B 00"),
+            transport.sent.single(),
+        )
+        assertEquals(FirmwareId.FOMNI, assertIs<LinkState.Ready>(link.state.value).profile.id)
+
+        // Old generation delayed drum note-off must not double-send.
+        delayed.forEach { it() }
+        assertEquals(1, transport.sent.size)
+
+        // New FoMni-1 session starts with nothing held.
+        assertTrue(link.perform(PlayGesture.LetGoOfEverything))
+        assertEquals(1, transport.sent.size)
+
+        // 2. FoMni-1 -> Melodee releases FoMni-1 chord note-offs without CC 123.
+        assertTrue(link.perform(PlayGesture.PlayChord(Chord(0, ChordQuality.MAJOR), 100)))
+        transport.sent.clear()
+
+        link.chooseFirmware(FirmwareId.MELODEE)
+        runCurrent()
+
+        assertEquals(1, transport.sent.size)
+        assertContentEquals(hex("81 30 00 81 34 00 81 37 00"), transport.sent.single())
+        assertFalse(transport.sent.single().contains(123.toByte()))
+        assertEquals(FirmwareId.MELODEE, assertIs<LinkState.Ready>(link.state.value).profile.id)
+    }
 }

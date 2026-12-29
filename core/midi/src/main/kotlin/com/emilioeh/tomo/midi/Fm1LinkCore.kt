@@ -155,6 +155,7 @@ class Fm1LinkCore(
 
     override fun stop() {
         val jobs: List<Job?>
+        val shouldNotify: Boolean
         synchronized(stateLock) {
             if (!started) return
             started = false
@@ -162,9 +163,15 @@ class Fm1LinkCore(
             probeJob = null
             usbJob = null
             settingsJob = null
+            activeSession?.let { releaseHeldNotesIfAnyLocked(it) }
+            pendingShort.getAndSet(null)?.cancel()
+            pendingFull.getAndSet(null)?.cancel()
+            shouldNotify = releaseSessionLocked(notifyListener = false)
         }
         jobs.forEach { it?.cancel() }
-        disconnectLocked()
+        if (shouldNotify) {
+            keyListener?.onReleaseAll()
+        }
         transport.sink = null
         stopTransport()
     }
@@ -182,6 +189,7 @@ class Fm1LinkCore(
             }
             version = pendingAskVersion ?: activeSession?.version
             chip = pendingAskChip ?: activeSession?.reportedChip
+            activeSession?.let { releaseHeldNotesIfAnyLocked(it) }
             activateSessionLocked(usbName, id, version, chip)
             latestSettings = latestSettings.copy(
                 firmwareByUsbName = latestSettings.firmwareByUsbName + (usbName to id.name),
@@ -376,6 +384,17 @@ class Fm1LinkCore(
         }
         if (shouldNotify) {
             keyListener?.onReleaseAll()
+        }
+    }
+
+    private fun releaseHeldNotesIfAnyLocked(session: Session) {
+        if (heldNotes.count() == 0) return
+        val releaseBytes = heldNotes.releaseAllBytes(
+            includeAllNotesOffCc = session.profile.id != FirmwareId.FOMNI,
+        )
+        session.gestureMidi.write(PlayGesture.PlayChord(null), NOOP_WRITES)
+        if (releaseBytes.isNotEmpty()) {
+            sendGatedLocked(releaseBytes, clock())
         }
     }
 
