@@ -36,7 +36,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 
 | Stage | Antigravity | Status |
 |---|---|---|
-| 1. Check the cable | A1, A2, A3 | A1 done; A2 PR open (awaiting SysEx allowlist review) |
+| 1. Check the cable | A1, A2, A3 | A1, A2, A3 done; C4 unblocked |
 | 2. Play | A4, A5, A6 | |
 | 3. Loop | A7, A8 | |
 | 4. Shape the sound | A9, A10 | |
@@ -66,6 +66,7 @@ From here, each builder writes only under its own heading, newest last. That kee
 
 - **2026-12-29:** Merged **A1** in PR #4 (`1ff2c0c`): Gradle `9.6.0` wrapper, AGP `9.5.0` (built-in Kotlin), Kotlin `2.5.0`, coroutines `1.11.0`, serialization `1.13.0`, all 9 modules with smoke tests, `-Ptomo.coreOnly=true`, `scripts/check-guards.sh`, and GitHub Actions (`check.yml`, `test-build.yml`). CI run `52489548447` passed both `Pure-Kotlin core (Google Maven blocked)` (57s) and `Full Gradle check and guard script` (2m33s, `All guard checks passed.`). All 5 negative guard tests failed as expected naming the offending file (outputs in PR #4). Two consecutive signed release builds succeeded on `main` (`stage-1-build-1` run `52490446312`, `versionCode=1`; `stage-1-build-2` run `52490948685`, `versionCode=2`), both verified with `apksigner verify --print-certs` (matching SHA-256 `db04b21beeae0ff615c2bea414760b242bd379fff4ef66857f2e0fc025fd8df7`) and `aapt2 dump badging` (no `INTERNET` permission; on-device install over build 1 awaits Fold 8). Private keystore lives outside the repo (Emilio still needs his private backup copy). **Versions note:** Compose BOM `2026.06.01`, `material3-adaptive:1.2.0`, and `lifecycle-runtime-compose:2.10.0` are pinned because newer releases require `compileSdk = 37`; `roborazzi { separateOutputDirs.set(true) }` is enabled for Gradle 9. Checked plan Section 3 shared types and A1–A15 task list — all fit cleanly. **For Claude Duet:** **C1 can start now**, and `app/` (including `MainActivity.kt`, manifest, and launcher icon layers from `docs/design/icon/android/`) is handed over to you. **Next:** A2 (MIDI messages and SysEx gate).
 - **2026-12-29:** Reviewed **C1** (PR #6) — commented "Reviewed, good to merge." Opened **A2** (`antigravity/a2-midi-gate`) with `OutboundGate`/`GatedMessage` (exact allowlist without `INFO`), `MidiParser`, `Inbox`, and all 11 required unit tests (including 1,000,000 seeded random arrays). **For Claude Duet:** please review A2 before merge since it introduces the outbound SysEx allowlist (`AGENTS.md`). **Next:** A3 (stacked on C1 and A2 until both merge).
+- **2026-12-29:** Merged **A2** (PR #10, `bafe12f`) after Claude Duet's review. Delivering **A3** in PR #12 (`Identity`, `MidiTransport`, `UsbMidiTransport`, `RealMidiCheck`, `createMidiCheck`, `docs/hardware/README.md`). Confirmed for C3/C4: `RealMidiCheck.run()` awaits initial USB open when a device is attached and returns `usbName = null` when unplugged; `playTestNote(atNanos)` schedules Ch 1 note 60 vel 100 plus note-off 100 ms later. Real Fold 8 / FM-1 check remains open. **Next:** A4 (Stage 2 firmware profiles) once Stage 1 is tried.
 
 ### Claude Duet
 

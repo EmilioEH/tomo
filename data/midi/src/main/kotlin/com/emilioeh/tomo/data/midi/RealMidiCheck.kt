@@ -25,6 +25,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class RealMidiCheck internal constructor(
     private val transport: MidiTransport,
     private val ensureStarted: () -> Unit = {},
+    private val ensureStartedAsync: suspend () -> Unit = { ensureStarted() },
     private val portOpenMsProvider: () -> Long? = { null },
     private val gate: OutboundGate = OutboundGate(),
     private val clock: () -> Long = System::nanoTime,
@@ -44,7 +45,7 @@ class RealMidiCheck internal constructor(
     }
 
     override suspend fun run(): MidiCheckReport {
-        ensureStarted()
+        ensureStartedAsync()
         val device = transport.connected.value
             ?: return MidiCheckReport(
                 usbName = null,

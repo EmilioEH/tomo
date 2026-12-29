@@ -19,6 +19,8 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * USB-C MIDI transport backed strictly by Android's `MidiManager` byte-stream API
@@ -112,10 +114,25 @@ class UsbMidiTransport(context: Context) : MidiTransport {
 
         manager.registerDeviceCallback(
             MidiManager.TRANSPORT_MIDI_BYTE_STREAM,
-            { command -> postWorker(command) },
+            { command -> postWorker { command.run() } },
             deviceCallback,
         )
         postWorker { scanExistingDevices() }
+    }
+
+    fun hasAttachedUsbMidiDevice(): Boolean {
+        val manager = midiManager ?: return false
+        return manager.getDevicesForTransport(MidiManager.TRANSPORT_MIDI_BYTE_STREAM)
+            .any { it.type == MidiDeviceInfo.TYPE_USB && it.inputPortCount > 0 && it.outputPortCount > 0 }
+    }
+
+    suspend fun startAndAwaitInitialConnection(timeoutMs: Long = 2000L) {
+        start()
+        if (connected.value != null) return
+        if (!hasAttachedUsbMidiDevice()) return
+        withTimeoutOrNull(timeoutMs) {
+            connected.first { it != null }
+        }
     }
 
     fun stop() {
