@@ -1,6 +1,6 @@
 # M-VAVE FM-1 Technical Reference Brief
 
-Verified against primary-source firmware repositories, `ekim-pl/android-fm1-flasher`, `joakimeriksson/fm1-emu`, and Android 14+ platform documentation (December 2026). This document is the authoritative protocol reference for Tomo's `:core:midi` and `:core:profiles` modules.
+Verified against primary-source firmware repositories, `ekim-pl/android-fm1-flasher`, `joakimeriksson/fm1-emu`, and Android 14+ platform documentation (December 2026). This document is the authoritative protocol reference for Tomo's `:core:midi` and `:core:profiles` modules. Identity, key, clock, and flash-chip details were rechecked against firmware source on 2026-12-29 ([review](../reviews/2026-12-29-claude-duet-spec-review.md)); nothing here has been run on Tomo's own FM-1 yet.
 
 ---
 
@@ -25,29 +25,42 @@ Verified against primary-source firmware repositories, `ekim-pl/android-fm1-flas
 
 Patterned on `ekim-pl/android-fm1-flasher`'s `Protocol.kt` and `hugelton/Felucca` issue #320:
 
-- **Query frame (host → device):**
+- **Query frames (host → device):**
   ```text
-  F0 00 32 45 00 00 00 40 7F F7
+  Short: F0 00 32 45 00 00 00 40 7F F7
+  Full:  F0 00 32 45 08 00 00 40 00 7E 01 F7
   ```
-  *(M-VAVE `00 32` SysEx envelope using 7-bit `pack7`/`unpack7` encoding.)*
+  *(M-VAVE SysEx envelope using 7-bit `pack7`/`unpack7` encoding. The full query is the same command with the one-byte body `01`.)*
+  - Firmwares on the current shared base (FoMni-1, LOOM-8, Felucca) answer the **short** query with the name plus the first three digits only, and the **full** query with everything. FoMni-1 0.5.1: `FM-1_800`, then `FM-1_8000501`.
+  - Send the full query when the short answer is a name plus three digits. Stock firmware, Melodee 1.6.1, and older builds do not answer it, so allow for silence.
 - **Reply payload (`ota_reply_identity()`, `cmd 0x11`):**
   Unpacks to a **27-byte payload**:
-  - **Bytes `0..23`:** Null-terminated ASCII firmware identity string (readers stop at first `0x00`).
-  - **Bytes `24..26`:** 3-byte big-endian SPI NOR flash JEDEC ID read at boot (`0x000000` if unreported by older firmware):
+  - **Bytes `0..23`:** ASCII firmware identity, ended by the first `0x00`. *(Older stock firmware puts a second, encoded identity field in bytes `8..26`; `android-fm1-flasher`'s `Protocol.kt` shows how to read it.)*
+  - **Bytes `24..26`:** reserved for the flash chip's JEDEC ID, but **no firmware we checked fills them in**. FoMni-1 0.5.1, Melodee 1.6.1, and the current SLOOP, ORBIT, JAN3000, LOOM-8, and Felucca sources all send zeros. LOOM-8 leaves them empty on purpose, because some installers reject the reply otherwise. Stock and FM1 Open are unconfirmed.
     - `0xB36014` → **UCUN UC25HQ80** (1 MiB — newer units sold since autumn 2026, including Emilio's unit)
     - `0x856014` → **Puya P25Q80** (1 MiB — earlier units)
-- **Known Firmware Identities & Disambiguation:**
-  - `FM-1_015` → Stock V15
-  - `FM-1_016` → Stock V16
-  - `FM-1_800` / `FM-1_8XXYYZZ` → FoMni-1 (release X.Y.Z uses `8XXYYZZ` scheme)
-  - `FM-1_91061` → Melodee 1.6.1
-  - `FM-1_953` → JAN3000 (`v0.3-alpha`+)
-  - `FM-1_900` → Shared identity for **Felucca / SLOOP / ORBIT** family — disambiguate using the USB device product name (e.g., `"ORBIT FM-1"`, `"Melodee FM-1"`, `"Felucca"`, `"FM-1"`) plus a manual switcher in Tomo. *(Older pre-2.8.5 SLOOP on UC25HQ80 won't report bytes `24..26` and exhibits RAM-only saves; show an informational note when ambiguous.)*
-  - `FM1_OFFICIAL_OPEN` / `FM-1_80000xx` / `FM1_COMMUNITY_<n>` → M-VAVE FM1 Open
+    - Anything else, zeros included → **chip not reported**. Never show it as a warning.
+- **Known Firmware Identities & USB Names.** Check the USB product name first, then the identity:
+
+  | Firmware | USB product name | Identity |
+  |---|---|---|
+  | FoMni-1 | `FoMni FM-1` | `FM-1_800` (short), `FM-1_8XXYYZZ` for release X.Y.Z (full) |
+  | Melodee 1.6.1 | `Melodee FM-1` | `FM-1_91061` |
+  | LOOM-8 | `LOOM-8 FM-1` | `FM-1_10XXYYZZ`; dev builds `FM-1_1000` |
+  | LOOM-8 SD (memory-card build) | `LOOM-8 SD FM-1` | `FM-1_16XXYYZZ` |
+  | JAN3000 (`v0.3-alpha`+) | `Felucca` | `FM-1_953` |
+  | SLOOP, ORBIT, Felucca | `Felucca` | `FM-1_900` for all three *(newer Felucca releases: `FM-1_91X`)* |
+  | FM1 Open | unconfirmed | `FM1_OFFICIAL_OPEN`, `FM1_COMMUNITY_<n>`, or `FM-1_80000xx` (for example `FM-1_8000014`) |
+  | Stock V15 / V16 | unconfirmed | `FM-1_015` / `FM-1_016` |
+
+  - **`FM-1_80000xx` overlaps FoMni-1's `8XXYYZZ` pattern.** Test for FM1 Open first; FoMni-1's first release was already `FM-1_8000100`.
+  - **SLOOP and ORBIT cannot be told apart by name or identity.** `ORBIT FM-1` is only its Bluetooth name. They do answer the read-only editor `INFO` request `F0 7D 46 4C 01 F7` with a version string, such as `FELUCCA SLOOP 2.8.5` or `FELUCCA ORBIT 1.0.0`. Tomo uses it only if that allowlist entry is accepted (design spec, Section 3); otherwise it asks and remembers.
+  - SLOOP before 2.8.5 saves to RAM only on UC25HQ80. Show an informational note when the version is unknown.
 - **Blocked OTA / UBOOT Prefixes (NEVER emit from Tomo):**
   - `F0 22 24 35 7F F7` (enter firmware update / OTA mode)
   - `F0 22 24 35 7D F7` (enter ROM UBOOT mode)
-  - Block the entire `F0 22 24 35 ... F7` prefix in `:core:midi`'s outbound SysEx filter.
+  - Melodee, SLOOP, ORBIT, and JAN3000 also take editor commands under `F0 7D 46 4C`, some of which erase samples or presets.
+  - So `:core:midi` uses an **allowlist**, not a blocklist: only the exact messages listed in the design spec, Section 3, may go out. Firmware skips realtime bytes inside a SysEx and still acts on it, so the filter must too.
 
 ---
 
@@ -73,12 +86,13 @@ Shared byte-for-byte between **FoMni-1** and **LOOM-8** (from `fm1-base/device/a
 
 ### 4.1 FoMni-1 (`0.5.1`, `charlesvestal/fm1-fomni`)
 - **MIDI IN (USB & TRS):**
-  - **Ch 1 (`0x90`, vel > 0):** Plucks the nearest string (`0..15`) to the incoming note.
-  - **Ch 2 (`0x91`/`0x81`):** Polyphonic chord detection (`kb_held` bitset) — send triad/7th voicing notes on Ch 2 to select any major, minor, 7th, or m7 chord (note: `ENV`/`LFO` chord modifiers are **not** exposed directly as Ch 3 buttons outside the black key map, so sending Ch 2 chord voicings handles arbitrary chord qualities cleanly).
-  - **Ch 3 (`0x92`/`0x82`):** Notes **`53..79` (`F3..G5`, `k = note - 53`)** emulate all **27 physical keys** — white keys strum strings `0..15`; black keys press chord buttons `F, C, G, Dm, Am, Em, G7, E7, D7, Bb, A7`.
+  - **Ch 1 (`0x90`, vel > 0):** Plucks the string (`0..15`) nearest to the incoming note, then sends out *that string's* note, which can differ from the one received.
+  - **Ch 2 (`0x91`/`0x81`):** Polyphonic chord detection (`kb_held` bitset) — send triad/7th voicing notes on Ch 2 to select any major, minor, 7th, or m7 chord (note: `ENV`/`LFO` chord modifiers are **not** exposed directly as Ch 3 buttons outside the black key map, so sending Ch 2 chord voicings handles arbitrary chord qualities cleanly). Send a chord change as one write, old notes off then new notes on, or a wrong chord can sound briefly. FoMni-1 sends the chord back on Ch 2 in its own voicing.
+  - **Ch 3 (`0x92`/`0x82`):** Notes **`53..79` (`F3..G5`, `k = note - 53`)** emulate all **27 physical keys** — white keys strum strings `0..15`; black keys press chord buttons `F, C, G, Dm, Am, Em, G7, E7, D7, Bb, A7` (the default set). Each white key maps to exactly one string. A key must get its note-off before it can play again.
   - **Realtime:** Clock `0xF8`, Start `0xFA` (clears Sync Start arm), Continue `0xFB`, Stop `0xFC`.
   - **NO CC or Program Change input.**
-- **MIDI OUT (USB):**
+- **The keys are not a piano:** the 16 white keys strum the current chord (Ch 1 out) and the 11 black keys pick chords (Ch 2 out). They cannot play a sample chromatically.
+- **MIDI OUT (USB):** on by default; the `GLO` page's `MIDI out` can turn it off.
   - Ch 1 strings, Ch 2 chord, Ch 3 bass, Ch 10 drums (`36` kick, `38` snare, `42` closed hat, `51` ride, `75` claves) + Clock/Start/Stop when running internal tempo.
 - **USB Audio (UAC1):**
   - Capture-only stereo **44.1 kHz fixed, 16-bit**.
@@ -103,7 +117,9 @@ Shared byte-for-byte between **FoMni-1** and **LOOM-8** (from `fm1-base/device/a
   - Profile 2: `[74, 71, 76, 77, 93, 18, 19, 16]`
 - **MIDI-Learn:** 16 slots, **RAM-only (lost on power-off)**. Excludes `0, 1, 6, 11, 32, 38, 64, 96–101, 120–127`.
 - **MIDI OUT:** Notes, Clock, Start/Stop, **Song Position Pointer + Continue** (USB & BLE).
-- **USB Audio (UAC1):** **Full duplex**, **44.1 kHz fixed**, 16/24-bit stereo playback (FU5 master mute/vol) + stereo or 4-ch capture (pre-MASTER).
+- **Clock:** `GLO > GLOBAL > CLK` defaults to `INT`, where Melodee sends MIDI clock **even while stopped**, so ticks alone do not mean "playing". It follows incoming clock only with `CLK` on `USB`. Its release notes say clock out was not yet tried with real gear.
+- **Channel routing:** `GLO > SYSTEM > ROUT` on `CH1-4` sends Ch 1–4 to tracks 1–4; on `SEL` every channel goes to the selected track.
+- **USB Audio (UAC1):** **Full duplex**, **44.1 kHz fixed**, 16/24-bit stereo playback (FU5 master mute/vol) + stereo or 4-ch capture (pre-MASTER; 4 channels when `USB INPUT` is `4 TRACKS`). Playback level is the HOME-held menu's `USB VOLUME` (default 50%), not `MASTER`. Its audio clock is not locked to USB.
 - **BLE MIDI (deferred to v2):** `Melodee XXXX`, LE Legacy Pairing, 27-octet PDU, no SysEx.
 - **UC25HQ80 (`0xB36014`):** Supported (verified by `tests/flash_id_test.c`).
 
@@ -112,7 +128,8 @@ Shared byte-for-byte between **FoMni-1** and **LOOM-8** (from `fm1-base/device/a
   - `5` Glide, `7` Level (drum ch: DRUMS LVL), `10` Pan, `11` Expression (SLOOP 2.7.1+), `64` Sustain, `71` Res/Q, `72` Release, `73` Attack, `74` Cutoff/Brightness (or Track Filter where no engine cutoff), `75` Decay, `91` Reverb send, `93` Chorus send, `94` Delay send, `121` Reset All.
   - Bank Select `CC 0` + Program Change (`0`-based) loads presets/kits.
   - 16 persistent MIDI-learn slots (SLOOP/ORBIT; excludes `0, 1, 6, 11, 32, 38, 64, 96–101, 120–127`).
-- **USB Audio (UAC1):** Capture-only stereo **44.1 or 48 kHz** (built-in 48 kHz resampler in SLOOP/ORBIT).
+- **USB Audio (UAC1):** Capture-only stereo **44.1 or 48 kHz** (built-in 48 kHz resampler in SLOOP/ORBIT). Their source notes put the FM-1's audio clock near 44,117.6 Hz, about 400 ppm fast; FoMni-1's notes record one measured at about 44,145 Hz. Tomo's resampler must adapt to this.
+- **Clock out (off by default):** SLOOP (`GLO > MIDI 3 > CLOCK = OUT`) sends clock while stopped too, like Melodee. ORBIT uses `GLO > SYSTEM > SYNC = OUT`.
 - **Notes:**
   - SLOOP `< 2.8.5` is RAM-only on UC25HQ80; `2.8.5+` supported.
   - ORBIT `1.0.1B` (`orbit-ble.fwsc`) drops 171 KB melodic built-in samples for BLE radio stack.
@@ -162,7 +179,13 @@ Shared byte-for-byte between **FoMni-1** and **LOOM-8** (from `fm1-base/device/a
 
 ## 5. Android 14+ Platform Notes
 
+The Fold 8 ships with Android 17, so test there as well as on 14.
+
 - **USB MIDI:** `MidiManager.getDevicesForTransport(TRANSPORT_MIDI_BYTE_STREAM)` filtered to `TYPE_USB` + `DeviceCallback` avoids Android 11+ `UsbManager` "always allow" prompt failures on composite audio-capture USB devices.
-- **USB Audio routing:** Call `AudioRecord.setPreferredDevice(TYPE_USB_DEVICE)` and explicitly pin `AudioTrack.setPreferredDevice(TYPE_BUILTIN_SPEAKER)` by default so plugging in duplex FM-1 firmwares never silently hijacks phone speakers.
-- **Internal Playback Capture:** `MediaProjectionManager.createScreenCaptureIntent()` → start foreground service with `FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION` **before** calling `getMediaProjection()` → `AudioPlaybackCaptureConfiguration` (`USAGE_MEDIA`). Single-use token per capture session; DRM apps (`allowAudioPlaybackCapture="false"`) return silent zero buffers.
+- **USB Audio routing:** Pass `setPreferredDevice()` the `AudioDeviceInfo` whose type is `TYPE_USB_DEVICE` (record) or `TYPE_BUILTIN_SPEAKER` (play), so duplex FM-1 firmwares do not take over the phone's speaker. It is a request, not a guarantee: check `getRoutedDevice()` and listen for routing changes.
+- **Background audio (Android 17):** Every app needs a visible activity or a running foreground service to play audio, so start `TomoForegroundService` while Tomo is on screen ([source](https://developer.android.com/about/versions/17/changes/bg-audio)).
+- **Internal Playback Capture:** `MediaProjectionManager.createScreenCaptureIntent()` → start foreground service with `FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION` **before** calling `getMediaProjection()` → `AudioPlaybackCaptureConfiguration` (`USAGE_MEDIA`, `USAGE_GAME`). Single-use token per capture session.
+  - Only media, game, and unknown usage can be captured, and any app can opt out (`allowAudioPlaybackCapture="false"`). Both give silence ([source](https://developer.android.com/reference/android/media/AudioPlaybackCaptureConfiguration)).
+  - Tomo's own sound is captured too unless you call `excludeUid(Process.myUid())`. Combining that with `addMatchingUid()` throws.
+  - On Android 15 QPR1 and later the system stops projection when the screen locks and calls `onStop()` ([source](https://developer.android.com/media/grow/media-projection)).
 - **BLE MIDI (v2 reference):** Minimum 7.5 ms connection interval (typically 11–30+ ms jitter on One UI + JieLi 27-octet PDU), `BLUETOOTH_SCAN`/`CONNECT`, `MidiManager.openBluetoothDevice()`, service UUID `03B80E5A-EDE8-4B33-A751-6CE34EC70000`.

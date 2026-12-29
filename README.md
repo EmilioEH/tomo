@@ -1,6 +1,6 @@
 # Tomo
 
-> **Status:** Design spec ready for approval (pre-scaffold — no Android/Gradle code yet).
+> **Status:** Design spec updated after review, ready for Emilio's approval (pre-scaffold — no Android/Gradle code yet).
 
 **Tomo** (Japanese for "companion" / "friend") is a 100% offline, live Android playing companion for the **M-VAVE FM-1** pocket synthesizer on the **Samsung Galaxy Z Fold 8**.
 
@@ -13,8 +13,8 @@ It is designed for someone with limited synth/keyboard experience and to be joyf
   - **Instant Tap-to-Play:** Big, mistake-proof chord pads, FoMni harp strum ribbon, scale/drum pads, and LOOM-8 throws.
   - **4-Track Bar-Locked Loop Deck (Option B):** 2/4/8/16-bar beat-synced cassette pads with metronome, bar-locked punch-in (`WAIT → REC → PLAY`), overdub + 1-level undo, warmth, and hold-to-brake Tape Stop.
   - **Phone FX Rack:** Shared stereo post-loop effects (Filter, Tape Character/Warmth, Compressor, Tempo Delay, Reverb, `-1 dBFS` limiter).
-  - **Built-in Phone Sampler:** Capture from Fold mic, local audio files, or capturable Android app playback, trim, and play from pads or chromatically from the FM-1's keys inside Tomo.
-- **Fold-first UX:** Dedicated layouts for **Unfolded**, **90° Tabletop**, and **Cover Screen**, plus 1-tap **Kid Lock**.
+  - **Built-in Phone Sampler:** Capture from Fold mic, local audio files, or capturable Android app playback, trim, and play inside Tomo from pads, on-screen keys, or the FM-1's keys (chromatic on keyboard firmwares, "Strum your sample" on FoMni-1).
+- **Fold-first UX:** Dedicated layouts for **Unfolded** and **Cover Screen**, plus 1-tap **Kid Lock**.
 
 ## Repository Guide
 
@@ -23,4 +23,5 @@ It is designed for someone with limited synth/keyboard experience and to be joyf
 - [`docs/COLLAB_STATUS.md`](docs/COLLAB_STATUS.md) — Live coordination status, open questions, and handoff log
 - [`docs/specs/2026-12-29-tomo-design.md`](docs/specs/2026-12-29-tomo-design.md) — Full v1 Design Specification
 - [`docs/research/fm1-technical-brief.md`](docs/research/fm1-technical-brief.md) — Verified M-VAVE FM-1 firmware MIDI, SysEx, USB audio, and UC25HQ80 flash reference
-- [`docs/mockups/`](docs/mockups/) — Interactive Galaxy Z Fold 8 HTML mockups ([tape modes](docs/mockups/tomo_tape_modes.html), [controls comparison](docs/mockups/tomo_controls_modes.html))
+- [`docs/reviews/`](docs/reviews/2026-12-29-claude-duet-spec-review.md) — Claude Duet's spec review, with sources
+- [`docs/mockups/`](docs/mockups/) — Interactive Galaxy Z Fold 8 HTML mockups ([tape modes](docs/mockups/tomo_tape_modes.html), [controls comparison](docs/mockups/tomo_controls_modes.html)). Their 90° Tabletop view is retired.
