@@ -164,12 +164,12 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 **Decisions:** a tick is due at `barOneNanos + k * 60e9 / (bpm * 24)`. Send up to 50 ms ahead with timestamps. If a new `BeatClock` moves the next tick by less than 5 ms, slide over one beat; if more, jump.
 
 **Tests** (fake time, 120 BPM):
-- [ ] `ticks_are_even`: 20.833 ms apart, and 48,000 ticks later the error is under 1 microsecond.
-- [ ] `start_lands_on_bar_one`: `FA` goes out just before the `F8` at `barOneNanos`. If that is in the past, both wait for the next bar line.
-- [ ] `stop_sends_FC_and_ends_ticks`, `null_stops_and_sends_FC`.
-- [ ] `tempo_change_keeps_beat`: 120 to 130 BPM gives no double or missing tick.
-- [ ] `plug_in_while_playing_joins_on_the_next_bar`.
-- [ ] `incoming_clock_ignored_while_leading`.
+- [x] `ticks_are_even`: 20.833 ms apart, and 48,000 ticks later the error is under 1 microsecond.
+- [x] `start_lands_on_bar_one`: `FA` goes out just before the `F8` at `barOneNanos`. If that is in the past, both wait for the next bar line.
+- [x] `stop_sends_FC_and_ends_ticks`, `null_stops_and_sends_FC`.
+- [x] `tempo_change_keeps_beat`: 120 to 130 BPM gives no double or missing tick.
+- [x] `plug_in_while_playing_joins_on_the_next_bar`.
+- [x] `incoming_clock_ignored_while_leading`.
 - [ ] **Real check (Emilio):** FoMni-1's rhythm, or Melodee with `CLK` on `USB`, stays with Tomo's metronome for 5 minutes.
 
 ### A8. Saving jams
@@ -179,14 +179,14 @@ FoMni-1 and Melodee are complete here. The others get their name, key style, pla
 **Decisions:** `filesDir/sessions/<id>/session.json` plus 16-bit WAVs. Write to a temporary folder beside it, then swap; at start, finish or undo a half-done swap. Read and write in blocks, never a whole track on the heap. `load` returns direct buffers. The ID `last-jam` is reserved: `load` finds it, and `sessions` leaves it out.
 
 **Tests** (with `TonePcmSource`):
-- [ ] `save_then_load_is_identical`: 4 tracks and 8 samples, every sample value equal.
-- [ ] `killed_at_any_step_keeps_old_or_new`: stop after each file step. The next start loads a whole jam, never a mix.
-- [ ] `disk_full_keeps_old_jam` and fails with a plain message.
-- [ ] `newer_schema_is_refused_not_damaged`: `schemaVersion = 2` fails, and the file is unchanged.
-- [ ] `missing_or_short_wav_loads_the_rest` and names what is missing.
-- [ ] `ids_cannot_leave_the_folder`: `../x` is refused.
-- [ ] `last_jam_is_hidden_from_the_list`.
-- [ ] `four_64_second_tracks_save_under_32_MB_of_heap`.
+- [x] `save_then_load_is_identical`: 4 tracks and 8 samples, every sample value equal.
+- [x] `killed_at_any_step_keeps_old_or_new`: stop after each file step. The next start loads a whole jam, never a mix.
+- [x] `disk_full_keeps_old_jam` and fails with a plain message.
+- [x] `newer_schema_is_refused_not_damaged`: `schemaVersion = 2` fails, and the file is unchanged.
+- [x] `missing_or_short_wav_loads_the_rest` and names what is missing.
+- [x] `ids_cannot_leave_the_folder`: `../x` is refused.
+- [x] `last_jam_is_hidden_from_the_list`.
+- [x] `four_64_second_tracks_save_under_32_MB_of_heap`.
 
 ---
 

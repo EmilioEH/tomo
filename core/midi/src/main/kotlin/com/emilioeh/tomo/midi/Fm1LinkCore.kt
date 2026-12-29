@@ -24,8 +24,10 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -43,6 +45,8 @@ class Fm1LinkCore(
     private val shortTimeoutMs: Long = 1000L,
     private val fullTimeoutMs: Long = 500L,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val clockPollIntervalMs: Long = 10L,
+    private val onIncomingClockMessage: ((status: Int, data1: Int, data2: Int, nanos: Long) -> Unit)? = null,
 ) : Fm1Link {
 
     private class Session(
@@ -57,6 +61,7 @@ class Fm1LinkCore(
     private val stateLock = Any()
     private val echoFilter = EchoFilter()
     private val heldNotes = HeldNotes()
+    private val clockSender = ClockSender(gate) { msg, atNanos -> transport.send(msg, atNanos) }
 
     private val _state = MutableStateFlow<LinkState>(LinkState.Unplugged)
     override val state: StateFlow<LinkState> = _state
@@ -89,9 +94,19 @@ class Fm1LinkCore(
     private var settingsJob: Job? = null
     private var usbJob: Job? = null
     private var probeJob: Job? = null
+    private var clockJob: Job? = null
 
     private val midiSink = object : MidiSink {
         override fun onShort(status: Int, data1: Int, data2: Int, nanos: Long) {
+            if (status == 0xF8 || status == 0xFA || status == 0xFB || status == 0xFC || status == 0xF2) {
+                val forward = synchronized(stateLock) {
+                    activeSession != null && !clockSender.isLeading
+                }
+                if (forward) {
+                    onIncomingClockMessage?.invoke(status, data1, data2, nanos)
+                }
+                return
+            }
             if (status !in 0x80..0xEF) return
             val accepted = synchronized(stateLock) {
                 if (activeSession == null) return@synchronized false
@@ -155,16 +170,25 @@ class Fm1LinkCore(
 
     override fun stop() {
         val jobs: List<Job?>
+        val shouldNotify: Boolean
         synchronized(stateLock) {
             if (!started) return
             started = false
-            jobs = listOf(probeJob, usbJob, settingsJob)
+            jobs = listOf(probeJob, usbJob, settingsJob, clockJob)
             probeJob = null
             usbJob = null
             settingsJob = null
+            clockJob = null
+            activeSession?.let { releaseHeldNotesIfAnyLocked(it) }
+            clockSender.stopOnDevice()
+            pendingShort.getAndSet(null)?.cancel()
+            pendingFull.getAndSet(null)?.cancel()
+            shouldNotify = releaseSessionLocked(notifyListener = false)
         }
         jobs.forEach { it?.cancel() }
-        disconnectLocked()
+        if (shouldNotify) {
+            keyListener?.onReleaseAll()
+        }
         transport.sink = null
         stopTransport()
     }
@@ -182,6 +206,7 @@ class Fm1LinkCore(
             }
             version = pendingAskVersion ?: activeSession?.version
             chip = pendingAskChip ?: activeSession?.reportedChip
+            activeSession?.let { releaseHeldNotesIfAnyLocked(it) }
             activateSessionLocked(usbName, id, version, chip)
             latestSettings = latestSettings.copy(
                 firmwareByUsbName = latestSettings.firmwareByUsbName + (usbName to id.name),
@@ -231,7 +256,33 @@ class Fm1LinkCore(
     }
 
     override fun driveClock(clock: BeatClock?) {
-        drivenClock = clock
+        synchronized(stateLock) {
+            drivenClock = clock
+            if (clock != null) {
+                _externalClock.value = null
+            }
+            clockSender.setClock(clock, this.clock())
+            syncClockPumpLocked()
+        }
+    }
+
+    private fun syncClockPumpLocked() {
+        if (started && activeSession != null && clockSender.isRunning) {
+            if (clockJob?.isActive != true) {
+                clockJob = scope.launch {
+                    while (isActive) {
+                        delay(clockPollIntervalMs)
+                        synchronized(stateLock) {
+                            if (!started || activeSession == null || !clockSender.isRunning) return@launch
+                            clockSender.advance(this@Fm1LinkCore.clock())
+                        }
+                    }
+                }
+            }
+        } else {
+            clockJob?.cancel()
+            clockJob = null
+        }
     }
 
     private fun beginConnecting(usbName: String) {
@@ -324,6 +375,7 @@ class Fm1LinkCore(
         version: String?,
         reportedChip: Int?,
     ) {
+        val wasAlreadyReady = activeSession != null
         val profile = Profiles.of(firmwareId)
         val gen = ++generationCounter
         heldNotes.clear()
@@ -349,6 +401,10 @@ class Fm1LinkCore(
             chip = chipName,
             chipSource = chipSource,
         )
+        if (!wasAlreadyReady) {
+            clockSender.onConnected(clock())
+        }
+        syncClockPumpLocked()
     }
 
     private fun resolveChipBadge(reportedChip: Int?, savedChip: String): Pair<String, ChipSource> =
@@ -379,6 +435,17 @@ class Fm1LinkCore(
         }
     }
 
+    private fun releaseHeldNotesIfAnyLocked(session: Session) {
+        if (heldNotes.count() == 0) return
+        val releaseBytes = heldNotes.releaseAllBytes(
+            includeAllNotesOffCc = session.profile.id != FirmwareId.FOMNI,
+        )
+        session.gestureMidi.write(PlayGesture.PlayChord(null), NOOP_WRITES)
+        if (releaseBytes.isNotEmpty()) {
+            sendGatedLocked(releaseBytes, clock())
+        }
+    }
+
     private fun releaseSessionLocked(notifyListener: Boolean): Boolean {
         val wasActive = _state.value != LinkState.Unplugged
         activeSession = null
@@ -386,6 +453,9 @@ class Fm1LinkCore(
         pendingAskVersion = null
         pendingAskChip = null
         ++generationCounter
+        clockJob?.cancel()
+        clockJob = null
+        clockSender.onDisconnected()
         heldNotes.clear()
         echoFilter.reset()
         echoFilter.fomniMode = false
