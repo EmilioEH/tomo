@@ -89,6 +89,7 @@ class ClickFinderTest {
 
             assertEquals(18, delay.heard)
             assertEquals(20, delay.sent)
+            assertEquals(listOf(1, 2), delay.missed)
             assertEquals(truth + 0.2, delay.medianMs, 0.2)
             assertTrue(delay.spreadMs < 1.0)
         }

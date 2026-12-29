@@ -50,4 +50,17 @@ class RoutePolicyTest {
         clock.onStamp(96_000, 9_000_000_000)
         assertEquals(9_000_000_000, clock.nanosOf(96_000))
     }
+
+    @Test
+    fun frame_clock_follows_lost_sound_but_not_one_odd_stamp() {
+        val clock = FrameClock(48_000)
+        fun stamp(second: Int, lateMs: Int) = clock.onStamp(second * 48_000L, (second * 1_000L + lateMs) * 1_000_000)
+        stamp(1, 0)
+        stamp(2, 10)
+        stamp(3, 0)
+        assertTrue(clock.nanosOf(4 * 48_000L) in 3_999_000_000..4_002_000_000)
+
+        for (second in 4..6) stamp(second, 10)
+        assertEquals(7_010_000_000, clock.nanosOf(7 * 48_000L), "10 ms are gone for good")
+    }
 }
