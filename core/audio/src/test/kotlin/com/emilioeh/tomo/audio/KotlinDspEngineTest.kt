@@ -206,7 +206,8 @@ class KotlinDspEngineTest {
         else -> if (random.nextInt(20) == 0) LetGoOfEverything else Pad(Int.MAX_VALUE, Int.MIN_VALUE)
     }
 
-    private fun randomCommand(random: Random): EngineCommand = when (random.nextInt(8)) {
+    private fun randomCommand(random: Random): EngineCommand = when (random.nextInt(9)) {
+        8 -> SetSound(SoundCharacter.entries.random(random))
         0, 1 -> SetTempo(listOf(Double.NaN, Double.POSITIVE_INFINITY, -5.0, random.nextDouble(20.0, 300.0)).random(random))
         2, 3 -> SetRunning(random.nextInt(4) > 0)
         4, 5 -> SetMetronome(random.nextInt(4) > 0)

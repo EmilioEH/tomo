@@ -12,9 +12,7 @@ internal const val SAMPLE_RATE = 48_000
 internal const val PIECE = 256
 
 /** The engine in plain Kotlin. Messages take effect at the start of the next block. */
-class KotlinDspEngine internal constructor(character: SoundCharacter) : TomoAudioEngine {
-    constructor() : this(SoundCharacter.WARM_KEYS)
-
+class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoAudioEngine {
     override val fm1Input: PcmInput = NoInputYet
     override val captureInput: PcmInput = NoInputYet
 
@@ -24,7 +22,7 @@ class KotlinDspEngine internal constructor(character: SoundCharacter) : TomoAudi
     private val transport = Transport()
     private val metronome = Metronome()
     private var metronomeOn = false
-    private val synth = PreviewSynth(character)
+    private val synth = PreviewSynth(sound)
     private val drums = DrumVoices()
     private var audible = true
     private val limiter = Limiter()
@@ -98,6 +96,7 @@ class KotlinDspEngine internal constructor(character: SoundCharacter) : TomoAudi
                         drums.stop(HAND_OVER_FRAMES)
                     }
                 }
+                is SetSound -> synth.sound = command.sound
                 is Perform -> play(command.gesture)
             }
         }
@@ -125,6 +124,7 @@ class KotlinDspEngine internal constructor(character: SoundCharacter) : TomoAudi
     @Volatile private var seenBpm = transport.bpm
     @Volatile private var seenBarOne = 0L
     @Volatile private var seenMetronome = false
+    @Volatile private var seenSound = sound
     @Volatile private var seenBeat = -1
     @Volatile private var seenLeft = 0f
     @Volatile private var seenRight = 0f
@@ -135,6 +135,7 @@ class KotlinDspEngine internal constructor(character: SoundCharacter) : TomoAudi
         seenBpm = transport.bpm
         seenBarOne = barOneNanos
         seenMetronome = metronomeOn
+        seenSound = synth.sound
         seenBeat = transport.beat
         seenLeft = levelLeft
         seenRight = levelRight
@@ -146,7 +147,7 @@ class KotlinDspEngine internal constructor(character: SoundCharacter) : TomoAudi
             while (true) {
                 val before = version.get()
                 val copy = EngineSnapshot(
-                    BeatClock(seenRunning, seenBpm, seenBarOne), seenMetronome, seenBeat, seenLeft, seenRight, limiter.delayFrames,
+                    BeatClock(seenRunning, seenBpm, seenBarOne), seenMetronome, seenSound, seenBeat, seenLeft, seenRight, limiter.delayFrames,
                 )
                 if (before and 1 == 0 && version.get() == before) return copy
                 Thread.onSpinWait()

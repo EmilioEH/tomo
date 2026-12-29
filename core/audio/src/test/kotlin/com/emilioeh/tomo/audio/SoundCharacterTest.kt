@@ -2,10 +2,12 @@ package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
+import com.emilioeh.tomo.contracts.PlayGesture.Pad
 import com.emilioeh.tomo.contracts.PlayGesture.PlayChord
 import com.emilioeh.tomo.contracts.PlayGesture.Strum
 import kotlin.math.roundToInt
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -53,5 +55,72 @@ class SoundCharacterTest {
     fun the_organ_sounds_as_long_as_it_is_held() {
         val sound = Script().play(0, PlayChord(c)).with(SoundCharacter.SOFT_ORGAN, seconds(10.0)).mono
         assertEquals(sound.rmsDb(seconds(1.0), seconds(4.0)), sound.rmsDb(seconds(7.0), seconds(10.0)), 1.0)
+    }
+
+    // --- Switching ---
+
+    @Test
+    fun it_starts_as_a_soft_piano_and_says_what_is_chosen() {
+        val engine = KotlinDspEngine()
+        assertEquals(SoundCharacter.SOFT_PIANO, engine.snapshot.sound)
+        val out = FloatArray(256)
+        for (sound in SoundCharacter.entries.reversed()) {
+            assertTrue(engine.post(SetSound(sound)))
+            engine.renderBlock(out, 128, 0)
+            assertEquals(sound, engine.snapshot.sound)
+        }
+        assertEquals(SoundCharacter.MUSIC_BOX, KotlinDspEngine(SoundCharacter.MUSIC_BOX).snapshot.sound)
+    }
+
+    @Test
+    fun the_next_notes_have_the_new_sound() {
+        fun tune(script: Script) = script.play(12_800, PlayChord(c)).play(25_600, Strum(5)).play(25_600, Pad(72, 90))
+        for (sound in SoundCharacter.entries) {
+            val switched = tune(Script().at(0) { it.post(SetSound(sound)) }).render(48_000)
+            val fromTheStart = tune(Script()).with(sound, 48_000)
+            assertTrue(switched.left.peak() > 0.05f)
+            assertContentEquals(fromTheStart.left, switched.left, "$sound")
+        }
+    }
+
+    @Test
+    fun held_notes_carry_on_untouched() {
+        for (from in SoundCharacter.entries) for (to in SoundCharacter.entries) {
+            fun hold(change: Boolean) = Script().play(0, PlayChord(c)).play(0, Pad(74, 100)).play(0, Strum(3))
+                .at(24_064) { if (change) it.post(SetSound(to)) }
+                .with(from, 48_000)
+            assertContentEquals(hold(false).left, hold(true).left, "$from to $to")
+        }
+    }
+
+    @Test
+    fun held_notes_still_let_go_after_a_switch() {
+        // The organ never ends by itself, so a forgotten note would be heard here.
+        for (to in SoundCharacter.entries) {
+            val take = Script().play(0, PlayChord(c)).play(0, Pad(74, 100))
+                .at(24_064) { it.post(SetSound(to)) }
+                .play(36_096, PlayChord(null)).play(36_096, Pad(74, 0))
+                .with(SoundCharacter.SOFT_ORGAN, 96_000)
+            assertTrue(take.mono.peak(30_000, 36_000) > 0.05f)
+            assertEquals(0f, take.mono.peak(60_000), "$to")
+        }
+    }
+
+    @Test
+    fun a_new_chord_right_after_a_switch_does_not_click() {
+        for (from in SoundCharacter.entries) for (to in SoundCharacter.entries) {
+            // As soft as it gets, so what is heard is the old chord leaving.
+            val sound = Script().play(0, PlayChord(c)).at(24_064) { it.post(SetSound(to)); it.perform(PlayChord(c, velocity = 1)) }
+                .with(from, 48_000).mono
+            assertNoClick(sound, 24_064, 36_000)
+        }
+    }
+
+    @Test
+    fun a_saved_name_finds_its_sound_again() {
+        for (sound in SoundCharacter.entries) assertEquals(sound, SoundCharacter.named(sound.name))
+        assertEquals(SoundCharacter.SOFT_PIANO, SoundCharacter.named("something from a later version"))
+        assertEquals(SoundCharacter.SOFT_PIANO, SoundCharacter.named(""))
+        assertEquals(listOf("Soft piano", "Music box", "Soft organ"), SoundCharacter.entries.map { it.title })
     }
 }
