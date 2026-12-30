@@ -7,7 +7,7 @@ import kotlin.math.ceil
 /** The state in one word, and whatever goes under it. */
 fun LoopSnapshot.word(): String = when (state) {
     LoopState.EMPTY -> "Empty"
-    LoopState.WAITING -> "Get ready"
+    LoopState.WAITING -> if (firstSeconds != null) "Waits for you" else "Get ready"
     LoopState.RECORDING -> if (overdub) "Adding a layer" else "Recording"
     LoopState.PLAYING -> "Playing"
     LoopState.MUTED -> "Muted"
@@ -16,11 +16,11 @@ fun LoopSnapshot.word(): String = when (state) {
 }
 
 fun LoopSnapshot.under(name: String, beats: Double): String = when (state) {
-    LoopState.RECORDING -> if (overdub) name else {
+    LoopState.RECORDING -> if (overdub || firstSeconds != null) name else {
         val bars = ((untilBeat - fromBeat) / 4).toInt().coerceAtLeast(1)
         "Bar ${((beats - fromBeat) / 4).toInt().coerceIn(0, bars - 1) + 1} of $bars"
     }
-    LoopState.WAITING -> {
+    LoopState.WAITING -> if (firstSeconds != null) "Waits for you" else {
         val left = fromBeat - beats
         if (left > 4) "Starts in ${ceil(left / 4).toInt()} bars" else "Starts on the one"
     }

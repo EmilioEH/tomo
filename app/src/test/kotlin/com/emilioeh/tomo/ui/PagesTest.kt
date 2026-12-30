@@ -51,6 +51,7 @@ class PagesTest {
         val tomo = OnScreen(compose, OPEN).show()
         tomo.model.openPage(Page.GROOVE)
         tomo.beatRuns()
+        tomo.model.setMetronome(true)
         tomo.settle()
         tap("Keep the sound itself")
         tomo.settle()
@@ -166,6 +167,7 @@ class PagesTest {
     fun a_take_is_played_on_the_pads() {
         val tomo = OnScreen(compose, OPEN).show()
         tomo.beatRuns()
+        tomo.model.setMetronome(true)
         tomo.settle()
         tap("Record Drums")
         tomo.run(tomo.rig.barSeconds + .2)
@@ -284,6 +286,7 @@ class PagesTest {
     fun a_take_goes_on_over_a_change_of_page_and_ends_with_another_part() {
         val tomo = OnScreen(compose, OPEN).show()
         tomo.beatRuns()
+        tomo.model.setMetronome(true)
         tomo.settle()
         tap("Record Drums")
         tomo.run(tomo.rig.barSeconds + .2)
@@ -301,6 +304,85 @@ class PagesTest {
         assertTrue(!tomo.model.groove.state.value.recording)
         assertEquals(1, tomo.model.groove.state.value.of(GroovePart.DRUMS).count, "and what he played is kept")
         assertTrue(tomo.rig.tape.playing)
+    }
+
+    /** Four kicks, half a second apart, with nothing to count him in. */
+    private fun OnScreen.firstTake() {
+        beatRuns()
+        settle()
+        tap("Record Drums")
+        run(1.0)
+        compose.onNodeWithText("Play when you're ready").assertIsDisplayed()
+        repeat(4) {
+            compose.onNodeWithContentDescription("Kick").performTouchInput { down(center) }
+            run(.1)
+            compose.onNodeWithContentDescription("Kick").performTouchInput { up() }
+            compose.onNodeWithText("Recording Drums").assertIsDisplayed()
+            run(.42)
+        }
+        tap("Stop recording Drums")
+        run(.1)
+    }
+
+    @Test
+    fun in_an_empty_jam_his_first_take_leads() {
+        val tomo = OnScreen(compose, OPEN).show()
+        tomo.firstTake()
+        assertEquals(4, tomo.model.groove.state.value.of(GroovePart.DRUMS).count)
+        assertTrue(tomo.rig.tape.playing)
+        assertEquals(120.0, tomo.model.ui.value.tempo, 9.0)
+        compose.onNodeWithText("Playing").assertIsDisplayed()
+        compose.onNodeWithText("Your take is looping").assertIsDisplayed()
+    }
+
+    @Test
+    fun what_he_reads_while_it_waits_is_never_cut() {
+        val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
+        tomo.rig.recordSound()
+        tomo.model.sound.setKeys(true)
+        for ((where, size) in listOf("open" to OPEN, "cover" to COVER, "sideways" to SIDEWAYS)) {
+            tomo.size = size
+            tomo.model.groove.record(tomo.phone.nanos)
+            for (page in Page.entries) {
+                tomo.model.openPage(page)
+                tomo.settle()
+                tomo.noWordIsCut("$where, $page")
+                compose.onNodeWithText("Play when you're ready").assertExists()
+            }
+            tomo.model.groove.record(tomo.phone.nanos)
+            tomo.model.sound.record(com.emilioeh.tomo.fxsample.SoundFrom.MIC)
+            tomo.settle()
+            tomo.noWordIsCut("$where, waiting for a sound")
+            tomo.model.sound.throwAway()
+        }
+    }
+
+    @Test
+    fun the_music_is_dragged_like_tape() {
+        val tomo = OnScreen(compose, OPEN).show()
+        tomo.firstTake()
+        tomo.run(.5)
+        for (strip in listOf("4 notes in 1 bar", "2 bars")) {
+            val at = compose.onNodeWithContentDescription(strip)
+            at.performTouchInput { down(center) }
+            tomo.run(.1)
+            assertTrue(tomo.rig.tape.pulled, strip)
+            compose.onNodeWithText("Moving the tape").assertIsDisplayed()
+            at.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(-width * .4f, 0f)) }
+            tomo.run(.8)
+            assertTrue(tomo.rig.tape.beatsBehind > 1.5, strip + tomo.rig.tape.beatsBehind)
+            at.performTouchInput { up() }
+            tomo.run(1.0)
+            assertTrue(!tomo.rig.tape.pulled && tomo.rig.tape.playing)
+            assertEquals(0.0, tomo.rig.tape.beatsBehind, .001)
+        }
+        // While he records, the tape is not his to drag.
+        tap("Record Drums")
+        tomo.run(.1)
+        compose.onNodeWithContentDescription("2 bars").performTouchInput { down(center) }
+        tomo.run(.1)
+        assertTrue(!tomo.rig.tape.pulled)
+        compose.onNodeWithContentDescription("2 bars").performTouchInput { up() }
     }
 
     @Test
@@ -456,8 +538,10 @@ class PagesTest {
         tap("Record from the mic")
         tomo.settle()
         tomo.audio.value.let { assertTrue(it.running) }
+        compose.onNodeWithText("Waiting for the first sound").assertIsDisplayed()
         tomo.rig.audio.hear(1.0)
         tomo.run(.1)
+        compose.onNodeWithText("Recording from the mic").assertIsDisplayed()
         tomo.picture("catching-open")
         compose.onNodeWithText("Keep it").performClick()
         tomo.settle()
@@ -476,11 +560,27 @@ class PagesTest {
         tomo.settle()
         tap("Record from the mic")
         tomo.settle()
+        compose.onNodeWithText("Never mind").assertIsDisplayed()
         tomo.rig.audio.hear(1.0)
+        tomo.run(.1)
         compose.onNodeWithText("Throw away").performClick()
         tomo.settle()
         assertNull(tomo.model.sound.state.value.sounds[0])
         assertNull(tomo.model.sound.state.value.catching)
+    }
+
+    @Test
+    fun a_sound_says_its_note_and_the_keys_go_by_it() {
+        val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
+        tomo.rig.recordSound() // an A
+        tomo.model.openPage(Page.SOUND)
+        tomo.model.sound.setKeys(true)
+        tomo.settle()
+        compose.onNodeWithText("This sound is A").assertIsDisplayed()
+        assertEquals(300, tomo.model.sound.state.value.sounds[0]!!.edits.tuneCents)
+        tap("Keys in tune. This sound is A")
+        tomo.settle()
+        assertEquals(0, tomo.model.sound.state.value.sounds[0]!!.edits.tuneCents)
     }
 
     @Test

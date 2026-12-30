@@ -78,7 +78,10 @@ data class Levels(val sounds: Float = LEVEL, val whole: Float = LEVEL, val sound
 data class TomoUi(
     val page: Page = Page.PLAY,
     val link: LinkState = LinkState.Unplugged,
+    /** As it is shown. */
     val bpm: Int = 96,
+    /** As it is. A tempo that he played is hardly ever a whole number. */
+    val tempo: Double = bpm.toDouble(),
     val metronome: Boolean = false,
     /** Something keeps a beat: the click, the drums or the loops. */
     val beatRuns: Boolean = false,
@@ -205,6 +208,8 @@ class TomoModel(
         soundDown = { finger, slot -> sound.down(finger, slot) },
         soundUp = { finger -> sound.up(finger) },
         onMoment = ::happened,
+        hisToLead = { !beatIsOn && !_ui.value.follow },
+        onTempo = ::playedTempo,
     )
 
     val sound: SoundModel = SoundModel(
@@ -217,11 +222,12 @@ class TomoModel(
             tape.mark(Heard.SOUNDS)
         },
         onKeep = { jams.keepSoon() },
+        work = work,
     )
 
     val jams: JamKeeper = JamKeeper(
         phone, tape, groove, sound, sessions, exporter, scope,
-        bpm = { _ui.value.bpm },
+        bpm = { _ui.value.tempo },
         useBpm = ::openedWithBpm,
         useKey = { play.setKey(it); groove.useKey(it) },
         isMetronomeOn = { _ui.value.metronome },
@@ -249,7 +255,7 @@ class TomoModel(
     }
 
     init {
-        phone.setTempo(_ui.value.bpm)
+        phone.setTempo(_ui.value.tempo)
         link.partKeyListener = partKeyInput
         fun follow(work: suspend () -> Unit) = scope.launch(start = CoroutineStart.UNDISPATCHED) { work() }
         follow {
@@ -378,7 +384,8 @@ class TomoModel(
             phone.post(Follow(before.copy(running = false))) // the loops stop, and a recording is kept
         }
         if (clock != before) {
-            _ui.update { it.copy(fm1Beat = clock, bpm = clock?.bpm?.roundToInt()?.coerceIn(SLOWEST_BPM, FASTEST_BPM) ?: it.bpm) }
+            val bpm = clock?.bpm?.roundToInt()?.coerceIn(SLOWEST_BPM, FASTEST_BPM)
+            _ui.update { it.copy(fm1Beat = clock, bpm = bpm ?: it.bpm, tempo = bpm?.toDouble() ?: it.tempo) }
         }
     }
 
@@ -449,7 +456,7 @@ class TomoModel(
             leadsFm1 = false
             _ui.update { it.copy(follow = true, fm1Beat = null, askedBpm = null) }
         } else {
-            phone.setTempo(_ui.value.bpm) // goes on at the tempo it had
+            phone.setTempo(_ui.value.tempo) // goes on at the tempo it had
             phone.post(Follow(null))
             _ui.update { it.copy(follow = false, fm1Beat = null) }
         }
@@ -575,7 +582,7 @@ class TomoModel(
             _ui.update { it.copy(askedBpm = inside, sheet = Sheet.TEMPO) }
             return
         }
-        useBpm(inside)
+        useBpm(inside.toDouble())
     }
 
     fun answerNewBpm(yes: Boolean) {
@@ -583,17 +590,20 @@ class TomoModel(
         _ui.update { it.copy(askedBpm = null) }
         if (!yes) return
         tempoTold = true
-        useBpm(asked)
+        useBpm(asked.toDouble())
     }
 
-    private fun useBpm(bpm: Int) {
-        _ui.update { it.copy(bpm = bpm) }
+    private fun useBpm(bpm: Double) {
+        playedTempo(bpm)
         phone.setTempo(bpm)
     }
 
-    private fun openedWithBpm(bpm: Int) {
+    /** The sound goes at this tempo already, because he played it. */
+    private fun playedTempo(bpm: Double) = _ui.update { it.copy(bpm = bpm.roundToInt(), tempo = bpm) }
+
+    private fun openedWithBpm(bpm: Double) {
         tempoTold = false
-        useBpm(bpm.coerceIn(SLOWEST_BPM, FASTEST_BPM))
+        useBpm(bpm.coerceIn(SLOWEST_BPM.toDouble(), FASTEST_BPM.toDouble()))
     }
 
     fun tapTempo(nanos: Long) {

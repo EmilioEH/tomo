@@ -48,18 +48,23 @@ class SongTime {
     /** Beats since bar 1. Below zero while counting in. */
     val beats = mutableDoubleStateOf(0.0)
 
-    fun follow(clock: BeatClock, nanos: Long) {
+    /** The same for what comes off the tape. It stays behind or runs ahead while he drags it or holds Tape Stop. */
+    val tape = mutableDoubleStateOf(0.0)
+
+    fun follow(clock: BeatClock, nanos: Long, behind: Double = 0.0) {
         beat.floatValue = beatAt(clock, nanos)
-        if (clock.running) beats.doubleValue = (nanos - clock.barOneNanos) / 1e9 * clock.bpm / 60
+        if (!clock.running) return
+        beats.doubleValue = (nanos - clock.barOneNanos) / 1e9 * clock.bpm / 60
+        tape.doubleValue = beats.doubleValue - behind
     }
 }
 
 /** Follows the sound's own clock, never a timer of its own. Costs nothing while [running] is false. */
 @Composable
-fun rememberSongTime(running: Boolean, nanos: () -> Long, clock: () -> BeatClock): SongTime {
+fun rememberSongTime(running: Boolean, nanos: () -> Long, behind: () -> Double = { 0.0 }, clock: () -> BeatClock): SongTime {
     val time = remember { SongTime() }
     LaunchedEffect(running) {
-        if (running) while (true) withFrameNanos { time.follow(clock(), nanos()) }
+        if (running) while (true) withFrameNanos { time.follow(clock(), nanos(), behind()) }
         time.beat.floatValue = -1f
     }
     return time

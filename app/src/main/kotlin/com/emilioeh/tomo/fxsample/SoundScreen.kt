@@ -187,12 +187,14 @@ private fun Said(text: String, onTap: () -> Unit) = Tip(text, Modifier.padding(b
 
 /** Recording fills the whole page: one big shape and two buttons. */
 @Composable
-fun CatchingScreen(catching: Catching, onKeep: () -> Unit, onThrowAway: () -> Unit, modifier: Modifier = Modifier, bars: PaddingValues = PaddingValues(0.dp)) = Column(
+fun CatchingScreen(catching: Catching, onKeep: () -> Unit, onThrowAway: () -> Unit, onStartNow: () -> Unit, modifier: Modifier = Modifier, bars: PaddingValues = PaddingValues(0.dp)) = Column(
     modifier.fillMaxSize().padding(bars).padding(16.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
+    // Red only once something is kept.
+    val color = if (catching.waiting) Tomo.Sounds else Tomo.Record
     val clock = "%d:%02d".format(catching.seconds.toInt() / 60, catching.seconds.toInt() % 60)
     Spacer(
         Modifier.weight(1f).fillMaxWidth().drawWithCache {
@@ -206,7 +208,7 @@ fun CatchingScreen(catching: Catching, onKeep: () -> Unit, onThrowAway: () -> Un
                 val loud = (catching.wave.lastOrNull() ?: 0f).coerceIn(0f, 1f)
                 shapes.forEachIndexed { at, shape ->
                     val i = 3 - at
-                    if (i == 0) print(shape, Tomo.Record, grain) else print(shape, mix(Tomo.Record, Tomo.Night, .58f + i * .11f - .12f * loud), grain, much = .1f)
+                    if (i == 0) print(shape, color, grain) else print(shape, mix(color, Tomo.Night, .58f + i * .11f - .12f * loud), grain, much = .1f)
                 }
                 val most = catching.wave.maxOrNull()?.coerceAtLeast(.05f) ?: 1f
                 catching.wave.forEachIndexed { i, v ->
@@ -217,11 +219,12 @@ fun CatchingScreen(catching: Catching, onKeep: () -> Unit, onThrowAway: () -> Un
             }
         },
     )
-    Text("Recording from ${catching.from.words}", Modifier.semantics { heading() }, style = words(22.sp, 800), textAlign = TextAlign.Center)
-    val under = catching.silenceWords() ?: if (catching.from == SoundFrom.APP) "Play something in the other app, then come back. 30 seconds at most." else "The loops are quiet for now. 30 seconds at most."
+    Text(if (catching.waiting) "Waiting for the first sound" else "Recording from ${catching.from.words}", Modifier.semantics { heading() }, style = words(22.sp, 800), textAlign = TextAlign.Center)
+    val under = catching.silenceWords() ?: if (catching.from == SoundFrom.APP) "Play something in the other app, then come back. 30 seconds at most." else if (catching.waiting) "Play or sing when you're ready. It starts by itself." else "The loops are quiet for now. 30 seconds at most."
     Text(under, Modifier.padding(top = 4.dp, bottom = 20.dp), style = words(16.sp, 500, Tomo.QuietText), textAlign = TextAlign.Center)
     Row(Modifier.widthIn(max = 420.dp).fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
-        SoftButton("Keep it", onKeep, Modifier.weight(1.7f).height(84.dp), fill = Tomo.Text, glyph = Glyph.STOP, textSize = 24.sp, glyphSize = 25.dp)
-        SoftButton("Throw away", onThrowAway, Modifier.weight(1f).height(84.dp), textSize = 17.sp)
+        if (catching.waiting) SoftButton("Start now", onStartNow, Modifier.weight(1.7f).height(84.dp), fill = Tomo.Text, textSize = 24.sp)
+        else SoftButton("Keep it", onKeep, Modifier.weight(1.7f).height(84.dp), fill = Tomo.Text, glyph = Glyph.STOP, textSize = 24.sp, glyphSize = 25.dp)
+        SoftButton(if (catching.waiting) "Never mind" else "Throw away", onThrowAway, Modifier.weight(1f).height(84.dp), textSize = 17.sp)
     }
 }

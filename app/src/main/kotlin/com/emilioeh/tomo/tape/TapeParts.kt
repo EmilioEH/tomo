@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
@@ -114,6 +115,38 @@ fun TapeStopButton(page: TapePage, modifier: Modifier, small: Boolean = false) {
     }
 }
 
+/** There is something going round that he can drag. */
+val TapePage.canPull get() = tape.now.playing && canPlay && !recording
+
+/**
+ * Drags the music like tape: his finger moves it on, slows it down, stops it or runs it backwards. Letting go jumps back
+ * in on the beat. [beats] is how much of the music lies across the whole width.
+ */
+fun Modifier.dragsTape(page: TapePage, beats: Int): Modifier = composed {
+    // Which finger has it, where that came down, and whether it holds the tape.
+    val finger = remember { longArrayOf(NOBODY) }
+    val from = remember { floatArrayOf(0f) }
+    fingers(
+        onTouch = { one, at, size ->
+            if (finger[0] == NOBODY && page.canPull) {
+                finger[0] = one
+                from[0] = at.x
+                page.loops.pull(0.0)
+            } else if (finger[0] == one) {
+                page.loops.pull((at.x - from[0]) / size.width.coerceAtLeast(1) * beats.toDouble())
+            }
+        },
+        onUp = { one ->
+            if (finger[0] == one) {
+                finger[0] = NOBODY
+                page.loops.letGoOfTape()
+            }
+        },
+    )
+}
+
+private const val NOBODY = Long.MIN_VALUE
+
 /** One stripe for each bar, filling up as the music goes. */
 @Composable
 fun BarStrip(now: TapeSnapshot, time: SongTime, hot: Color, modifier: Modifier = Modifier, gap: Dp = 6.dp, empty: Color = Tomo.Control) {
@@ -123,7 +156,7 @@ fun BarStrip(now: TapeSnapshot, time: SongTime, hot: Color, modifier: Modifier =
             val between = if (now.loopBars > 8) gap.toPx() / 2 else gap.toPx()
             val w = (size.width - between * (now.loopBars - 1)) / now.loopBars
             val r = size.height / 2
-            val at = now.beatsIn(time.beats.doubleValue)?.let { if (it < 0) null else (it / 4).mod(now.loopBars.toDouble()) }
+            val at = now.beatsIn(time.tape.doubleValue)?.let { if (it < 0) null else (it / 4).mod(now.loopBars.toDouble()) }
             for (i in 0 until now.loopBars) {
                 val x = i * (w + between)
                 bar(empty, x, 0f, w, size.height, r)

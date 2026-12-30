@@ -1,6 +1,7 @@
 package com.emilioeh.tomo.groove
 
 import com.emilioeh.tomo.PhoneSound
+import com.emilioeh.tomo.audio.groove.FirstTake
 import com.emilioeh.tomo.audio.groove.HeardNote
 import com.emilioeh.tomo.audio.groove.LiveTake
 import com.emilioeh.tomo.audio.groove.NoteAt
@@ -15,8 +16,11 @@ import com.emilioeh.tomo.audio.groove.SetPartPlayer
 import com.emilioeh.tomo.audio.groove.SetPartSound
 import com.emilioeh.tomo.audio.groove.midiNotes
 import com.emilioeh.tomo.audio.groove.timing
+import com.emilioeh.tomo.audio.tape.GoRound
+import com.emilioeh.tomo.audio.tape.LetGoOfTape
 import com.emilioeh.tomo.audio.tape.LoopSnapshot
 import com.emilioeh.tomo.audio.tape.LoopState
+import com.emilioeh.tomo.audio.tape.RecordFirst
 import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
 import com.emilioeh.tomo.audio.tape.SetTrack
@@ -85,6 +89,10 @@ data class GrooveUi(
     val pickedBeat: Int? = null,
     /** He plays and Tomo keeps it. */
     val recording: Boolean = false,
+    /** The first take of an empty jam: it waits for his first note, and what he plays makes the loop's length and speed. */
+    val first: Boolean = false,
+    /** That first note has not come yet. */
+    val waiting: Boolean = false,
     /** While he records, the open part with what he has played so far. */
     val live: PartNow? = null,
     /** The part that the feels under a finished take are about. */
@@ -129,6 +137,10 @@ class GrooveModel(
     private val soundDown: (finger: Long, slot: Int) -> Unit = { _, _ -> },
     private val soundUp: (finger: Long) -> Unit = { },
     private val onMoment: (Moment) -> Unit = { },
+    /** Nothing else says how fast the jam is: no click, no drums of the phone's own, and Tomo does not follow the FM-1. */
+    private val hisToLead: () -> Boolean = { false },
+    /** What he played made the jam this fast. The sound knows it already. */
+    private val onTempo: (Double) -> Unit = { },
 ) {
     private val banks: MutableList<MutableList<PatternBook>> =
         MutableList(LETTERS) { GroovePart.entries.map { PatternBook(it) }.toMutableList() }
@@ -164,16 +176,21 @@ class GrooveModel(
     /** The part that every page is about from now on. A take in another part ends, and is kept. */
     fun choose(part: GroovePart) {
         if (part == this.part) return
+        // While it still waits for his first note, it waits for one in the other part instead.
+        val waits = first?.waiting == true
+        if (waits) dropFirst()
         endAnyTake()
         letGo()
         ideaStreak = null
         tape.choose(part.ordinal)
         _state.update { it.copy(bar = 0, picked = null, pickedBeat = null, fresh = null) }
+        if (waits) startFirst()
     }
 
     /** The squares of a part. */
     fun openSteps(part: GroovePart = this.part) {
         choose(part)
+        if (first?.waiting == true) dropFirst()
         letGo()
         _state.update { it.copy(steps = true, bar = it.bar.coerceAtMost(it.of(part).bars - 1), picked = null, pickedBeat = null) }
     }
@@ -350,7 +367,8 @@ class GrooveModel(
 
     /** Fills the active part with the next curated starter pattern in the jam's key. */
     fun tryIdea() {
-        if (take != null) endTake()
+        if (first?.waiting == true) dropFirst()
+        endTake()
         val p = part
         val ideas = ideasFor(p, _state.value.key)
         val index = ideaNext[p.ordinal] % ideas.size
@@ -376,13 +394,55 @@ class GrooveModel(
     private fun heardBeat(nanos: Long): Double? {
         val now = phone.now
         if (!now.clock.running || !now.tape.playing) return null
-        // A touch with a time from another clock says nothing, so then it is now.
-        val at = if (abs(nanos - phone.nanos) > ODD_NANOS) phone.nanos else nanos
-        return (at - now.clock.barOneNanos - lateMs() * 1_000_000L) * now.clock.bpm / 60e9 - now.tape.zeroBeat
+        return (sane(nanos) - now.clock.barOneNanos - lateMs() * 1_000_000L) * now.clock.bpm / 60e9 - now.tape.zeroBeat
+    }
+
+    /** A touch with a time from another clock says nothing, so then it is now. */
+    private fun sane(nanos: Long) = if (abs(nanos - phone.nanos) > ODD_NANOS) phone.nanos else nanos
+
+    // ---- the first take of an empty jam
+
+    private var first: FirstTake? = null
+
+    /** The first recording of a sound: asked for, then going on, and then its tempo is known. */
+    private enum class FirstSound { NONE, ASKED, GOES_ON }
+    private var firstSound = FirstSound.NONE
+
+    /** Nothing is in the jam and nothing runs, so he may just begin. */
+    private fun waitsForHim(): Boolean {
+        val now = phone.now
+        return hisToLead() && !now.clock.running && !now.tape.playing && now.tape.loops.all { it.state == LoopState.EMPTY || it.state == LoopState.NO_ROOM } && !_state.value.hasAnyNotes
+    }
+
+    private fun startFirst() {
+        first = FirstTake(part)
+        _state.update { it.copy(recording = true, first = true, waiting = true, fresh = null, picked = null, pickedBeat = null) }
+    }
+
+    private fun dropFirst() {
+        first = null
+        _state.update { it.copy(recording = false, first = false, waiting = false) }
+    }
+
+    /** What he played goes round at once, just as he played it. */
+    private fun endFirst(nanos: Long) {
+        val done = first?.finish(nanos)
+        dropFirst()
+        if (done == null) return
+        change { it.played(done.notes, done.bars) }
+        onTempo(done.bpm)
+        phone.post(GoRound(done.bpm, done.bars, done.barOneNanos - lateMs() * 1_000_000L, done.oneIsPlayed))
+        _state.update { it.copy(fresh = part) }
+        onMoment(Moment.TOOK)
+    }
+
+    private fun firstDown(finger: Long, note: GrooveNote, nanos: Long) {
+        first?.down(finger, note, sane(nanos)) ?: return
+        if (_state.value.waiting) _state.update { it.copy(waiting = false) }
     }
 
     /** Something is being kept right now, as notes or as sound. */
-    val isRecording: Boolean get() = take != null || phone.now.tape.loops.any { it.state == LoopState.RECORDING || it.state == LoopState.WAITING }
+    val isRecording: Boolean get() = take != null || first != null || phone.now.tape.loops.any { it.state == LoopState.RECORDING || it.state == LoopState.WAITING }
 
     fun setKeepsSound(on: Boolean) {
         if (on == _state.value.keepsSound) return
@@ -394,7 +454,8 @@ class GrooveModel(
     fun record(nanos: Long) {
         ideaStreak = null
         wake()
-        if (take != null) {
+        if (phone.now.tape.pulled) phone.post(LetGoOfTape)
+        if (take != null || first != null) {
             endTake(nanos)
             return
         }
@@ -402,6 +463,7 @@ class GrooveModel(
         val loop = tape.loops[part.ordinal]
         if (loop.bars > 0 || loop.state == LoopState.RECORDING || loop.state == LoopState.WAITING || _state.value.keepsSound) return recordSound(loop, tape.playing)
         if (loop.muted) phone.post(SetTrack(part.ordinal, loop.volume, false))
+        if (waitsForHim()) return startFirst()
         val alone = GroovePart.entries.none { it != part && !tape.loops[it.ordinal].muted && (tape.loops[it.ordinal].bars > 0 || _state.value.of(it).hasNotes) }
         if (alone && !now.hasNotes) {
             clicks = true
@@ -425,6 +487,11 @@ class GrooveModel(
                 if (!playing) phone.post(SetTapePlaying(true))
                 phone.post(SetOverdub(track, true))
             }
+            loop.state == LoopState.EMPTY && waitsForHim() -> {
+                if (loop.muted) phone.post(SetTrack(track, loop.volume, false))
+                firstSound = FirstSound.ASKED
+                phone.post(RecordFirst(track))
+            }
             else -> phone.post(TapTrack(track))
         }
     }
@@ -439,6 +506,10 @@ class GrooveModel(
     }
 
     fun endTake(nanos: Long = phone.nanos) {
+        if (first != null) {
+            fm1Fingers.clear()
+            return endFirst(sane(nanos))
+        }
         val done = take ?: return
         take = null
         fm1Fingers.clear()
@@ -481,6 +552,7 @@ class GrooveModel(
         heldPad = null
         if (lane.chord != null) lastChord = lane
         fingers[finger] = pad
+        firstDown(finger, lane.note(0.0, DRUM_BEATS), nanos)
         val beat = heardBeat(nanos)
         val take = take
         if (take != null && beat != null) {
@@ -501,6 +573,7 @@ class GrooveModel(
             goesOn -> { held = lane; heldPad = pad }
             last && part != GroovePart.DRUMS -> play(lane, 0)
         }
+        if (!goesOn) first?.up(finger, sane(nanos))
         val beat = heardBeat(nanos)
         val take = take
         if (take != null && beat != null && !goesOn) {
@@ -541,10 +614,14 @@ class GrooveModel(
             delay(STRING_MS)
             soundNote(pitch, 0)
         }
+        if (!isRecording) return
+        val finger = STRING_FINGERS - strings++
+        val note = GrooveNote(0.0, STRING_BEATS, STRING_VELOCITY, place = _state.value.key.jam.place(pitch))
+        firstDown(finger, note, nanos)
+        first?.up(finger, sane(nanos) + STRING_MS * 1_000_000L)
         val take = take ?: return
         if (beat == null) return
-        val finger = STRING_FINGERS - strings++
-        take.down(finger, GrooveNote(0.0, STRING_BEATS, STRING_VELOCITY, place = _state.value.key.jam.place(pitch)), beat)
+        take.down(finger, note, beat)
         take.up(finger, beat + STRING_BEATS)
         sendTake(take)
     }
@@ -562,7 +639,7 @@ class GrooveModel(
     /** The first key on another track picks that part. Two tracks at once are the FM-1 playing by itself, so then nothing moves. */
     private fun followKey(channel: Int, part: GroovePart, nanos: Long) {
         val alone = lastKeyChannel == channel || nanos - lastKeyNanos > ONE_TRACK_NANOS
-        if (alone && part != this.part && !isRecording && !_state.value.steps) choose(part)
+        if (alone && part != this.part && (!isRecording || first?.waiting == true) && !_state.value.steps) choose(part)
         if (alone) lastKeyChannel = channel
         lastKeyNanos = nanos
     }
@@ -571,9 +648,8 @@ class GrooveModel(
     fun onFm1Key(channel: Int, note: Int, velocity: Int, nanos: Long, mayPick: Boolean = true) {
         val targetPart = fm1Channels().entries.firstOrNull { it.value == channel }?.key ?: return
         if (velocity > 0 && mayPick) followKey(channel, targetPart, nanos)
-        val activeTake = take ?: return
+        if (take == null && first == null) return
         if (targetPart != part) return
-        val beat = heardBeat(nanos) ?: return
         val finger = -1_000L - channel * 256L - note
         if (velocity > 0) {
             val grooveNote = if (targetPart == GroovePart.DRUMS) {
@@ -583,10 +659,16 @@ class GrooveModel(
                 GrooveNote(0.0, DRUM_BEATS, velocity.coerceIn(1, 127), place = _state.value.key.jam.place(note))
             }
             fm1Fingers += finger
+            firstDown(finger, grooveNote, nanos)
+            val activeTake = take ?: return
+            val beat = heardBeat(nanos) ?: return
             activeTake.down(finger, grooveNote, beat)
             if (part == GroovePart.DRUMS) sendTake(activeTake)
         } else {
             fm1Fingers -= finger
+            first?.up(finger, sane(nanos))
+            val activeTake = take ?: return
+            val beat = heardBeat(nanos) ?: return
             activeTake.up(finger, beat)
             if (part != GroovePart.DRUMS) sendTake(activeTake)
         }
@@ -594,6 +676,7 @@ class GrooveModel(
 
     fun onFm1KeysReleased() {
         if (fm1Fingers.isEmpty()) return
+        first?.let { one -> fm1Fingers.forEach { one.up(it, phone.nanos) } }
         val activeTake = take
         val beat = heardBeat(phone.nanos) ?: lastBeat
         if (activeTake != null) {
@@ -629,6 +712,7 @@ class GrooveModel(
         for ((finger, pad) in fingers.toList()) {
             pads().getOrNull(pad)?.let { if (it.sound != null) soundUp(finger) else play(it, 0) }
             if (beat != null) take?.up(finger, beat)
+            first?.up(finger, phone.nanos)
         }
         fingers.clear()
         endHeldChord()
@@ -656,13 +740,15 @@ class GrooveModel(
 
     fun undo() {
         ideaStreak = null
-        if (take != null) endTake()
+        if (first != null) return dropFirst() // there is nothing before it
+        endTake()
         change { it.undo() }
         _state.update { it.copy(picked = null, pickedBeat = null, fresh = null, bar = it.bar.coerceAtMost(it.of(part).bars - 1)) }
     }
 
     fun erase() {
         ideaStreak = null
+        dropFirst()
         endTake()
         change { it.cleared() }
         _state.update { it.copy(picked = null, pickedBeat = null, fresh = null) }
@@ -717,6 +803,7 @@ class GrooveModel(
     /** Runs or stops the jam. An empty one has nothing to run. */
     fun playOrPause() {
         wake()
+        if (first != null) return endTake() // he wants to hear it
         if (!canPlay(phone.now.tape)) return
         if (phone.now.tape.playing) endAnyTake()
         if (phone.now.tape.playing) phone.post(SetTapePlaying(false)) else phone.post(StartJam(countIn = false))
@@ -736,7 +823,23 @@ class GrooveModel(
                 applyLetter(target, postScores = !now.playing)
             }
         }
-        if (take == null) return
+        first?.let { if (it.full(phone.nanos)) endFirst(phone.nanos) }
+        when (firstSound) {
+            FirstSound.NONE -> Unit
+            FirstSound.ASKED -> if (now.loops.any { it.firstSeconds != null }) firstSound = FirstSound.GOES_ON
+            FirstSound.GOES_ON -> if (now.loops.none { it.firstSeconds != null }) {
+                firstSound = FirstSound.NONE
+                if (now.playing) {
+                    onTempo(phone.now.clock.bpm)
+                    onMoment(Moment.TOOK)
+                }
+            }
+        }
+        if (take == null) {
+            // Everything was taken back, so the next first note may set the pace again.
+            if (now.playing && !_state.value.hasAnyNotes && now.loops.all { it.state == LoopState.EMPTY } && phone.now.tape.playing && hisToLead()) phone.post(SetTapePlaying(false))
+            return
+        }
         heardBeat(phone.nanos)?.let { lastBeat = it }
         if (now.playing) seenPlaying = true
         else if (seenPlaying) endTake() // something stopped the jam, and what he played is kept
@@ -802,6 +905,8 @@ class GrooveModel(
         cancelSwap()
         ideaStreak = null
         take = null
+        first = null
+        firstSound = FirstSound.NONE
         fm1Fingers.clear()
         if (clicks) click(false)
         clicks = false
@@ -842,6 +947,8 @@ class GrooveModel(
                 picked = null,
                 pickedBeat = null,
                 recording = false,
+                first = false,
+                waiting = false,
                 live = null,
                 fresh = null,
                 bar = 0,

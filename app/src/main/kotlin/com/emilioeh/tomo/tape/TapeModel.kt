@@ -2,9 +2,11 @@ package com.emilioeh.tomo.tape
 
 import com.emilioeh.tomo.PhoneSound
 import com.emilioeh.tomo.audio.tape.ClearTrack
+import com.emilioeh.tomo.audio.tape.LetGoOfTape
 import com.emilioeh.tomo.audio.tape.LoopSnapshot
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.tape.RecordSource
+import com.emilioeh.tomo.audio.tape.PullTape
 import com.emilioeh.tomo.audio.tape.SetLoopBars
 import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetRecordSource
@@ -93,6 +95,8 @@ class TapeModel(private val phone: PhoneSound) {
 
     fun pause() { phone.post(SetTapePlaying(false)) }
     fun tapeStop(held: Boolean) { phone.post(SetTapeStop(held)) }
+    fun pull(beats: Double) { phone.post(PullTape(beats)) }
+    fun letGoOfTape() { phone.post(LetGoOfTape) }
     fun setBars(bars: Int) { phone.post(SetLoopBars(bars)) }
 
     // ---- the chosen loop
@@ -114,12 +118,16 @@ class TapeModel(private val phone: PhoneSound) {
 fun lengthChoices(loopBars: Int): List<Pair<Float, Int>> = listOf(.5f, 1f, 2f).map { it to (loopBars * it).toInt() }.filter { it.second in 1..16 }
 
 /** Where the loops are, in beats since they began, or null while they stand still. */
-fun TapeSnapshot.beatsIn(beats: Double): Double? = if (playing) beats - zeroBeat else null
+fun TapeSnapshot.beatsIn(beats: Double): Double? = when {
+    !playing -> null
+    pulled || braking -> (beats - zeroBeat).mod(loopBars * 4.0) // he may pull it back past bar 1
+    else -> beats - zeroBeat
+}
 
 /** How much of one loop's own sound has gone by, from 0 to 1. */
 fun TapeSnapshot.progressOf(loop: LoopSnapshot, beats: Double): Float {
     val long = when (loop.state) {
-        LoopState.RECORDING -> return ((beats - loop.fromBeat) / (loop.untilBeat - loop.fromBeat).coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
+        LoopState.RECORDING -> return if (loop.firstSeconds != null) 1f else ((beats - loop.fromBeat) / (loop.untilBeat - loop.fromBeat).coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
         else -> loop.bars * 4.0
     }
     val since = beatsIn(beats) ?: return 0f

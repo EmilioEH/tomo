@@ -78,15 +78,15 @@ class GrooveModelTest {
     fun a_take_loops_exactly_as_he_played_it() = test {
         val tomo = tomo()
         tomo.groove.choose(GroovePart.DRUMS)
+        tomo.model.setMetronome(true) // he wants a click to play to
         tomo.groove.record(tomo.phone.nanos)
         tomo.run(.1)
-        assertTrue(tomo.model.ui.value.metronome, "there is nothing else to play to")
         assertTrue(tomo.hears < 0, "a bar is counted in: ${tomo.hears}")
         val played = listOf(0.03, 1.05, 1.47, 2.02, 3.04, 3.55)
         played.forEach { tomo.playAt(it, 0, .1) }
         while (tomo.hears < 4.1) tomo.run(.05)
         tomo.groove.record(tomo.phone.nanos)
-        assertFalse(tomo.model.ui.value.metronome, "the click is only for the first take")
+        assertTrue(tomo.model.ui.value.metronome, "it is his click")
         assertFalse(tomo.groove.state.value.recording)
         assertEquals(1, tomo.now(GroovePart.DRUMS).bars)
         val kept = tomo.beats(GroovePart.DRUMS)
@@ -119,9 +119,10 @@ class GrooveModelTest {
 
     @Test
     fun whatever_stops_the_jam_the_take_is_kept() = test {
-        for ((i, stop) in listOf<(Rig) -> Unit>({ it.groove.playOrPause() }, { it.groove.choose(GroovePart.LEAD) }, { it.model.lock() }, { it.model.allQuiet() }, { it.audio.lose() }).withIndex()) {
+        for (click in listOf(true, false)) for ((i, stop) in listOf<(Rig) -> Unit>({ it.groove.playOrPause() }, { it.groove.choose(GroovePart.LEAD) }, { it.model.lock() }, { it.model.allQuiet() }, { it.audio.lose() }).withIndex()) {
             val tomo = tomo()
             tomo.groove.choose(GroovePart.BASS)
+            if (click) tomo.model.setMetronome(true)
             tomo.groove.record(tomo.phone.nanos)
             tomo.playAt(.5, 2)
             tomo.groove.padDown(3, 1, tomo.phone.nanos)
@@ -129,9 +130,9 @@ class GrooveModelTest {
             stop(tomo)
             tomo.run(.2)
             assertFalse(tomo.groove.state.value.recording)
-            assertEquals(2, tomo.now(GroovePart.BASS).count)
+            // Without the click two quick notes are less than a bar, so they go round more often in it.
+            if (click) assertEquals(2, tomo.now(GroovePart.BASS).count) else assertTrue(tomo.now(GroovePart.BASS).count.let { it > 0 && it % 2 == 0 })
             assertEquals(if (i == 0) setOf(1) else emptySet(), tomo.groove.state.value.down) // while paused he can still play
-            assertFalse(tomo.model.ui.value.metronome)
         }
     }
 
@@ -324,6 +325,7 @@ class GrooveModelTest {
         val tomo = tomo()
         tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))
         tomo.groove.choose(GroovePart.BASS)
+        tomo.model.setMetronome(true)
         tomo.groove.record(tomo.phone.nanos)
         while (tomo.hears < 0.5) tomo.run(.02)
         // Channel 2 is Melodee Bass; MIDI 37 is C#2 (half-step above C2 in C major).

@@ -44,6 +44,8 @@ import com.emilioeh.tomo.groove.shown
 import com.emilioeh.tomo.groove.side
 import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.tape.BarStrip
+import com.emilioeh.tomo.tape.dragsTape
+import com.emilioeh.tomo.ui.parts.touchedAt
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.rememberTaffy
@@ -72,10 +74,12 @@ fun TapePage.inWords(countingIn: Boolean): String {
     val loop = now.loops[part.ordinal]
     val letter = groove.queuedLetter?.let { "ABCD"[it] }
     return when {
+        groove.waiting || loop.state == LoopState.WAITING && loop.firstSeconds != null -> "Play when you're ready"
         recording && countingIn -> "Get ready: ${part.word}"
         loop.state == LoopState.WAITING -> "Get ready: ${part.word}"
         loop.overdub -> "Adding to ${part.word}"
         recording -> "Recording ${part.word}"
+        now.pulled -> "Moving the tape"
         now.braking -> "Slowing down"
         letter != null -> "$letter is next"
         now.playing -> "Playing"
@@ -101,7 +105,7 @@ fun JamBar(page: TapePage, forms: PartForms, frame: State<Long>, wide: Boolean, 
         Column(Modifier.weight(1f).padding(start = 2.dp)) {
             Row(Modifier.fillMaxWidth().height(25.dp).padding(start = 6.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Line(page.inWords(countingIn), 14.sp, 700, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, if (page.recording) mix(Tomo.Record, Color.White, .35f) else Tomo.QuietText)
-                if (page.canPlay || now.playing) BarStrip(now, page.time, Tomo.Gold, Modifier.weight(1f).height(7.dp), 4.dp, Tomo.Line) else Spacer(Modifier.weight(1f))
+                if (page.canPlay || now.playing) BarStrip(now, page.time, Tomo.Gold, Modifier.weight(1f).fillMaxHeight().dragsTape(page, now.loopBars * 4).padding(vertical = if (now.pulled) 6.dp else 9.dp), 4.dp, Tomo.Line) else Spacer(Modifier.weight(1f))
             }
             Parts(page, forms, frame, less, Modifier.fillMaxWidth().weight(1f))
         }
@@ -135,7 +139,9 @@ private fun RecordButton(page: TapePage, countingIn: Boolean, less: Boolean, mod
     val measurer = rememberTextMeasurer()
     val on = page.recording
     val part = page.part.word
-    Pressable({ page.parts.record(page.model.phone.nanos) }, modifier, spoken = if (on) "Stop recording $part" else "Record $part") {
+    // He aims with the touch, and the click comes a moment after it.
+    val touched = remember { longArrayOf(0) }
+    Pressable({ page.parts.record(touched[0].takeIf { it != 0L } ?: page.model.phone.nanos); touched[0] = 0 }, modifier.touchedAt { touched[0] = it }, spoken = if (on) "Stop recording $part" else "Record $part") {
         Spacer(Modifier.matchParentSize().drawWithCache {
             val shape = pebble(Side.RIGHT, 5f, size.width / 2, size.height / 2, size.width, size.height * .96f)
             val count = (1..4).map { measurer.oneLine("$it", words((size.height * .5f / density / fontScale).sp, 900, Tomo.Ink), size.width) }

@@ -7,6 +7,7 @@ import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.mixdown
 import com.emilioeh.tomo.audio.sampler.SLOTS
 import com.emilioeh.tomo.audio.sampler.SampleEdits
+import com.emilioeh.tomo.audio.sampler.findNote
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.tape.FrozenTracks
 import com.emilioeh.tomo.audio.tape.EVERYTHING
@@ -78,9 +79,9 @@ class JamKeeper(
     private val store: SessionStore,
     private val exporter: WavExporter?,
     private val scope: CoroutineScope,
-    private val bpm: () -> Int,
+    private val bpm: () -> Double,
     /** Sets the tempo of a jam that is opened. */
-    private val useBpm: (Int) -> Unit,
+    private val useBpm: (Double) -> Unit,
     /** And its key. */
     private val useKey: (Key) -> Unit,
     private val isMetronomeOn: () -> Boolean = { false },
@@ -224,7 +225,7 @@ class JamKeeper(
             val result = try {
                 val extraTracks: List<ExtraTrack> = if (hearFm1) {
                     val passBars = maxOf(phone.now.tape.loopBars, fm1Parts.maxOf { groove.state.value.of(it).bars }).coerceIn(1, 16)
-                    val tempo = bpm().toDouble()
+                    val tempo = bpm()
                     tape.pause()
                     if (wasClick) setMetronome(false)
                     bounceActive = phone.startFm1Bounce(passBars, tempo)
@@ -261,7 +262,7 @@ class JamKeeper(
                 val span = 1f - startShare
                 withContext(work) { phone.freezeTracks() }.use { frozen ->
                     val fx = sound.state.value.fx.mapKeys { it.key.id }
-                    val mix = mixdown(frozen, fx, bpm().toDouble(), repeats, extraTracks)
+                    val mix = mixdown(frozen, fx, bpm(), repeats, extraTracks)
                     exporter.export(
                         _state.value.open?.name ?: "Tomo ${dayAndTime(now())}",
                         Watched(mix) { done -> _state.update { it.copy(mixing = startShare + done * span) } },
@@ -328,7 +329,7 @@ class JamKeeper(
         // A part that is only notes (in any letter A..D) or assigned to the FM-1 keeps its loudness and mute here.
         val notes = GroovePart.entries.map { it.ordinal }
             .filter { (groove.hasNotesOn(GroovePart.entries[it]) || groove.state.value.parts[it].player == PartPlayer.FM1) && tracks.none { track -> track.index == it } }
-            .map { TrackDoc(it, null, 0, bpm().toDouble(), loops[it].volume, loops[it].muted) }
+            .map { TrackDoc(it, null, 0, bpm(), loops[it].volume, loops[it].muted) }
         val ui = sound.state.value
         val samples = ui.sounds.mapIndexedNotNull { slot, mine ->
             if (mine == null) return@mapIndexedNotNull null
@@ -336,9 +337,10 @@ class JamKeeper(
             pcm[key] = mine.edits.sound
             SampleDoc(slot, mine.name, key, mine.edits.start, mine.edits.end, mine.edits.mode, mine.edits.reversed, mine.edits.normalized)
         }
-        val fx = ui.fx.mapKeys { it.key.id } + more.mapKeys { "track.${it.key}" } +
+        val tunes = ui.sounds.mapIndexedNotNull { slot, mine -> mine?.edits?.tuneCents?.takeIf { it != 0 }?.let { "sound.$slot.tune" to it.toFloat() } }
+        val fx = ui.fx.mapKeys { it.key.id } + more.mapKeys { "track.${it.key}" } + tunes +
             levels().let { mapOf("level.sounds" to it.sounds, "level.whole" to it.whole, "level.soundsMuted" to if (it.soundsMuted) 1f else 0f) }
-        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm().toDouble(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe()) to pcm
+        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe()) to pcm
     }
 
     private suspend fun put(jam: LoadedSession) {
@@ -359,10 +361,12 @@ class JamKeeper(
                 val saved = doc.samples.firstOrNull { it.slot == slot } ?: return@List null
                 val pcm = jam.pcm[saved.pcm]?.let(Sound::of) ?: return@List null
                 val end = saved.endFrame.coerceIn(1, pcm.frames)
-                MySound(saved.name, SampleEdits(pcm, saved.startFrame.coerceIn(0, end - 1), end, saved.mode, saved.reversed, saved.normalized))
+                val tune = doc.fx["sound.$slot.tune"]?.toInt() ?: 0
+                val edits = SampleEdits(pcm, saved.startFrame.coerceIn(0, end - 1), end, saved.mode, saved.reversed, saved.normalized, tune)
+                MySound.saved(saved.name, edits, pcm.findNote(edits.start, edits.end))
             }
         }
-        useBpm(kotlin.math.round(doc.bpm).toInt())
+        useBpm(doc.bpm)
         phone.post(SetLoopBars(doc.loopBars))
         doc.groove?.let { useKey(it.key.shown) }
         groove.load(doc.groove)

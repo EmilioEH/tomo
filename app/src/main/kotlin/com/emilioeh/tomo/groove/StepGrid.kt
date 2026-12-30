@@ -307,7 +307,7 @@ fun StepGrid(
                         measurer.oneLine(letters, words(14.sp, 800, if (covered) Tomo.Ink else partColor), r.width) to Offset(r.center.x, y)
                     } else emptyList()
                     onDrawBehind {
-                        val since = tape.now.beatsIn(time.beats.doubleValue)
+                        val since = tape.now.beatsIn(time.tape.doubleValue)
                         val inPattern = if (since == null || since < 0) -1.0 else since.mod(bar.now.beats.toDouble()) - bar.bar * 4
                         val here = inPattern in 0.0..4.0
                         rows.forEachIndexed { i, one ->

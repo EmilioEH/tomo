@@ -6,6 +6,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 
@@ -41,6 +42,13 @@ fun Modifier.fingers(onTime: (nanos: Long) -> Unit = {}, onTouch: (finger: Long,
         } finally {
             down.forEach(up)
         }
+    }
+}
+
+/** Says when a finger comes down here, and leaves the touch to whatever is inside. */
+fun Modifier.touchedAt(onDown: (nanos: Long) -> Unit): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { if (it.pressed && !it.previousPressed) onDown(it.uptimeMillis * 1_000_000) }
     }
 }
 
