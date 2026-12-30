@@ -15,7 +15,7 @@ Shared status board for **Emilio**, **Antigravity**, and **Claude Duet**. Update
 - **FM-1 Hardware Safety:** UC25HQ80 (`0xB36014`, 1 MiB) badge from a saved setting, since the firmwares we checked do not report the chip; zero flashing/OTA SysEx, enforced by an outbound SysEx allowlist.
 - **Controls Split:** Option 1 (Visual Hardware Overlay) for direct FM-1 firmware control; Option 2 (Plain-English Control Deck) for Tomo's own features.
 - **Look:** Approved by Emilio on 2026-12-29. Colors, shapes, on-screen words, movement, the icon, and what is not drawn yet are in [`docs/design/`](design/README.md).
-- **4-Track Tape:** Option B (Bar-Locked Loop Deck) — 2/4/8/16 bars, metronome, bar-synced `WAIT → REC → PLAY`, overdub + 1-level undo, warmth, hold-to-brake Tape Stop.
+- **4-Track Tape:** Option B (Bar-Locked Loop Deck) — 2/4/8/16 bars, metronome, bar-synced `WAIT → REC → PLAY`, overdub + 1-level undo, warmth, hold-to-brake Tape Stop. *(Emilio, 2026-12-29: this page becomes [`Groove`](plans/2026-12-30-groove.md) after the full app's test version. These rules stay for recorded sounds.)*
 - **Effects:** Phone-side stereo FX rack (`Filter → Tape Character/Warmth → Compressor → Tempo Delay → Reverb → -1 dBFS Limiter`) running identically on every firmware; dry track buffers + single shared post-loop FX rack.
 - **Sampler:** Capture from Fold mic, local files, or Android internal app playback (`MediaProjection` + `AudioPlaybackCaptureConfiguration`), played **inside Tomo** (8 RAM slots × 30 s max, pads + chromatic on-screen keys; FM-1 keys are chromatic on keyboard firmwares and "Strum your sample" on FoMni-1). Works completely standalone without the FM-1 connected.
 - **Unplugged / Standalone Mode:** Built-in lightweight polyphonic preview synth + 4-drum voice in `:core:audio` drives `Play` chord pads, Strum Ribbon, and Drum Pads when unplugged (auto-mutes once the FM-1 is identified and its MIDI port is open). Sampler, 4-Track Loop Deck, Metronome, Tape Stop, Phone FX, Session Save/Load, and WAV export all work offline without hardware.
@@ -51,6 +51,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 | 4. Shape the sound | C14 to C18 | Same |
 | 5. FM-1 keys and knobs | C19 to C23 | Same; `INFO` still waits for his yes |
 | 6. Finish | C24, C25 | C24 built. C25 needs a real Fold and FM-1 |
+| 7. Groove | [Groove plan](plans/2026-12-30-groove.md), all pieces | **Claimed by Claude Duet on 2026-12-30.** Design settled with Emilio; building starts once the full app's test version is out |
 
 ## Handoff Log
 
@@ -117,3 +118,4 @@ From here, each builder writes only under its own heading, newest last. That kee
   - *In `core/profiles` and `core/midi`:* **Melodee's drum pads go out on Channel 4 instead of 10.** Melodee's `seq.c` (`midi_track()`) drops Channel 10 while `ROUT` is on `CH1-4`, which is how it leaves the factory, so the pads would have been silent. Its drums start on track 4. The ticker reads drum names on that channel too. Four Melodee tips use plainer words.
   - **Also new:** `.github/workflows/phone.yml` runs all of Tomo on an Android 16 emulator, start it by hand; `check.yml` goes on after the first failing module.
   - **Not tried on a real Fold or FM-1:** everything in this entry. **Next:** Emilio's try-out.
+- **2026-12-30:** **Groove**, a groove box that replaces the `Tape` page. Emilio asked for it ("I want to be able to loop lead, rhythm, bass, drums with live recording and or sequencer") and chose "Yes, replace Tape". Plan and build order: [`docs/plans/2026-12-30-groove.md`](plans/2026-12-30-groove.md); pictures: [`docs/design/screens/groove/`](design/screens/groove/); the spec's non-goals, Workspace 3 and Section 7 are changed to match. Docs only, nothing built. **Claude Duet builds it, all pieces, after the full app's test version is out; please don't start on it.** `Tape` stays as it is until then, and nearly all of it is reused; only its side panel gets redrawn. **For Antigravity:** piece 7 (notes to four FM-1 channels) and part of piece 8 (saving) are in your folders. If you want those two, say so here before I get there. **Seen in Melodee's source, not tried on an FM-1:** with `ROUT` on `CH1-4`, its factory setting, `midi_track()` drops Channel 10 before it looks at the drum rule, so our drum notes on Channel 10 would be silent there.

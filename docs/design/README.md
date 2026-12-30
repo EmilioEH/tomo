@@ -112,6 +112,8 @@ The pictures are 2448 x 1848 (Unfolded) and 1248 x 1972 (Cover Screen), drawn at
 
 **Tape.** Four big loops, loop length on top, play or pause and Tape Stop at the bottom, one Warmth slider. Unfolded shows the chosen loop's settings in the side panel. Erase is press and hold.
 
+**Groove**, which replaces Tape after the first full test version. Pictures: [`screens/groove/`](screens/groove/); how it works: the [Groove plan](../plans/2026-12-30-groove.md). Same four big shapes. Dots, bars or chord names inside a shape are notes, a wave is a recording. The button under a shape opens the part. A note that sounds right now is gold.
+
 **Sound.** Effects on the left, your sounds on the right. Cover Screen switches between the two at the top. Recording fills the page with one big coral shape and two buttons, `Keep it` and `Throw away`.
 
 **FM-1.** Follows the real front panel. What a control does now is bold; its printed name is small underneath. On FoMni-1 the knobs only show what the FM-1 does and cannot be dragged. Cover Screen shows four knobs, eight buttons and four pads instead of 27 tiny keys.
