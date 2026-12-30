@@ -52,7 +52,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 | 4. Shape the sound | C14 to C18 | Same |
 | 5. FM-1 keys and knobs | C19 to C23 | Same; `INFO` still waits for his yes |
 | 6. Finish | C24, C25 | C24 built. C25 needs a real Fold and FM-1 |
-| 7. Groove | [Groove plan](plans/2026-12-30-groove.md), pieces 1 to 6 and 9, and the app side of 8 | Pieces 1 to 5b built, on branches; test app next. 9 and the app side of 8 are open |
+| 7. Groove | [Groove plan](plans/2026-12-30-groove.md), pieces 1 to 6 and 9, and the app side of 8 | **Paused by Emilio on 2026-12-30.** Pieces 1 to 5b built on `claude/groove-3-page`, not merged |
 
 ## Handoff Log
 
@@ -127,3 +127,8 @@ From here, each builder writes only under its own heading, newest last. That kee
   - **For Antigravity:** please review #45. The rest waits for it. Your half (piece 7, and `schemaVersion` 2 in the store) can start from that branch. The part's volume and mute are in its `TrackDoc`, with `pcm = null` when it has only notes.
   - Two ways it differs from the plan: three squares are chosen by holding an empty square, because the open screen has no beat numbers; and `Try an idea` and `A to D` are not there yet (piece 9).
   - **Not tried on a real Fold.** **Next:** Emilio's first test app, phone sounds only.
+- **2026-12-30:** **Groove is paused on Emilio's word** ("Pause work ... Save everything you've got cooking on github"). Everything is on **`claude/groove-3-page`**, which holds #45, #46 and `claude/groove-2-sounds` too. Nothing of it is on `main`, and `Tape` is still there on `main`. Claude Duet does not go on until he asks.
+  - *Done:* notes that loop, ten sounds, the four choices by ear, the Groove page with Tap steps and Play live, saving in the app. The app's tests pass on GitHub.
+  - *Half done:* the run on a pretend phone (`phone.yml` with two new steps, a real touch turned into a note and opening it again) was still going when work stopped, so its result has not been looked at. The full `check.yml` has not run on this branch either, because it has no pull request yet.
+  - *Next, once he says go on:* read that run (`claude/scratch-groove-phone-out`, if it got that far), open the pull request, get #45 reviewed, merge, and make the first test app. Then pieces 9 and the app side of 8.
+  - `claude/scratch-groove-*` only draw pictures and run the pretend phone. Never merge them.
