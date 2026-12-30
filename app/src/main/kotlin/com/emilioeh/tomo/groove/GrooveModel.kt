@@ -58,6 +58,8 @@ data class GrooveUi(
     val lanes: List<Int> = List(4) { 0 },
     /** The note he holds to change it. */
     val picked: NoteAt? = null,
+    /** The beat he holds to choose three or four squares for it. */
+    val pickedBeat: Int? = null,
     /** He plays and Tomo keeps it. */
     val recording: Boolean = false,
     /** While he records, the open part with what he has played so far. */
@@ -99,17 +101,17 @@ class GrooveModel(
     fun open(part: GroovePart, page: PartPage) {
         rest()
         tape.choose(part.ordinal)
-        _state.update { it.copy(page = page, bar = 0, picked = null, fresh = it.fresh.takeIf { fresh -> fresh == part }) }
+        _state.update { it.copy(page = page, bar = 0, picked = null, pickedBeat = null, fresh = it.fresh.takeIf { fresh -> fresh == part }) }
     }
 
     fun turnTo(page: PartPage) = open(part, page)
 
     fun close() {
         rest()
-        _state.update { it.copy(page = null, picked = null) }
+        _state.update { it.copy(page = null, picked = null, pickedBeat = null) }
     }
 
-    fun showBar(bar: Int) = _state.update { it.copy(bar = bar.coerceIn(0, it.of(part).bars - 1), picked = null) }
+    fun showBar(bar: Int) = _state.update { it.copy(bar = bar.coerceIn(0, it.of(part).bars - 1), picked = null, pickedBeat = null) }
 
     /** What the big shape of a part does: mute and unmute what is there, or begin with an empty one. */
     fun tapPart(part: GroovePart) {
@@ -130,7 +132,7 @@ class GrooveModel(
     // ---- tapping steps
 
     fun pickLane(lane: Int) {
-        _state.update { it.copy(lanes = it.lanes.toMutableList().also { all -> all[part.ordinal] = lane }, picked = null) }
+        _state.update { it.copy(lanes = it.lanes.toMutableList().also { all -> all[part.ordinal] = lane }, picked = null, pickedBeat = null) }
         taste(lane)
     }
 
@@ -152,10 +154,11 @@ class GrooveModel(
 
     fun remove(at: NoteAt) {
         change { it.removed(at) }
-        _state.update { it.copy(picked = null) }
+        _state.update { it.copy(picked = null, pickedBeat = null) }
     }
 
-    fun pick(at: NoteAt?) = _state.update { it.copy(picked = at) }
+    fun pick(at: NoteAt?) = _state.update { it.copy(picked = at, pickedBeat = null) }
+    fun pickBeat(beat: Int?) = _state.update { it.copy(picked = null, pickedBeat = beat) }
 
     /** He pulls the end of a note. */
     fun stretch(at: NoteAt, beats: Double) = change { book -> book.changed(at) { it.copy(beats = beats.coerceIn(SHORTEST, book.now.bars * 4.0)) } }
@@ -223,7 +226,7 @@ class GrooveModel(
         lastBeat = from
         val empty = !now.hasNotes
         take = LiveTake(part, if (empty) minOf(MOST_BARS, tape.loopBars) else now.bars, empty, from.coerceAtLeast(0.0))
-        _state.update { it.copy(recording = true, fresh = null, picked = null) }
+        _state.update { it.copy(recording = true, fresh = null, picked = null, pickedBeat = null) }
     }
 
     fun endTake(nanos: Long = phone.nanos) {
@@ -299,12 +302,12 @@ class GrooveModel(
     fun undo() {
         if (take != null) endTake()
         change { it.undo() }
-        _state.update { it.copy(picked = null, fresh = null, bar = it.bar.coerceAtMost(it.of(part).bars - 1)) }
+        _state.update { it.copy(picked = null, pickedBeat = null, fresh = null, bar = it.bar.coerceAtMost(it.of(part).bars - 1)) }
     }
 
     fun erase() {
         change { it.cleared() }
-        _state.update { it.copy(picked = null, fresh = null) }
+        _state.update { it.copy(picked = null, pickedBeat = null, fresh = null) }
     }
 
     fun setSound(sound: PartSound) {
@@ -359,7 +362,7 @@ class GrooveModel(
         take = null
         if (clicks) click(false)
         clicks = false
-        _state.update { it.copy(page = null, picked = null, recording = false, live = null, fresh = null, bar = 0) }
+        _state.update { it.copy(page = null, picked = null, pickedBeat = null, recording = false, live = null, fresh = null, bar = 0) }
         for (part in GroovePart.entries) {
             val saved = doc?.parts?.firstOrNull { it.part == part }
             val pattern = saved?.patterns?.getOrNull(doc.letter) ?: GroovePattern()

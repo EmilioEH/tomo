@@ -113,6 +113,10 @@ class PicturesTest {
         }
         tomo.model.groove.pick(tomo.model.groove.state.value.of(GroovePart.RHYTHM).timing.notes[0].at)
         tomo.everywhere("steps-held")
+        tomo.model.groove.open(GroovePart.BASS, PartPage.STEPS)
+        tomo.model.groove.setThrees(3, true)
+        tomo.model.groove.pickBeat(3)
+        tomo.everywhere("steps-threes")
         tomo.model.groove.turnTo(PartPage.SOUND)
         tomo.everywhere("part-sound")
         tomo.model.openPage(Page.PLAY)

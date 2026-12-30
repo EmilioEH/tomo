@@ -56,12 +56,12 @@ fun GrooveScreen(page: TapePage, layout: Layout, modifier: Modifier = Modifier) 
     if (page.groove.page != null) return PartScreen(page, layout, modifier)
     when (layout) {
         Layout.UNFOLDED -> Column(modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
-                KeyButton(page, Modifier.width(124.dp))
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+                KeyButton(page, Modifier.width(114.dp))
                 LengthRow(page, Modifier.weight(1f))
                 Line("bars", 16.sp, 600, color = Tomo.QuietText)
-                SoftButton("Save", { page.model.open(Sheet.JAMS) }, Modifier.width(92.dp).height(48.dp), glyph = Glyph.SAVE, textSize = 15.sp, glyphSize = 17.dp)
-                SoftButton("Share", { page.model.open(Sheet.SHARE) }, Modifier.width(96.dp).height(48.dp), glyph = Glyph.SHARE, textSize = 15.sp, glyphSize = 17.dp)
+                SoftButton("Save", { page.model.open(Sheet.JAMS) }, Modifier.width(88.dp).height(48.dp), glyph = Glyph.SAVE, textSize = 15.sp, glyphSize = 17.dp)
+                SoftButton("Share", { page.model.open(Sheet.SHARE) }, Modifier.width(92.dp).height(48.dp), glyph = Glyph.SHARE, textSize = 15.sp, glyphSize = 17.dp)
             }
             BarStrip(page.tape.now, page.time, page.hot, Modifier.fillMaxWidth().padding(vertical = 10.dp).height(15.dp))
             Parts(page, Modifier.weight(1f), page.part) { page.loops.choose(it.ordinal) }

@@ -167,7 +167,7 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
     val bar = remember(groove.parts, groove.live, groove.key, groove.bar, part) { StepBar.of(part, groove) }
     val lane = groove.lanes[part.ordinal].coerceIn(bar.lanes.indices)
     val touch = StepTouch(
-        onSquare = page.parts::tapSquare, onNote = page.parts::remove, onHold = page.parts::pick,
+        onSquare = page.parts::tapSquare, onNote = page.parts::remove, onHold = page.parts::pick, onHoldBeat = page.parts::pickBeat,
         onDraw = page.parts::drawNote, onStretch = page.parts::stretch, onMove = page.parts::move,
     )
     val grid: @Composable (Modifier) -> Unit = { m -> StepGrid(bar, lane, folded, groove.picked, page.tape, page.time, page.hot, touch, m) }
@@ -175,7 +175,11 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
         Row(modifier.padding(top = 6.dp), Arrangement.spacedBy(12.dp)) {
             grid(Modifier.weight(1.25f).fillMaxHeight())
             Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
-                HintRow(page, bar, withUndo = true, Modifier.fillMaxWidth())
+                HintRow(page, bar, withUndo = true, Modifier.fillMaxWidth(), narrow = true)
+                if (groove.picked != null && part != GroovePart.DRUMS) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+                    SoftButton("Shorter", { page.parts.longer(.5) }, Modifier.weight(1f).height(48.dp), textSize = 14.sp)
+                    SoftButton("Longer", { page.parts.longer(2.0) }, Modifier.weight(1f).height(48.dp), textSize = 14.sp)
+                }
                 LaneRow(page, bar.lanes, lane, 4, Modifier.fillMaxWidth().weight(1f))
                 TransportRow(page, 58.dp, Modifier.fillMaxWidth(), withSound = false)
             }
@@ -193,17 +197,26 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
 
 /** One line of help. While he holds on to a note, what can be done with it. */
 @Composable
-private fun HintRow(page: TapePage, bar: StepBar, withUndo: Boolean, modifier: Modifier) = Row(modifier.height(48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+private fun HintRow(page: TapePage, bar: StepBar, withUndo: Boolean, modifier: Modifier, narrow: Boolean = false) = Row(modifier.height(48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     val groove = page.groove
+    val beat = groove.pickedBeat
+    if (beat != null) {
+        val three = bar.now.timing.squares.getOrNull(beat) == 3
+        Line("Beat ${beat % 4 + 1}", 16.sp, 700, Modifier.padding(horizontal = 6.dp))
+        if (three && beat !in bar.now.book.now.beatsInThrees) Line("You played this one in threes", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
+        else Choices(listOf(Choice("4 squares"), Choice("3 squares")), if (three) 1 else 0, { page.parts.setThrees(beat, it == 1) }, Modifier.weight(1f), textSize = 15.sp)
+        SoftButton("", { page.parts.pickBeat(null) }, Modifier.width(48.dp).height(48.dp), glyph = Glyph.CHECK, glyphSize = 16.dp, spoken = "Done with this beat")
+        return@Row
+    }
     if (groove.picked != null) {
         val each = Modifier.weight(1f).height(48.dp)
         SoftButton("Softer", { page.parts.louder(-20) }, each, textSize = 14.sp)
         SoftButton("Louder", { page.parts.louder(20) }, each, textSize = 14.sp)
-        if (page.part != GroovePart.DRUMS) {
+        if (page.part != GroovePart.DRUMS && !narrow) {
             SoftButton("Shorter", { page.parts.longer(.5) }, each, textSize = 14.sp)
             SoftButton("Longer", { page.parts.longer(2.0) }, each, textSize = 14.sp)
         }
-        SoftButton("Take out", page.parts::removePicked, each, textSize = 14.sp)
+        if (!narrow) SoftButton("Take out", page.parts::removePicked, each, textSize = 14.sp) // a tap on the note does the same
         SoftButton("", { page.parts.pick(null) }, Modifier.width(48.dp).height(48.dp), glyph = Glyph.CHECK, glyphSize = 16.dp, spoken = "Done with this note")
         return@Row
     }
