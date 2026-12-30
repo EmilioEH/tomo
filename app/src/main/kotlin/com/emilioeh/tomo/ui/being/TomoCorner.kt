@@ -100,11 +100,9 @@ fun TomoOnTop(being: Being, spot: Spot, middle: Spot, around: Around, opening: B
         }
         if (!opening && veil > 0) veil = (veil - seconds * 2.2f).coerceAtLeast(0f)
     }
-    if (less) {
-        // It holds still, but it still stands as things are.
-        at = goal
-        remember(around.together) { being.rest() }
-    }
+    // Without movement it still stands as things are.
+    if (less) at = goal
+    val stands = if (less) remember(around.together) { being.rest(); around.together } else null
 
     Box(modifier.fillMaxSize()) {
         if (veil > 0) Spacer(Modifier.fillMaxSize().drawBehind { drawRect(Tomo.Night, alpha = veil.coerceIn(0f, 1f)) })
@@ -120,7 +118,7 @@ fun TomoOnTop(being: Being, spot: Spot, middle: Spot, around: Around, opening: B
             Spacer(
                 Modifier.fillMaxSize().drawBehind {
                     frame.value
-                    picture.draw(this, being, size.width / 2, size.height / 2, size.height / ROOM, grain, still = less)
+                    picture.draw(this, being, size.width / 2, size.height / 2, size.height / ROOM, grain, still = stands != null)
                 },
             )
             val box = with(LocalDensity.current) { (at.big * density * .92f).toDp() }

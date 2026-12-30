@@ -530,6 +530,13 @@ class KotlinDspEngine internal constructor(
         if (letGoLost.get() && letGoLost.getAndSet(false)) synth.letGoOfEverything()
     }
 
+    private fun useSoundsLevel() {
+        soundsLevel.target = if (looper.soundsAreIn) looper.soundsVolume else 0f
+    }
+
+    /** Like a track's: .8 is as it was made, and the ear hears equal steps. */
+    private fun levelOf(volume: Float) = (volume.coerceIn(0f, 1f) / .8f).let { it * it }
+
     /** He stopped his first recording, so now it is known how fast the jam is. */
     private fun endFirst() {
         if (!looper.endFirst(under = looper.bus.delay - insideBehind)) return
@@ -553,13 +560,6 @@ class KotlinDspEngine internal constructor(
     }
 
     private var heardAt = 0L
-
-    private fun useSoundsLevel() {
-        soundsLevel.target = if (looper.soundsAreIn) looper.soundsVolume else 0f
-    }
-
-    /** Like a track's: .8 is as it was made, and the ear hears equal steps. */
-    private fun levelOf(volume: Float) = (volume.coerceIn(0f, 1f) / .8f).let { it * it }
 
     private fun startTheBeat() {
         if (transport.running) return

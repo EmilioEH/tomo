@@ -100,12 +100,12 @@ class TapeSnapshot(
     val loops: List<LoopSnapshot>,
     /** Goes up whenever a recording is finished, undone or erased. */
     val changes: Int,
-    /** What [SetOnly] said last. */
-    val only: Int = EVERYTHING,
     /** His finger is on the tape. */
     val pulled: Boolean = false,
     /** How far the tape is behind the beat while it is held or pulled, below zero when it is ahead. */
     val beatsBehind: Double = 0.0,
+    /** What [SetOnly] said last. */
+    val only: Int = EVERYTHING,
 ) {
     /** Muted, or something else is the only one to be heard. */
     fun isQuiet(track: Int): Boolean = loops[track].muted || (only != EVERYTHING && only != track)

@@ -32,4 +32,20 @@ adb pull /sdcard/Android/data/$APP/files/phone "$OUT/" > /dev/null
 adb logcat -d > "$OUT/log.txt"
 for f in "$OUT"/phone/*.txt; do echo "-- $f"; cat "$f"; done
 grep -E "FATAL|AndroidRuntime|ANR in" "$OUT/log.txt" | head -40
+[ -z "${SHOW:-}" ] || python3 -m pip install -q --break-system-packages pillow > /dev/null 2>&1
+for name in ${SHOW:-}; do # small, as text
+  [ -f "$OUT/phone/$name.png" ] || continue
+  echo "== picture $name"
+  python3 - "$OUT/phone/$name.png" <<'PY'
+import base64, io, sys
+from PIL import Image
+picture = Image.open(sys.argv[1]).convert("RGB")
+picture.thumbnail((720, 1138))
+out = io.BytesIO()
+picture.save(out, "WEBP", quality=70)
+text = base64.b64encode(out.getvalue()).decode()
+print("\n".join(text[i:i + 2000] for i in range(0, len(text), 2000)))
+PY
+  echo "== end"
+done
 exit $failed

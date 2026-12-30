@@ -3,6 +3,13 @@ name: On a pretend phone
 # Runs all of Tomo on an Android 16 emulator: sound, files, saving, coming back, and pictures of every page.
 on:
   workflow_dispatch:
+    inputs:
+      steps:
+        description: "Only these steps, with spaces between. Empty: all"
+        default: ""
+      show:
+        description: "Pictures to print into the log as text, for whoever can't download them. Names with spaces between"
+        default: ""
 
 permissions:
   contents: read
@@ -44,6 +51,9 @@ jobs:
           adb shell settings put global window_animation_scale 0
 
       - name: Use Tomo
+        env:
+          STEPS: ${{ inputs.steps }}
+          SHOW: ${{ inputs.show }}
         run: bash scripts/on-a-phone.sh
 
       - name: Keep the pictures

@@ -716,8 +716,8 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         val speed = speed
         val faster = faster(frames, pace)
         val beat = if (brake == Brake.OFF) transport.beatsIn else tapeBeat
-        transportIsIn = brake != Brake.OFF && transport.beatsIn >= zeroBeat - 1e-4 // he may pull it back past bar 1
         for (index in 0 until TRACKS) tracks[index].let { it.silent = it.muted || leftOut(index) }
+        transportIsIn = brake != Brake.OFF && transport.beatsIn >= zeroBeat - 1e-4 // he may pull it back past bar 1
         for (track in tracks) play(track, beat, speed / pace, faster / pace, speed, faster, toLeft, toRight, frames)
         if (brake != Brake.OFF) {
             tapeBeat += (speed * frames + faster * frames * (frames - 1) / 2) / pace
@@ -941,7 +941,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
                 firstSeconds = if (isFirst) first.seconds else null,
             )
         }
-        return TapeSnapshot(playing, loopBars, zeroBeat, held, source, loops, changes, only, pulled, seenBehind)
+        return TapeSnapshot(playing, loopBars, zeroBeat, held, source, loops, changes, pulled, seenBehind, only)
     }
 
     /** What the audio thread is making now, for [snapshot]. */

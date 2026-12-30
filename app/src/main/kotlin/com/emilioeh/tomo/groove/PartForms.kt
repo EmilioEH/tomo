@@ -1,9 +1,9 @@
 package com.emilioeh.tomo.groove
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -156,7 +156,7 @@ class PartForms {
 fun rememberPartFrames(forms: PartForms, groove: GrooveUi, tape: TapeUi, time: SongTime, less: Boolean, always: Boolean): State<Long> {
     val nowGroove by rememberUpdatedState(groove)
     val nowTape by rememberUpdatedState(tape)
-    remember(groove.parts) { forms.watch(groove, less) }
+    LaunchedEffect(groove.parts) { forms.watch(groove, less) }
     if (less) forms.rest(tape)
     val busy = tape.now.playing || groove.recording || always
     return rememberFrames(running = busy, slow = { !nowTape.now.playing }) { forms.follow(it, nowGroove, nowTape, time.beats.doubleValue) }
