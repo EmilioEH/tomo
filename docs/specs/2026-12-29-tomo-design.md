@@ -39,7 +39,7 @@ When you plug the FM-1 into a Galaxy Z Fold 8 over a single USB-C cable, it shou
 - **No 90° Tabletop / Flex Mode layout:** the regular Z Fold 8 does not support Flex Mode. Samsung says its hinge is made to be fully open or fully closed ([source](https://www.samsung.com/us/smartphones/galaxy-z-fold8)). *(Optional later: a hands-free loop/beat display on the cover screen.)*
 - **No BLE MIDI in v1:** USB-C is the sole v1 transport (transport interface stays BLE-ready for v2).
 - **No cloud, accounts, telemetry, or `INTERNET` permission.**
-- **No linear multi-track DAW timeline / piano roll / MIDI clip editor.**
+- **No song timeline and no free piano roll.** Each of the four `Groove` parts has one simple step grid, in key, 4 bars at most, and live playing keeps its own timing. *(Changed by Emilio, 2026-12-29. Before: no piano roll or MIDI clip editor of any kind.)*
 
 ### Anti-Goals (Failure even if it technically runs)
 - **Dropping USB MIDI or glitching audio** when folding/unfolding the Z Fold 8 or backgrounding briefly.
@@ -150,6 +150,11 @@ Full wire-format tables, exact CC ceilings, Screen Reader SysEx bytes, and per-f
 - **Quick Sampler Strip:** Bottom row triggers loaded Tomo sample slots (`S1–S4`, expandable to `S1–S8`).
 
 ### Workspace 3: `Tape` — 4-Track Bar-Locked Loop Deck (Option B, user-decided)
+
+> **Becomes `Groove`** *(Emilio, 2026-12-29: "Yes, replace Tape")*, after the full app's first test version. The four loops become four parts, Drums, Bass, Rhythm and Lead. Each is tapped in as steps, played live as notes, or recorded as sound, and is played by the phone or by the FM-1.
+> The rules below stay for recorded sounds and for the clock. A live part loops exactly as played; tidying is optional, afterwards, and picked by ear. In `Groove` each part has its own switch for who plays it, so the phone's sounds do not go quiet there when an FM-1 is plugged in; on `Play` they still do.
+> Design, pictures and build order: [Groove plan](../plans/2026-12-30-groove.md). Until it is built, this section describes the app.
+
 - **Master Loop Header:** `2 / 4 / 8 / 16` bars, segmented bar/beat progress bar, and **Clock Mode**:
   - `INT` *(default, our call)*: Tomo runs master clock (60–200 BPM), metronome, sends MIDI Clock + Start/Stop out, and ignores incoming clock. Melodee follows it only when its `GLO > GLOBAL > CLK` is set to `USB` (its default is `INT`); show that as a one-line tip.
   - `FOLLOW` *(hardened — Builder Check #7, revised after the Claude Duet review)*: **clock ticks set the tempo; only a transport message or a tap starts the tape.** Melodee on `INT` (its default) sends clock even while stopped, so starting on ticks alone would run the tape as soon as it is plugged in. *(Our call.)*
@@ -267,6 +272,8 @@ Everything raised by the independent builder review is resolved:
 2. **Built-in lightweight preview synth + 4-drum voice in `:core:audio`** so `Play` chord pads, the Strum Ribbon, and standalone Sampling/Looping all work offline with no FM-1 connected (auto-mutes once the FM-1 is identified).
 
 **Changed by the Claude Duet review, merged on Emilio's word on 2026-12-29:** the 90° Tabletop layout is dropped, because the regular Z Fold 8 does not support Flex Mode. v1 has two layouts, Unfolded and Cover Screen.
+
+**Added by Emilio on 2026-12-29:** `Groove` replaces `Tape` as Workspace 3, with a step grid and live notes for four parts, and live playing is never moved to the grid unless he asks. See Workspace 3.
 
 ---
 
