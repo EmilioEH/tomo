@@ -7,6 +7,7 @@ import com.emilioeh.tomo.contracts.SampleMode
 import java.nio.ShortBuffer
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -188,5 +189,106 @@ class SamplerTest {
         assertEquals(0f, recorder.silentSeconds)
         assertTrue(recorder.recent().last() > .3f)
         assertNull(SoundRecorder(1).finish())
+    }
+
+    // --- Waiting for the first sound ---
+
+    private fun SoundRecorder.feed(frames: Int, value: (Int) -> Double) {
+        for (at in 0 until frames step 480) write(ShortArray(480) { (value(at + it) * 32_767).toInt().toShort() }, 480, 1, 48_000)
+    }
+
+    @Test
+    fun recording_waits_for_the_first_sound_and_keeps_its_attack() {
+        val dice = java.util.Random(4)
+        val recorder = SoundRecorder(1, first = FirstSound.throughTheMic())
+        recorder.feed(4_800) { .2 * sin(it / 9.0) } // his finger on the button
+        recorder.feed(240_000) { dice.nextGaussian() * .003 + .004 * sin(2 * PI * 50 * it / 48_000) } // a room with a hum
+        assertTrue(recorder.waiting && recorder.frames == 0 && recorder.seconds == 0f)
+        assertNull(recorder.finish())
+        assertTrue(recorder.recent().any { it > 0 }, "he still sees that Tomo listens")
+        recorder.feed(48_000) { .3 * minOf(1.0, it / 200.0) * sin(2 * PI * 220 * it / 48_000) }
+        assertFalse(recorder.waiting)
+        val sound = recorder.finish()!!
+        val begins = (0 until sound.frames).first { abs(sound.pcm.get(it).toInt()) > 1_500 }
+        assertTrue(begins in 1_900..2_300 && sound.frames in 49_800..50_200, "$begins of ${sound.frames}")
+    }
+
+    @Test
+    fun he_can_start_a_very_soft_sound_himself() {
+        val recorder = SoundRecorder(1, first = FirstSound.throughTheMic())
+        recorder.feed(48_000) { .002 * sin(it / 20.0) }
+        recorder.startNow()
+        recorder.feed(9_600) { .002 * sin(it / 20.0) }
+        assertEquals(9_120, recorder.finish()!!.frames)
+    }
+
+    // --- The note it has ---
+
+    private fun hz(note: Double) = 440 * 2.0.pow((note - 69) / 12)
+
+    /** Like a plucked string: many overtones, a noisy start, and it dies away. */
+    private fun pluck(note: Double, overtones: Int = 8, seconds: Double = 1.2) = java.util.Random(1).let { dice ->
+        sound((48_000 * seconds).toInt()) { i ->
+            val t = i / 48_000.0
+            val tone = (1..overtones).sumOf { n -> sin(2 * PI * hz(note) * n * t) / n * kotlin.math.exp(-t * (2 + n)) }
+            .3 * tone + dice.nextGaussian() * .1 * kotlin.math.exp(-t * 200)
+        }
+    }
+
+    @Test
+    fun finds_the_note_of_a_plucked_string_a_bass_a_flute_and_a_quiet_one() {
+        for (note in listOf(28.0, 33.3, 40.0, 45.5, 52.0, 59.8, 64.0, 69.0, 76.2, 84.0)) {
+            val found = pluck(note).findNote()
+            assertTrue(found != null && abs(found - note) < .08, "$note: $found")
+        }
+        assertTrue(abs(tone(48_000, hz(74.0), .02).findNote()!! - 74) < .05)
+        val room = java.util.Random(2)
+        assertTrue(abs(sound(48_000) { .2 * sin(2 * PI * hz(57.0) * it / 48_000) + room.nextGaussian() * .01 }.findNote()!! - 57) < .05)
+    }
+
+    @Test
+    fun a_clap_noise_a_gliding_voice_and_a_short_click_have_no_note() {
+        val dice = java.util.Random(3)
+        assertNull(sound(48_000) { dice.nextGaussian() * .1 }.findNote())
+        assertNull(sound(48_000) { dice.nextGaussian() * .3 * kotlin.math.exp(-it / 1_500.0) }.findNote())
+        var turn = 0.0
+        assertNull(sound(48_000) { turn += 2 * PI * (120 + 260.0 * it / 48_000) / 48_000; .3 * sin(turn) }.findNote(), "a glide of more than an octave")
+        assertNull(tone(1_000).findNote())
+        assertNull(sound(48_000) { 0.0 }.findNote())
+    }
+
+    @Test
+    fun every_key_plays_its_own_note_whatever_was_recorded() {
+        for (recorded in listOf(43.0, 54.0, 61.4, 69.0)) {
+            val sound = pluck(recorded, seconds = 3.0)
+            val tune = tuneFor(sound.findNote()!!)
+            assertTrue(tune in -600..600)
+            for (key in listOf(55, 60, 64)) {
+                val player = player(SampleEdits(sound, tuneCents = tune))
+                player.on(0, key, 100)
+                val out = player.run(48_000)
+                val heard = sound(48_000) { out[it].toDouble() }.findNote()!!
+                val off = (heard - key).mod(12.0).let { if (it > 6) it - 12 else it }
+                assertTrue(abs(off) < .1, "recorded $recorded, key $key sounds $heard")
+            }
+        }
+        assertEquals("A", noteWord(56.9))
+        assertEquals("C", noteWord(71.6))
+    }
+
+    @Test
+    fun its_own_pad_stays_as_it_was_recorded() {
+        val sound = tone(48_000)
+        val tuned = player(SampleEdits(sound, tuneCents = 300))
+        tuned.on(0, ITS_PAD, 100)
+        val plain = player(SampleEdits(sound))
+        plain.on(0, HOME_NOTE, 100)
+        assertContentEquals(plain.run(9_600), tuned.run(9_600))
+        tuned.off(0, ITS_PAD)
+        val loop = player(SampleEdits(sound, mode = SampleMode.LOOP, tuneCents = 300))
+        loop.on(0, ITS_PAD, 100); loop.run(1_000)
+        assertEquals(1, loop.sounding)
+        loop.on(0, ITS_PAD, 100); loop.run(1_000)
+        assertEquals(0, loop.sounding, "a second tap still stops it")
     }
 }
