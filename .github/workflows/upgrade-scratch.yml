@@ -1,0 +1,34 @@
+name: Scratch, install over build 7
+on:
+  push:
+    branches: [claude/full-build-a88nxx]
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get both apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for t in stage-2-build-7 stage-6-build-8; do mkdir -p apk/$t; gh release download $t -D apk/$t -p '*.apk'; done
+          ls -R apk
+      - name: Start the pretend phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          T="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$T/sdkmanager" --install "emulator" "platform-tools" "system-images;android-36;google_apis;x86_64" > /dev/null
+          echo no | "$T/avdmanager" create avd -n fold -k "system-images;android-36;google_apis;x86_64" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd fold -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 4096 -cores 4 > emulator.txt 2>&1 &
+          timeout 120 adb wait-for-device
+          timeout 400 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          sleep 15
+          adb shell wm size 1247x1971; adb shell wm density 420
+      - run: python3 scripts/upgrade-scratch.py
