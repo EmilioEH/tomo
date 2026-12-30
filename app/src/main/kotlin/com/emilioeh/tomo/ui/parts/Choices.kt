@@ -35,7 +35,7 @@ fun Choices(
     chosen: Int,
     onChoose: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    color: Color = Tomo.Violet,
+    color: Color = Tomo.Chosen,
     base: Color = Tomo.Control,
     tall: Dp = 46.dp,
     textSize: TextUnit = 16.sp,

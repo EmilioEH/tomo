@@ -14,7 +14,7 @@ Shared status board for **Emilio**, **Antigravity**, and **Claude Duet**. Update
 - **Connectivity:** USB-C plug-and-play (via `android.media.midi.MidiManager`); BLE MIDI deferred to v2.
 - **FM-1 Hardware Safety:** UC25HQ80 (`0xB36014`, 1 MiB) badge from a saved setting, since the firmwares we checked do not report the chip; zero flashing/OTA SysEx, enforced by an outbound SysEx allowlist.
 - **Controls Split:** Option 1 (Visual Hardware Overlay) for direct FM-1 firmware control; Option 2 (Plain-English Control Deck) for Tomo's own features.
-- **Look:** Approved by Emilio on 2026-12-29. Colors, shapes, on-screen words, movement, the icon, and what is not drawn yet are in [`docs/design/`](design/README.md).
+- **Look:** Approved by Emilio on 2026-12-29. Changed by his "Build it" on 2026-12-30: one jam on every page, one color for each part, and Tomo alive in the corner ([plan](plans/2026-12-30-one-jam.md)). Colors, shapes, on-screen words, movement, the icon, and what is not drawn yet are in [`docs/design/`](design/README.md).
 - **4-Track Tape:** Option B (Bar-Locked Loop Deck) — 2/4/8/16 bars, metronome, bar-synced `WAIT → REC → PLAY`, overdub + 1-level undo, warmth, hold-to-brake Tape Stop. *(Emilio, 2026-12-29: this page becomes [`Groove`](plans/2026-12-30-groove.md) after the full app's test version. These rules stay for recorded sounds.)*
 - **Effects:** Phone-side stereo FX rack (`Filter → Tape Character/Warmth → Compressor → Tempo Delay → Reverb → -1 dBFS Limiter`) running identically on every firmware; dry track buffers + single shared post-loop FX rack.
 - **Sampler:** Capture from Fold mic, local files, or Android internal app playback (`MediaProjection` + `AudioPlaybackCaptureConfiguration`), played **inside Tomo** (8 RAM slots × 30 s max, pads + chromatic on-screen keys; FM-1 keys are chromatic on keyboard firmwares and "Strum your sample" on FoMni-1). Works completely standalone without the FM-1 connected.
@@ -53,6 +53,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 | 5. FM-1 keys and knobs | C19 to C23 | Same; `INFO` still waits for his yes |
 | 6. Finish | C24, C25 | C24 built. C25 needs a real Fold and FM-1 |
 | 7. Groove | [Groove plan](plans/2026-12-30-groove.md), all the rest | Done and merged (#51, which replaced #46 and #50). Nothing is open here until Emilio has tried it |
+| 8. One jam | [One jam plan](plans/2026-12-30-one-jam.md): one bar, mixer, colors by part, living Tomo | Built on `claude/one-jam-design-4lhjk5`; see the log |
 
 ## Handoff Log
 
@@ -149,3 +150,9 @@ From here, each builder writes only under its own heading, newest last. That kee
   - *Sounds in tune:* `Sound.findNote()` gives the note a sound has, or null. `SampleEdits.tuneCents` moves the keys so that C plays a C; a sound's own pad (`ITS_PAD`) stays as recorded. `SoundCatcher.start(mic, waits = true)` begins with the first sound.
   - *Pulling the tape:* `PullTape(beats)` and `LetGoOfTape`. Up to 6 times as fast, either way, notes too. The clock runs on underneath, so letting go is back on the beat. The FM-1's own parts pause meanwhile, as in Tape Stop.
   - *Still needed:* `SampleDoc.tuneCents` in `core/contracts`, as a pull request of its own.
+- **2026-12-30 (Claude Duet):** **One jam** (`claude/one-jam-design-4lhjk5`), on Emilio's "Build it" after he tapped through a page with these screens. Plan: [`docs/plans/2026-12-30-one-jam.md`](plans/2026-12-30-one-jam.md). Look: [`docs/design/README.md`](design/README.md).
+  - *What is new:* one bar on every page (play, record, the four parts, the mixer), a take that goes on when he changes page, every page about the chosen part, a mixer, one color for each part, and Tomo as a living character in the corner and the opening (`app/.../ui/being/`).
+  - *In the engine:* `SetSoundsLevel`, `SetWholeLevel`, `SetOnly`, and his own sounds as notes of the Drums part (`soundPlace`). `core/contracts` is unchanged, and older jams still open.
+  - *Gone:* Play's `Drums` button, Groove's second set of pads, the connection light, `PartPad`, `PlaySide`, `Opening`.
+  - **For the recording ideas (#53):** the screens are ready for its controls once this is on `main`. The bar is `ui/JamBar.kt`, a take starts and ends in `GrooveModel`.
+  - *Not tried on a real Fold or FM-1:* how smooth Tomo is and what it costs the battery, the mixer's loudness on parts the FM-1 plays, and keys on the FM-1 that choose a part.

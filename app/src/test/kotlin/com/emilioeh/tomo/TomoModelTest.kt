@@ -1,6 +1,8 @@
 package com.emilioeh.tomo
 
 import com.emilioeh.tomo.audio.SoundCharacter
+import com.emilioeh.tomo.audio.groove.PartSound
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.PlayGesture
@@ -135,30 +137,20 @@ class TomoModelTest {
     // ---- the phone's three sounds
 
     @Test
-    fun picking_a_sound_plays_a_taste_of_it_and_remembers_it() = test { tomo ->
+    fun the_chords_sound_is_one_thing_everywhere_and_is_remembered() = test { tomo ->
         assertEquals(SoundCharacter.SOFT_PIANO, tomo.ui.value.sound)
-        tomo.play.chordDown(1, CHORD_PADS[1])
-        tomo.play.chordUp(1)
-        phone.performed.clear()
-
-        tomo.setSound(SoundCharacter.MUSIC_BOX)
-        assertEquals(SoundCharacter.MUSIC_BOX, tomo.ui.value.sound)
+        tomo.setPartSound(PartSound.MUSIC_BOX)
+        assertEquals(PartSound.MUSIC_BOX, tomo.groove.state.value.of(GroovePart.RHYTHM).sound)
+        assertEquals(SoundCharacter.MUSIC_BOX, tomo.ui.value.sound, "Kid Lock has it too")
         assertEquals(SoundCharacter.MUSIC_BOX, phone.sound)
         assertEquals("MUSIC_BOX", settings.settings.first().previewSound)
-        assertEquals(listOf<PlayGesture>(PlayGesture.PlayChord(CHORD_PADS[1])), phone.performed, "the chord the strings have")
-        testScheduler.advanceTimeBy(2_000)
-        assertEquals(PlayGesture.PlayChord(null), phone.performed.last())
     }
 
     @Test
-    fun a_held_chord_goes_on_in_the_new_sound() = test { tomo ->
-        tomo.play.setHold(true)
-        tomo.play.chordDown(1, CHORD_PADS[1])
-        tomo.play.chordUp(1)
-        phone.performed.clear()
-        tomo.setSound(SoundCharacter.SOFT_ORGAN)
-        testScheduler.advanceTimeBy(2_000)
-        assertEquals(listOf<PlayGesture>(PlayGesture.PlayChord(CHORD_PADS[1])), phone.performed)
+    fun another_parts_sound_leaves_the_chords_alone() = test { tomo ->
+        tomo.setPartSound(PartSound.of(GroovePart.BASS)[1])
+        assertEquals(SoundCharacter.SOFT_PIANO, tomo.ui.value.sound)
+        assertEquals(PartSound.SOFT_PIANO, tomo.groove.state.value.of(GroovePart.RHYTHM).sound)
     }
 
     @Test
@@ -168,13 +160,6 @@ class TomoModelTest {
         assertEquals(SoundCharacter.SOFT_ORGAN, tomo.ui.value.sound)
         assertEquals(SoundCharacter.SOFT_ORGAN, phone.sound)
         assertTrue(phone.performed.none { it is PlayGesture.PlayChord }, "without playing by itself")
-    }
-
-    @Test
-    fun an_fm1_closes_the_choice_of_phone_sounds() = test { tomo ->
-        tomo.open(Sheet.SOUND)
-        link.plugIn(Profiles.of(FirmwareId.MELODEE))
-        assertNull(tomo.ui.value.sheet)
     }
 
     @Test

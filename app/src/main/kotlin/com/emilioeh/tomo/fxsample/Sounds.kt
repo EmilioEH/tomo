@@ -2,6 +2,7 @@ package com.emilioeh.tomo.fxsample
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -72,18 +75,24 @@ import kotlin.math.abs
 /** What the Sound page cannot do by itself, because Android has to ask him something first. */
 class SoundActions(val onMic: () -> Unit = {}, val onApp: () -> Unit = {}, val onFile: () -> Unit = {}, val onKeysPlaySounds: (Boolean) -> Unit = {}, val onRename: () -> Unit = {})
 
-/** Eight of his own sounds, and what can be done with the chosen one. */
+/** Eight of his own sounds, and what can be done with the chosen one. Where it is too low for all of that, it scrolls. */
 @Composable
-fun Sounds(model: SoundModel, ui: SoundUi, fm1Ready: Boolean, strums: Boolean, keysPlaySounds: Boolean, actions: SoundActions, modifier: Modifier = Modifier) = Column(modifier) {
+fun Sounds(model: SoundModel, ui: SoundUi, fm1Ready: Boolean, strums: Boolean, keysPlaySounds: Boolean, actions: SoundActions, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
+    val low = maxHeight < 560.dp && ui.sound != null
+    Column(if (low) Modifier.verticalScroll(rememberScrollState()) else Modifier) { SoundsIn(if (low) Modifier.height(176.dp) else Modifier.weight(1f), model, ui, fm1Ready, strums, keysPlaySounds, actions) }
+}
+
+@Composable
+private fun SoundsIn(high: Modifier, model: SoundModel, ui: SoundUi, fm1Ready: Boolean, strums: Boolean, keysPlaySounds: Boolean, actions: SoundActions) {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         Line("Your sounds", 23.sp, 800, Modifier.weight(1f).semantics { heading() })
-        Line("Record", 16.sp, 600, Modifier.padding(end = 4.dp), Tomo.QuietText)
+        Line("New from", 15.sp, 600, Modifier.padding(end = 4.dp), Tomo.QuietText)
         FromButton(0, Glyph.MIC, "Mic", "Record from the mic", actions.onMic)
         FromButton(1, Glyph.PADS, "App", "Record from another app", actions.onApp)
         FromButton(2, Glyph.FILE, "File", "Take a sound from a file", actions.onFile)
     }
     Spacer(Modifier.height(10.dp))
-    if (ui.keys && ui.sound != null) SoundKeys(model, ui, Modifier.fillMaxWidth().weight(240f)) else SoundPads(ui, model, 4, 8, Modifier.fillMaxWidth().weight(240f), onEmpty = actions.onMic)
+    if (ui.keys && ui.sound != null) SoundKeys(model, ui, high.fillMaxWidth()) else SoundPads(ui, model, 4, 8, high.fillMaxWidth(), onEmpty = actions.onMic)
     val sound = ui.sound
     Column(Modifier.padding(top = 6.dp), Arrangement.spacedBy(10.dp)) {
         if (sound == null) {
@@ -96,14 +105,14 @@ fun Sounds(model: SoundModel, ui: SoundUi, fm1Ready: Boolean, strums: Boolean, k
                         Line(sound.edits.seconds.inWords(), 14.sp, 500, color = Tomo.QuietText)
                     }
                 }
-                Choices(listOf(Choice("Pads", Glyph.PADS), Choice("Keys", Glyph.KEYS)), if (ui.keys) 1 else 0, { model.setKeys(it == 1) }, Modifier.width(170.dp), color = Tomo.Coral, tall = 40.dp, textSize = 15.sp)
+                Choices(listOf(Choice("Pads", Glyph.PADS), Choice("Keys", Glyph.KEYS)), if (ui.keys) 1 else 0, { model.setKeys(it == 1) }, Modifier.width(170.dp), color = Tomo.Sounds, tall = 40.dp, textSize = 15.sp)
             }
             TrimWave(sound, model::trim, Modifier.fillMaxWidth().height(98.dp))
             Choices(listOf(Choice("Play once"), Choice("Repeat"), Choice("While held")), MODES.indexOf(sound.edits.mode), { model.setMode(MODES[it]) }, Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
                 SoftButton("Backwards", { model.setBackwards(!sound.edits.reversed) }, Modifier.weight(1f).height(48.dp), on = sound.edits.reversed, textSize = 15.sp)
                 SoftButton("Louder", { model.setLouder(!sound.edits.normalized) }, Modifier.weight(1f).height(48.dp), on = sound.edits.normalized, textSize = 15.sp)
-                HoldButton("Hold to erase", model::erase, Modifier.weight(1.1f).height(48.dp), line = mix(Tomo.Coral, Tomo.Panel, .35f), textSize = 14.sp)
+                HoldButton("Hold to erase", model::erase, Modifier.weight(1.1f).height(48.dp), textSize = 14.sp)
             }
         }
         if (fm1Ready) KeysSwitch(strums, keysPlaySounds, sound != null, actions.onKeysPlaySounds)
@@ -117,12 +126,13 @@ private fun Float.inWords() = String.format(Locale.US, "%.1f seconds", this)
 private fun EmptyWords() = Column(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(4.dp)) {
     Line("This one is empty", 19.sp, 800)
     Line("Tap its plus to record from the mic.", 15.sp, 500, color = Tomo.QuietText)
+    Line("The first four are pads under your drums, too.", 15.sp, 500, color = Tomo.QuietText)
 }
 
 @Composable
 private fun FromButton(i: Int, glyph: Glyph, word: String, spoken: String, onClick: () -> Unit) {
     val grain = LocalGrain.current
-    val fill = if (i == 0) Tomo.Coral else Tomo.Control
+    val fill = if (i == 0) Tomo.Sounds else Tomo.Control
     val ink = if (i == 0) Tomo.Ink else Tomo.Text
     Pressable(onClick, Modifier.size(56.dp, 60.dp), spoken = spoken) {
         Spacer(
@@ -196,7 +206,7 @@ fun SoundPads(
                         } else {
                             val down = slot in ui.pressed && !ui.keys
                             val s = if (down) 1.06f else 1f
-                            scale(s, s, middle) { print(shapes[i], if (down) mix(Tomo.Coral, Color.White, .16f) else Tomo.Coral, grain) }
+                            scale(s, s, middle) { print(shapes[i], if (down) mix(Tomo.Sounds, Color.White, .16f) else Tomo.Sounds, grain) }
                             drawWord(label, middle.x, middle.y)
                         }
                     }
@@ -250,12 +260,12 @@ private fun SoundKeys(model: SoundModel, ui: SoundUi, modifier: Modifier) {
                 onDrawBehind {
                     WHITE.forEachIndexed { i, step ->
                         val note = HOME_NOTE - 5 + step
-                        print(whites[i], if (note in ui.pressed) mix(Tomo.Coral, Color.White, .22f) else Tomo.Coral, grain)
+                        print(whites[i], if (note in ui.pressed) mix(Tomo.Sounds, Color.White, .22f) else Tomo.Sounds, grain)
                         if (note == HOME_NOTE) drawCircle(Tomo.Ink, 5.dp.toPx(), Offset(each * (i + .5f), size.height * .86f))
                     }
                     BLACK.forEachIndexed { i, (_, step) ->
                         drawPath(blacks[i], Tomo.Panel, style = Stroke(5.dp.toPx()))
-                        print(blacks[i], if (HOME_NOTE - 5 + step in ui.pressed) mix(Tomo.Coral, Tomo.Panel, .1f) else mix(Tomo.Coral, Tomo.Panel, .55f), grain, much = .1f)
+                        print(blacks[i], if (HOME_NOTE - 5 + step in ui.pressed) mix(Tomo.Sounds, Tomo.Panel, .1f) else mix(Tomo.Sounds, Tomo.Panel, .55f), grain, much = .1f)
                     }
                 }
             },
@@ -312,7 +322,7 @@ fun TrimWave(sound: MySound, onTrim: (Float, Float) -> Unit, modifier: Modifier 
                     for (i in 0 until n) {
                         val k = i / (n - 1f)
                         val h = maxOf(w, tall * wave[i])
-                        bar(if (k in a..b) Tomo.Coral else mix(Tomo.Coral, Tomo.Panel, .72f), r + k * (long - w), tall / 2 - h / 2, w, h, w / 2)
+                        bar(if (k in a..b) Tomo.Sounds else mix(Tomo.Sounds, Tomo.Panel, .72f), r + k * (long - w), tall / 2 - h / 2, w, h, w / 2)
                     }
                     for (k in floatArrayOf(a, b)) {
                         val x = r + long * k

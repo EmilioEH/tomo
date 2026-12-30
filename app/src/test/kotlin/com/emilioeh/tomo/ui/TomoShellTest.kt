@@ -47,21 +47,21 @@ class TomoShellTest {
     fun folding_keeps_everything_that_was_set() {
         val tomo = OnScreen(compose, OPEN).show()
         tomo.model.setBpm(133)
-        tomo.model.play.setMinor(true)
-        tomo.model.play.setHold(true)
         tomo.model.play.setKey(Key(2, Scale.MINOR))
-        compose.onNodeWithContentDescription("F minor").performClick()
-        val before = tomo.model.play.state.value
+        compose.onNodeWithContentDescription("Rhythm").performClick()
+        compose.onNodeWithContentDescription("Add a seventh").performClick()
+        val before = tomo.model.groove.state.value
 
         tomo.size = COVER
         compose.waitForIdle()
-        compose.onNodeWithText("On your phone").assertIsDisplayed()
+        compose.onNodeWithText("No FM-1").assertIsDisplayed()
         compose.onNodeWithText("133").assertExists()
         tomo.size = OPEN
         compose.waitForIdle()
 
-        assertEquals(before, tomo.model.play.state.value)
-        assertEquals("F", com.emilioeh.tomo.play.CHORD_PADS[0].let { if (tomo.model.play.state.value.chord == it) "F" else "lost" })
+        assertEquals(before, tomo.model.groove.state.value)
+        compose.onNodeWithContentDescription("Key: D minor").assertExists()
+        assertEquals(com.emilioeh.tomo.contracts.GroovePart.RHYTHM, tomo.model.groove.part)
     }
 
     @Test

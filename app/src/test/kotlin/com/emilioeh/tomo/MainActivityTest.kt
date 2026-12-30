@@ -29,7 +29,6 @@ import com.emilioeh.tomo.fakes.FakeFm1Link
 import com.emilioeh.tomo.fakes.FakeMidiCheck
 import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.fakes.InMemorySettingsStore
-import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.profiles.Profiles
 import com.emilioeh.tomo.ui.COVER_SCREEN
 import kotlin.test.Test
@@ -91,7 +90,7 @@ class MainActivityTest {
 
     @Test
     fun tomo_opens_ready_to_play() {
-        compose.onNodeWithContentDescription("C major").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Kick").assertIsDisplayed()
         assertEquals(listOf("sound on"), app.sound)
         app.fm1.plugIn(Profiles.of(FirmwareId.MELODEE))
         compose.waitForIdle()
@@ -100,11 +99,14 @@ class MainActivityTest {
 
     @Test
     fun a_new_window_keeps_the_sound_and_the_chord() {
-        model.play.setHold(true)
+        compose.onNodeWithContentDescription("Rhythm").performClick()
+        compose.waitForIdle()
+        model.groove.setHold(true)
         compose.onNodeWithContentDescription("C major").performClick()
         compose.activityRule.scenario.recreate() // like folding
         compose.waitForIdle()
-        assertEquals(CHORD_PADS[1], model.play.state.value.chord)
+        assertEquals(setOf(1), model.groove.state.value.down, "it still holds")
+        compose.onNodeWithContentDescription("C major").assertIsDisplayed()
         assertEquals(listOf("sound on"), app.sound)
     }
 
@@ -150,7 +152,7 @@ class MainActivityTest {
         compose.onNodeWithText("Share results").assertDoesNotExist()
         compose.onNodeWithContentDescription("Back to playing").performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("C major").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Kick").assertIsDisplayed()
         assertEquals(listOf("sound on", "sound off", "sound on"), app.sound)
     }
 

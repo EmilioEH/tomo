@@ -1,5 +1,19 @@
 package com.emilioeh.tomo.ui.parts
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.emilioeh.tomo.groove.FormPicture
+import com.emilioeh.tomo.ui.being.Cluster
+import com.emilioeh.tomo.ui.being.Mood
+import com.emilioeh.tomo.ui.being.rememberFrames
+import com.emilioeh.tomo.ui.theme.Glyph
+import com.emilioeh.tomo.ui.theme.glyph
+import kotlin.math.ceil
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
@@ -14,7 +28,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -31,30 +44,34 @@ import com.emilioeh.tomo.ui.theme.LocalLessMotion
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.drawWord
-import com.emilioeh.tomo.ui.theme.iconPair
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.oneLine
-import com.emilioeh.tomo.ui.theme.pebble
-import com.emilioeh.tomo.ui.theme.print
-import com.emilioeh.tomo.ui.theme.toPaths
 import com.emilioeh.tomo.ui.theme.words
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** [side] and [moment] pick the pebble's outline, so that neighbors never look the same. */
-class PadLook(val label: String, val spoken: String, val side: Side, val moment: Float)
+/** [side] and [moment] pick the pebble's outline, so that neighbors never look the same. [empty] is a place for something. */
+class PadLook(val label: String, val spoken: String, val side: Side, val moment: Float, val empty: Boolean = false)
 
-/**
- * Pads to tap or slide over. A pressed pad swells; with an FM-1 it becomes Tomo's icon, because then he and the FM-1
- * play together.
- */
+/** The wax of one pad. Small moments apart, no two look the same. */
+private class PadForm(side: Side, private val moment: Float) {
+    val form = Cluster(side, moment)
+    private var t = moment
+    init { repeat(40) { form.step(.05f, moment + it * .01f, Mood(lively = 1f)) } }
+
+    fun step(dt: Float, pressed: Boolean) {
+        t += dt
+        form.step(dt, t, Mood(lively = .8f, stiff = if (pressed) 3f else 1.7f, swell = if (pressed) .06f else 0f))
+    }
+}
+
+/** Pads to tap or slide over. A pressed one bulges at the finger and wobbles on for a moment. The letter and the touch stay put. */
 @Composable
 fun PebbleGrid(
     pads: List<PadLook>,
     columns: Int,
     down: Set<Int>,
     color: Color,
-    fm1: Boolean,
     onDown: (finger: Long, pad: Int) -> Unit,
     onUp: (finger: Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -83,11 +100,24 @@ fun PebbleGrid(
         }
     }
 
+    val forms = remember(pads.size) { pads.map { PadForm(it.side, it.moment) } }
+    val pictures = remember(pads.size) { FormPicture(24) }
+    val nowDown by rememberUpdatedState(down)
+    // They live while he plays and a little longer, and then hold still, so that a quiet page costs nothing.
+    var awake by remember { mutableStateOf(false) }
+    LaunchedEffect(down.isEmpty()) {
+        if (down.isNotEmpty()) awake = true else { delay(WOBBLE_MS); awake = false }
+    }
+    val frame = rememberFrames(running = awake) { seconds ->
+        val steps = ceil(seconds.coerceAtMost(.1f) / .017f).toInt().coerceAtLeast(1)
+        forms.forEachIndexed { i, one -> repeat(steps) { one.step(seconds.coerceAtMost(.1f) / steps, i in nowDown) } }
+    }
+
     val on = remember { mutableMapOf<Long, Int>() }
     val scope = rememberCoroutineScope()
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
-    val looks = pads.map { Triple(it.label, it.side, it.moment) }
+    val looks = pads.map { it.label to it.empty }
 
     Box(
         modifier
@@ -101,6 +131,7 @@ fun PebbleGrid(
                         if (on.remove(finger) != null) onUp(finger)
                         if (pad != null) {
                             on[finger] = pad
+                            if (!less) forms[pad].form.swell(1.6f, at.x / size.width * columns - column - .5f, at.y / size.height * rows - row - .5f)
                             onDown(finger, pad)
                         }
                     }
@@ -111,38 +142,35 @@ fun PebbleGrid(
                 val cw = size.width / columns
                 val ch = size.height / rows
                 val w = cw - gapX.toPx()
-                val h = ch - gapY.toPx()
-                val middles = pads.indices.map { cw * (it % columns + .5f) to ch * (it / columns + .5f) }
-                val shapes = looks.mapIndexed { i, (_, side, moment) -> pebble(side, moment, middles[i].first, middles[i].second, w, h) }
-                val pairs = if (!fm1) null else looks.mapIndexed { i, (_, _, moment) ->
-                    iconPair(moment).into(middles[i].first, middles[i].second, minOf(w * 1.2f, cw * 1.04f), h * 1.07f).toPaths()
-                }
+                val h = minOf(ch - gapY.toPx(), cw * 1.7f)
                 val style = words(labelSize, 800, Tomo.Ink)
                 // One size for all of them, small enough for the longest.
-                val fits = looks.minOfOrNull { (label) -> measurer.oneLine(label, style, w * .7f).layoutInput.style.fontSize.value } ?: 1f
+                val fits = looks.minOfOrNull { (label) -> measurer.oneLine(label.ifEmpty { "C" }, style, w * .74f).layoutInput.style.fontSize.value } ?: 1f
                 val names = looks.map { (label) -> measurer.oneLine(label, style.copy(fontSize = fits.sp), w) }
-                val ring = 6.dp.toPx()
-                val light = mix(color, Color.White, .16f)
+                val light = mix(color, Color.White, .22f)
                 val glow = mix(color, Tomo.Night, .6f)
+                val dots = Stroke(2.1.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 6.2.dp.toPx())))
+                val ring = 14.dp.toPx()
                 onDrawBehind {
+                    frame.value
                     fun draw(i: Int) {
-                        val (cx, cy) = middles[i]
+                        val cx = cw * (i % columns + .5f)
+                        val cy = ch * (i / columns + .5f)
                         val p = press[i].value
-                        val middle = androidx.compose.ui.geometry.Offset(cx, cy)
-                        if (i in down && pairs != null) {
-                            val s = .8f + .2f * p
-                            scale(s, s, middle) { print(pairs[i], color, Tomo.Mint, Tomo.Gold, grain) }
-                        } else {
-                            val sx = 1 + .13f * p
-                            val sy = 1 + .05f * p
-                            if (i in down) scale(sx + 2 * ring / w, sy + 2 * ring / h, middle) { drawPath(shapes[i], glow) }
-                            scale(sx, sy, middle) { print(shapes[i], if (pairs == null) mix(color, light, p) else color, grain) }
+                        val wide = w * (1 + .09f * p)
+                        val high = h * (1 + .03f * p)
+                        if (looks[i].second) {
+                            drawPath(pictures.trace(forms[i].form, cx, cy, w * .92f, h * .92f), mix(color, Tomo.Night, .35f), style = dots)
+                            glyph(Glyph.PLUS, cx, cy, minOf(w, h) * .24f, mix(color, Tomo.Night, .2f), Tomo.Night)
+                            return
                         }
+                        if (i in down) pictures.draw(this, forms[i].form, cx, cy, wide + ring, high + ring, glow)
+                        pictures.draw(this, forms[i].form, cx, cy, wide, high, mix(color, light, p), grain)
                         drawWord(names[i], cx, cy)
                     }
                     // Pressed pads are bigger, so they lie on top.
-                    pads.indices.forEach { if (it !in down) draw(it) }
-                    down.forEach { if (it in pads.indices) draw(it) }
+                    looks.indices.forEach { if (it !in down) draw(it) }
+                    down.forEach { if (it in looks.indices) draw(it) }
                 }
             },
     ) {
@@ -173,3 +201,5 @@ fun PebbleGrid(
         }
     }
 }
+
+private const val WOBBLE_MS = 2_500L

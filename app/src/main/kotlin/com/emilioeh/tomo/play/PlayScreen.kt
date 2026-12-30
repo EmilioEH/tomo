@@ -1,5 +1,10 @@
 package com.emilioeh.tomo.play
 
+import androidx.compose.ui.graphics.Color
+import com.emilioeh.tomo.groove.color
+import com.emilioeh.tomo.groove.word
+import com.emilioeh.tomo.tape.TapePage
+import com.emilioeh.tomo.ui.theme.mix
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,50 +43,47 @@ import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 
 /** What the page needs to know beyond [PlayState]. */
-class PlayPage(val ui: TomoUi, val state: PlayState, val model: PlayModel, val onKey: () -> Unit, val onSound: () -> Unit) {
-    val fm1 get() = ui.fm1Ready
+class PlayPage(val ui: TomoUi, val state: PlayState, val model: PlayModel) {
     private val firmware get() = (ui.link as? LinkState.Ready)?.profile
 
-    /** FoMni-1 plays its own rhythm; with no FM-1 the phone does. No other firmware takes the message. */
-    val hasRhythm get() = firmware == null || firmware?.id == FirmwareId.FOMNI
+    /** FoMni-1 plays its own rhythm. No other firmware takes the message. */
+    val hasRhythm get() = firmware?.id == FirmwareId.FOMNI
     val hasKeyLights get() = firmware?.hasKeyLights == true
 }
 
 private fun side(i: Int) = if (i % 2 == 0) Side.LEFT else Side.RIGHT
 
-/** The page for whatever is plugged in, or for the phone alone. */
+/** Beside Tomo while an FM-1 without parts is plugged in: its own pads, or those of the jam. */
 @Composable
-fun PlayScreen(page: PlayPage, layout: Layout, modifier: Modifier = Modifier, under: Under = Under.STRINGS, onUnder: ((Under) -> Unit)? = null, other: @Composable (Modifier) -> Unit = {}) = when (page.ui.surface) {
-    PlaySurface.CHORDS_AND_RIBBON -> ChordsPage(page, layout, modifier, under, onUnder, other)
-    PlaySurface.SCALE_AND_DRUMS -> ScalePage(page, layout, modifier, under, onUnder, other)
+fun OwnPadsHead(page: TapePage, name: String, own: Boolean, onOwn: (Boolean) -> Unit, modifier: Modifier = Modifier) =
+    Choices(listOf(Choice(name), Choice(page.part.word)), if (own) 0 else 1, { onOwn(it == 0) }, modifier, color = if (own) Tomo.Mint else page.part.color, tall = 50.dp)
+
+/** Pads for an FM-1 that has no parts of its own to follow. What they play sounds on the FM-1 and is not kept in the jam. */
+@Composable
+fun PlayScreen(page: PlayPage, layout: Layout, modifier: Modifier = Modifier) = when (page.ui.surface) {
+    PlaySurface.CHORDS_AND_RIBBON -> ChordsPage(page, layout, modifier)
+    PlaySurface.SCALE_AND_DRUMS -> ScalePage(page, layout, modifier)
     PlaySurface.THROWS_AND_SCENES -> ThrowsPage(page, layout, modifier)
 }
 
 // ---- chords and strings
 
 @Composable
-private fun ChordsPage(page: PlayPage, layout: Layout, modifier: Modifier, under: Under, onUnder: ((Under) -> Unit)?, other: @Composable (Modifier) -> Unit) {
-    val choices = if (page.fm1) listOf(Under.STRINGS, Under.PARTS, Under.SOUNDS) else Under.entries
-    val now = under.takeIf { it in choices } ?: Under.STRINGS
-    val below: @Composable (Modifier) -> Unit = { m -> if (now == Under.STRINGS) StringRibbon(page, m) else other(m) }
+private fun ChordsPage(page: PlayPage, layout: Layout, modifier: Modifier) {
     if (layout == Layout.COVER_SIDEWAYS) {
         Row(modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1.1f)) {
                 ChordPads(page, Modifier.weight(1f), 12.dp)
-                ChordButtons(page, wide = false, Modifier.padding(top = 6.dp))
+                ChordButtons(page, Modifier.padding(top = 6.dp))
             }
-            Column(Modifier.weight(1f)) {
-                UnderRow(choices, now, onUnder)
-                below(Modifier.weight(1f).padding(vertical = 6.dp))
-            }
+            StringRibbon(page, Modifier.weight(1f).fillMaxHeight())
         }
     } else {
         val open = layout == Layout.UNFOLDED
         Column(modifier.fillMaxSize()) {
-            ChordPads(page, Modifier.weight(if (open) 304f else 284f), if (open) 22.dp else 14.dp)
-            ChordButtons(page, wide = open, Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
-            UnderRow(choices, now, onUnder)
-            below(Modifier.weight(if (open) 236f else 214f).padding(top = 8.dp))
+            ChordPads(page, Modifier.weight(1.3f), if (open) 22.dp else 14.dp)
+            ChordButtons(page, Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
+            StringRibbon(page, Modifier.weight(1f))
         }
     }
 }
@@ -96,8 +98,7 @@ private fun ChordPads(page: PlayPage, modifier: Modifier, gap: Dp) {
         },
         columns = 4,
         down = setOfNotNull(state.chord?.let(CHORD_PADS::indexOf)?.takeIf { it >= 0 }),
-        color = Tomo.Coral,
-        fm1 = page.fm1,
+        color = Tomo.Mint,
         onDown = { finger, i -> page.model.chordDown(finger, CHORD_PADS[i]) },
         onUp = page.model::chordUp,
         modifier = modifier.fillMaxWidth(),
@@ -106,80 +107,47 @@ private fun ChordPads(page: PlayPage, modifier: Modifier, gap: Dp) {
 }
 
 @Composable
-private fun ChordButtons(page: PlayPage, wide: Boolean, modifier: Modifier) = ButtonRow(modifier.fillMaxWidth()) {
+private fun ChordButtons(page: PlayPage, modifier: Modifier) = ButtonRow(modifier.fillMaxWidth()) {
     val state = page.state
     SoftButton("Minor", { page.model.setMinor(!state.minor) }, Modifier.weight(1f), on = state.minor)
     SoftButton("+7th", { page.model.setSeventh(!state.seventh) }, Modifier.weight(1f), on = state.seventh, spoken = "Add a seventh")
     SoftButton("Hold", { page.model.setHold(!state.hold) }, Modifier.weight(1f), on = state.hold)
-    if (page.hasRhythm) RhythmButton(page, Modifier.weight(if (page.fm1 || wide) 1.2f else 1.55f))
-    // The FM-1 has its own sounds, so this is only here while the phone plays.
-    if (!page.fm1) {
-        val sound = page.ui.sound.title
-        SoftButton(if (wide) sound else "", page.onSound, if (wide) Modifier.weight(1.6f) else Modifier.width(56.dp), glyph = Glyph.NOTE, spoken = "Sound: $sound")
-    }
+    if (page.hasRhythm) RhythmButton(page, Modifier.weight(1.2f))
 }
 
+/** FoMni-1's own drums. They are its business, not the jam's. */
 @Composable
 private fun RhythmButton(page: PlayPage, modifier: Modifier) = SoftButton(
-    "Drums",
+    "Its drums",
     { page.model.setRhythm(!page.state.rhythm) },
     modifier,
     on = page.state.rhythm,
-    fill = if (page.state.rhythm) Tomo.hot(page.fm1) else Tomo.Control,
+    fill = if (page.state.rhythm) Tomo.Mint else Tomo.Control,
     glyph = if (page.state.rhythm) Glyph.STOP else Glyph.PLAY,
-    glyphSize = 18.dp,
+    glyphSize = 17.dp,
+    textSize = 16.sp,
 )
 
 @Composable
 private fun StringRibbon(page: PlayPage, modifier: Modifier) =
-    Harp(List(16) { Tomo.Violet }, Tomo.hot(page.fm1), page.model::strum, page.model::stringUp, modifier.fillMaxWidth())
-
-/** Folded there is no room beside the chords, so he picks what lies under them. */
-@Composable
-private fun UnderRow(choices: List<Under>, now: Under, onUnder: ((Under) -> Unit)?) {
-    if (onUnder == null) return
-    Choices(choices.map { Choice(it.word) }, choices.indexOf(now), { onUnder(choices[it]) }, Modifier.fillMaxWidth(), tall = 40.dp, textSize = 15.sp)
-}
+    Harp(List(16) { mix(Tomo.Mint, Color.White, .35f) }, Tomo.Gold, page.model::strum, page.model::stringUp, modifier.fillMaxWidth())
 
 // ---- scale pads and drums
 
 @Composable
-private fun ScalePage(page: PlayPage, layout: Layout, modifier: Modifier, under: Under, onUnder: ((Under) -> Unit)?, other: @Composable (Modifier) -> Unit) {
-    val choices = listOf(Under.DRUMS, Under.PARTS, Under.SOUNDS)
-    val now = under.takeIf { it in choices } ?: Under.DRUMS
-    val below: @Composable (Modifier, Int) -> Unit = { m, columns -> if (now == Under.DRUMS) DrumPads(page, columns, m) else other(m) }
+private fun ScalePage(page: PlayPage, layout: Layout, modifier: Modifier) {
     if (layout == Layout.COVER_SIDEWAYS) {
-        Column(modifier.fillMaxSize()) {
-            KeyRow(page)
-            Row(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) {
-                ScalePads(page, Modifier.weight(2f), 12.dp)
-                Column(Modifier.weight(1.2f)) {
-                    UnderRow(choices, now, onUnder)
-                    below(Modifier.weight(1f).padding(top = 6.dp), 2)
-                }
-            }
+        Row(modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
+            ScalePads(page, Modifier.weight(2f).fillMaxHeight(), 12.dp)
+            DrumPads(page, 2, Modifier.weight(1.2f).fillMaxHeight())
         }
     } else {
         Column(modifier.fillMaxSize()) {
-            KeyRow(page)
-            ScalePads(page, Modifier.weight(312f).padding(top = 6.dp), if (layout == Layout.UNFOLDED) 22.dp else 14.dp)
-            if (onUnder != null) Spacer(Modifier.height(8.dp))
-            UnderRow(choices, now, onUnder)
-            below(Modifier.weight(206f).padding(top = if (onUnder == null) 14.dp else 8.dp), 4)
+            if (page.hasKeyLights) SoftButton("Key lights", { page.model.setKeyLights(!page.state.keyLights) }, Modifier.align(Alignment.End), on = page.state.keyLights)
+            ScalePads(page, Modifier.weight(1.5f).padding(top = 6.dp), if (layout == Layout.UNFOLDED) 22.dp else 14.dp)
+            DrumPads(page, 4, Modifier.weight(1f).padding(top = 12.dp))
         }
     }
-}
-
-@Composable
-private fun KeyRow(page: PlayPage) = Row(
-    Modifier.fillMaxWidth().padding(start = 4.dp),
-    Arrangement.spacedBy(16.dp),
-    Alignment.CenterVertically,
-) {
-    val key = page.state.key
-    SoftButton(key.name, page.onKey, Modifier.widthIn(min = 164.dp), glyph = Glyph.NOTE, spoken = "Key: ${key.spoken}")
-    Line("Every pad fits together", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
-    if (page.hasKeyLights) SoftButton("Key lights", { page.model.setKeyLights(!page.state.keyLights) }, on = page.state.keyLights)
 }
 
 @Composable
@@ -192,8 +160,7 @@ private fun ScalePads(page: PlayPage, modifier: Modifier, gap: Dp) {
         },
         columns = 4,
         down = page.state.pads,
-        color = Tomo.Coral,
-        fm1 = page.fm1,
+        color = Tomo.Mint,
         onDown = page.model::padDown,
         onUp = page.model::padUp,
         modifier = modifier.fillMaxWidth(),
@@ -201,15 +168,12 @@ private fun ScalePads(page: PlayPage, modifier: Modifier, gap: Dp) {
     )
 }
 
-private val DRUM_NAMES = mapOf(DrumVoice.KICK to "Kick", DrumVoice.SNARE to "Snare", DrumVoice.CLOSED_HAT to "Hat", DrumVoice.CLAP to "Clap")
-
 @Composable
-fun DrumPads(page: PlayPage, columns: Int, modifier: Modifier) = PebbleGrid(
-    pads = DrumVoice.entries.mapIndexed { i, voice -> DRUM_NAMES.getValue(voice).let { PadLook(it, it, side(i), i * 7f + 3) } },
+private fun DrumPads(page: PlayPage, columns: Int, modifier: Modifier) = PebbleGrid(
+    pads = DrumVoice.entries.mapIndexed { i, voice -> voice.word.let { PadLook(it, it, side(i), i * 7f + 3) } },
     columns = columns,
     down = page.state.drums.map { it.ordinal }.toSet(),
-    color = Tomo.Violet,
-    fm1 = page.fm1,
+    color = Tomo.Mint,
     onDown = { finger, i -> page.model.drumDown(finger, DrumVoice.entries[i]) },
     onUp = page.model::drumUp,
     modifier = modifier.fillMaxWidth(),
@@ -228,8 +192,7 @@ private fun ThrowsPage(page: PlayPage, layout: Layout, modifier: Modifier) {
             pads = THROWS.mapIndexed { i, name -> PadLook(name, "$name effect", side(i), i * 4.3f + 1) },
             columns = 4,
             down = state.throws,
-            color = Tomo.Violet,
-            fm1 = true,
+            color = Tomo.Mint,
             onDown = model::throwDown,
             onUp = model::throwUp,
             modifier = m.fillMaxWidth(),

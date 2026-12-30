@@ -1,11 +1,13 @@
 package com.emilioeh.tomo.audio.groove
 
 import com.emilioeh.tomo.audio.EngineCommand
+import com.emilioeh.tomo.audio.sampler.SLOTS
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
 import com.emilioeh.tomo.contracts.JamKey
+import com.emilioeh.tomo.contracts.KeyPlace
 
 /** What a part plays from now on, from the very next note. Null or no notes leaves it empty. */
 class SetPartNotes(val part: GroovePart, val notes: PartScore?) : EngineCommand
@@ -21,6 +23,17 @@ class QueuePartsAt(val atBeat: Double, val scores: List<PartScore?>?) : EngineCo
  * Velocity 0 lets go. It is heard whatever the part's own notes do, and Tape Stop leaves it alone.
  */
 class PlayPart(val part: GroovePart, val pitch: Int, val chord: Chord?, val velocity: Int) : EngineCommand
+
+/** In a [PartScore] of Drums: the first of his own sounds. */
+internal const val SOUND_PITCH = 100
+
+/**
+ * A Drums note without a drum is one of his own sounds. Its place then says which: far above any note that can be
+ * heard, seven to an octave.
+ */
+fun soundPlace(slot: Int) = KeyPlace(slot % 7, SOUND_OCTAVE + slot / 7)
+val KeyPlace.soundSlot: Int? get() = ((octave - SOUND_OCTAVE) * 7 + step).takeIf { it in 0 until SLOTS && !halfUp }
+private const val SOUND_OCTAVE = 100
 
 /** The MIDI notes of a chord near middle C, matching PlayModel's voicing. */
 fun Chord.midiNotes(): IntArray {
@@ -42,8 +55,15 @@ class PartScore private constructor(val part: GroovePart, internal val beats: Do
     internal val long = DoubleArray(size) { notes[it].beats.coerceAtLeast(SHORTEST) }
     internal val velocity = IntArray(size) { notes[it].velocity.coerceIn(1, 127) }
 
-    /** A drum's place in `DrumVoice`, or a MIDI note. */
-    internal val pitch = IntArray(size) { i -> notes[i].drum?.ordinal ?: key.note(notes[i].place!!).coerceIn(0, 127) }
+    /** A drum's place in `DrumVoice`, one of his sounds from [SOUND_PITCH] on, or a MIDI note. */
+    internal val pitch = IntArray(size) { i ->
+        val note = notes[i]
+        if (part == GroovePart.DRUMS) note.drum?.ordinal ?: (SOUND_PITCH + note.place!!.soundSlot!!) else key.note(note.place!!).coerceIn(0, 127)
+    }
+
+    /** Some of its notes are his own sounds, which only the phone has. */
+    internal val hasSounds = part == GroovePart.DRUMS && notes.any { it.drum == null }
+
     internal val chord = Array(size) { i -> notes[i].chord?.let { Chord(pitch[i] % 12, it) } }
 
     /** How many notes start before [beat]. */
@@ -63,7 +83,7 @@ class PartScore private constructor(val part: GroovePart, internal val beats: Do
         /** Any thread but the audio thread. Notes that make no sense for this part are left out. */
         fun of(part: GroovePart, pattern: GroovePattern, key: JamKey): PartScore {
             val beats = pattern.bars * 4.0
-            val notes = pattern.timing().notes.filter { (_, note) -> note.beat >= 0 && note.beat < beats && if (part == GroovePart.DRUMS) note.drum != null else note.drum == null && note.place?.step in 0..6 }
+            val notes = pattern.timing().notes.filter { (_, note) -> note.beat >= 0 && note.beat < beats && if (part == GroovePart.DRUMS) note.drum != null || (note.chord == null && note.place?.soundSlot != null) else note.drum == null && note.place?.step in 0..6 }
             return PartScore(part, beats, notes.sortedBy { it.beat }, key)
         }
     }

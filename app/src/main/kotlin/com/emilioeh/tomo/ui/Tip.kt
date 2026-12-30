@@ -29,6 +29,6 @@ fun Tip(text: String, modifier: Modifier = Modifier, action: String? = null, onA
     Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f).padding(vertical = 6.dp)) { Notice(text) }
-    if (action != null) SoftButton(action, onAction, fill = Tomo.Coral, textSize = 15.sp)
+    if (action != null) SoftButton(action, onAction, fill = Tomo.Gold, textSize = 15.sp)
     if (onClose != null) Pressable(onClose, spoken = "Close") { GlyphIcon(Glyph.CLOSE, 16.dp, Tomo.QuietText, Tomo.Control) }
 }

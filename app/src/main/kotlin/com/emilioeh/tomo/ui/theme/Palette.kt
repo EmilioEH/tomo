@@ -3,23 +3,41 @@ package com.emilioeh.tomo.ui.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
-/** The approved colors (docs/design). Never white text on coral, mint, gold or violet: use [Ink]. */
+/**
+ * The approved colors (docs/design). Each one means one thing on every page, and a word is always there too. Never
+ * white text on a bright one: use [Ink]. Only Tomo itself has colors that wander.
+ */
 object Tomo {
-    val Coral = Color(0xFFF26A63) // you and the phone
-    val Mint = Color(0xFF36D3A3) // the FM-1
-    val Gold = Color(0xFFFFD15C) // both together
-    val Violet = Color(0xFF9B90F5) // tools
-    val DimViolet = Color(0xFF3E3768)
+    // The four parts of the jam.
+    val Drums = Color(0xFFFF9A45)
+    val Bass = Color(0xFF3C8BFF)
+    val Rhythm = Color(0xFFC6A8FF)
+    val Lead = Color(0xFFFF7DB4)
+
+    /** Sounds he recorded himself. */
+    val Sounds = Color(0xFF8FE6F2)
+
+    /** The FM-1. */
+    val Mint = Color(0xFF36D3A3)
+
+    /** The whole jam: play, the beat, A to D, effects. */
+    val Gold = Color(0xFFFFD15C)
+    val DimGold = Color(0xFF4A3F45)
+
+    /** Only for recording. */
+    val Record = Color(0xFFFF4D4D)
+
     val Night = Color(0xFF161324)
     val Panel = Color(0xFF211C35)
+    val Bar = Color(0xFF2A2442)
     val Control = Color(0xFF2D2747)
     val Line = Color(0xFF443C66)
     val Text = Color(0xFFF6F2FB)
     val QuietText = Color(0xFFB9B1D0)
     val Ink = Color(0xFF1B1020)
 
-    /** No FM-1, no gold. */
-    fun hot(fm1: Boolean) = if (fm1) Gold else Coral
+    /** A setting that he chose. */
+    val Chosen = Text
 }
 
 fun mix(from: Color, to: Color, amount: Float): Color = lerp(from, to, amount.coerceIn(0f, 1f))

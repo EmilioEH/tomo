@@ -22,7 +22,7 @@ import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.SampleMode
 import com.emilioeh.tomo.data.audio.FileSound
-import com.emilioeh.tomo.groove.PartPage
+import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.ui.Page
 import java.io.File
@@ -88,6 +88,19 @@ class WholeAppOnAPhoneTest {
     fun plays_everything_at_once_saves_it_and_makes_a_mix() {
         page(Page.PLAY)
         shot("play")
+        for (part in GroovePart.entries.drop(1)) {
+            press(part.word)
+            SystemClock.sleep(600)
+            shot("play-${part.name.lowercase()}")
+        }
+        press("Drums")
+        press("Open the mixer")
+        SystemClock.sleep(600)
+        shot("mixer")
+        press("Close the mixer")
+        page(Page.FM1)
+        SystemClock.sleep(1_500)
+        shot("fm1")
         page(Page.GROOVE)
         for (track in 0..3) {
             on { model.tape.tap(track) }
@@ -188,7 +201,7 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(3_000)
         on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
         page(Page.GROOVE)
-        on { model.groove.open(GroovePart.DRUMS, PartPage.STEPS) }
+        on { model.groove.openSteps(GroovePart.DRUMS) }
         SystemClock.sleep(700)
         press("Kick, beat 1, square 1")
         press("Kick, beat 3, square 1")
@@ -196,9 +209,10 @@ class WholeAppOnAPhoneTest {
         shot("steps")
         press("Play the jam")
         until("it plays") { tape.playing }
-        on { model.groove.turnTo(PartPage.LIVE) }
+        on { model.groove.close() }
+        page(Page.PLAY)
         SystemClock.sleep(700)
-        press("Record what you play")
+        press("Record Drums")
         until("it records") { on { model.groove.state.value.recording } }
 
         // One tap each time he would hear these beats. No tap is on a square, and Tomo must not put them there.
@@ -210,14 +224,16 @@ class WholeAppOnAPhoneTest {
             while (beatNow(trim) < round + beat) Thread.sleep(1)
             touch(at)
         }
-        press("Stop recording")
+        press("Stop recording Drums")
         val got = on { model.groove.state.value.of(GroovePart.DRUMS).timing.notes.filter { it.note.drum == DrumVoice.SNARE }.map { it.beat }.sorted() }
         val off = got.zip(wanted).map { (a, b) -> (a - b) * 60_000 / model.phone.clock.bpm }
         note("groove.txt", "wanted $wanted, kept $got, off by ${off.map { "%.1f".format(it) }} ms\n")
         shot("after-a-take")
         assertEquals(wanted.size, got.size)
         assertTrue("off by $off ms", off.all { abs(it) < 12 })
-        on { model.groove.turnTo(PartPage.STEPS) }
+        page(Page.GROOVE)
+        on { model.groove.openSteps() }
+        SystemClock.sleep(700)
         shot("steps-by-hand")
         SystemClock.sleep(4_000) // it is kept by itself
     }

@@ -1,6 +1,8 @@
 package com.emilioeh.tomo.ui
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.audio.fx.FxPreset
 import com.emilioeh.tomo.contracts.FirmwareId
@@ -8,7 +10,6 @@ import com.emilioeh.tomo.contracts.Fm1Readout
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.OutputRoute
 import com.emilioeh.tomo.fxsample.SoundFrom
-import com.emilioeh.tomo.groove.PartPage
 import com.emilioeh.tomo.play.CHORD_PADS
 import kotlin.test.Test
 import org.junit.Rule
@@ -75,15 +76,15 @@ class PicturesTest {
         val tomo = OnScreen(compose, OPEN)
         val groove = tomo.model.groove
         tomo.model.openPage(Page.GROOVE)
-        groove.open(GroovePart.DRUMS, PartPage.STEPS)
+        groove.openSteps(GroovePart.DRUMS)
         for (beat in listOf(0.0, 1.5, 2.0, 3.25)) groove.tapSquare(0, beat, .25)
         for (beat in listOf(1.0, 3.0)) groove.tapSquare(1, beat, .25)
         for (beat in 0 until 8) groove.tapSquare(2, beat * .5, .25)
         groove.tapSquare(3, 3.0, .25)
-        groove.open(GroovePart.RHYTHM, PartPage.STEPS)
+        groove.openSteps(GroovePart.RHYTHM)
         groove.addBars()
         listOf(1 to 0.0, 5 to 2.0, 0 to 4.0, 2 to 6.0).forEach { (chord, beat) -> groove.tapSquare(chord, beat, .25) }
-        groove.open(GroovePart.BASS, PartPage.STEPS)
+        groove.openSteps(GroovePart.BASS)
         listOf(0 to 0.0, 0 to .75, 5 to 2.0).forEach { (note, beat) -> groove.tapSquare(note, beat, .25) }
         groove.drawNote(2, 1.0, .75)
         groove.drawNote(4, 2.75, 1.0)
@@ -104,23 +105,43 @@ class PicturesTest {
     }
 
     @Test
+    fun sound_tabs() {
+        val tomo = jam(COVER, FirmwareId.MELODEE, Page.SOUND)
+        for (tab in listOf("Effects", "Your sounds")) {
+            compose.onNodeWithText(tab).performClick()
+            tomo.settle()
+            tomo.picture("sound-tab-${tab.first()}-cover")
+        }
+        tomo.model.lock()
+        tomo.everywhere("kid")
+    }
+
+    @Test
     fun groove_and_steps() {
         val tomo = groove()
         tomo.everywhere("groove")
         for (part in listOf(GroovePart.DRUMS, GroovePart.BASS, GroovePart.RHYTHM)) {
-            tomo.model.groove.open(part, PartPage.STEPS)
+            tomo.model.groove.openSteps(part)
             tomo.everywhere("steps-${part.name.lowercase()}")
         }
         tomo.model.groove.pick(tomo.model.groove.state.value.of(GroovePart.RHYTHM).timing.notes[0].at)
         tomo.everywhere("steps-held")
-        tomo.model.groove.open(GroovePart.BASS, PartPage.STEPS)
+        tomo.model.groove.openSteps(GroovePart.BASS)
         tomo.model.groove.setThrees(3, true)
         tomo.model.groove.pickBeat(3)
         tomo.everywhere("steps-threes")
-        tomo.model.groove.turnTo(PartPage.SOUND)
-        tomo.everywhere("part-sound")
-        tomo.model.openPage(Page.PLAY)
-        tomo.everywhere("groove-play")
+        tomo.model.groove.close()
+        for (part in GroovePart.entries) {
+            tomo.model.groove.choose(part)
+            for (page in listOf(Page.PLAY, Page.SOUND)) {
+                tomo.model.openPage(page)
+                tomo.everywhere("${page.name.lowercase()}-${part.name.lowercase()}")
+            }
+        }
+        tomo.model.showMixer(true)
+        tomo.model.setOnly(1)
+        tomo.rig.run(.1)
+        tomo.everywhere("mixer")
     }
 
     @Test
@@ -130,12 +151,15 @@ class PicturesTest {
         val groove = tomo.model.groove
         groove.setPlayer(GroovePart.BASS, com.emilioeh.tomo.contracts.PartPlayer.FM1)
         tomo.everywhere("groove-fm1")
-        groove.open(GroovePart.BASS, PartPage.STEPS)
+        groove.openSteps(GroovePart.BASS)
         tomo.everywhere("steps-fm1")
-        groove.turnTo(PartPage.LIVE)
-        tomo.everywhere("live-fm1")
-        groove.turnTo(PartPage.SOUND)
-        tomo.everywhere("part-sound-fm1")
+        groove.close()
+        tomo.model.openPage(Page.PLAY)
+        tomo.everywhere("play-fm1")
+        tomo.model.openPage(Page.SOUND)
+        tomo.everywhere("sound-fm1")
+        tomo.model.openPage(Page.FM1)
+        tomo.everywhere("fm1-bass")
     }
 
     @Test
@@ -144,7 +168,8 @@ class PicturesTest {
         val rig = tomo.rig
         val groove = tomo.model.groove
         val beat = 60.0 / 96
-        groove.open(GroovePart.LEAD, PartPage.LIVE)
+        tomo.model.openPage(Page.PLAY)
+        groove.choose(GroovePart.LEAD)
         tomo.everywhere("live-before")
         groove.record(rig.phone.nanos)
         listOf(0 to 1.02, 2 to .47, 4 to .55, 5 to 1.03, 4 to .49, 2 to .5, 1 to 1.0).forEachIndexed { i, (pad, beats) ->
@@ -159,12 +184,9 @@ class PicturesTest {
         groove.record(rig.phone.nanos)
         rig.run(.2)
         tomo.everywhere("live-after")
-        groove.turnTo(PartPage.STEPS)
+        tomo.model.openPage(Page.GROOVE)
+        groove.openSteps()
         tomo.everywhere("steps-by-hand")
-        groove.open(GroovePart.RHYTHM, PartPage.LIVE)
-        tomo.everywhere("live-rhythm")
-        groove.open(GroovePart.DRUMS, PartPage.LIVE)
-        tomo.everywhere("live-drums")
     }
 
     @Test
@@ -172,16 +194,18 @@ class PicturesTest {
         val tomo = OnScreen(compose, OPEN).show()
         tomo.model.openPage(Page.GROOVE)
         tomo.everywhere("groove-empty")
+        tomo.model.openPage(Page.PLAY)
+        tomo.everywhere("play-empty")
     }
 
-    @Test fun sound() = both("sound-fomni", FirmwareId.FOMNI, Page.SOUND)
+    @Test fun sound() = both("sound-fomni", FirmwareId.FOMNI, Page.SOUND) { model.tape.choose(2) }
     @Test fun sound_alone() = both("sound-alone", null, Page.SOUND) { model.sound.setKeys(true) }
     @Test fun fm1_fomni() = both("fm1-fomni", FirmwareId.FOMNI, Page.FM1)
     @Test fun fm1_melodee() = both("fm1-melodee", FirmwareId.MELODEE, Page.FM1) { model.sound.turn("cutoff", .7f) }
 
     @Test
     fun fm1_without_one() {
-        val tomo = OnScreen(compose, OPEN).show()
+        val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
         tomo.model.openPage(Page.FM1)
         for ((name, size) in listOf("open" to OPEN, "cover" to COVER, "sideways" to SIDEWAYS)) {
             tomo.size = size

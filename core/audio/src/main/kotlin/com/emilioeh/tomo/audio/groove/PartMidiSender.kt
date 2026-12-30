@@ -1,6 +1,7 @@
 package com.emilioeh.tomo.audio.groove
 
 import com.emilioeh.tomo.audio.EngineSnapshot
+import com.emilioeh.tomo.audio.tape.TapeSnapshot
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.Fm1Link
 import com.emilioeh.tomo.contracts.GroovePart
@@ -23,6 +24,9 @@ class PartMidiSender(private val link: Fm1Link) {
     private val pendingOffs = ArrayList<PendingOff>()
 
     private var activeChannels: Map<GroovePart, Int> = emptyMap()
+    /** Everything together, 1 leaves it as it is. The FM-1 can only be turned down with it. */
+    var whole = 1f
+
     private var queuedBeat: Double = Double.POSITIVE_INFINITY
     private var queuedScores: List<PartScore?>? = null
     private var wasPlaying = false
@@ -142,7 +146,7 @@ class PartMidiSender(private val link: Fm1Link) {
         for (part in GroovePart.entries) {
             val i = part.ordinal
             if (!onFm1[i] || part !in activeChannels) continue
-            val vol = tape.loops[i].volume
+            val vol = (tape.loops[i].volume * whole).coerceIn(0f, 1f)
             if (sentVolume[i] < 0f || abs(vol - sentVolume[i]) >= VOLUME_STEP) {
                 if (link.setPartVolume(part, vol)) sentVolume[i] = vol
             }
@@ -152,7 +156,7 @@ class PartMidiSender(private val link: Fm1Link) {
         for (part in GroovePart.entries) {
             val i = part.ordinal
             val loop = tape.loops[i]
-            if (loop.muted || loop.bars > 0 || !onFm1[i] || part !in activeChannels) {
+            if (tape.isQuiet(i) || loop.bars > 0 || !onFm1[i] || part !in activeChannels) {
                 if (pendingOffs.any { it.part == part }) releasePart(part)
             }
         }
@@ -160,7 +164,7 @@ class PartMidiSender(private val link: Fm1Link) {
         if (queuedScores != null && horizonBeat >= queuedBeat) {
             val swapBeat = queuedBeat
             val next = queuedScores!!
-            scheduleWindow(nowNanos, clock.bpm, zero, jamBeats, swapBeat, exclusiveEnd = true, tape.loops, ::nanosAt)
+            scheduleWindow(nowNanos, clock.bpm, zero, jamBeats, swapBeat, exclusiveEnd = true, tape, ::nanosAt)
             flushOffsUpTo(swapBeat, nowNanos, ::nanosAt)
             val swapNanos = nanosAt(swapBeat).coerceAtLeast(nowNanos)
             for (part in GroovePart.entries) {
@@ -174,9 +178,9 @@ class PartMidiSender(private val link: Fm1Link) {
             }
             queuedScores = null
             queuedBeat = Double.POSITIVE_INFINITY
-            scheduleWindow(nowNanos, clock.bpm, zero, jamBeats, horizonBeat, exclusiveEnd = false, tape.loops, ::nanosAt)
+            scheduleWindow(nowNanos, clock.bpm, zero, jamBeats, horizonBeat, exclusiveEnd = false, tape, ::nanosAt)
         } else {
-            scheduleWindow(nowNanos, clock.bpm, zero, jamBeats, horizonBeat, exclusiveEnd = false, tape.loops, ::nanosAt)
+            scheduleWindow(nowNanos, clock.bpm, zero, jamBeats, horizonBeat, exclusiveEnd = false, tape, ::nanosAt)
         }
 
         flushOffsUpTo(horizonBeat, nowNanos, ::nanosAt)
@@ -189,16 +193,16 @@ class PartMidiSender(private val link: Fm1Link) {
         jamBeats: Double,
         windowEnd: Double,
         exclusiveEnd: Boolean,
-        loops: List<com.emilioeh.tomo.audio.tape.LoopSnapshot>,
+        tape: TapeSnapshot,
         nanosAt: (Double) -> Long,
     ) {
         if (windowEnd < zero) return
         val drumGateBeats = (DRUM_GATE_NANOS / 1e9) * (bpm / 60.0)
         for (part in GroovePart.entries) {
             val i = part.ordinal
-            val loop = loops[i]
+            val loop = tape.loops[i]
             val start = maxOf(fromBeat[i], zero)
-            if (!onFm1[i] || part !in activeChannels || loop.muted || loop.bars > 0) {
+            if (!onFm1[i] || part !in activeChannels || tape.isQuiet(i) || loop.bars > 0) {
                 fromBeat[i] = if (exclusiveEnd) windowEnd else Math.nextUp(windowEnd)
                 continue
             }
@@ -229,8 +233,8 @@ class PartMidiSender(private val link: Fm1Link) {
                 if (eventBeat >= start) {
                     val eventNanos = nanosAt(eventBeat).coerceAtLeast(nowNanos)
                     flushOffsUpTo(eventBeat, nowNanos, nanosAt)
-                    if (part != GroovePart.DRUMS) releasePartAt(part, eventNanos)
                     val groupBeat = score.at[next]
+                    if (part != GroovePart.DRUMS && !(part == GroovePart.RHYTHM && score.chord[next] == null)) releasePartAt(part, eventNanos)
                     while (next < count && score.at[next] == groupBeat) {
                         emitNote(part, score, next, eventBeat, eventNanos, drumGateBeats)
                         next++
@@ -252,12 +256,12 @@ class PartMidiSender(private val link: Fm1Link) {
         }
         val chord = score.chord[index]
         val notes = when {
-            part == GroovePart.DRUMS -> intArrayOf(DRUMS[score.pitch[index]].note)
+            part == GroovePart.DRUMS -> intArrayOf((DRUMS.getOrNull(score.pitch[index]) ?: return).note) // his own sounds are the phone's
             chord != null -> chord.midiNotes()
             else -> intArrayOf(score.pitch[index])
         }
         for (note in notes) {
-            if (part == GroovePart.DRUMS) releaseSingleAt(part, note, eventNanos)
+            if (part == GroovePart.DRUMS || part == GroovePart.RHYTHM) releaseSingleAt(part, note, eventNanos)
             link.playPartNote(part, note, vel, eventNanos)
             pendingOffs += PendingOff(part, note, offBeat)
         }

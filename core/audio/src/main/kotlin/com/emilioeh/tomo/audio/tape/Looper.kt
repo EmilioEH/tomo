@@ -5,6 +5,7 @@ import com.emilioeh.tomo.audio.Transport
 import com.emilioeh.tomo.audio.bpmOf
 import com.emilioeh.tomo.audio.groove.PartScore
 import com.emilioeh.tomo.audio.groove.PartSound
+import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.contracts.PcmSource
 import java.nio.ShortBuffer
 import java.util.concurrent.locks.LockSupport
@@ -100,6 +101,9 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         @Volatile var spare: Take? = null
         @Volatile var volume = 0.8f
         @Volatile var muted = false
+
+        /** Muted, or another one is the only one to be heard. Audio thread only. */
+        var silent = false
         @Volatile var times = 1f
         @Volatile var noRoom = false
 
@@ -239,14 +243,29 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     /** Some part has notes, so there is something to play and to stay in line with even without a recording. */
     var notesThere = false
 
+    /** A track, his sounds, or [EVERYTHING]. */
+    @Volatile var only = EVERYTHING
+    private fun leftOut(index: Int) = only != EVERYTHING && only != index
+
+    /** His own sounds have a loudness of their own, from the mixer. */
+    @Volatile var soundsVolume = 1f
+
+    /** Among the drums they are heard with the drums and alone. */
+    val soundsAreIn: Boolean get() = only == EVERYTHING || only == HIS_SOUNDS || only == DRUMS
+
     fun volumeOf(index: Int): Float = tracks[index].volume.let { it * it * LOUDEST }
 
     /** How loud the notes of a part are now. A recording takes their place, from its first beat on. */
-    fun partLoudness(index: Int): Float {
+    fun partLoudness(index: Int): Float = if (leftOut(index) || isTakenOver(index)) 0f else volumeOf(index)
+
+    /** The same for his own sounds, which are notes of the Drums part. */
+    fun soundsLoudness(): Float = if (!soundsAreIn || isTakenOver(DRUMS)) 0f else soundsVolume
+
+    private fun isTakenOver(index: Int): Boolean {
         val track = tracks[index]
-        if (track.muted || track.sounding != null) return 0f
-        for (recording in recordings) if (recording.track == index && recording.active && seenBeat >= recording.startBeat) return 0f
-        return volumeOf(index)
+        if (track.muted || track.sounding != null) return true
+        for (recording in recordings) if (recording.track == index && recording.active && seenBeat >= recording.startBeat) return true
+        return false
     }
 
     /** False when there is nothing to play. */
@@ -698,6 +717,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         val faster = faster(frames, pace)
         val beat = if (brake == Brake.OFF) transport.beatsIn else tapeBeat
         transportIsIn = brake != Brake.OFF && transport.beatsIn >= zeroBeat - 1e-4 // he may pull it back past bar 1
+        for (index in 0 until TRACKS) tracks[index].let { it.silent = it.muted || leftOut(index) }
         for (track in tracks) play(track, beat, speed / pace, faster / pace, speed, faster, toLeft, toRight, frames)
         if (brake != Brake.OFF) {
             tapeBeat += (speed * frames + faster * frames * (frames - 1) / 2) / pace
@@ -736,7 +756,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
                 track.oldLeft = Take.FADE
             }
             // Coming out of silence, a first beat should not be softened, so that takes only a millisecond.
-            if (track.from == null) track.loud = if (track.muted) 0f else track.volume * track.volume * LOUDEST
+            if (track.from == null) track.loud = if (track.silent) 0f else track.volume * track.volume * LOUDEST
             track.from = take
             track.fade = 0f
             track.fadeStep = if (track.oldLeft > 0) 1f / Take.FADE else 1f / (Take.FADE / 10)
@@ -753,7 +773,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
             }
             if (track.oldLeft <= 0) track.oldTake = null
         }
-        val target = if (take == null || track.muted) 0f else track.volume * track.volume * LOUDEST
+        val target = if (take == null || track.silent) 0f else track.volume * track.volume * LOUDEST
         if (take == null) {
             if (track.oldTake == null) track.loud = 0f
             return
@@ -837,7 +857,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     @Volatile private var saves = 0
     private val beingSaved get() = saves > 0
 
-    fun freeze(notes: List<PartScore?>, sounds: List<PartSound>, onPhone: List<Boolean> = List(TRACKS) { true }): FrozenTracks {
+    fun freeze(notes: List<PartScore?>, sounds: List<PartSound>, onPhone: List<Boolean> = List(TRACKS) { true }, samples: List<SampleEdits?> = emptyList()): FrozenTracks {
         val frozen = tracks.indices.mapNotNull { index ->
             val track = tracks[index]
             val take = keep(track) ?: return@mapNotNull null
@@ -845,7 +865,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         }
         synchronized(memory) { saves++ }
         val parts = notes.mapIndexed { index, score -> FrozenPart(score, sounds[index], tracks[index].volume, tracks[index].muted, onPhone.getOrElse(index) { true }) }
-        return FrozenTracks(loopBars, frozen, parts) {
+        return FrozenTracks(loopBars, frozen, parts, samples, only, soundsVolume) {
             frozen.forEach { it.take.reel.users.decrementAndGet() }
             synchronized(memory) { saves-- }
         }
@@ -921,7 +941,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
                 firstSeconds = if (isFirst) first.seconds else null,
             )
         }
-        return TapeSnapshot(playing, loopBars, zeroBeat, held, source, loops, changes, pulled, seenBehind)
+        return TapeSnapshot(playing, loopBars, zeroBeat, held, source, loops, changes, only, pulled, seenBehind)
     }
 
     /** What the audio thread is making now, for [snapshot]. */
@@ -929,6 +949,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     @Volatile var seenBehind = 0.0
 
     private companion object {
+        const val DRUMS = 0
         const val NOTHING = 0
         const val BLANK = 1
         const val COPY = 2

@@ -7,8 +7,14 @@ import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.audio.SyncBarOne
 import com.emilioeh.tomo.audio.check.tapAlong
 import com.emilioeh.tomo.audio.groove.PartMidiSender
+import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.audio.sampler.KeyRouter
+import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.RecordSource
+import com.emilioeh.tomo.audio.tape.SetOnly
+import com.emilioeh.tomo.audio.tape.SetSoundsLevel
+import com.emilioeh.tomo.audio.tape.SetTrack
+import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.ChipSource
 import com.emilioeh.tomo.contracts.FirmwareId
@@ -33,11 +39,13 @@ import com.emilioeh.tomo.data.audio.HostStatus
 import com.emilioeh.tomo.data.audio.SoundCatcher
 import com.emilioeh.tomo.fxsample.SoundModel
 import com.emilioeh.tomo.groove.GrooveModel
+import com.emilioeh.tomo.groove.Moment
 import com.emilioeh.tomo.play.PlayModel
 import com.emilioeh.tomo.tape.Heard
 import com.emilioeh.tomo.tape.JamKeeper
 import com.emilioeh.tomo.tape.TapeModel
 import com.emilioeh.tomo.ui.Page
+import com.emilioeh.tomo.ui.being.Being
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +53,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -53,11 +63,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY, SOUND, OUTPUT, LINE_UP, JAMS, SHARE, PART, EFFECTS, XY, RENAME }
+enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY, OUTPUT, LINE_UP, JAMS, SHARE, PART, EFFECTS, XY, RENAME }
 
 /** How far lining up recordings has come. */
 data class LineUp(val taps: Int = 0, val trimMs: Int? = null, val failed: Boolean = false) {
     companion object { const val TAPS = 8 }
+}
+
+/** What the mixer turns besides the four parts. .8 leaves a sound as it is. */
+data class Levels(val sounds: Float = LEVEL, val whole: Float = LEVEL, val soundsMuted: Boolean = false) {
+    companion object { const val LEVEL = .8f }
 }
 
 data class TomoUi(
@@ -71,6 +86,9 @@ data class TomoUi(
     val sound: SoundCharacter = SoundCharacter.SOFT_PIANO,
     val kidLock: Boolean = false,
     val sheet: Sheet? = null,
+    /** The mixer lies over the page. The bar stays. */
+    val mixer: Boolean = false,
+    val levels: Levels = Levels(),
     val route: OutputRoute? = null,
     /** Where he wants the sound, and what is there. */
     val output: OutputRoute = OutputRoute.SPEAKER,
@@ -159,6 +177,14 @@ class TomoModel(
     })
 
     private val partMidi = PartMidiSender(link)
+    private val _moments = MutableSharedFlow<Moment>(extraBufferCapacity = 8)
+
+    /** What Tomo in the corner reacts to, as it happens. */
+    val moments: SharedFlow<Moment> = _moments
+    private fun happened(what: Moment) { _moments.tryEmit(what) }
+
+    /** Tomo itself. It lives as long as the app, so folding never interrupts it. */
+    val being = Being()
 
     /** The notes of the four parts. */
     val groove: GrooveModel = GrooveModel(
@@ -175,6 +201,10 @@ class TomoModel(
             if (scores == null) partMidi.cancelSwap() else partMidi.queueSwap(atBeat, scores)
         },
         onReleaseFm1Part = partMidi::releasePart,
+        soundName = { slot -> sound.state.value.sounds[slot]?.name },
+        soundDown = { finger, slot -> sound.down(finger, slot) },
+        soundUp = { finger -> sound.up(finger) },
+        onMoment = ::happened,
     )
 
     val sound: SoundModel = SoundModel(
@@ -196,19 +226,21 @@ class TomoModel(
         useKey = { play.setKey(it); groove.useKey(it) },
         isMetronomeOn = { _ui.value.metronome },
         setMetronome = ::setMetronome,
+        levels = { _ui.value.levels },
+        useLevels = ::useLevels,
+        onMoment = ::happened,
         work = work,
     )
 
     private val keys = KeyRouter(phone::post)
     private val taps = TapTempo()
     private var soundKnown = false
-    private var taste: Job? = null
     private var partMidiTicker: Job? = null
 
     private val partKeyInput = object : Fm1KeyListener {
         override fun onNote(channel: Int, note: Int, velocity: Int, nanos: Long) {
             if (_ui.value.keysPlaySounds) return
-            scope.launch { groove.onFm1Key(channel, note, velocity, nanos) }
+            scope.launch { groove.onFm1Key(channel, note, velocity, nanos, mayPick = !_ui.value.kidLock) }
         }
 
         override fun onReleaseAll() {
@@ -225,7 +257,7 @@ class TomoModel(
                 _ui.update { it.copy(chipInSettings = saved.flashChip, trims = saved.delayTrimMs) }
                 sound.useXySets(saved.xyPresets)
                 useDelays()
-                if (!soundKnown) useSound(SoundCharacter.named(saved.previewSound))
+                if (!soundKnown) SoundCharacter.named(saved.previewSound).let { useSound(it); groove.startWith(PartSound.valueOf(it.name)) }
             }
         }
         follow { audio.status.collect(::onAudio) }
@@ -244,7 +276,6 @@ class TomoModel(
                 sheet = when {
                     state is LinkState.AskWhichFirmware && it.link !is LinkState.AskWhichFirmware && !it.kidLock -> Sheet.FIRMWARE
                     state !is LinkState.AskWhichFirmware && it.sheet == Sheet.FIRMWARE -> null
-                    state is LinkState.Ready && it.sheet == Sheet.SOUND -> null // the FM-1 has its own sounds
                     else -> it.sheet
                 },
             )
@@ -356,8 +387,46 @@ class TomoModel(
     fun openPage(page: Page) {
         if (_ui.value.kidLock) return
         sound.letGo()
-        groove.rest()
-        _ui.update { it.copy(page = page, sheet = null) }
+        groove.letGo() // a take goes on
+        _ui.update { it.copy(page = page, sheet = null, mixer = false) }
+    }
+
+    // ---- the bar and the mixer, the same on every page
+
+    fun showMixer(on: Boolean) = _ui.update { it.copy(mixer = on) }
+
+    /** The chosen part's loudness, or any other part's. */
+    fun setPartVolume(part: GroovePart, volume: Float) {
+        phone.post(SetTrack(part.ordinal, volume, phone.now.tape.loops[part.ordinal].muted))
+        jams.keepSoon()
+    }
+
+    /** Only this one is heard, or all again. */
+    fun setOnly(what: Int) = phone.post(SetOnly(if (phone.now.tape.only == what) EVERYTHING else what))
+
+    fun setLevels(levels: Levels) {
+        useLevels(levels)
+        jams.keepSoon()
+    }
+
+    private fun useLevels(levels: Levels) {
+        _ui.update { it.copy(levels = levels) }
+        phone.post(SetSoundsLevel(if (levels.soundsMuted) 0f else levels.sounds))
+        phone.post(SetWholeLevel(levels.whole))
+        partMidi.whole = (levels.whole / Levels.LEVEL).let { it * it }.coerceAtMost(1f)
+    }
+
+    /** What a part sounds like. Kid Lock and the old harp play with the Rhythm part's sound too. */
+    fun setPartSound(sound: PartSound) {
+        groove.setSound(sound)
+        if (sound.part == GroovePart.RHYTHM) followRhythmSound()
+    }
+
+    private fun followRhythmSound() {
+        val same = SoundCharacter.entries.firstOrNull { it.name == groove.state.value.of(GroovePart.RHYTHM).sound.name } ?: return
+        if (same == _ui.value.sound) return
+        useSound(same)
+        scope.launch { settings.update { it.copy(previewSound = same.name) } }
     }
 
     fun tell(words: String?) = _ui.update { it.copy(message = words) }
@@ -591,18 +660,6 @@ class TomoModel(
 
     // ---- the phone's own sound
 
-    /** Picks what the phone sounds like and plays a little of it. */
-    fun setSound(sound: SoundCharacter) {
-        useSound(sound)
-        scope.launch { settings.update { it.copy(previewSound = sound.name) } }
-        taste?.cancel()
-        play.hearChord()
-        taste = scope.launch {
-            delay(TASTE_MS)
-            play.endHearChord()
-        }
-    }
-
     private fun useSound(sound: SoundCharacter) {
         soundKnown = true
         _ui.update { it.copy(sound = sound) }
@@ -617,7 +674,7 @@ class TomoModel(
         play.setHold(false)
         play.setMinor(false)
         play.setSeventh(false)
-        _ui.update { it.copy(kidLock = true, sheet = null) }
+        _ui.update { it.copy(kidLock = true, sheet = null, mixer = false) }
     }
 
     fun unlock() {
@@ -640,7 +697,6 @@ class TomoModel(
 
         /** Melodee's sound is this much older than Android says, from the same measurements. */
         private const val MELODEE_HIDDEN_MS = 11.6
-        private const val TASTE_MS = 900L
         private const val TELL_FM1_NANOS = 300_000_000L
         private const val PART_MIDI_TICK_MS = 10L
         private const val WARM_UP_TAPS = 2
