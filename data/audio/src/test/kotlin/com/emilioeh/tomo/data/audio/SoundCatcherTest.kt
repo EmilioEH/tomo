@@ -26,7 +26,7 @@ class SoundCatcherTest {
     fun mic_is_mono_waits_for_the_first_sound_and_pauses_fm1_capture() {
         val mic = QuietThenLoud(channels = 1, quiet = 30)
         phone.inputs[CaptureOwner.FOLD_MIC] = OpenInput.Opened(mic, null)
-        assertTrue(catcher.start(CaptureOwner.FOLD_MIC))
+        assertTrue(catcher.start(CaptureOwner.FOLD_MIC, waits = true))
         val before = fm1Heard.blocks
         assertTrue(fm1.released, "one listens at a time")
         threads.go(3)
@@ -43,6 +43,14 @@ class SoundCatcherTest {
         threads.go()
         assertEquals(before + 1, fm1Heard.blocks, "and the FM-1 is back")
         assertNull(catcher.stop())
+    }
+
+    @Test
+    fun without_waiting_the_mic_takes_it_all() {
+        phone.inputs[CaptureOwner.FOLD_MIC] = OpenInput.Opened(QuietThenLoud(channels = 1, quiet = 30), null)
+        assertTrue(catcher.start(CaptureOwner.FOLD_MIC))
+        threads.go(2)
+        assertEquals(96_000, catcher.recorder?.frames)
     }
 
     @Test

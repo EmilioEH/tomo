@@ -11,12 +11,14 @@ class SoundCatcher(private val host: AudioHost) {
         private set
     private var owner = CaptureOwner.IDLE
 
-    /** False when the phone has no memory left for it. */
-    fun start(owner: CaptureOwner): Boolean {
+    /**
+     * False when the phone has no memory left for it. Another app always counts from its first sound, because he still has
+     * to press play there. The mic does when it [waits], and then the screen has to say so.
+     */
+    fun start(owner: CaptureOwner, waits: Boolean = owner == CaptureOwner.APP_PLAYBACK): Boolean {
         require(owner == CaptureOwner.FOLD_MIC || owner == CaptureOwner.APP_PLAYBACK) { "$owner is no source for a sound" }
         stop()
-        // Both begin with the first sound. He has to reach for his guitar, or press play in the other app.
-        val first = if (owner == CaptureOwner.FOLD_MIC) FirstSound.throughTheMic() else FirstSound.fromAnApp()
+        val first = if (!waits) null else if (owner == CaptureOwner.FOLD_MIC) FirstSound.throughTheMic() else FirstSound.fromAnApp()
         val recorder = SoundRecorder(channels = if (owner == CaptureOwner.FOLD_MIC) 1 else 2, first = first)
         if (!recorder.hasRoom) return false
         this.recorder = recorder
