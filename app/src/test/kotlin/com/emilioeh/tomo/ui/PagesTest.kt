@@ -133,6 +133,21 @@ class PagesTest {
     }
 
     @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun folded_all_notes_of_a_melody_are_there_to_tap() {
+        val tomo = openPart(GroovePart.BASS, PartPage.STEPS, COVER)
+        square("C", 1, 1).performTouchInput { click() }
+        tomo.model.groove.pickLane(2)
+        tomo.settle()
+        square("E", 2, 1).performTouchInput { click() }
+        tomo.settle()
+        assertEquals(listOf(0.0, 1.0), tomo.beats(GroovePart.BASS))
+        square("E", 1, 1).performTouchInput { click() } // the C is there, although E is picked
+        tomo.settle()
+        assertEquals(listOf(1.0), tomo.beats(GroovePart.BASS))
+    }
+
+    @Test
     fun a_take_is_played_on_the_pads() {
         val tomo = OnScreen(compose, OPEN).show()
         tomo.model.openPage(Page.GROOVE)

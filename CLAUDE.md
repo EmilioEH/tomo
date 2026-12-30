@@ -24,7 +24,7 @@ You own the sound (`core/audio`, `data/audio`) and all the screens (`app`). Anti
 - **Connection:** Plug-and-play **USB-C** (BLE MIDI deferred to v2).
 - **Direct FM-1 control:** **Option 1 — Visual Hardware Overlay** (faceplate mirror).
 - **Tomo's own features:** **Option 2 — Plain-English Control Deck**.
-- **4-Track Tape:** **Option B — Bar-Locked Loop Deck** (2/4/8/16 bars, metronome, `WAIT → REC → PLAY`, warmth, Tape Stop).
+- **Groove** (took the place of the `Tape` page on Emilio's word, 2026-12-29): four parts, each tapped in, played live or recorded. What he plays loops exactly as he played it; tidying is optional, afterwards and by ear. Recordings keep the rules of the Bar-Locked Loop Deck (2/4/8/16 bars, metronome, `WAIT → REC → PLAY`, warmth, Tape Stop). See the [Groove plan](docs/plans/2026-12-30-groove.md).
 - **Effects:** Phone-side stereo FX rack running identically on every firmware.
 - **Sampler:** Capture from Fold mic, local files, or Android internal playback, played **inside Tomo** (not uploaded to FM-1 flash). FM-1 keys play samples chromatically on keyboard firmwares and as "Strum your sample" on FoMni-1. Works fully standalone without the FM-1 connected.
 - **Unplugged / Standalone Mode:** Built-in lightweight preview synth + 4-drum voice in `:core:audio` drives `Play` chord pads, Strum Ribbon, and Drum Pads when unplugged (auto-mutes once the FM-1 is identified and its MIDI port is open).
