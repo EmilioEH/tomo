@@ -133,13 +133,13 @@ internal object Models {
     private fun high(note: Int) = ((note - 62) * .0055).coerceIn(0.0, .13)
 
     /** One thick string, more thumb than nail. */
-    val RUBBER_BASS get() = keys(26, 62, 4, 3.0) { note, touch -> plucked(note, -.35, .30 + .12 * touch, .74, .30, wide = 0.0) }
+    val RUBBER_BASS get() = keys(26, 62, 4, 2.4) { note, touch -> plucked(note, -.35, .30 + .12 * touch, .74, .30, wide = 0.0) }
 
     /** Strings that ring along with the one he plucks. */
-    val ZITHER get() = keys(36, 88, 4, 4.0) { note, touch -> plucked(note, 0.0, .46 + .16 * touch + high(note), .80 + high(note), .22, doubleArrayOf(.013, 12.0, 7.02, -12.0, 19.02, 12.011), halo = .2) }
+    val ZITHER get() = keys(36, 88, 4, 3.4) { note, touch -> plucked(note, 0.0, .46 + .16 * touch + high(note), .80 + high(note), .22, doubleArrayOf(.013, 12.0, 7.02, 19.02), halo = .2) }
 
     /** It buzzes against its bridge, over strings that hum along. */
-    val SITAR get() = keys(42, 90, 4, 3.4) { note, touch -> plucked(note, -.8, .55 + .15 * touch + high(note), .80 + high(note), .12, doubleArrayOf(.011, 12.0, 7.02, 12.013), halo = .3) }
+    val SITAR get() = keys(42, 90, 4, 3.0) { note, touch -> plucked(note, -.8, .55 + .15 * touch + high(note), .80 + high(note), .12, doubleArrayOf(.011, 12.0, 7.02), halo = .3) }
 
     /** Small bells of glass, warm and nearly in tune with themselves. */
     val GLASS get() = keys(40, 96, 4, 3.6) { note, touch -> struck(note, .42, .40 + .06 * touch, .78, .28) }

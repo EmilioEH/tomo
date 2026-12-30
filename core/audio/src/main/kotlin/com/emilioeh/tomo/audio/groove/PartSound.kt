@@ -121,7 +121,7 @@ enum class PartSound(
     WARM_PAD(GroovePart.RHYTHM, "Warm pad", Patches.WARM_PAD),
     SYNTH_STRINGS(GroovePart.RHYTHM, "Synth strings", Patches.SYNTH_STRINGS),
     SYNTH_BRASS(GroovePart.RHYTHM, "Synth brass", Patches.SYNTH_BRASS),
-    ZITHER(GroovePart.RHYTHM, "Zither", Recorded(Pack("zither") { Models.ZITHER }, level = 0.454, releaseFrames = 24_000, spare = SOFT_PIANO.timbre)),
+    ZITHER(GroovePart.RHYTHM, "Zither", Recorded(Pack("zither") { Models.ZITHER }, level = 0.437, releaseFrames = 24_000, spare = SOFT_PIANO.timbre)),
     GLASS(GroovePart.RHYTHM, "Glass", Recorded(Pack("glass") { Models.GLASS }, level = 0.250, releaseFrames = 33_600, spare = MUSIC_BOX.timbre)),
 
     /** Somebody whistling, or a small flute. */
@@ -170,7 +170,7 @@ enum class PartSound(
     PLUCK(GroovePart.LEAD, "Pluck", Patches.PLUCK),
     BELL(GroovePart.LEAD, "Bell", Patches.BELL),
     EIGHT_BIT(GroovePart.LEAD, "8-bit", Patches.EIGHT_BIT),
-    SITAR(GroovePart.LEAD, "Sitar", Recorded(Pack("sitar") { Models.SITAR }, level = 0.662, releaseFrames = 24_000, spare = THUMB_PIANO.timbre)),
+    SITAR(GroovePart.LEAD, "Sitar", Recorded(Pack("sitar") { Models.SITAR }, level = 0.652, releaseFrames = 24_000, spare = THUMB_PIANO.timbre)),
     MARIMBA(GroovePart.LEAD, "Marimba", Recorded(Pack("marimba") { Models.MARIMBA }, level = 0.572, releaseFrames = 24_000, spare = THUMB_PIANO.timbre)),
     STEEL_BARS(GroovePart.LEAD, "Steel bars", Recorded(Pack("steel-bars") { Models.STEEL_BARS }, level = 0.308, releaseFrames = 38_400, spare = THUMB_PIANO.timbre)),
     ;

@@ -45,11 +45,14 @@ internal class Noise(private var seed: Int) {
 
 /** A filter that can also ring by itself. */
 internal class Ringer {
-    private var g = 0.0
-    private var r = 0.0
-    private var h = 0.0
-    private var one = 0.0
-    private var two = 0.0
+    var g = 0.0
+        private set
+    var r = 0.0
+        private set
+    var h = 0.0
+        private set
+    var one = 0.0
+    var two = 0.0
     var low = 0.0
         private set
     var band = 0.0
@@ -157,9 +160,9 @@ internal class Struck(f: Double, structure: Double, brightness: Double, damping:
 
 /** What has been, up to [size] frames ago. */
 private class Past(size: Int) {
-    private val mask = Integer.highestOneBit(size * 2 - 1) - 1
-    private val line = DoubleArray(mask + 1)
-    private var at = 0
+    val mask = Integer.highestOneBit(size * 2 - 1) - 1
+    val line = DoubleArray(mask + 1)
+    var at = 0
 
     fun write(x: Double) {
         line[at and mask] = x
@@ -231,6 +234,54 @@ internal class Strung(f: Double, private val bridge: Double, brightness: Double,
         // The filters take time too, and it has to stay in tune.
         val shift = 1 - 2 * kotlin.math.atan(1 / ratio(cutoff)) / (2 * PI)
         late = delay * shift - 1
+    }
+
+    /** [frames] of it, for a string without a bridge: the same as [next], with all it needs at hand, because there are many of them. */
+    fun run(x: DoubleArray, from: Double, moves: Double, here: DoubleArray, beside: DoubleArray, frames: Int) {
+        val line = string.line
+        val mask = string.mask
+        var at = string.at
+        val whole = late.toInt()
+        val f = late - whole
+        val straight = keeps * (1 + shine) * .5
+        val sides = keeps * (1 - shine) * .25
+        val g = softens.g
+        val h = softens.h
+        val rAndG = softens.r + g
+        var one = softens.one
+        var two = softens.two
+        var a1 = x1
+        var a2 = x2
+        for (i in 0 until frames) {
+            val t = at + whole
+            val x0 = line[t and mask]
+            val after = line[t + 1 and mask]
+            val c = (after - line[t - 1 and mask]) * .5
+            val v = x0 - after
+            val w = c + v
+            val a = w + v + (line[t + 2 and mask] - x0) * .5
+            val s = (((a * f) - (w + a)) * f + c) * f + x0 + x[i]
+            val high = (straight * a1 + sides * (s + a2) - rAndG * one - two) * h
+            a2 = a1
+            a1 = s
+            val band = g * high + one
+            one = g * high + band
+            val low = g * band + two
+            two = g * band + low
+            line[at and mask] = low
+            at--
+            here[i] += low
+            val position = from + moves * i
+            val away = delay * (.5 - .98 * abs(position - .5))
+            val steps = away.toInt()
+            val near = line[at + steps and mask]
+            beside[i] += near + (line[at + steps + 1 and mask] - near) * (away - steps)
+        }
+        string.at = at
+        softens.one = one
+        softens.two = two
+        x1 = a1
+        x2 = a2
     }
 
     fun next(x: Double, position: Double) {
@@ -317,7 +368,11 @@ internal class Lute(f: Double, bridge: Double, private val brightness: Double, d
         Strung(f * ratio(others[i]), 0.0, shine * (2 - shine), rings + (i + 1.0) / count * (.95 - rings), seed + 2 + i)
     }
     private val gain = .2 / count * halo
-    private var turns = 0.0
+    private val heres = DoubleArray(PIECE)
+    private val theres = DoubleArray(PIECE)
+    private val passed = DoubleArray(PIECE)
+    private var at = PIECE
+    private var pieces = 0
 
     var here = 0.0
         private set
@@ -325,18 +380,26 @@ internal class Lute(f: Double, bridge: Double, private val brightness: Double, d
         private set
 
     fun next() {
-        first.next(finger.next(), position)
-        here = first.out
-        there = first.there
-        if (along.isEmpty()) return
-        val passed = gain * (here - there)
-        turns += 1 / 48_000.0
+        if (at == PIECE) more()
+        here = heres[at]
+        there = theres[at++]
+    }
+
+    private fun more() {
+        at = 0
+        for (i in 0 until PIECE) {
+            first.next(finger.next(), position)
+            heres[i] = first.out
+            theres[i] = first.there
+            passed[i] = gain * (first.out - first.there)
+        }
         val moves = (.5 - abs(.5 - position)) * .9
         for (i in along.indices) {
-            along[i].next(passed, position + moves * swing(turns * PACES[i % PACES.size]))
-            here += along[i].out
-            there += along[i].there
+            val turns = PACES[i % PACES.size] * PIECE / 48_000
+            val from = position + moves * swing(pieces * turns)
+            along[i].run(passed, from, (position + moves * swing((pieces + 1) * turns) - from) / PIECE, heres, theres, PIECE)
         }
+        pieces++
     }
 
     /** Between -1 and 1 like a pendulum, nearly. */
@@ -347,5 +410,8 @@ internal class Lute(f: Double, bridge: Double, private val brightness: Double, d
         return if (t < .5) bow else -bow
     }
 
-    private companion object { val PACES = doubleArrayOf(.4, .35, .23, .211, .2, .171) }
+    private companion object {
+        val PACES = doubleArrayOf(.4, .35, .23, .211, .2, .171)
+        const val PIECE = 128
+    }
 }
