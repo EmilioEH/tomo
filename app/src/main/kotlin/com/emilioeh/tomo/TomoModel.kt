@@ -125,7 +125,7 @@ data class TomoUi(
 
 private fun defaultFx(): Map<FxKnob, Float> = FxKnob.entries.associateWith { it.start }
 
-private fun defaultTrimMs(route: OutputRoute): Int = if (route == OutputRoute.SPEAKER) DEFAULT_SPEAKER_TRIM_MS else 0
+private fun defaultTrimMs(route: OutputRoute): Int = if (route == OutputRoute.SPEAKER) TomoModel.DEFAULT_SPEAKER_TRIM_MS else 0
 
 private fun emptyTapeSnapshot(): TapeSnapshot = TapeSnapshot(
     playing = false,
@@ -405,7 +405,8 @@ class TomoModel(
         }
         val clock = phone.clock
         val result = tapAlong(notes, clock.barOneNanos, clock.bpm)
-        if (result.trimMs == null) {
+        val measured = result.trimMs
+        if (measured == null) {
             _ui.update {
                 it.copy(
                     calibrationNotes = emptyList(),
@@ -417,8 +418,8 @@ class TomoModel(
             _ui.update {
                 it.copy(
                     calibrationNotes = notes,
-                    calibrationResultMs = result.trimMs,
-                    calibrationMessage = "Measured ${signedMs(result.trimMs)} from ${result.usable} steady taps.",
+                    calibrationResultMs = measured,
+                    calibrationMessage = "Measured ${signedMs(measured)} from ${result.usable} steady taps.",
                 )
             }
         }

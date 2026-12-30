@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -148,7 +149,7 @@ fun LoopPad(
                                 val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
                                 val strokeColor = if (loop.state == LoopState.NO_ROOM) Tomo.Coral else mix(Tomo.QuietText, Tomo.Night, 0.45f)
                                 translate(cx, cy) {
-                                    androidx.compose.ui.graphics.drawscope.scale(k, Offset.Zero) {
+                                    scale(k, Offset.Zero) {
                                         translate(-128f, -128f) {
                                             if (isSolo) {
                                                 drawPath(soloPath, strokeColor, style = Stroke(6f / k * 0.45f, pathEffect = dash))
@@ -167,7 +168,7 @@ fun LoopPad(
                                 val dimL = mix(Tomo.Coral, Tomo.Night, 0.65f)
                                 val dimR = mix(Tomo.Mint, Tomo.Night, 0.65f)
                                 translate(cx, cy) {
-                                    androidx.compose.ui.graphics.drawscope.scale(k * 0.85f, Offset.Zero) {
+                                    scale(k * 0.85f, Offset.Zero) {
                                         translate(-128f, -128f) {
                                             if (isSolo) {
                                                 print(soloPath, mix(soloColor, Tomo.Night, 0.65f))
@@ -182,7 +183,7 @@ fun LoopPad(
                                 val dimL = mix(Tomo.Coral, Tomo.Night, 0.58f)
                                 val dimR = mix(Tomo.Mint, Tomo.Night, 0.58f)
                                 translate(cx, cy + s * 0.14f) {
-                                    androidx.compose.ui.graphics.drawscope.scale(k * 1.06f, k * 0.56f, Offset.Zero) {
+                                    scale(k * 1.06f, k * 0.56f, Offset.Zero) {
                                         translate(-128f, -128f) {
                                             if (isSolo) {
                                                 print(soloPath, mix(soloColor, Tomo.Night, 0.58f))
@@ -196,7 +197,7 @@ fun LoopPad(
                             }
                             LoopState.SAVING -> {
                                 translate(cx, cy) {
-                                    androidx.compose.ui.graphics.drawscope.scale(k * 0.92f, Offset.Zero) {
+                                    scale(k * 0.92f, Offset.Zero) {
                                         translate(-128f, -128f) {
                                             if (isSolo) {
                                                 print(soloPath, mix(soloColor, Tomo.Night, 0.45f))
@@ -209,7 +210,7 @@ fun LoopPad(
                             }
                             LoopState.RECORDING, LoopState.PLAYING -> {
                                 translate(cx, cy) {
-                                    androidx.compose.ui.graphics.drawscope.scale(k * pulse, Offset.Zero) {
+                                    scale(k * pulse, Offset.Zero) {
                                         translate(-128f, -128f) {
                                             if (isSolo) {
                                                 print(soloPath, soloColor, grain)
