@@ -62,6 +62,7 @@ class AppSoundBridge(private val context: Context) : AppSound {
             )
             AppSoundBridge.projection = projection
             ended = onEnded
+            if (allowed && projection == null) TomoForegroundService.start(context) // back to being only a music app
             then(projection != null)
         }
     }

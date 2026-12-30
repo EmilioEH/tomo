@@ -51,12 +51,13 @@ import java.util.Locale
 fun NameField(name: String, onName: (String) -> Unit, spoken: String, onDone: () -> Unit, modifier: Modifier = Modifier) = BasicTextField(
     value = name,
     onValueChange = { onName(it.take(60)) },
-    modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).background(Tomo.Control, RoundedCornerShape(24.dp)).padding(horizontal = 20.dp, vertical = 16.dp).semantics { contentDescription = spoken },
+    modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).background(Tomo.Control, RoundedCornerShape(24.dp)).semantics { contentDescription = spoken },
     textStyle = words(19.sp, 700),
     singleLine = true,
     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
     keyboardActions = KeyboardActions(onDone = { onDone() }),
     cursorBrush = SolidColor(Tomo.Coral),
+    decorationBox = { words -> Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) { words() } }, // the whole field takes a tap
 )
 
 /** Save the jam he is in, or open another one. */
