@@ -185,7 +185,6 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
                     SoftButton("Longer", { page.parts.longer(2.0) }, Modifier.weight(1f).height(48.dp), textSize = 14.sp)
                 }
                 LaneRow(page, bar.lanes, lane, 4, Modifier.fillMaxWidth().weight(1f))
-                SoftButton("Try an idea", page.parts::tryIdea, Modifier.fillMaxWidth().height(48.dp), glyph = Glyph.IDEA, textSize = 15.sp, glyphSize = 17.dp)
                 TransportRow(page, 58.dp, Modifier.fillMaxWidth(), withSound = false, withIdea = false)
             }
         }
@@ -238,7 +237,13 @@ private fun HintRow(page: TapePage, bar: StepBar, withUndo: Boolean, modifier: M
         Line(first, if (second.isEmpty()) 15.sp else 16.sp, if (second.isEmpty()) 500 else 700, color = if (second.isEmpty()) Tomo.QuietText else Tomo.Text)
         if (second.isNotEmpty()) Line(second, 14.sp, 500, color = Tomo.QuietText)
     }
-    if (withUndo) UndoButton(page, "Undo", Modifier.width(98.dp))
+    if (withUndo && narrow) {
+        // No room for words, and the notes below need the height.
+        SoftButton("", page.parts::tryIdea, Modifier.width(48.dp).height(48.dp), glyph = Glyph.IDEA, glyphSize = 19.dp, spoken = "Try an idea")
+        SoftButton("", page.parts::undo, Modifier.width(48.dp).height(48.dp).dim(!groove.of(page.part).book.canUndo && !groove.recording), glyph = Glyph.UNDO, glyphSize = 18.dp, spoken = "Undo")
+    } else if (withUndo) {
+        UndoButton(page, "Undo", Modifier.width(98.dp))
+    }
 }
 
 /** Folded: what the next tap puts in. */
@@ -348,7 +353,7 @@ private fun Live(page: TapePage, layout: Layout, modifier: Modifier) {
     Column(modifier) {
         LiveStrip(page, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp).height(if (open) 84.dp else 62.dp))
         pads(Modifier.fillMaxWidth().weight(1f))
-        RecordRow(page, if (open) 82.dp else 76.dp, Modifier.fillMaxWidth().padding(vertical = 6.dp))
+        RecordRow(page, if (open) 82.dp else 76.dp, Modifier.fillMaxWidth().padding(vertical = 6.dp), folded = !open)
         Feels(page, Modifier.fillMaxWidth())
     }
 }
@@ -437,7 +442,7 @@ private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.translate(x:
 }
 
 @Composable
-private fun RecordRow(page: TapePage, tall: Dp, modifier: Modifier, narrow: Boolean = false) = Row(modifier.height(tall), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+private fun RecordRow(page: TapePage, tall: Dp, modifier: Modifier, narrow: Boolean = false, folded: Boolean = narrow) = Row(modifier.height(tall), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     val groove = page.groove
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
@@ -471,7 +476,11 @@ private fun RecordRow(page: TapePage, tall: Dp, modifier: Modifier, narrow: Bool
         }
         Line(first, if (narrow) 17.sp else 20.sp, 800, Modifier.semantics { heading() })
         Line(
-            if (fm1Ch != null) "$second. Play the pads or Track $fm1Ch on the FM-1." else second,
+            when {
+                fm1Ch == null || (folded && (on || groove.fresh == page.part)) -> second
+                folded -> "Pads, or FM-1 Track $fm1Ch" // one short line, or it gets too small to read
+                else -> "$second. Play the pads or Track $fm1Ch on the FM-1."
+            },
             if (narrow) 13.sp else 15.sp, 500, color = Tomo.QuietText,
         )
     }
