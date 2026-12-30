@@ -19,7 +19,15 @@ internal class FakeBackend : AudioBackend {
     override fun takeFocus(onLost: () -> Unit) = focusFree.also { this.onLost = onLost }
     override fun giveUpFocus() = Unit
     override fun openOutput(wanted: OutputRoute) = if (outputWorks) FakeOutput(this).also { outputs += it } else null
-    override fun openInput(owner: CaptureOwner) = inputs[owner] ?: OpenInput.NotThere
+    private var appPlaybackFactory: (() -> InputPort?)? = null
+    override fun setAppPlaybackFactory(factory: (() -> InputPort?)?) { appPlaybackFactory = factory }
+    override fun openInput(owner: CaptureOwner): OpenInput {
+        if (owner == CaptureOwner.APP_PLAYBACK) {
+            val port = appPlaybackFactory?.invoke()
+            if (port != null) return OpenInput.Opened(port, null)
+        }
+        return inputs[owner] ?: OpenInput.NotThere
+    }
 
     fun someoneCalls() = onLost()
 
