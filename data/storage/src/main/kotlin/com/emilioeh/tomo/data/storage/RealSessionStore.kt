@@ -122,8 +122,15 @@ class RealSessionStore internal constructor(
                         onSaveStep(SaveStep.AfterWriteWav(key))
                     }
 
+                    val docToWrite = doc.copy(
+                        schemaVersion = if (doc.groove != null) {
+                            maxOf(doc.schemaVersion, CURRENT_SCHEMA_VERSION)
+                        } else {
+                            doc.schemaVersion.coerceAtLeast(1)
+                        },
+                    )
                     val jsonFile = File(tmpDir, SESSION_JSON)
-                    val jsonBytes = json.encodeToString(SessionDoc.serializer(), doc).toByteArray(Charsets.UTF_8)
+                    val jsonBytes = json.encodeToString(SessionDoc.serializer(), docToWrite).toByteArray(Charsets.UTF_8)
                     openOutputStream(jsonFile).use { out ->
                         out.write(jsonBytes)
                         out.flush()
@@ -408,7 +415,7 @@ class RealSessionStore internal constructor(
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION: Int = 1
+        const val CURRENT_SCHEMA_VERSION: Int = 2
         const val LAST_JAM_ID: String = "last-jam"
 
         private const val SESSION_JSON = "session.json"

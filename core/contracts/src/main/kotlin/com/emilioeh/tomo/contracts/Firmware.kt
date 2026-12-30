@@ -22,4 +22,5 @@ data class FirmwareProfile(
     val canPlayPhoneAudio: Boolean,  // duplex: Melodee, Stock V16, FM1 Open
     val hasKeyLights: Boolean,
     val tips: Map<String, String>,   // tip id to one plain line
+    val partChannels: Map<GroovePart, Int> = emptyMap(), // 1-based MIDI channels; empty = no separate Groove parts
 )

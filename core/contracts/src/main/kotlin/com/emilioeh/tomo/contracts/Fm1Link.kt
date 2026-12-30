@@ -28,10 +28,20 @@ interface Fm1Link : PlayTarget {
     val readout: StateFlow<Fm1Readout>
     val externalClock: StateFlow<BeatClock?> // the FM-1's clock, smoothed, for FOLLOW
     var keyListener: Fm1KeyListener?
+    /** Called on the MIDI thread for notes on any channel in `profile.partChannels.values`, after echo suppression. */
+    var partKeyListener: Fm1KeyListener?
+        get() = null
+        set(_) = Unit
     fun start()
     fun stop()
     fun chooseFirmware(id: FirmwareId)
     fun driveClock(clock: BeatClock?)        // INT: Tomo leads. null stops sending clock.
+    /** Sends a Groove part Note-On (`velocity > 0`) or Note-Off (`<= 0`) scheduled at `atNanos` (`0L` = now). */
+    fun playPartNote(part: GroovePart, note: Int, velocity: Int, atNanos: Long): Boolean = false
+    /** Sends CC 7 (`0..127`) for a Groove part's channel through knob thinning and the outbound gate. */
+    fun setPartVolume(part: GroovePart, volume: Float): Boolean = false
+    /** Releases all held and look-ahead-queued notes on the active profile's Groove part channels. */
+    fun silenceParts() = Unit
 }
 
 data class MidiCheckReport(

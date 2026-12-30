@@ -150,4 +150,46 @@ class FakeFm1LinkTest {
             assertEquals(11, profile.blackKeyLabels.size)
         }
     }
+
+    @Test
+    fun part_methods_and_four_channel_listener() {
+        val link = FakeFm1Link()
+        val partKeys = RecordingKeyListener()
+        link.partKeyListener = partKeys
+        link.start()
+
+        // FoMni-1 has no separate Groove part channels.
+        link.plugIn(fomni)
+        assertFalse(link.playPartNote(com.emilioeh.tomo.contracts.GroovePart.BASS, 36, 100, 10L))
+        assertFalse(link.setPartVolume(com.emilioeh.tomo.contracts.GroovePart.BASS, 0.5f))
+        link.silenceParts()
+        link.pressKey(channel = 2, note = 36, velocity = 90, nanos = 10L)
+        assertEquals(0, link.partSilences)
+        assertTrue(partKeys.notes.isEmpty())
+
+        // Melodee routes CH1-4.
+        link.plugIn(standInProfile(FirmwareId.MELODEE))
+        assertTrue(link.playPartNote(com.emilioeh.tomo.contracts.GroovePart.BASS, 36, 100, 50_000_000L))
+        assertTrue(link.playPartNote(com.emilioeh.tomo.contracts.GroovePart.DRUMS, 36, 0, 90_000_000L))
+        assertTrue(link.setPartVolume(com.emilioeh.tomo.contracts.GroovePart.LEAD, 0.7f))
+        assertFalse(link.setPartVolume(com.emilioeh.tomo.contracts.GroovePart.LEAD, Float.NaN))
+        link.silenceParts()
+        link.pressKey(channel = 1, note = 60, velocity = 100, nanos = 1L)
+        link.pressKey(channel = 4, note = 36, velocity = 90, nanos = 2L)
+        link.pressKey(channel = 10, note = 36, velocity = 90, nanos = 3L) // outside CH1-4
+        assertEquals(
+            listOf(
+                FakeFm1Link.ScheduledPartNote(com.emilioeh.tomo.contracts.GroovePart.BASS, 36, 100, 50_000_000L),
+                FakeFm1Link.ScheduledPartNote(com.emilioeh.tomo.contracts.GroovePart.DRUMS, 36, 0, 90_000_000L),
+            ),
+            link.partNotes,
+        )
+        assertEquals(listOf(com.emilioeh.tomo.contracts.GroovePart.LEAD to 0.7f), link.partVolumes)
+        assertEquals(1, link.partSilences)
+        assertEquals(listOf(1 to 60, 4 to 36), partKeys.notes.map { it.channel to it.note })
+
+        val beforeUnplug = partKeys.releaseAllCount
+        link.unplug()
+        assertEquals(beforeUnplug + 1, partKeys.releaseAllCount)
+    }
 }

@@ -3,6 +3,7 @@ package com.emilioeh.tomo.profiles
 import com.emilioeh.tomo.contracts.ButtonSpec
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.FirmwareProfile
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.KeyStyle
 import com.emilioeh.tomo.contracts.PlaySurface
 
@@ -45,5 +46,11 @@ internal val melodeeProfile = FirmwareProfile(
         "ROUT" to "On the FM-1, set GLO > SYSTEM > ROUT to CH1-4, so each track plays its own part.",
         "CLK" to "On the FM-1, set GLO > GLOBAL > CLK to USB. Then its beat follows your loops.",
         "USB VOLUME" to "Hold HOME on the FM-1 to set how loud Tomo is there. MASTER does not change it.",
+    ),
+    partChannels = mapOf(
+        GroovePart.RHYTHM to 1,
+        GroovePart.BASS to 2,
+        GroovePart.LEAD to 3,
+        GroovePart.DRUMS to 4,
     ),
 )
