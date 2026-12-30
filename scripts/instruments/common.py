@@ -78,20 +78,22 @@ def pitch(x, midi):
     return midi + strong[0][0] / 100
 
 
-def save(folder, name, head, pieces, channels, quality):
+def save(folder, name, head, pieces, channels):
     """pieces: (index line without place, samples). Writes name.ogg and name.txt."""
     peak = max(np.abs(p).max() for _, p in pieces)
     lead = np.zeros((LEAD, channels))
     lead[MARK_AT: MARK_AT + 24] = 0.8
     lead[MARK_AT + 24: MARK_AT + 48] = -0.8
     out, lines, at = [lead], [head], LEAD
+    rate = 72 if channels == 1 else 128
     for line, p in pieces:
         out += [p / peak * 0.89, np.zeros((GAP, channels))]
         lines.append(f"{line} {at} {len(p)}")
         at += len(p) + GAP
     pcm = np.concatenate(out).astype(np.float32)
     ogg = Path(folder) / f"{name}.ogg"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", str(channels), "-i", "-", "-map_metadata", "-1", "-fflags", "+bitexact", "-c:a", "libvorbis", "-q:a", str(quality), str(ogg)], input=pcm.tobytes(), check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", str(channels), "-i", "-", "-map_metadata", "-1", "-fflags", "+bitexact", # Opus with the longest packets there are: a phone needs as long for a short one, and then a piano takes ages to open.
+                    "-c:a", "libopus", "-b:a", f"{rate}k", "-vbr", "on", "-frame_duration", "120", "-application", "audio", str(ogg)], input=pcm.tobytes(), check=True)
     lines.insert(1, f"whole {channels} {len(pcm)} {MARK_AT}")
     (Path(folder) / f"{name}.txt").write_text("\n".join(lines) + "\n")
     print(f"{name:16} {ogg.stat().st_size / 1e6:5.2f} MB packed, {len(pcm) * channels * 2 / 1e6:5.1f} MB in memory, {len(pieces)} recordings")

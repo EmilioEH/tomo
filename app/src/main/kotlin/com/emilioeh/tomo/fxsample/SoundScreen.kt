@@ -111,13 +111,12 @@ fun SoundScreen(page: SoundPage, layout: Layout, tab: Int, modifier: Modifier = 
 @Composable
 private fun PartSoundPane(jam: TapePage, modifier: Modifier) = Column(modifier) {
     val part = jam.part
-    Line("What ${part.word} sounds like", 20.sp, 800, Modifier.padding(start = 4.dp, top = 6.dp).semantics { heading() })
     Line(
         when {
             jam.groove.isOnFm1(part) -> "Track ${jam.groove.fm1Channels[part]} on the FM-1, whatever sound is on it."
             else -> "Tap one. The jam plays on."
         },
-        15.sp, 500, Modifier.padding(start = 4.dp, bottom = 12.dp), Tomo.QuietText,
+        15.sp, 500, Modifier.padding(start = 6.dp, top = 6.dp, bottom = 8.dp), Tomo.QuietText,
     )
     VoiceShelf(jam, Modifier.fillMaxWidth().weight(1f))
     Line("Who plays it", 20.sp, 800, Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() })
@@ -135,7 +134,7 @@ private fun VoiceShelf(jam: TapePage, modifier: Modifier) {
         for ((family, sounds) in PartSound.of(part).groupBy { it.family }) {
             Line(family.title, 15.sp, 700, Modifier.padding(start = 6.dp, top = if (i == 0) 0.dp else 8.dp, bottom = 4.dp).semantics { heading() }, Tomo.QuietText)
             for (three in sounds.chunked(3)) {
-                Row(Modifier.fillMaxWidth().height(64.dp)) {
+                Row(Modifier.fillMaxWidth().height(56.dp)) {
                     for (sound in three) Voice(jam, sound, i++, Modifier.weight(1f).fillMaxHeight(), 17.sp)
                     repeat(3 - three.size) { Spacer(Modifier.weight(1f)) }
                 }

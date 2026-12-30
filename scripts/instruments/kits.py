@@ -157,7 +157,7 @@ def kit(name, pads, chokes=False):
     # Peaks far above the rest would make everything else quiet.
     limit = 0.95
     pieces = [(line, limit * np.tanh(x / limit * 1.0)) for line, x in pieces]
-    save(OUT, name, "kit chokes" if chokes else "kit", pieces, 2, 6)
+    save(OUT, name, "kit chokes" if chokes else "kit", pieces, 2)
 
 
 def loud(x):

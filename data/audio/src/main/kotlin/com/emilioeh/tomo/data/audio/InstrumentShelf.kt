@@ -54,6 +54,7 @@ class InstrumentShelf(private val context: Context) : Instruments {
                 val info = MediaCodec.BufferInfo()
                 var allIn = false
                 var idle = 0
+                var float = false
                 while (true) {
                     stillWanted()
                     while (!allIn) {
@@ -65,12 +66,13 @@ class InstrumentShelf(private val context: Context) : Instruments {
                         extractor.advance()
                     }
                     val slot = codec.dequeueOutputBuffer(info, WAIT_US)
+                    if (slot == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) float = isFloat(codec.outputFormat)
                     if (slot < 0) {
                         check(++idle < 500) { "the decoder gives nothing" }
                         continue
                     }
                     idle = 0
-                    val samples = samplesOf(codec.getOutputBuffer(slot)!!, info, isFloat(codec.outputFormat))
+                    val samples = samplesOf(codec.getOutputBuffer(slot)!!, info, float)
                     codec.releaseOutputBuffer(slot, false)
                     pcm.put(samples, 0, minOf(samples.size, pcm.remaining()))
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break

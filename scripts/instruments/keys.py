@@ -23,7 +23,7 @@ def seconds(note, low, high):
     return float(np.interp(note, [40, 88], [low, high]))
 
 
-def instrument(name, layers, channels, times, quality=6, span=(0, 127)):
+def instrument(name, layers, channels, times, span=(0, 127)):
     """layers: (loudest velocity, {note: samples}) from soft to hard."""
     pieces = []
     before = 0
@@ -43,7 +43,7 @@ def instrument(name, layers, channels, times, quality=6, span=(0, 127)):
             high = span[1] if i == len(roots) - 1 else (n + roots[i + 1]) // 2
             pieces.append((f"zone {low} {high} {before + 1} {most} {real:.3f}", ending(cut[n] * gain, seconds(n, *times))))
         before = most
-    save(OUT, name, "keys", pieces, channels, quality)
+    save(OUT, name, "keys", pieces, channels)
     print("   cents off:", " ".join(report))
 
 

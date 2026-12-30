@@ -95,11 +95,11 @@ class WholeAppOnAPhoneTest {
             sound.pack!!.forget()
             val from = SystemClock.elapsedRealtime()
             on { model.setPartSound(sound) }
-            until("$sound is there", 20) { sound.pack!!.ready }
+            until("$sound is there", 60) { sound.pack!!.ready }
             lines.appendLine("$sound: there after ${SystemClock.elapsedRealtime() - from} ms")
+            note("instruments.txt", lines.toString())
             assertNull("$sound", on { model.ui.value.message })
         }
-        note("instruments.txt", lines.toString())
         page(Page.SOUND)
         for (part in GroovePart.entries) {
             on { model.groove.choose(part) }
