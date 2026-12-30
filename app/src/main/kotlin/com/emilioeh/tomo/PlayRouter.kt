@@ -41,6 +41,12 @@ interface PhoneSound : PlayTarget {
 
     /** False fades out whatever the phone's synth still plays. The metronome is not part of it. */
     fun setAudible(audible: Boolean) { post(SetPreviewAudible(audible)) }
+
+    /** One-pass FM-1 stereo capture for sharing mixes when parts play on the FM-1. */
+    fun startFm1Bounce(bars: Int, bpm: Double): Boolean = false
+    fun fm1BounceProgress(): Float = -1f
+    fun finishFm1Bounce(): PcmSource? = null
+    fun stopFm1Bounce() = Unit
 }
 
 /** Sends every touch to the FM-1 once it is ready, and to the phone's own sound in every other state. */

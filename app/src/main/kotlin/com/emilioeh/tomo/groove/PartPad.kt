@@ -90,7 +90,7 @@ fun PartPad(
     val said = if (loop.state == LoopState.RECORDING && under.isNotEmpty()) under else word
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Pressable(onTap, Modifier.weight(1f).fillMaxWidth(), spoken = part.word, state = listOf(word, under).filter { it.isNotEmpty() }.joinToString(", ")) {
-            if (now.hasNotes && loop.state == LoopState.EMPTY) PartShape(part, now, groove.key, loop.muted, tape, time, behind, Modifier.matchParentSize())
+            if (now.hasNotes && loop.state == LoopState.EMPTY) PartShape(part, now, groove.key, loop.muted, groove.isOnFm1(part), tape, time, behind, Modifier.matchParentSize())
             else LoopShape(track, loop, Maker.of(loop, tape.now.source, fm1Ready), tape, time, behind, Modifier.matchParentSize())
         }
         if (onOpen == null) {
@@ -125,7 +125,7 @@ fun PartPad(
 
 /** Notes inside a pebble: dots for drums, bars for a line, names for chords. What has sounded this round is dark. */
 @Composable
-private fun PartShape(part: GroovePart, now: PartNow, key: Key, muted: Boolean, tape: TapeUi, time: SongTime, behind: Color, modifier: Modifier) {
+private fun PartShape(part: GroovePart, now: PartNow, key: Key, muted: Boolean, onFm1: Boolean, tape: TapeUi, time: SongTime, behind: Color, modifier: Modifier) {
     val grain = LocalGrain.current
     val less = LocalLessMotion.current
     val measurer = rememberTextMeasurer()
@@ -137,7 +137,8 @@ private fun PartShape(part: GroovePart, now: PartNow, key: Key, muted: Boolean, 
             val w = z * .86f
             val h = z * if (muted) .46f else .82f
             val shape = pebble(if (part.ordinal % 2 == 0) Side.LEFT else Side.RIGHT, part.ordinal * 4.3f + 1, cx, cy, w, h)
-            val color = if (muted) mix(Tomo.Coral, behind, .62f) else Tomo.Coral
+            val base = if (onFm1) Tomo.Mint else Tomo.Coral
+            val color = if (muted) mix(base, behind, .62f) else base
             val wide = w * .6f
             val left = cx - wide / 2
             val beats = now.beats.toFloat()

@@ -81,7 +81,13 @@ class FrozenTrack internal constructor(
 )
 
 /** The notes of a part, as they are now. They play where the track with the same index has no recording. */
-class FrozenPart internal constructor(internal val notes: PartScore?, internal val sound: PartSound, val volume: Float, val muted: Boolean)
+class FrozenPart internal constructor(
+    internal val notes: PartScore?,
+    internal val sound: PartSound,
+    val volume: Float,
+    val muted: Boolean,
+    val onPhone: Boolean = true,
+)
 
 /** What [Looper] gives for saving. Close it, or its loops cannot take another layer. */
 class FrozenTracks internal constructor(val loopBars: Int, val tracks: List<FrozenTrack>, val parts: List<FrozenPart>, private val letGo: () -> Unit) : AutoCloseable {

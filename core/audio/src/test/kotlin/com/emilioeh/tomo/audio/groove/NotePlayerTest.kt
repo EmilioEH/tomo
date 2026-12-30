@@ -269,4 +269,25 @@ class NotePlayerTest {
         val out = FloatArray(256)
         assertMakesNoObjects(stretch = 1_500) { desk.engine.renderBlock(out, 128, desk.nanos) } // two bars
     }
+
+    @Test
+    fun fm1_part_silences_phone_but_keeps_jam_running() {
+        val desk = Desk()
+        desk.post(hats(0.0, 1.0, 2.0, 3.0), SetPartPlayer(GroovePart.DRUMS, onPhone = false), SetTapePlaying(true))
+        desk.run(beat * 4)
+        assertTrue(desk.tape.playing, "jam still runs when all notes play on the FM-1")
+        assertTrue(desk.left.peak(0, desk.frame.toInt()) < 1e-4f, "phone lane stays silent")
+    }
+
+    @Test
+    fun queue_parts_at_swaps_on_exact_bar_one() {
+        val desk = Desk()
+        val barA = PartScore.of(GroovePart.DRUMS, GroovePattern(1, listOf(GrooveTake(listOf(hat(0.0))))), JamKey())
+        val barB = PartScore.of(GroovePart.DRUMS, GroovePattern(1, listOf(GrooveTake(listOf(hat(0.0), hat(1.0))))), JamKey())
+        desk.post(SetPartNotes(GroovePart.DRUMS, barA), SetTapePlaying(true))
+        desk.run(beat * 2)
+        desk.post(QueuePartsAt(4.0, listOf(barB, null, null, null)))
+        desk.run(beat * 5)
+        assertHits(listOf(0.0, 4.0, 5.0), desk.hits())
+    }
 }

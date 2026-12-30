@@ -59,7 +59,7 @@ class TapePage(val model: TomoModel, val ui: TomoUi, val tape: TapeUi, val groov
     val part get() = GroovePart.entries[tape.chosen]
 
     /** There is something to hear, save or share. */
-    val hasMusic get() = tape.now.hasLoops || groove.hasNotes
+    val hasMusic get() = tape.now.hasLoops || groove.hasAnyNotes
 }
 
 @Composable

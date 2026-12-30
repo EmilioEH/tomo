@@ -209,6 +209,35 @@ class PagesTest {
     }
 
     @Test
+    fun try_an_idea_letters_and_who_plays_it() {
+        val tomo = OnScreen(compose, OPEN, FirmwareId.MELODEE).show(lessMotion = true)
+        tomo.model.openPage(Page.GROOVE)
+        tomo.settle()
+        compose.onNodeWithText("Who plays it").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Play on FM-1").performClick()
+        tomo.settle()
+        assertEquals(com.emilioeh.tomo.contracts.PartPlayer.FM1, tomo.model.groove.state.value.of(GroovePart.DRUMS).player)
+        compose.onNodeWithText("Track 4 on Melodee", substring = true).assertIsDisplayed()
+
+        // Unplugging shows the plain-English phone fallback notice.
+        tomo.link.unplug()
+        tomo.settle()
+        compose.onNodeWithText("Phone plays it until the FM-1 is plugged in.").assertIsDisplayed()
+
+        // Pattern B button switches active letter.
+        tap("Pattern B")
+        tomo.settle()
+        assertEquals(1, tomo.model.groove.state.value.letter)
+
+        // Try an idea fills a pattern on Tap steps.
+        tomo.model.groove.open(GroovePart.BASS, PartPage.STEPS)
+        tomo.settle()
+        compose.onNodeWithText("Try an idea").performClick()
+        tomo.settle()
+        assertTrue(tomo.model.groove.state.value.of(GroovePart.BASS).hasNotes)
+    }
+
+    @Test
     fun a_new_tempo_with_loops_asks_first() {
         val tomo = OnScreen(compose, OPEN).show()
         tomo.beatRuns()

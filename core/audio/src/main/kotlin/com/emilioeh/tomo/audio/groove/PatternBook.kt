@@ -79,6 +79,12 @@ class PatternBook private constructor(val part: GroovePart, val now: GroovePatte
         return PatternBook(part, now.picked(), before.map { it.picked() })
     }
 
+    /** Replaces the entire pattern as one undo step. */
+    fun replaced(pattern: GroovePattern): PatternBook = to(pattern)
+
+    /** Replaces the current pattern without adding another undo step (so cycling ideas undoes straight back). */
+    fun swappedTop(pattern: GroovePattern): PatternBook = PatternBook(part, pattern, before)
+
     /** Every note changed the same way, also in what undo brings back. It is no step of its own. */
     fun mapped(change: (GrooveNote) -> GrooveNote): PatternBook {
         fun GroovePattern.changed() = copy(takes = takes.map { take -> take.copy(notes = take.notes.map(change)) })

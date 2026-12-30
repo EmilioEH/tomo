@@ -43,6 +43,10 @@ class FakePhoneSound : PhoneSound {
     override fun freezeTracks() = engine.freezeTracks()
     override fun loadTrack(index: Int, source: PcmSource?, bars: Int, bpm: Double, volume: Float, muted: Boolean, times: Float, hasPhone: Boolean, hasFm1: Boolean) =
         engine.loadTrack(index, source, bars, bpm, volume, muted, times, hasPhone, hasFm1).also { step() }
+    override fun startFm1Bounce(bars: Int, bpm: Double): Boolean = engine.startFm1Bounce(bars, bpm).also { step() }
+    override fun fm1BounceProgress(): Float = engine.fm1BounceProgress()
+    override fun finishFm1Bounce(): PcmSource? = engine.finishFm1Bounce().also { step() }
+    override fun stopFm1Bounce() { engine.stopFm1Bounce(); step() }
 
     /** Plays on for so long. */
     fun run(seconds: Double) {

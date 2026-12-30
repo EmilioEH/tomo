@@ -127,7 +127,8 @@ private fun PartTabs(page: TapePage, modifier: Modifier) = Row(modifier, Arrange
                     Spacer(Modifier.size(13.dp, 18.dp).drawWithCache {
                         val shape = pebble(if (part.ordinal % 2 == 0) Side.LEFT else Side.RIGHT, part.ordinal * 3f + 1, size.width / 2, size.height / 2, size.width, size.height)
                         val dots = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(.6.dp.toPx(), 3.2.dp.toPx())))
-                        onDrawBehind { if (full) print(shape, if (on) Tomo.Ink else Tomo.Coral, grain.takeIf { !on }) else drawPath(shape, if (on) Tomo.Ink else Tomo.QuietText, style = dots) }
+                        val dotColor = if (page.groove.isOnFm1(part)) Tomo.Mint else Tomo.Coral
+                        onDrawBehind { if (full) print(shape, if (on) Tomo.Ink else dotColor, grain.takeIf { !on }) else drawPath(shape, if (on) Tomo.Ink else Tomo.QuietText, style = dots) }
                     })
                     Line(part.word, 15.sp, 700, Modifier.weight(1f, fill = false), if (on) Tomo.Ink else Tomo.QuietText)
                 }
@@ -156,6 +157,8 @@ private fun RecordingInTheWay(page: TapePage, modifier: Modifier) = Column(modif
 
 private val TapePage.recorded get() = tape.loop.state != LoopState.EMPTY && tape.loop.state != LoopState.NO_ROOM
 
+private fun TapePage.partColor(): androidx.compose.ui.graphics.Color = if (groove.isOnFm1(part)) Tomo.Mint else Tomo.Coral
+
 // ---- tapping steps
 
 @Composable
@@ -164,13 +167,14 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
     val groove = page.groove
     val part = page.part
     val folded = layout != Layout.UNFOLDED
+    val partColor = page.partColor()
     val bar = remember(groove.parts, groove.live, groove.key, groove.bar, part) { StepBar.of(part, groove) }
     val lane = groove.lanes[part.ordinal].coerceIn(bar.lanes.indices)
     val touch = StepTouch(
         onSquare = page.parts::tapSquare, onNote = page.parts::remove, onHold = page.parts::pick, onHoldBeat = page.parts::pickBeat,
         onDraw = page.parts::drawNote, onStretch = page.parts::stretch, onMove = page.parts::move,
     )
-    val grid: @Composable (Modifier) -> Unit = { m -> StepGrid(bar, lane, folded, groove.picked, page.tape, page.time, page.hot, touch, m) }
+    val grid: @Composable (Modifier) -> Unit = { m -> StepGrid(bar, lane, folded, groove.picked, page.tape, page.time, page.hot, touch, m, partColor = partColor) }
     if (layout == Layout.COVER_SIDEWAYS) {
         Row(modifier.padding(top = 6.dp), Arrangement.spacedBy(12.dp)) {
             grid(Modifier.weight(1.25f).fillMaxHeight())
@@ -181,7 +185,8 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
                     SoftButton("Longer", { page.parts.longer(2.0) }, Modifier.weight(1f).height(48.dp), textSize = 14.sp)
                 }
                 LaneRow(page, bar.lanes, lane, 4, Modifier.fillMaxWidth().weight(1f))
-                TransportRow(page, 58.dp, Modifier.fillMaxWidth(), withSound = false)
+                SoftButton("Try an idea", page.parts::tryIdea, Modifier.fillMaxWidth().height(48.dp), glyph = Glyph.IDEA, textSize = 15.sp, glyphSize = 17.dp)
+                TransportRow(page, 58.dp, Modifier.fillMaxWidth(), withSound = false, withIdea = false)
             }
         }
         return
@@ -191,7 +196,7 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
         grid(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp))
         HintRow(page, bar, withUndo = folded, Modifier.fillMaxWidth().padding(vertical = 4.dp))
         if (folded) LaneRow(page, bar.lanes, lane, bar.lanes.size, Modifier.fillMaxWidth().height(62.dp).padding(bottom = 4.dp))
-        TransportRow(page, if (folded) 60.dp else 74.dp, Modifier.fillMaxWidth())
+        TransportRow(page, if (folded) 60.dp else 74.dp, Modifier.fillMaxWidth(), withSound = !folded, withIdea = true)
     }
 }
 
@@ -241,6 +246,7 @@ private fun HintRow(page: TapePage, bar: StepBar, withUndo: Boolean, modifier: M
 private fun LaneRow(page: TapePage, lanes: List<Lane>, chosen: Int, columns: Int, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(4.dp)) {
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
+    val partColor = page.partColor()
     lanes.chunked(columns).forEachIndexed { row, some ->
         Row(Modifier.weight(1f)) {
             some.forEachIndexed { column, lane ->
@@ -253,7 +259,7 @@ private fun LaneRow(page: TapePage, lanes: List<Lane>, chosen: Int, columns: Int
                         val ring = Stroke(3.dp.toPx())
                         val name = measurer.oneLine(lane.label, words((if (some.size > 4) 17 else 18).sp, 800, if (on) Tomo.Ink else Tomo.Text), (size.width - gap) * .8f)
                         onDrawBehind {
-                            print(shape, if (on) Tomo.Coral else Tomo.Control, grain.takeIf { on })
+                            print(shape, if (on) partColor else Tomo.Control, grain.takeIf { on })
                             if (on) drawPath(shape, Tomo.Text, style = ring)
                             drawWord(name, size.width / 2, size.height / 2)
                             if (i > 0 && lane.label == lanes[0].label) drawCircle(if (on) Tomo.Ink else Tomo.Text, 2.4.dp.toPx(), Offset(size.width / 2, size.height / 2 - name.size.height * .55f))
@@ -293,17 +299,33 @@ private fun ChordStrip(bar: StepBar, modifier: Modifier) {
 }
 
 @Composable
-private fun TransportRow(page: TapePage, tall: Dp, modifier: Modifier, withSound: Boolean = true) = Row(modifier.height(tall), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-    val groove = page.groove
-    val bars = groove.of(page.part).bars
-    PlayPebble(page, Modifier.size(tall * 1.08f, tall))
-    val more = bars < 4
-    val names = (1..bars).map { Choice(if (bars > 2) "$it" else "Bar $it", spoken = "Bar $it") } + if (more) listOf(Choice("Add", Glyph.PLUS, "Add ${if (bars == 1) "a bar" else "2 bars"}")) else emptyList()
-    Choices(names, groove.bar, { if (it == bars) page.parts.addBars() else page.parts.showBar(it) }, Modifier.weight(1.5f), color = page.hot, textSize = 15.sp)
-    if (!withSound) return@Row // it has a tab of its own right above
-    val sound = groove.of(page.part).sound
-    SoftButton(sound.title, { page.model.open(com.emilioeh.tomo.Sheet.PART) }, Modifier.weight(1f), glyph = Glyph.NOTE, textSize = 15.sp, glyphSize = 16.dp, spoken = "Sound: ${sound.title}")
-}
+private fun TransportRow(page: TapePage, tall: Dp, modifier: Modifier, withSound: Boolean = true, withIdea: Boolean = true) =
+    Row(modifier.height(tall), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        val groove = page.groove
+        val bars = groove.of(page.part).bars
+        PlayPebble(page, Modifier.size(tall * 1.08f, tall))
+        val more = bars < 4
+        val names = (1..bars).map { Choice(if (bars > 2) "$it" else "Bar $it", spoken = "Bar $it") } + if (more) listOf(Choice("Add", Glyph.PLUS, "Add ${if (bars == 1) "a bar" else "2 bars"}")) else emptyList()
+        Choices(names, groove.bar, { if (it == bars) page.parts.addBars() else page.parts.showBar(it) }, Modifier.weight(1.45f), color = page.hot, textSize = 15.sp)
+        if (withIdea) {
+            SoftButton("Try an idea", page.parts::tryIdea, Modifier.weight(1f).height(maxOf(tall, 48.dp)), glyph = Glyph.IDEA, textSize = 14.sp, glyphSize = 17.dp)
+        }
+        if (!withSound) return@Row // it has a tab of its own right above
+        if (groove.isOnFm1(page.part)) {
+            val ch = groove.fm1Channels[page.part]
+            SoftButton(
+                "Played by the FM-1",
+                { page.model.open(com.emilioeh.tomo.Sheet.PART) },
+                Modifier.weight(1.1f).height(maxOf(tall, 48.dp)),
+                fill = Tomo.Panel,
+                textSize = 14.sp,
+                spoken = "Played by the FM-1, Track $ch",
+            )
+        } else {
+            val sound = groove.of(page.part).sound
+            SoftButton(sound.title, { page.model.open(com.emilioeh.tomo.Sheet.PART) }, Modifier.weight(1f).height(maxOf(tall, 48.dp)), glyph = Glyph.NOTE, textSize = 15.sp, glyphSize = 16.dp, spoken = "Sound: ${sound.title}")
+        }
+    }
 
 // ---- playing live
 
@@ -334,13 +356,14 @@ private fun Live(page: TapePage, layout: Layout, modifier: Modifier) {
 @Composable
 private fun LivePads(page: TapePage, layout: Layout, modifier: Modifier) {
     val lanes = lanesOf(page.part, page.groove.key)
+    val partColor = page.partColor()
     // When the finger really came down, for whatever follows from it.
     val touched = remember { longArrayOf(0) }
     PebbleGrid(
         pads = lanes.mapIndexed { i, lane -> PadLook(lane.label, lane.spoken, if (i % 2 == 0) Side.LEFT else Side.RIGHT, (i + page.part.ordinal) * 4.3f + 1) },
         columns = if (lanes.size <= 4) 2 else 4,
         down = page.groove.down,
-        color = Tomo.Coral,
+        color = partColor,
         fm1 = false,
         onDown = { finger, pad -> page.parts.padDown(finger, pad, touched[0]) },
         onUp = { finger -> page.parts.padUp(finger, touched[0]) },
@@ -355,6 +378,7 @@ private fun LivePads(page: TapePage, layout: Layout, modifier: Modifier) {
 private fun LiveStrip(page: TapePage, modifier: Modifier) {
     val groove = page.groove
     val part = page.part
+    val partColor = page.partColor()
     val now = groove.shown(part)
     val measurer = rememberTextMeasurer()
     val hot = page.hot
@@ -384,7 +408,7 @@ private fun LiveStrip(page: TapePage, modifier: Modifier) {
             lastName = name
             Triple(one.beat, floatArrayOf(from, y - thick / 2, minOf(wide, x(minOf(one.beat + 8, now.beats.toDouble())) - from + inset / 2), thick), word)
         }
-        val dimmed = mix(Tomo.Coral, Tomo.Control, .52f)
+        val dimmed = mix(partColor, Tomo.Control, .52f)
         val head = pick(0f, 0f, 8.dp.toPx(), 180f)
         onDrawBehind {
             for (b in 0 until now.bars) {
@@ -395,7 +419,7 @@ private fun LiveStrip(page: TapePage, modifier: Modifier) {
             val since = tape.beatsIn(page.time.beats.doubleValue)
             val at = if (since == null || since < 0) -1.0 else since.mod(now.beats.toDouble())
             for ((beat, r, word) in marks) {
-                bar(if (at < 0 || beat <= at) Tomo.Coral else dimmed, r[0], r[1], r[2], r[3], minOf(r[2], r[3]) / 2 * if (chords) .5f else 1f)
+                bar(if (at < 0 || beat <= at) partColor else dimmed, r[0], r[1], r[2], r[3], minOf(r[2], r[3]) / 2 * if (chords) .5f else 1f)
                 if (word != null) drawWord(word, r[0] + r[2] / 2, r[1] + r[3] / 2)
             }
             if (at >= 0) {
@@ -420,6 +444,7 @@ private fun RecordRow(page: TapePage, tall: Dp, modifier: Modifier, narrow: Bool
     val on = groove.recording
     val has = groove.of(page.part).hasNotes
     val now = page.tape.now
+    val fm1Ch = groove.fm1Channels[page.part]
     Pressable({ page.parts.record(page.model.phone.nanos) }, Modifier.size(tall * 1.08f, tall), spoken = if (on) "Stop recording" else "Record what you play") {
         Spacer(Modifier.matchParentSize().drawWithCache {
             val shape = pebble(Side.LEFT, 5f, size.width / 2, size.height / 2, size.width, size.height)
@@ -445,7 +470,10 @@ private fun RecordRow(page: TapePage, tall: Dp, modifier: Modifier, narrow: Bool
             else -> "Tap, then play" to "Loops exactly as you play it"
         }
         Line(first, if (narrow) 17.sp else 20.sp, 800, Modifier.semantics { heading() })
-        Line(second, if (narrow) 13.sp else 15.sp, 500, color = Tomo.QuietText)
+        Line(
+            if (fm1Ch != null) "$second. Play the pads or Track $fm1Ch on the FM-1." else second,
+            if (narrow) 13.sp else 15.sp, 500, color = Tomo.QuietText,
+        )
     }
     if (has || on) UndoButton(page, if (narrow) "Undo" else "Undo take", Modifier.width(if (narrow) 94.dp else 128.dp))
 }
@@ -481,6 +509,11 @@ fun LiveSide(page: TapePage, modifier: Modifier = Modifier) = Column(modifier, A
         PartPad(part, page.groove, page.tape, page.ui.fm1Ready, page.time, { page.parts.tapPart(part) }, null, Modifier.weight(1f).fillMaxWidth(), behind = Tomo.Panel, wordSize = 15.sp)
     }
     KeyButton(page, Modifier.fillMaxWidth())
-    SoundButton(page)
+    if (page.groove.isOnFm1(page.part)) {
+        val ch = page.groove.fm1Channels[page.part]
+        com.emilioeh.tomo.ui.Quiet("Played by the FM-1, Track $ch")
+    } else {
+        SoundButton(page)
+    }
     Loudness(page)
 }

@@ -3,7 +3,9 @@ package com.emilioeh.tomo.audio
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.SetFx
 import com.emilioeh.tomo.audio.groove.PartScore
+import com.emilioeh.tomo.audio.groove.QueuePartsAt
 import com.emilioeh.tomo.audio.groove.SetPartNotes
+import com.emilioeh.tomo.audio.groove.SetPartPlayer
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.sampler.SetSample
@@ -63,7 +65,11 @@ class EverythingOnTest {
         // Recordings are louder than notes, so these are worked on without being heard.
         val chords = List(16) { GrooveNote(it / 4.0, .5, place = KeyPlace(it % 7), chord = ChordQuality.SEVENTH) }
         val hits = List(32) { GrooveNote(it / 8.0, .1, drum = DrumVoice.entries[it % 4]) }
-        for (part in GroovePart.entries) engine.post(SetPartNotes(part, PartScore.of(part, GroovePattern(1, listOf(GrooveTake(if (part == GroovePart.DRUMS) hits else chords))), JamKey())))
+        val partScores = GroovePart.entries.map { part -> PartScore.of(part, GroovePattern(1, listOf(GrooveTake(if (part == GroovePart.DRUMS) hits else chords))), JamKey()) }
+        for (part in GroovePart.entries) engine.post(SetPartNotes(part, partScores[part.ordinal]))
+        engine.post(SetPartPlayer(GroovePart.BASS, onPhone = false))
+        engine.post(QueuePartsAt(8.0, partScores))
+        engine.startFm1Bounce(4, 97.0)
         step()
         engine.post(SetOverdub(1, true))
     }

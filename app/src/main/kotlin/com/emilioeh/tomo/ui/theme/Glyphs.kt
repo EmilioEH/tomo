@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.Dp
 /** Small symbols, drawn from the icon's own shapes (docs/design/source/parts.js). */
 enum class Glyph {
     PICK, PLAY, PAUSE, STOP, LOCK, SOUND, MUTE, NOTE, BACK, PLUS, MINUS, CLOSE, CHECK, MORE,
-    TAPE, FX, FM, MIC, FILE, PADS, KEYS, UNDO, LAYER, SAVE, SHARE, MIX, PEN, GROOVE, NEXT,
+    TAPE, FX, FM, MIC, FILE, PADS, KEYS, UNDO, LAYER, SAVE, SHARE, MIX, PEN, GROOVE, NEXT, IDEA,
 }
 
 private val GROOVE = listOf("x..x", ".xx.", "x.x.")
@@ -96,6 +96,12 @@ fun DrawScope.glyph(which: Glyph, x: Float, y: Float, tall: Float, color: Color,
         Glyph.MINUS -> block(-9f, -1.7f, 18f, 3.4f, 1.7f)
         Glyph.CLOSE -> { line(3.2f, -6f, -6f, 6f, 6f); line(3.2f, 6f, -6f, -6f, 6f) }
         Glyph.CHECK -> line(3.4f, -7f, 0f, -2f, 6f, 8f, -6f)
+        Glyph.IDEA -> {
+            dot(0f, -2f, 6.2f)
+            block(-3.2f, 3.2f, 6.4f, 5f, 1.8f)
+            block(-2.4f, 9.2f, 4.8f, 2f, 1f)
+            dot(0f, -2f, 2.2f, cut)
+        }
     }
 }
 

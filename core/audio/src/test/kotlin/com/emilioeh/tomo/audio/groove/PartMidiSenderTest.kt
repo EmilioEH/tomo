@@ -1,0 +1,182 @@
+package com.emilioeh.tomo.audio.groove
+
+import com.emilioeh.tomo.audio.EngineSnapshot
+import com.emilioeh.tomo.audio.SoundCharacter
+import com.emilioeh.tomo.audio.tape.LoopSnapshot
+import com.emilioeh.tomo.audio.tape.LoopState
+import com.emilioeh.tomo.audio.tape.RecordSource
+import com.emilioeh.tomo.audio.tape.TapeSnapshot
+import com.emilioeh.tomo.contracts.BeatClock
+import com.emilioeh.tomo.contracts.ChordQuality
+import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.contracts.GrooveNote
+import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.GroovePattern
+import com.emilioeh.tomo.contracts.GrooveTake
+import com.emilioeh.tomo.contracts.JamKey
+import com.emilioeh.tomo.contracts.KeyPlace
+import com.emilioeh.tomo.fakes.FakeFm1Link
+import com.emilioeh.tomo.fakes.standInProfile
+import com.emilioeh.tomo.contracts.FirmwareId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class PartMidiSenderTest {
+    private val barOneNanos = 1_000_000_000L
+    private val bpm = 120.0
+    private val beatNanos = 500_000_000L
+
+    private fun snap(
+        playing: Boolean = true,
+        running: Boolean = true,
+        braking: Boolean = false,
+        loopBars: Int = 1,
+        zeroBeat: Double = 0.0,
+        volumes: List<Float> = List(4) { 0.8f },
+        muted: List<Boolean> = List(4) { false },
+        recordedBars: List<Int> = List(4) { 0 },
+    ): EngineSnapshot = EngineSnapshot(
+        clock = BeatClock(running, bpm, barOneNanos),
+        metronomeOn = false,
+        sound = SoundCharacter.SOFT_PIANO,
+        beat = 0,
+        levelLeft = 0f,
+        levelRight = 0f,
+        outputDelayFrames = 0,
+        tape = TapeSnapshot(
+            playing = playing,
+            loopBars = loopBars,
+            zeroBeat = zeroBeat,
+            braking = braking,
+            source = RecordSource.FM1_AND_SAMPLER,
+            loops = List(4) { i ->
+                LoopSnapshot(
+                    state = if (recordedBars[i] > 0) LoopState.PLAYING else if (muted[i]) LoopState.MUTED else LoopState.EMPTY,
+                    bars = recordedBars[i],
+                    times = 1f,
+                    volume = volumes[i],
+                    muted = muted[i],
+                    overdub = false,
+                    canUndo = false,
+                    hasPhone = false,
+                    hasFm1 = false,
+                    peaks = null,
+                    fromBeat = 0.0,
+                    untilBeat = 0.0,
+                )
+            },
+            changes = 0,
+        ),
+        beatOn = false,
+        soundsPlaying = 0,
+        fm1Heard = false,
+        outputDelayMs = null,
+        fm1DelayMs = null,
+    )
+
+    private fun score(part: GroovePart, vararg notes: GrooveNote, bars: Int = 1): PartScore =
+        PartScore.of(part, GroovePattern(bars, listOf(GrooveTake(notes.toList()))), JamKey())
+
+    @Test
+    fun schedules_all_four_parts_with_lookahead_note_offs_and_chords() {
+        val link = FakeFm1Link().apply { start(); plugIn(standInProfile(FirmwareId.MELODEE)) }
+        val melodee = standInProfile(FirmwareId.MELODEE)
+        val sender = PartMidiSender(link).apply {
+            setChannels(melodee.partChannels)
+            for (p in GroovePart.entries) setFm1Part(p, true)
+            setScore(GroovePart.DRUMS, score(GroovePart.DRUMS, GrooveNote(0.0, 0.25, 110, drum = DrumVoice.KICK)))
+            setScore(GroovePart.BASS, score(GroovePart.BASS, GrooveNote(0.0, 0.5, 100, place = KeyPlace(0, -2))))
+            setScore(GroovePart.LEAD, score(GroovePart.LEAD, GrooveNote(0.0, 0.5, 95, place = KeyPlace(4, 0))))
+            setScore(GroovePart.RHYTHM, score(GroovePart.RHYTHM, GrooveNote(0.0, 0.5, 90, place = KeyPlace(0, 0), chord = ChordQuality.MAJOR)))
+        }
+
+        // At barOne - 30 ms, Beat 0 is inside the 50 ms look-ahead.
+        sender.advance(barOneNanos - 30_000_000L, snap())
+        assertEquals(4, link.partVolumes.size, "CC 7 sent once per active FM-1 part")
+        assertTrue(link.partNotes.any { it.part == GroovePart.DRUMS && it.note == DrumVoice.KICK.note && it.velocity == 110 && it.atNanos == barOneNanos })
+        assertTrue(link.partNotes.any { it.part == GroovePart.BASS && it.note == 36 && it.velocity == 100 && it.atNanos == barOneNanos })
+        assertTrue(link.partNotes.any { it.part == GroovePart.LEAD && it.note == 67 && it.velocity == 95 && it.atNanos == barOneNanos })
+        val rhythmNotes = link.partNotes.filter { it.part == GroovePart.RHYTHM && it.velocity > 0 }.map { it.note }.sorted()
+        assertEquals(listOf(60, 64, 67), rhythmNotes)
+
+        // Advance so Drum 40 ms gate and Bass/Lead/Rhythm 0.5-beat (250 ms) note-offs flush.
+        sender.advance(barOneNanos + 220_000_000L, snap())
+        assertTrue(link.partNotes.any { it.part == GroovePart.DRUMS && it.note == DrumVoice.KICK.note && it.velocity == 0 && it.atNanos == barOneNanos + 40_000_000L })
+        assertTrue(link.partNotes.any { it.part == GroovePart.BASS && it.note == 36 && it.velocity == 0 && it.atNanos == barOneNanos + 250_000_000L })
+        assertEquals(listOf(60, 64, 67), link.partNotes.filter { it.part == GroovePart.RHYTHM && it.velocity == 0 }.map { it.note }.sorted())
+
+        // Unchanged volume does not emit duplicate CC 7.
+        assertEquals(4, link.partVolumes.size)
+        sender.advance(barOneNanos + 260_000_000L, snap(volumes = listOf(0.8f, 0.5f, 0.8f, 0.8f)))
+        assertEquals(5, link.partVolumes.size)
+        assertEquals(GroovePart.BASS to 0.5f, link.partVolumes.last())
+    }
+
+    @Test
+    fun monophonic_overlap_releases_previous_note_and_silence_handles_pause_and_brake() {
+        val link = FakeFm1Link().apply { start(); plugIn(standInProfile(FirmwareId.MELODEE)) }
+        val sender = PartMidiSender(link).apply {
+            setChannels(standInProfile(FirmwareId.MELODEE).partChannels)
+            setFm1Part(GroovePart.BASS, true)
+            setScore(
+                GroovePart.BASS,
+                score(
+                    GroovePart.BASS,
+                    GrooveNote(0.0, 2.0, 100, place = KeyPlace(0, -2)),
+                    GrooveNote(0.5, 1.0, 100, place = KeyPlace(2, -2)),
+                ),
+            )
+        }
+        sender.advance(barOneNanos, snap())
+        sender.advance(barOneNanos + 220_000_000L, snap())
+        val bassEvents = link.partNotes.filter { it.part == GroovePart.BASS }
+        val secondOnIndex = bassEvents.indexOfFirst { it.note == 40 && it.velocity > 0 }
+        val firstOffIndex = bassEvents.indexOfFirst { it.note == 36 && it.velocity == 0 }
+        assertTrue(firstOffIndex in 0 until secondOnIndex, "previous bass note released before overlapping note: $bassEvents")
+
+        val silencesBefore = link.partSilences
+        sender.advance(barOneNanos + 260_000_000L, snap(braking = true))
+        assertEquals(silencesBefore + 1, link.partSilences)
+        sender.advance(barOneNanos + 300_000_000L, snap(playing = true))
+        sender.advance(barOneNanos + 320_000_000L, snap(playing = false))
+        assertEquals(silencesBefore + 2, link.partSilences)
+    }
+
+    @Test
+    fun muted_recorded_over_and_fomni_parts_emit_no_notes() {
+        val link = FakeFm1Link().apply { start(); plugIn(standInProfile(FirmwareId.MELODEE)) }
+        val sender = PartMidiSender(link).apply {
+            setChannels(standInProfile(FirmwareId.MELODEE).partChannels)
+            setFm1Part(GroovePart.BASS, true)
+            setFm1Part(GroovePart.DRUMS, true)
+            setScore(GroovePart.BASS, score(GroovePart.BASS, GrooveNote(0.0, 0.5, 100, place = KeyPlace(0, -2))))
+            setScore(GroovePart.DRUMS, score(GroovePart.DRUMS, GrooveNote(0.0, 0.25, 100, drum = DrumVoice.KICK)))
+        }
+        sender.advance(barOneNanos, snap(muted = listOf(true, false, false, false), recordedBars = listOf(0, 1, 0, 0)))
+        assertTrue(link.partNotes.isEmpty())
+
+        // FoMni-1 has empty partChannels, so nothing is sent.
+        sender.setChannels(standInProfile(FirmwareId.FOMNI).partChannels)
+        sender.advance(barOneNanos + 100_000_000L, snap())
+        assertTrue(link.partNotes.isEmpty())
+    }
+
+    @Test
+    fun queued_swap_switches_from_a_to_b_at_exact_bar_one() {
+        val link = FakeFm1Link().apply { start(); plugIn(standInProfile(FirmwareId.MELODEE)) }
+        val scoreA = score(GroovePart.BASS, GrooveNote(0.0, 1.0, 100, place = KeyPlace(0, -2))) // C2 = 36
+        val scoreB = score(GroovePart.BASS, GrooveNote(0.0, 1.0, 100, place = KeyPlace(4, -2))) // G2 = 43
+        val sender = PartMidiSender(link).apply {
+            setChannels(standInProfile(FirmwareId.MELODEE).partChannels)
+            setFm1Part(GroovePart.BASS, true)
+            setScore(GroovePart.BASS, scoreA)
+        }
+        sender.advance(barOneNanos, snap())
+        assertTrue(link.partNotes.any { it.note == 36 && it.velocity > 0 && it.atNanos == barOneNanos })
+        sender.queueSwap(4.0, listOf(null, scoreB, null, null))
+        val barTwoNanos = barOneNanos + 4 * beatNanos
+        sender.advance(barTwoNanos - 30_000_000L, snap())
+        assertTrue(link.partNotes.any { it.note == 43 && it.velocity > 0 && it.atNanos == barTwoNanos })
+    }
+}
