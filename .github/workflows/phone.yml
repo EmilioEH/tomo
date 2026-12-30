@@ -1,0 +1,51 @@
+name: On a pretend phone
+
+# Runs all of Tomo on an Android 16 emulator: sound, files, saving, coming back, and pictures of every page.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/full-build-a88nxx]
+
+permissions:
+  contents: read
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build Tomo and its phone test
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+
+      - name: Start the pretend phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          T="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$T/sdkmanager" --install "emulator" "platform-tools" "system-images;android-36;google_apis;x86_64" > /dev/null
+          echo no | "$T/avdmanager" create avd -n fold -k "system-images;android-36;google_apis;x86_64" -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd fold -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          timeout 400 adb wait-for-device
+          timeout 400 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb shell wm size 1247x1971
+          adb shell wm density 420
+          adb shell settings put global window_animation_scale 0
+
+      - name: Use Tomo
+        run: bash scripts/on-a-phone.sh
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone
+          path: phone-out

@@ -1,0 +1,259 @@
+package com.emilioeh.tomo
+
+import android.Manifest
+import android.graphics.Bitmap
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.net.Uri
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.emilioeh.tomo.audio.fx.FxKnob
+import com.emilioeh.tomo.audio.sampler.SampleOn
+import com.emilioeh.tomo.audio.tape.LoopState
+import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.contracts.SampleMode
+import com.emilioeh.tomo.data.audio.FileSound
+import com.emilioeh.tomo.play.CHORD_PADS
+import com.emilioeh.tomo.ui.Page
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * All of Tomo on a real or a pretend phone, with Android's own sound, files and storage. `.github/workflows/phone.yml`
+ * starts the steps one by one and ends Tomo in between, because some of them are about what is still there afterwards.
+ */
+@RunWith(AndroidJUnit4::class)
+class WholeAppOnAPhoneTest {
+    private val here = InstrumentationRegistry.getInstrumentation()
+    private val context = here.targetContext
+    private val graph get() = (context.applicationContext as TomoApp).graph
+    private val model get() = graph.model
+    private val tape get() = model.phone.now.tape
+    private lateinit var tomo: ActivityScenario<MainActivity>
+
+    @Before
+    fun open() {
+        here.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.RECORD_AUDIO)
+        tomo = ActivityScenario.launch(MainActivity::class.java)
+        until("the sound runs") { on { graph.life.checking.value }.not() && model.phone.now.clock.bpm > 0 }
+        SystemClock.sleep(1_500) // the opening
+    }
+
+    @After
+    fun close() = tomo.close()
+
+    // ---- 1
+
+    @Test
+    fun reads_every_kind_of_sound_file() {
+        val lines = StringBuilder()
+        for (rate in listOf(44, 48)) for (kind in listOf("wav", "mp3", "m4a", "ogg")) {
+            val file = File(context.cacheDir, "tone-$rate.$kind")
+            if (kind == "wav") file.writeBytes(wav(rate * 1_000 + if (rate == 44) 100 else 0))
+            else here.context.assets.open(file.name).use { from -> file.outputStream().use(from::copyTo) }
+            val sound = runBlocking { graph.files.open(Uri.fromFile(file)) }
+            assertTrue("${file.name}: $sound", sound is FileSound.Ready)
+            val frames = (sound as FileSound.Ready).sound.frames
+            lines.appendLine("${file.name}: ${frames / 48.0} ms, loudest ${sound.sound.peak}")
+            assertTrue("${file.name} is $frames frames", abs(frames - 72_000) < 4_800)
+            assertTrue("${file.name} is quiet", sound.sound.peak > .05f)
+        }
+        val nothing = File(context.cacheDir, "nothing.mp3").apply { writeText("This is no sound at all.") }
+        assertTrue(runBlocking { graph.files.open(Uri.fromFile(nothing)) } is FileSound.Problem)
+        note("files.txt", lines.toString())
+    }
+
+    // ---- 2
+
+    @Test
+    fun plays_everything_at_once_saves_it_and_makes_a_mix() {
+        page(Page.PLAY)
+        shot("play")
+        page(Page.TAPE)
+        for (track in 0..3) {
+            on { model.tape.tap(track) }
+            until("loop ${track + 1} records", 30) { tape.loops[track].state == LoopState.RECORDING }
+            if (track == 0) shot("recording")
+            on {
+                if (track % 2 == 0) model.play.chordDown(1, CHORD_PADS[track]) else model.play.drumDown(1, DrumVoice.KICK)
+                model.tape.tap(track)
+            }
+            until("loop ${track + 1} plays", 30) { tape.loops[track].state == LoopState.PLAYING }
+            on { model.play.letGo() }
+        }
+        assertEquals("Chords", on { model.tape.state.value.nameOf(0) })
+        shot("loops")
+
+        val file = File(context.cacheDir, "tone.wav").apply { writeBytes(wav(48_000)) }
+        repeat(6) { slot ->
+            on { graph.openFile(Uri.fromFile(file)) }
+            until("sound ${slot + 1}") { on { model.sound.state.value.sounds[slot] } != null }
+            on { model.sound.setMode(SampleMode.LOOP) }
+        }
+        page(Page.SOUND)
+        shot("sound")
+        on {
+            FxKnob.entries.forEach { model.sound.setFx(it, if (it == FxKnob.FILTER) .6f else .5f) }
+            repeat(6) { model.phone.post(SampleOn(it, 48 + it * 5)) }
+        }
+        until("six sounds") { Integer.bitCount(model.phone.now.soundsPlaying) >= 1 }
+
+        val before = graph.life.played()
+        val seconds = InstrumentationRegistry.getArguments().getString("seconds")?.toInt() ?: 60
+        val end = SystemClock.elapsedRealtime() + seconds * 1_000L
+        var fold = 0
+        while (SystemClock.elapsedRealtime() < end) {
+            shell(if (fold++ % 2 == 0) "wm size 2449x1848" else "wm size 1247x1971")
+            page(Page.entries[fold % 4])
+            SystemClock.sleep(8_000)
+            shot("busy-$fold-${Page.entries[fold % 4].name.lowercase()}")
+        }
+        note("load.txt", "before: $before\nafter: ${graph.life.played()}\n$seconds seconds of 4 loops, 6 sounds and every effect, with ${fold} folds\n")
+        assertEquals("the loops went on through all of it", LoopState.PLAYING, tape.loops[3].state)
+        assertTrue(tape.playing)
+
+        on { model.sound.letGo(); model.setBpm(96); model.jams.save("Kitchen") }
+        until("saved") { on { model.jams.state.value.open?.name } == "Kitchen" }
+        on { model.jams.mix(1) }
+        until("a mix", 60) { on { model.jams.state.value.mixed } != null }
+        val mix = Uri.parse(on { model.jams.state.value.mixed!! }.contentUri)
+        val reader = MediaExtractor().apply { setDataSource(context, mix, null) }
+        val long = reader.getTrackFormat(0).getLong(MediaFormat.KEY_DURATION) / 1e6
+        reader.release()
+        note("mix.txt", "$mix, $long seconds, asked for ${model.jams.secondsOf(1)}\n")
+        assertTrue("$long", long >= model.jams.secondsOf(1))
+    }
+
+    // ---- 3, after Tomo was ended
+
+    @Test
+    fun a_saved_jam_is_still_there_the_next_time() {
+        until("the jam in the list") { on { model.jams.state.value.saved.any { it.name == "Kitchen" } } }
+        assertNull("it was saved, so nothing is left over", on { model.jams.state.value.lastJam })
+        assertEquals(LoopState.EMPTY, tape.loops[0].state)
+        on { model.jams.open(model.jams.state.value.saved.first { it.name == "Kitchen" }.id) }
+        until("the loops are back") { tape.loops.none { it.state == LoopState.EMPTY } }
+        until("the sounds are back") { on { model.sound.state.value.sounds.count { it != null } } == 6 }
+        assertEquals(.5f, on { model.sound.state.value.fx.getValue(FxKnob.WARMTH) }, .001f)
+        page(Page.TAPE)
+        shot("opened-again")
+
+        // Something new, and then Tomo is ended without saving.
+        on { model.jams.startNew() }
+        until("empty loops") { tape.loops.all { it.state == LoopState.EMPTY } }
+        SystemClock.sleep(2_000)
+        on { model.tape.tap(0) }
+        until("recording", 30) { tape.loops[0].state == LoopState.RECORDING }
+        on { model.play.chordDown(1, CHORD_PADS[0]); model.tape.tap(0) }
+        until("playing", 30) { tape.loops[0].state == LoopState.PLAYING }
+        on { model.play.letGo() }
+        SystemClock.sleep(6_000)
+    }
+
+    // ---- 4, after Tomo was ended again
+
+    @Test
+    fun the_jam_he_did_not_save_is_offered() {
+        until("your last jam") { on { model.jams.state.value.lastJam } != null }
+        page(Page.TAPE)
+        shot("last-jam")
+        on { model.jams.takeLastJam() }
+        until("it plays") { tape.loops[0].state != LoopState.EMPTY }
+    }
+
+    // ---- 5, with Android's question already answered by the workflow
+
+    @Test
+    fun another_app_and_the_mic_can_be_recorded_but_never_tomo_itself() {
+        page(Page.SOUND)
+        shell("wm size 2449x1848")
+        SystemClock.sleep(2_000)
+        on { model.setMetronome(true) } // loud, and from Tomo
+        press("Record from another app")
+        until("it listens to other apps", 15) { on { model.sound.state.value.catching } != null }
+        SystemClock.sleep(3_000)
+        shot("catching-app")
+        val heard = on { model.sound.state.value.catching }!!
+        note("app.txt", "after 3 seconds: ${heard.seconds} s caught, ${heard.silentSeconds} s of silence\n")
+        assertTrue("Tomo's own click was recorded", heard.wave.all { it < .001f })
+        on { model.sound.throwAway(); model.setMetronome(false) }
+        assertNull(on { model.sound.state.value.catching })
+        SystemClock.sleep(1_000)
+
+        press("Record from the mic")
+        until("it listens to the mic") { on { model.sound.state.value.catching } != null }
+        SystemClock.sleep(1_500)
+        shot("catching-mic")
+        note("mic.txt", on { model.sound.state.value.catching }.toString().take(300))
+        on { model.sound.throwAway() }
+    }
+
+    // ----
+
+    private fun page(page: Page) {
+        on { model.closeSheet(); model.openPage(page) }
+        SystemClock.sleep(700)
+    }
+
+    private fun <T> on(what: () -> T): T {
+        var result: Result<T>? = null
+        here.runOnMainSync { result = runCatching(what) }
+        return result!!.getOrThrow()
+    }
+
+    private fun until(what: String, seconds: Int = 10, there: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + seconds * 1_000L
+        while (!there()) {
+            if (SystemClock.elapsedRealtime() > end) { shot("waited-in-vain"); throw AssertionError("Waited $seconds seconds for: $what. ${tape.loops.map { it.state }}, ${on { model.ui.value.message to model.sound.state.value.message }}, ${on { model.jams.state.value.message }}") }
+            SystemClock.sleep(50)
+        }
+    }
+
+    private fun shell(command: String) = here.uiAutomation.executeShellCommand(command).close()
+
+    private fun press(spoken: String) {
+        fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+            if (node == null) return null
+            if (node.contentDescription?.toString() == spoken) return node
+            for (i in 0 until node.childCount) find(node.getChild(i))?.let { return it }
+            return null
+        }
+        var node: AccessibilityNodeInfo? = null
+        until("a button that says $spoken") { find(here.uiAutomation.rootInActiveWindow).also { node = it } != null }
+        assertNotNull(node)
+        assertTrue(node!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+    }
+
+    private val out get() = File(context.getExternalFilesDir(null), "phone").apply { mkdirs() }
+    private fun note(name: String, words: String) = File(out, name).writeText(words)
+    private fun shot(name: String) {
+        SystemClock.sleep(400)
+        val picture = here.uiAutomation.takeScreenshot() ?: return
+        File(out, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 90, it) }
+    }
+
+    private fun wav(rate: Int): ByteArray {
+        val frames = rate * 3 / 2
+        val bytes = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
+        bytes.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+        bytes.putInt(rate).putInt(rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(frames * 2)
+        for (i in 0 until frames) bytes.putShort((sin(2 * PI * 440 * i / rate) * 12_000).toInt().toShort())
+        return bytes.array()
+    }
+}
