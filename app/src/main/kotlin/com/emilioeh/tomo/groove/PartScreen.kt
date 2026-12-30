@@ -420,8 +420,7 @@ private fun RecordRow(page: TapePage, tall: Dp, modifier: Modifier, narrow: Bool
     val on = groove.recording
     val has = groove.of(page.part).hasNotes
     val now = page.tape.now
-    val nanos = { System.nanoTime() }
-    Pressable({ page.parts.record(nanos()) }, Modifier.size(tall * 1.08f, tall), spoken = if (on) "Stop recording" else "Record what you play") {
+    Pressable({ page.parts.record(page.model.phone.nanos) }, Modifier.size(tall * 1.08f, tall), spoken = if (on) "Stop recording" else "Record what you play") {
         Spacer(Modifier.matchParentSize().drawWithCache {
             val shape = pebble(Side.LEFT, 5f, size.width / 2, size.height / 2, size.width, size.height)
             val count = (1..4).map { measurer.oneLine("$it", words((size.height * .42f / density / fontScale).sp, 900, Tomo.Ink), size.width) }
