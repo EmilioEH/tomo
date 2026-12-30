@@ -222,10 +222,10 @@ class WholeAppOnAPhoneTest {
 
         // One tap each time he would hear these beats. No tap is on a square, and Tomo must not put them there.
         val trim = on { model.ui.value.trims[model.ui.value.output] ?: TomoModel.startTrim(model.ui.value.output) }
-        val round = on { (floor(beatNow(trim) / 4) + 1) * 4 }
         val wanted = listOf(.6, 1.37, 2.71, 3.4)
         val sent = mutableListOf<Double>() // a slow pretend phone sends the next one late
-        val at = where("Snare")
+        val at = where("Snare") // first, because a slow pretend phone takes seconds to find it
+        val round = on { (floor(beatNow(trim) / 4) + 1) * 4 }
         for (beat in wanted) {
             while (beatNow(trim) < round + beat) Thread.sleep(1)
             sent += beatNow(trim) - round

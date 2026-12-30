@@ -37,7 +37,7 @@ class EngineSoundTest {
 
     @Test
     fun tempo_beat_and_sound_reach_the_engine() {
-        sound.setTempo(140)
+        sound.setTempo(140.0)
         sound.setRunning(true)
         sound.setMetronome(true)
         sound.setSound(SoundCharacter.MUSIC_BOX)
