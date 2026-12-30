@@ -1,6 +1,7 @@
 package com.emilioeh.tomo.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -10,14 +11,18 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.Fm1Readout
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.WavExporter
+import com.emilioeh.tomo.groove.PartPage
 import com.emilioeh.tomo.profiles.Profiles
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,7 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The Tape, Sound and FM-1 pages under a finger. */
+/** The Groove, Sound and FM-1 pages under a finger. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = OPEN_SCREEN)
@@ -40,24 +45,24 @@ class PagesTest {
 
     private fun tap(spoken: String) = compose.onNodeWithContentDescription(spoken).performClick()
 
-    // ---- Tape
+    // ---- Groove
 
     @Test
-    fun a_loop_is_recorded_muted_and_erased_with_a_finger() {
+    fun a_sound_is_recorded_muted_and_erased_with_a_finger() {
         val tomo = OnScreen(compose, OPEN).show()
-        tomo.model.openPage(Page.TAPE)
+        tomo.model.openPage(Page.GROOVE)
         tomo.beatRuns()
         tomo.settle()
-        tap("Loop 1")
+        compose.onNodeWithText("Record a sound").performClick()
         assertEquals(LoopState.WAITING, tomo.rig.tape.loops[0].state)
         tomo.run(.1)
         compose.onAllNodesWithText("Get ready", substring = true).onFirst().assertIsDisplayed()
         tomo.run(tomo.rig.barSeconds + .2)
         compose.onAllNodesWithText("Recording", substring = true).onFirst().assertIsDisplayed()
-        tap("Loop 1")
+        tap("Drums")
         tomo.run(tomo.rig.barSeconds)
         compose.onAllNodesWithText("Playing", substring = true).onFirst().assertIsDisplayed()
-        tap("Loop 1")
+        tap("Drums")
         tomo.run(.2)
         assertEquals(LoopState.MUTED, tomo.rig.tape.loops[0].state)
         compose.onAllNodesWithText("Muted", substring = true).onFirst().assertIsDisplayed()
@@ -71,6 +76,107 @@ class PagesTest {
         compose.onNodeWithText("Hold to erase").performTouchInput { up() }
         tomo.run(.2)
         assertEquals(LoopState.EMPTY, tomo.rig.tape.loops[0].state)
+    }
+
+    private fun openPart(part: GroovePart, page: PartPage, size: androidx.compose.ui.unit.DpSize = OPEN): OnScreen {
+        val tomo = OnScreen(compose, size).show(lessMotion = true)
+        tomo.model.openPage(Page.GROOVE)
+        tomo.model.groove.open(part, page)
+        tomo.settle()
+        return tomo
+    }
+
+    private fun OnScreen.beats(part: GroovePart) = model.groove.state.value.of(part).timing.notes.map { it.beat }.sorted()
+    private fun square(lane: String, beat: Int, square: Int) = compose.onNodeWithContentDescription("$lane, beat $beat, square $square")
+
+    @Test
+    fun squares_are_tapped_in_and_out() {
+        val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
+        tomo.model.openPage(Page.GROOVE)
+        tomo.settle()
+        compose.onNodeWithText("Tap steps").performClick()
+        tomo.settle()
+        square("Kick", 1, 1).performTouchInput { click() }
+        square("Kick", 2, 3).performTouchInput { click() }
+        square("Snare", 2, 1).performTouchInput { click() }
+        tomo.settle()
+        assertEquals(listOf(0.0, 1.0, 1.5), tomo.beats(GroovePart.DRUMS))
+        square("Kick", 1, 1).performTouchInput { click() }
+        tomo.settle()
+        assertEquals(listOf(1.0, 1.5), tomo.beats(GroovePart.DRUMS))
+        compose.onNodeWithText("Undo").performClick()
+        tomo.settle()
+        assertEquals(listOf(0.0, 1.0, 1.5), tomo.beats(GroovePart.DRUMS))
+        tap("All four parts")
+        tomo.settle()
+        compose.onNodeWithContentDescription("Open Bass").assertExists()
+    }
+
+    @Test
+    fun a_note_is_pulled_long_held_and_slid() {
+        val tomo = openPart(GroovePart.BASS, PartPage.STEPS)
+        fun note() = tomo.model.groove.state.value.of(GroovePart.BASS).timing.notes.single()
+        square("C", 1, 1).performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(width * 2f, 0f), 300) }
+        tomo.settle()
+        assertEquals(.75, note().note.beats, 1e-6)
+        square("C", 1, 1).performTouchInput { longClick() }
+        tomo.settle()
+        assertNotNull(tomo.model.groove.state.value.picked)
+        compose.onNodeWithText("Longer").performClick()
+        tomo.settle()
+        assertEquals(1.5, note().note.beats, 1e-6)
+        square("C", 1, 1).performTouchInput { down(center); advanceEventTime(600) }
+        compose.mainClock.advanceTimeBy(600)
+        square("C", 1, 1).performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(width * 1.3f, 0f)); up() }
+        tomo.settle()
+        assertTrue(note().beat in .2.. .5, "it goes where his finger goes, not to a square: ${note().beat}")
+    }
+
+    @Test
+    fun a_take_is_played_on_the_pads() {
+        val tomo = OnScreen(compose, OPEN).show()
+        tomo.model.openPage(Page.GROOVE)
+        tomo.model.groove.open(GroovePart.DRUMS, PartPage.LIVE)
+        tomo.beatRuns()
+        tomo.settle()
+        tap("Record what you play")
+        tomo.run(tomo.rig.barSeconds + .2)
+        compose.onNodeWithText("Recording").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Kick").performTouchInput { down(center) }
+        tomo.run(.1)
+        compose.onNodeWithContentDescription("Kick").performTouchInput { up() }
+        tomo.run(.3)
+        tap("Stop recording")
+        tomo.run(.1)
+        assertEquals(1, tomo.model.groove.state.value.of(GroovePart.DRUMS).count)
+        compose.onNodeWithText("Your take is looping").assertIsDisplayed()
+        compose.onNodeWithText("Swung").performClick()
+        tomo.settle()
+        assertEquals(com.emilioeh.tomo.contracts.Feel.SWUNG, tomo.model.groove.feel)
+    }
+
+    @Test
+    fun groove_draws_without_cut_text() = grooveFits(OPEN, "open")
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun groove_draws_without_cut_text_on_the_cover() = grooveFits(COVER, "cover")
+
+    @Test
+    @Config(qualifiers = COVER_SIDEWAYS)
+    fun groove_draws_without_cut_text_sideways() = grooveFits(SIDEWAYS, "sideways")
+
+    private fun grooveFits(size: androidx.compose.ui.unit.DpSize, name: String) {
+        val tomo = OnScreen(compose, size).show(lessMotion = true)
+        tomo.model.openPage(Page.GROOVE)
+        tomo.settle()
+        tomo.noWordIsCut("all four $name")
+        for (part in GroovePart.entries) for (page in PartPage.entries) {
+            tomo.model.groove.open(part, page)
+            tomo.settle()
+            tomo.noWordIsCut("$part $page $name")
+            tomo.everyButtonIsFine()
+        }
     }
 
     @Test
@@ -95,7 +201,7 @@ class PagesTest {
         val tomo = OnScreen(compose, OPEN, exporter = exporter).show()
         tomo.beatRuns()
         tomo.rig.recordLoop(0)
-        tomo.model.openPage(Page.TAPE)
+        tomo.model.openPage(Page.GROOVE)
         tomo.settle()
         compose.onNodeWithText("Share").performClick()
         tomo.settle()
@@ -231,7 +337,7 @@ class PagesTest {
             tomo.model.openPage(page)
             tomo.model.lock()
             tomo.settle()
-            for (word in Page.entries.map { it.word } + listOf("Loop 1", "Pause the loops", "Save or share", "Record from the mic", "Kid Lock", "FM-1 details")) {
+            for (word in Page.entries.map { it.word } + listOf("Drums", "Open Drums", "Pause the jam", "Save or share", "Record from the mic", "Kid Lock", "FM-1 details")) {
                 assertEquals(0, compose.onAllNodes(hasContentDescription(word) and hasClickAction()).fetchSemanticsNodes().size, word)
             }
             tomo.model.unlock()

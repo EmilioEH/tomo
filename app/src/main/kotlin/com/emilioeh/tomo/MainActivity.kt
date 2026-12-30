@@ -37,6 +37,7 @@ import com.emilioeh.tomo.check.CheckScreen
 import com.emilioeh.tomo.check.reportText
 import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.ui.Opening
+import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.ShellActions
 import com.emilioeh.tomo.ui.TomoShell
 import com.emilioeh.tomo.ui.theme.TomoTheme
@@ -97,6 +98,9 @@ class MainActivity : ComponentActivity() {
         val play by model.play.state.collectAsStateWithLifecycle()
         val sound by model.sound.state.collectAsStateWithLifecycle()
 
+        val groove by model.groove.state.collectAsStateWithLifecycle()
+
+        BackHandler(ui.page == Page.GROOVE && groove.page != null) { model.groove.close() }
         BackHandler(ui.sheet != null) { model.closeSheet() }
         BackHandler(sound.catching != null, model.sound::throwAway)
         BackHandler(ui.kidLock) { } // the lock is the only way out

@@ -61,6 +61,7 @@ fun PebbleGrid(
     labelSize: TextUnit = 36.sp,
     gapX: Dp = 22.dp,
     gapY: Dp = 13.dp,
+    onTime: (nanos: Long) -> Unit = {},
 ) {
     val rows = (pads.size + columns - 1) / columns
     val press = remember(pads.size) { List(pads.size) { Animatable(0f) } }
@@ -91,6 +92,7 @@ fun PebbleGrid(
     Box(
         modifier
             .fingers(
+                onTime = onTime,
                 onTouch = { finger, at, size ->
                     val column = (at.x / size.width * columns).toInt()
                     val row = (at.y / size.height * rows).toInt()

@@ -10,6 +10,7 @@ import com.emilioeh.tomo.audio.tape.FrozenTracks
 import com.emilioeh.tomo.audio.tape.SetLoopBars
 import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.contracts.ExportedWav
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.LoadedSession
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.SampleDoc
@@ -20,6 +21,9 @@ import com.emilioeh.tomo.contracts.TrackDoc
 import com.emilioeh.tomo.contracts.WavExporter
 import com.emilioeh.tomo.fxsample.MySound
 import com.emilioeh.tomo.fxsample.SoundModel
+import com.emilioeh.tomo.groove.GrooveModel
+import com.emilioeh.tomo.groove.shown
+import com.emilioeh.tomo.play.Key
 import java.nio.ShortBuffer
 import java.time.Instant
 import java.time.ZoneId
@@ -61,6 +65,7 @@ data class JamsUi(
 class JamKeeper(
     private val phone: PhoneSound,
     private val tape: TapeModel,
+    private val groove: GrooveModel,
     private val sound: SoundModel,
     private val store: SessionStore,
     private val exporter: WavExporter?,
@@ -68,6 +73,8 @@ class JamKeeper(
     private val bpm: () -> Int,
     /** Sets the tempo of a jam that is opened. */
     private val useBpm: (Int) -> Unit,
+    /** And its key. */
+    private val useKey: (Key) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** Copying sound takes a while, so it happens here. */
@@ -85,7 +92,7 @@ class JamKeeper(
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { store.sessions.collect { saved -> _state.update { it.copy(saved = saved) } } }
         scope.launch {
-            val last = store.load(LAST_JAM).getOrNull()?.takeIf { it.doc.tracks.isNotEmpty() || it.doc.samples.isNotEmpty() }
+            val last = store.load(LAST_JAM).getOrNull()?.takeIf { it.doc.tracks.isNotEmpty() || it.doc.samples.isNotEmpty() || it.doc.groove != null }
             _state.update { it.copy(lastJam = last) }
         }
     }
@@ -155,10 +162,12 @@ class JamKeeper(
         )
     }
 
-    /** Empty loops. His own sounds and the effects stay. What was there is kept as his last jam until he records again. */
+    /** Four empty parts. His own sounds and the effects stay. What was there is kept as his last jam until he records again. */
     fun startNew() = busy("One moment") {
         tape.pause()
         withContext(work) { for (track in 0 until TRACKS) phone.loadTrack(track, null, 0, 120.0, .8f, false, 1f, hasPhone = false, hasFm1 = false) }
+        groove.load(null)
+        keeping?.cancel()
         _state.update { it.copy(open = null) }
         null
     }
@@ -232,6 +241,9 @@ class JamKeeper(
             more["${track.index}.heard"] = heard[track.index].toFloat()
             TrackDoc(track.index, key, track.bars, track.bpm, track.volume, track.muted)
         }
+        // A part that is only notes has its loudness here too.
+        val notes = GroovePart.entries.map { it.ordinal }.filter { groove.state.value.parts[it].hasNotes && tracks.none { track -> track.index == it } }
+            .map { TrackDoc(it, null, 0, bpm().toDouble(), loops[it].volume, loops[it].muted) }
         val ui = sound.state.value
         val samples = ui.sounds.mapIndexedNotNull { slot, mine ->
             if (mine == null) return@mapIndexedNotNull null
@@ -240,7 +252,7 @@ class JamKeeper(
             SampleDoc(slot, mine.name, key, mine.edits.start, mine.edits.end, mine.edits.mode, mine.edits.reversed, mine.edits.normalized)
         }
         val fx = ui.fx.mapKeys { it.key.id } + more.mapKeys { "track.${it.key}" }
-        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm().toDouble(), loopBars = frozen.loopBars, tracks = tracks, samples = samples, fx = fx) to pcm
+        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm().toDouble(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe()) to pcm
     }
 
     private suspend fun put(jam: LoadedSession) {
@@ -266,6 +278,9 @@ class JamKeeper(
         }
         useBpm(kotlin.math.round(doc.bpm).toInt())
         phone.post(SetLoopBars(doc.loopBars))
+        doc.groove?.let { useKey(it.key.shown) }
+        groove.load(doc.groove)
+        keeping?.cancel() // nothing of this is new
         tape.setHeard(List(TRACKS) { (doc.fx["track.$it.heard"] ?: 0f).toInt() })
         sound.load(FxKnob.entries.mapNotNull { knob -> doc.fx[knob.id]?.let { knob to it } }.toMap(), sounds)
         settling = scope.launch { delay(SETTLES_MS) }

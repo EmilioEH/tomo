@@ -28,6 +28,18 @@ class LiveTakeTest {
         for ((stop, bars) in listOf(3.6 to 1, 4.0 to 1, 4.5 to 1, 5.2 to 2, 8.3 to 2, 9.0 to 4, 16.2 to 4, 40.0 to 4)) assertEquals(bars, drums(0.01, 1.5, 2.98).finish(stop).first, "stopped at $stop")
         assertEquals(2, drums(0.0, 4.9).finish(4.95).first, "a note in the second bar counts")
         assertEquals(2, drums(0.0, bars = 2).finish(13.0).first, "never longer than the jam")
+        assertEquals(1, drums(0.0, 3.5, 3.77).finish(4.1).first, "a last note late in the bar belongs to that bar")
+    }
+
+    @Test
+    fun a_last_note_on_the_next_bar_is_the_first_one_again() {
+        for (landing in listOf(3.95, 4.0, 4.09)) {
+            val (bars, notes) = drums(0.02, 1.0, landing).finish(4.3)
+            assertEquals(1, bars)
+            assertBeats(listOf(0.02, 1.0), notes)
+        }
+        assertBeats(listOf(0.02, 3.875), drums(0.02, 3.875).finish(4.2).second)
+        assertBeats(listOf(0.02, .4), drums(0.02, 4.4).finish(4.5).second)
     }
 
     @Test

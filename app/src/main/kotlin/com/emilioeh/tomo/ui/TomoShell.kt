@@ -44,6 +44,11 @@ import com.emilioeh.tomo.fxsample.SoundFrom
 import com.emilioeh.tomo.fxsample.SoundPage
 import com.emilioeh.tomo.fxsample.SoundScreen
 import com.emilioeh.tomo.fxsample.SoundsPane
+import com.emilioeh.tomo.groove.GrooveScreen
+import com.emilioeh.tomo.groove.LiveSide
+import com.emilioeh.tomo.groove.PartPage
+import com.emilioeh.tomo.groove.PartPanel
+import com.emilioeh.tomo.groove.PartSheet
 import com.emilioeh.tomo.kidlock.KidLockScreen
 import com.emilioeh.tomo.play.PlayPage
 import com.emilioeh.tomo.play.PlayScreen
@@ -52,11 +57,7 @@ import com.emilioeh.tomo.play.PlaySideRow
 import com.emilioeh.tomo.play.Under
 import com.emilioeh.tomo.play.UnderChords
 import com.emilioeh.tomo.tape.JamsUi
-import com.emilioeh.tomo.tape.LoopHeading
-import com.emilioeh.tomo.tape.LoopPanel
-import com.emilioeh.tomo.tape.LoopSettings
 import com.emilioeh.tomo.tape.TapePage
-import com.emilioeh.tomo.tape.TapeScreen
 import com.emilioeh.tomo.ui.parts.LinkLight
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SongTime
@@ -74,7 +75,7 @@ import com.emilioeh.tomo.ui.theme.print
 /** The four pages, in the order of the rail. */
 enum class Page(val word: String, val glyph: Glyph, private val hue: Color?) {
     PLAY("Play", Glyph.PICK, Tomo.Coral),
-    TAPE("Tape", Glyph.TAPE, null),
+    GROOVE("Groove", Glyph.GROOVE, null),
     SOUND("Sound", Glyph.FX, Tomo.Violet),
     FM1("FM-1", Glyph.FM, Tomo.Mint);
 
@@ -104,6 +105,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     val ui by model.ui.collectAsState()
     val playing by model.play.state.collectAsState()
     val tape by model.tape.state.collectAsState()
+    val groove by model.groove.state.collectAsState()
     val sound by model.sound.state.collectAsState()
     val jams by model.jams.state.collectAsState()
     val time = rememberSongTime(ui.beatRuns || ui.metronome || (playing.rhythm && !ui.fm1Ready), { model.phone.nanos }) { model.phone.clock }
@@ -117,7 +119,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     val now = Now(
         model, ui, time,
         PlayPage(ui, playing, model.play, onKey = { model.open(Sheet.KEY) }, onSound = { model.open(Sheet.SOUND) }),
-        TapePage(model, ui, tape, sound, time),
+        TapePage(model, ui, tape, groove, sound, time),
         jams,
         SoundPage(model.sound, sound, ui.fm1Ready, ui.profile?.keyStyle == KeyStyle.STRUM, ui.keysPlaySounds, soundActions, onXy = { model.open(Sheet.XY) }, onMore = { model.open(Sheet.EFFECTS) }),
         StatusActions(model::openDevice, { model.open(Sheet.TEMPO) }, model::lock, { model.open(Sheet.OUTPUT) }, { model.letKeysPlaySounds(false) }),
@@ -151,12 +153,9 @@ private fun Sheets(now: Now, inside: Modifier) {
         Sheet.SOUND -> SoundSheet(ui.sound, model::setSound, model::closeSheet, inside)
         Sheet.OUTPUT -> OutputSheet(model, ui, { model.open(Sheet.LINE_UP) }, model::closeSheet, inside)
         Sheet.LINE_UP -> LineUpSheet(model, ui, model::closeSheet, inside)
-        Sheet.JAMS -> JamsSheet(model.jams, now.jams, now.tape.tape.now.hasLoops || now.sound.ui.sounds.any { it != null }, { model.open(Sheet.SHARE) }, model::closeSheet, inside)
-        Sheet.SHARE -> ShareSheet(model.jams, now.jams, now.tape.tape.now.hasLoops, model.jams::secondsOf, now.actions.onSend, model::closeSheet, inside)
-        Sheet.LOOP -> SheetFrame("Loop ${now.tape.tape.chosen + 1}", model::closeSheet, inside) {
-            LoopHeading(now.tape, big = false)
-            LoopSettings(model.tape, now.tape.tape, ui.fm1Ready, ui.keysPlaySounds)
-        }
+        Sheet.JAMS -> JamsSheet(model.jams, now.jams, now.tape.hasMusic || now.sound.ui.sounds.any { it != null }, { model.open(Sheet.SHARE) }, model::closeSheet, inside)
+        Sheet.SHARE -> ShareSheet(model.jams, now.jams, now.tape.hasMusic, model.jams::secondsOf, now.actions.onSend, model::closeSheet, inside)
+        Sheet.PART -> PartSheet(now.tape, model::closeSheet, inside)
         Sheet.EFFECTS -> EffectsSheet(model.sound, now.sound.ui, model::closeSheet, inside)
         Sheet.XY -> XySheet(model.sound, now.sound.ui, ui.profile?.displayName, model::closeSheet, inside)
         Sheet.RENAME -> RenameSheet(model.sound, now.sound.ui, model::closeSheet, inside)
@@ -173,7 +172,10 @@ private fun Unfolded(now: Now, bars: PaddingValues) = BoxWithConstraints(Modifie
     // How the room is shared between the page and what lies beside it, as in the pictures.
     val (left, right) = when (page) {
         Page.PLAY -> 560f to 262f
-        Page.TAPE -> 584f to 240f
+        Page.GROOVE -> when (now.tape.groove.page) {
+            PartPage.STEPS -> 1f to 0f // the squares need the whole width
+            else -> 584f to 240f
+        }
         Page.SOUND -> 410f to 430f
         Page.FM1 -> 1f to 0f
     }
@@ -190,7 +192,7 @@ private fun Unfolded(now: Now, bars: PaddingValues) = BoxWithConstraints(Modifie
                     PlayScreen(now.play, Layout.UNFOLDED, Modifier.weight(1f))
                     if (!beside) PlaySideRow(now.play, now.tape, now.sound.actions.onMic, Modifier.height(230.dp).padding(top = 14.dp))
                 }
-                Page.TAPE -> TapeScreen(now.tape, Layout.UNFOLDED, Modifier.weight(1f))
+                Page.GROOVE -> GrooveScreen(now.tape, Layout.UNFOLDED, Modifier.weight(1f))
                 Page.SOUND -> SoundScreen(now.sound, Layout.UNFOLDED, Modifier.weight(1f))
                 Page.FM1 -> Fm1Screen(fm1Page(now), Layout.UNFOLDED, Modifier.weight(1f))
             }
@@ -198,7 +200,7 @@ private fun Unfolded(now: Now, bars: PaddingValues) = BoxWithConstraints(Modifie
         if (beside) Box(Modifier.weight(right).fillMaxHeight().padding(start = if (page == Page.SOUND) 34.dp else 36.dp, end = 18.dp, top = 22.dp, bottom = 14.dp)) {
             when (page) {
                 Page.PLAY -> PlaySide(now.play, now.tape, now.sound.actions.onMic)
-                Page.TAPE -> LoopPanel(now.tape)
+                Page.GROOVE -> if (now.tape.groove.page == PartPage.LIVE) LiveSide(now.tape) else PartPanel(now.tape)
                 else -> SoundsPane(now.sound)
             }
         }
@@ -222,7 +224,7 @@ private fun Cover(now: Now, layout: Layout, bars: PaddingValues) = Column(Modifi
     val body = Modifier.weight(1f).padding(top = 4.dp, bottom = 6.dp)
     when (now.ui.page) {
         Page.PLAY -> PlayScreen(now.play, layout, body, under, { under = it }) { m -> UnderChords(now.play, now.tape, under, now.sound.actions.onMic, m) }
-        Page.TAPE -> TapeScreen(now.tape, layout, body)
+        Page.GROOVE -> GrooveScreen(now.tape, layout, body)
         Page.SOUND -> SoundScreen(now.sound, layout, body)
         Page.FM1 -> Fm1Screen(fm1Page(now), layout, body)
     }
@@ -266,9 +268,9 @@ private fun ColumnScope.Tips(now: Now) {
         problem != null -> if (ui.soundNeedsATap) Tip(problem, spot, "Sound on", model::startSoundAgain) else Tip(problem, spot)
         ui.message != null -> Tip(ui.message, spot, onClose = { model.tell(null) })
         now.jams.message != null && ui.sheet == null -> Tip(now.jams.message, spot, onClose = model.jams::quietMessage)
-        now.jams.lastJam != null && (ui.page == Page.TAPE || ui.page == Page.PLAY) -> Tip("Tomo kept your last jam.", spot, "Open it", model.jams::takeLastJam, model.jams::dropLastJam)
-        ui.page == Page.TAPE && ui.deafTo != null -> Tip(ui.deafTo.orEmpty(), spot, "Let Tomo listen", { now.actions.withMicrophone {} })
-        ui.page == Page.TAPE && ui.clockTip != null -> Tip(ui.clockTip.orEmpty(), spot, onClose = model::hideClockTip)
+        now.jams.lastJam != null && (ui.page == Page.GROOVE || ui.page == Page.PLAY) -> Tip("Tomo kept your last jam.", spot, "Open it", model.jams::takeLastJam, model.jams::dropLastJam)
+        ui.page == Page.GROOVE && ui.deafTo != null -> Tip(ui.deafTo.orEmpty(), spot, "Let Tomo listen", { now.actions.withMicrophone {} })
+        ui.page == Page.GROOVE && ui.clockTip != null -> Tip(ui.clockTip.orEmpty(), spot, onClose = model::hideClockTip)
     }
 }
 

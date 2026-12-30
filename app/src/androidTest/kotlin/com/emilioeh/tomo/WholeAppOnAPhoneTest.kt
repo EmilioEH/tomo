@@ -85,7 +85,7 @@ class WholeAppOnAPhoneTest {
     fun plays_everything_at_once_saves_it_and_makes_a_mix() {
         page(Page.PLAY)
         shot("play")
-        page(Page.TAPE)
+        page(Page.GROOVE)
         for (track in 0..3) {
             on { model.tape.tap(track) }
             until("loop ${track + 1} records", 30) { tape.loops[track].state == LoopState.RECORDING }
@@ -151,7 +151,7 @@ class WholeAppOnAPhoneTest {
         until("the loops are back") { tape.loops.none { it.state == LoopState.EMPTY } }
         until("the sounds are back") { on { model.sound.state.value.sounds.count { it != null } } == 6 }
         assertEquals(.5f, on { model.sound.state.value.fx.getValue(FxKnob.WARMTH) }, .001f)
-        page(Page.TAPE)
+        page(Page.GROOVE)
         shot("opened-again")
 
         // Something new, and then Tomo is ended without saving.
@@ -171,7 +171,7 @@ class WholeAppOnAPhoneTest {
     @Test
     fun the_jam_he_did_not_save_is_offered() {
         until("your last jam") { on { model.jams.state.value.lastJam } != null }
-        page(Page.TAPE)
+        page(Page.GROOVE)
         shot("last-jam")
         on { model.jams.takeLastJam() }
         until("it plays") { tape.loops[0].state != LoopState.EMPTY }
