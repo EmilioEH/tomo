@@ -30,7 +30,6 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -49,18 +48,15 @@ class WholeAppOnAPhoneTest {
     private val graph get() = (context.applicationContext as TomoApp).graph
     private val model get() = graph.model
     private val tape get() = model.phone.now.tape
-    private lateinit var tomo: ActivityScenario<MainActivity>
 
     @Before
     fun open() {
         here.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.RECORD_AUDIO)
-        tomo = ActivityScenario.launch(MainActivity::class.java)
+        // Never closed here: closing waits for a still screen, and while a beat runs Tomo has none.
+        ActivityScenario.launch(MainActivity::class.java)
         until("the sound runs") { on { graph.life.checking.value }.not() && model.phone.now.clock.bpm > 0 }
         SystemClock.sleep(1_500) // the opening
     }
-
-    @After
-    fun close() = tomo.close()
 
     // ---- 1
 

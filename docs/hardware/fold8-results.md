@@ -94,10 +94,11 @@ What only a machine has seen so far (2026-12-30):
 
 | What | Where | Result |
 |---|---|---|
-| 4 loops, 6 of his sounds and every effect, 60 s, folding every 8 s | Android 16 emulator without a graphics chip | 2 gaps, the loops went on |
+| 4 loops, 6 of his sounds and every effect, 60 s, folding every 8 s | Android 16 emulator without a graphics chip | 1 and 2 gaps in two runs, the loops went on |
 | The same sound without a screen | A computer, plain Java | Takes 2% of the time it has |
 | WAV, MP3, M4A and OGG at 44.1 and 48 kHz | The same emulator | All open, at the right length |
 | Save a jam, end Tomo, open it again; and the same without saving | The same emulator | Both came back |
+| Recording from another app and from the mic, with Tomo's own click running | The same emulator | Android goes along with it, and Tomo does not hear itself. The emulator has no sound to record |
 | A mix of one time round | The same emulator | A 15-second file in `Music/Tomo` for 10 seconds of loops and the last echo |
 
 Nobody has measured yet, and only a real Fold and FM-1 can tell:

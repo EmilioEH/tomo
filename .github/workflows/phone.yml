@@ -3,8 +3,6 @@ name: On a pretend phone
 # Runs all of Tomo on an Android 16 emulator: sound, files, saving, coming back, and pictures of every page.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/full-build-a88nxx]
 
 permissions:
   contents: read
@@ -45,10 +43,8 @@ jobs:
           adb shell wm density 420
           adb shell settings put global window_animation_scale 0
 
-      - run: which convert || (sudo apt-get update -q && sudo apt-get install -yq imagemagick) > /dev/null
-
       - name: Use Tomo
-        run: SHOW=1 bash scripts/on-a-phone.sh
+        run: bash scripts/on-a-phone.sh
 
       - name: Keep the pictures
         if: always()

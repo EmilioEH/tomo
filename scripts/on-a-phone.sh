@@ -31,7 +31,4 @@ adb pull /sdcard/Android/data/$APP/files/phone "$OUT/" > /dev/null
 adb logcat -d > "$OUT/log.txt"
 for f in "$OUT"/phone/*.txt; do echo "-- $f"; cat "$f"; done
 grep -E "FATAL|AndroidRuntime|ANR in" "$OUT/log.txt" | head -40
-if [ -n "${SHOW:-}" ]; then
-  for f in "$OUT"/phone/*.png "$OUT"/stuck-*.png; do [ -f "$f" ] && echo "PICTURE $(basename "$f") $(convert "$f" -resize 620x620 -quality 55 jpg:- | base64 -w0)"; done
-fi
 exit $failed
