@@ -1,5 +1,17 @@
 package com.emilioeh.tomo.data.storage
 
+import com.emilioeh.tomo.contracts.ChordQuality
+import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.contracts.Feel
+import com.emilioeh.tomo.contracts.GrooveDoc
+import com.emilioeh.tomo.contracts.GrooveNote
+import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.GroovePattern
+import com.emilioeh.tomo.contracts.GrooveTake
+import com.emilioeh.tomo.contracts.JamKey
+import com.emilioeh.tomo.contracts.KeyPlace
+import com.emilioeh.tomo.contracts.PartDoc
+import com.emilioeh.tomo.contracts.PartPlayer
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.SampleDoc
 import com.emilioeh.tomo.contracts.SampleMode
@@ -20,6 +32,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -218,7 +231,7 @@ class RealSessionStoreTest {
         dir.mkdirs()
         val futureJson = """
             {
-              "schemaVersion": 2,
+              "schemaVersion": 3,
               "id": "future",
               "name": "From Tomorrow",
               "savedAtEpochMs": 999,
@@ -386,6 +399,225 @@ class RealSessionStoreTest {
         for (idx in 0 until 4) {
             val wavFile = File(sessionsDir, "long-jam/t$idx.wav")
             assertEquals(expectedWavBytes, wavFile.length())
+        }
+    }
+
+    @Test
+    fun groove_jam_saves_as_schema_2_and_round_trips_with_null_pcm_tracks() = runBlocking {
+        val exactBeat = 2.6666666666666665 + 0.0137
+        val groove = GrooveDoc(
+            key = JamKey(root = 9, minor = true),
+            letter = 1,
+            parts = listOf(
+                PartDoc(
+                    part = GroovePart.DRUMS,
+                    patterns = listOf(
+                        GroovePattern(
+                            bars = 2,
+                            takes = listOf(
+                                GrooveTake(
+                                    notes = listOf(GrooveNote(beat = 0.0, beats = 0.25, velocity = 112, drum = DrumVoice.KICK)),
+                                    feel = Feel.AS_PLAYED,
+                                    tapped = true,
+                                ),
+                            ),
+                            beatsInThrees = listOf(3),
+                        ),
+                    ),
+                ),
+                PartDoc(
+                    part = GroovePart.BASS,
+                    player = PartPlayer.FM1,
+                    patterns = listOf(
+                        GroovePattern(),
+                        GroovePattern(
+                            bars = 4,
+                            takes = listOf(
+                                GrooveTake(
+                                    notes = listOf(GrooveNote(beat = exactBeat, beats = 0.5, velocity = 98, place = KeyPlace(0, -1))),
+                                    feel = Feel.SWUNG,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+                PartDoc(
+                    part = GroovePart.RHYTHM,
+                    patterns = listOf(
+                        GroovePattern(
+                            bars = 2,
+                            takes = listOf(
+                                GrooveTake(
+                                    notes = listOf(
+                                        GrooveNote(beat = 0.0, beats = 2.0, velocity = 86, place = KeyPlace(3), chord = ChordQuality.SEVENTH),
+                                    ),
+                                    feel = Feel.A_LITTLE_TIGHTER,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+                PartDoc(
+                    part = GroovePart.LEAD,
+                    sound = "BRIGHT_WHISTLE",
+                    patterns = listOf(
+                        GroovePattern(),
+                        GroovePattern(),
+                        GroovePattern(),
+                        GroovePattern(
+                            bars = 1,
+                            takes = listOf(
+                                GrooveTake(
+                                    notes = listOf(GrooveNote(beat = 1.3333333333333333, beats = 0.25, velocity = 100, place = KeyPlace(6, 1, halfUp = true))),
+                                    feel = Feel.TIGHT,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val doc = SessionDoc(
+            schemaVersion = 1, // deliberately pass default 1; store must bump to 2 when groove != null
+            id = "groove-jam",
+            name = "Groove Jam",
+            savedAtEpochMs = 1_800_000_000_000L,
+            bpm = 112.0,
+            loopBars = 4,
+            tracks = listOf(
+                TrackDoc(0, pcm = null, bars = 0, recordedBpm = 112.0, volume = 0.9f, muted = false),
+                TrackDoc(1, pcm = null, bars = 0, recordedBpm = 112.0, volume = 0.8f, muted = true),
+                TrackDoc(2, pcm = null, bars = 0, recordedBpm = 112.0, volume = 0.7f, muted = false),
+                TrackDoc(3, pcm = "track-4", bars = 2, recordedBpm = 112.0, volume = 0.85f, muted = false),
+            ),
+            samples = emptyList(),
+            fx = mapOf("warmth" to 0.3f),
+            groove = groove,
+        )
+        val wav = TonePcmSource(hz = 440.0, channels = 2, frames = 1_600)
+
+        val store = RealSessionStore(sessionsDir)
+        assertTrue(store.save(doc, mapOf("track-4" to wav)).isSuccess)
+
+        val rawJson = File(sessionsDir, "groove-jam/session.json").readText(Charsets.UTF_8)
+        assertTrue(Regex("\"schemaVersion\"\\s*:\\s*2").containsMatchIn(rawJson), "Expected schemaVersion 2 in:\n$rawJson")
+        assertEquals(listOf("groove-jam"), store.sessions.first().map { it.id })
+
+        val restarted = RealSessionStore(sessionsDir)
+        val loaded = restarted.load("groove-jam").getOrThrow()
+        assertEquals(doc.copy(schemaVersion = 2), loaded.doc)
+        assertEquals(setOf("track-4"), loaded.pcm.keys)
+        assertContentEquals(readAll(wav), readAll(loaded.pcm.getValue("track-4")))
+        assertNull(restarted.lastLoadWarning.value)
+    }
+
+    @Test
+    fun recordings_only_jam_saves_as_schema_1() = runBlocking {
+        val doc = simpleDoc(id = "tape-only", name = "Tape Only", savedAt = 100L, bpm = 96.0)
+        val tone = TonePcmSource(hz = 220.0, channels = 2, frames = 512)
+        val store = RealSessionStore(sessionsDir)
+        assertTrue(store.save(doc, mapOf("t0" to tone, "t1" to tone)).isSuccess)
+
+        val rawJson = File(sessionsDir, "tape-only/session.json").readText(Charsets.UTF_8)
+        assertTrue(Regex("\"schemaVersion\"\\s*:\\s*1").containsMatchIn(rawJson), "Expected schemaVersion 1 in:\n$rawJson")
+        val loaded = RealSessionStore(sessionsDir).load("tape-only").getOrThrow()
+        assertEquals(1, loaded.doc.schemaVersion)
+        assertNull(loaded.doc.groove)
+    }
+
+    @Test
+    fun pre_groove_schema_1_json_still_opens_with_null_groove() = runBlocking {
+        val dir = File(sessionsDir, "legacy")
+        dir.mkdirs()
+        File(dir, "session.json").writeText(
+            """
+            {
+              "schemaVersion": 1,
+              "id": "legacy",
+              "name": "Legacy Jam",
+              "savedAtEpochMs": 42,
+              "bpm": 92.0,
+              "loopBars": 4,
+              "tracks": [],
+              "samples": [],
+              "fx": {"warmth": 0.5}
+            }
+            """.trimIndent(),
+            Charsets.UTF_8,
+        )
+
+        val store = RealSessionStore(sessionsDir)
+        assertEquals(listOf("legacy"), store.sessions.first().map { it.id })
+        val loaded = store.load("legacy").getOrThrow()
+        assertEquals(1, loaded.doc.schemaVersion)
+        assertEquals("Legacy Jam", loaded.doc.name)
+        assertNull(loaded.doc.groove)
+    }
+
+    @Test
+    fun crash_during_groove_save_keeps_old_or_new() = runBlocking {
+        val oldDoc = simpleDoc(id = "jam", name = "Old Tape", savedAt = 100L, bpm = 110.0)
+        val oldPcm = mapOf(
+            "t0" to TonePcmSource(hz = 440.0, channels = 2, frames = 800),
+            "t1" to TonePcmSource(hz = 550.0, channels = 2, frames = 800),
+        )
+        val newGroove = GrooveDoc(
+            key = JamKey(root = 5, minor = false),
+            letter = 0,
+            parts = listOf(
+                PartDoc(
+                    GroovePart.DRUMS,
+                    patterns = listOf(
+                        GroovePattern(
+                            bars = 1,
+                            takes = listOf(GrooveTake(listOf(GrooveNote(0.0, 0.25, 100, drum = DrumVoice.KICK)), tapped = true)),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val newDoc = SessionDoc(
+            schemaVersion = 2,
+            id = "jam",
+            name = "New Groove",
+            savedAtEpochMs = 200L,
+            bpm = 124.0,
+            loopBars = 4,
+            tracks = listOf(TrackDoc(0, pcm = null, bars = 0, recordedBpm = 124.0, volume = 0.8f, muted = false)),
+            samples = emptyList(),
+            fx = emptyMap(),
+            groove = newGroove,
+        )
+
+        val probeDir = File(rootDir, "groove-probe")
+        val steps = mutableListOf<SaveStep>()
+        val probe = RealSessionStore(probeDir, onSaveStep = { steps += it })
+        assertTrue(probe.save(oldDoc, oldPcm).isSuccess)
+        steps.clear()
+        assertTrue(probe.save(newDoc, emptyMap()).isSuccess)
+        assertTrue(steps.isNotEmpty())
+
+        for (stepToKill in steps) {
+            val caseDir = Files.createTempDirectory(rootDir.toPath(), "groove-kill-").toFile()
+            assertTrue(RealSessionStore(caseDir).save(oldDoc, oldPcm).isSuccess)
+
+            val crashing = RealSessionStore(
+                sessionsDir = caseDir,
+                onSaveStep = { step -> if (step == stepToKill) throw SimulatedKillError() },
+            )
+            assertFailsWith<SimulatedKillError> {
+                runBlocking { crashing.save(newDoc, emptyMap()) }
+            }
+
+            val loaded = RealSessionStore(caseDir).load("jam").getOrThrow()
+            when (loaded.doc) {
+                oldDoc -> {
+                    assertContentEquals(readAll(oldPcm.getValue("t0")), readAll(loaded.pcm.getValue("t0")), "Mismatch at $stepToKill")
+                    assertContentEquals(readAll(oldPcm.getValue("t1")), readAll(loaded.pcm.getValue("t1")), "Mismatch at $stepToKill")
+                }
+                newDoc -> assertTrue(loaded.pcm.isEmpty(), "Leftover WAVs at $stepToKill")
+                else -> error("Mixed/corrupted doc after killing at $stepToKill: ${loaded.doc}")
+            }
         }
     }
 
