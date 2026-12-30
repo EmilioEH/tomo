@@ -1,0 +1,20 @@
+name: Pictures (scratch, never merged)
+on: { push: { branches: ["claude/scratch-groove-pics"] } }
+permissions: { contents: write }
+concurrency: { group: pics, cancel-in-progress: true }
+jobs:
+  pictures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :app:recordRoborazziDebug --continue --no-daemon > log.txt 2>&1 || true
+      - run: |
+          mkdir /tmp/pictures && find app -name '*.png' -path '*build*' -not -path '*intermediates*' -exec cp {} /tmp/pictures/ \;
+          grep -vE '^> Task' log.txt | tail -600 > /tmp/pictures/log.txt
+          git config user.name ci && git config user.email ci@users.noreply.github.com
+          rm -f log.txt
+          if git fetch origin claude/scratch-groove-pics-out; then git checkout -qf FETCH_HEAD; git rm -rqf .; else git checkout -q --orphan out; git rm -rqf .; fi
+          rm -rf pictures; cp -r /tmp/pictures pictures; git add -f pictures; git commit -qm "pictures of $GITHUB_SHA"; git push -q origin HEAD:refs/heads/claude/scratch-groove-pics-out
