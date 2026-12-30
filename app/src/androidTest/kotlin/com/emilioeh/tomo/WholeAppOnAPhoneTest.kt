@@ -102,11 +102,18 @@ class WholeAppOnAPhoneTest {
         press("Open the mixer")
         SystemClock.sleep(600)
         shot("mixer")
+        press("Effects")
+        SystemClock.sleep(600)
+        shot("mixer-effects")
         press("Close the mixer")
+        hold("Bass")
+        SystemClock.sleep(900)
+        shot("track-options")
+        on { model.closeOver() }
         page(Page.FM1)
         SystemClock.sleep(1_500)
         shot("fm1")
-        page(Page.GROOVE)
+        arrange()
         for (track in 0..3) {
             on { model.tape.tap(track) }
             until("loop ${track + 1} records", 30) { tape.loops[track].state == LoopState.RECORDING }
@@ -141,9 +148,11 @@ class WholeAppOnAPhoneTest {
         var fold = 0
         while (SystemClock.elapsedRealtime() < end) {
             shell(if (fold++ % 2 == 0) "wm size 2449x1848" else "wm size 1247x1971")
-            page(Page.entries[fold % 4])
+            val page = Page.entries[fold % 3]
+            page(page)
+            on { model.showArrange(fold % 2 == 0) }
             SystemClock.sleep(8_000)
-            shot("busy-$fold-${Page.entries[fold % 4].name.lowercase()}")
+            shot("busy-$fold-${page.name.lowercase()}")
         }
         note("load.txt", "before: $before\nafter: ${graph.life.played()}\n$seconds seconds of 4 loops, 6 sounds and every effect, with ${fold} folds\n")
         assertEquals("the loops went on through all of it", LoopState.PLAYING, tape.loops[3].state)
@@ -172,7 +181,7 @@ class WholeAppOnAPhoneTest {
         until("the loops are back") { tape.loops.none { it.state == LoopState.EMPTY } }
         until("the sounds are back") { on { model.sound.state.value.sounds.count { it != null } } == 6 }
         assertEquals(.5f, on { model.sound.state.value.fx.getValue(FxKnob.WARMTH) }, .001f)
-        page(Page.GROOVE)
+        arrange()
         shot("opened-again")
 
         // Something new, and then Tomo is ended without saving.
@@ -192,7 +201,7 @@ class WholeAppOnAPhoneTest {
     @Test
     fun the_jam_he_did_not_save_is_offered() {
         until("your last jam") { on { model.jams.state.value.lastJam } != null }
-        page(Page.GROOVE)
+        arrange()
         shot("last-jam")
         on { model.jams.takeLastJam() }
         until("it plays") { tape.loops[0].state != LoopState.EMPTY }
@@ -205,7 +214,7 @@ class WholeAppOnAPhoneTest {
         shell("wm size 1247x1971")
         SystemClock.sleep(3_000)
         on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
-        page(Page.GROOVE)
+        arrange()
         on { model.groove.openSteps(GroovePart.DRUMS) }
         SystemClock.sleep(700)
         press("Kick, beat 1, square 1")
@@ -215,8 +224,7 @@ class WholeAppOnAPhoneTest {
         press("Play the jam")
         until("it plays") { tape.playing }
         on { model.groove.close() }
-        page(Page.PLAY)
-        SystemClock.sleep(700)
+        free()
         press("Record Drums")
         until("it records") { on { model.groove.state.value.recording } }
 
@@ -238,7 +246,7 @@ class WholeAppOnAPhoneTest {
         shot("after-a-take")
         assertEquals(wanted.size, got.size)
         assertTrue("off by $off ms", off.all { abs(it) < 12 })
-        page(Page.GROOVE)
+        arrange()
         on { model.groove.openSteps() }
         SystemClock.sleep(700)
         shot("steps-by-hand")
@@ -252,8 +260,9 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(3_000)
         on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
         until("an empty jam") { !tape.playing && !on { model.groove.state.value.hasAnyNotes } }
-        page(Page.PLAY)
-        press("Drums")
+        free()
+        on { model.groove.choose(GroovePart.DRUMS) }
+        SystemClock.sleep(500)
         press("Record Drums")
         until("it waits for him") { on { model.groove.state.value.waiting } }
         SystemClock.sleep(2_000)
@@ -302,7 +311,6 @@ class WholeAppOnAPhoneTest {
         assertEquals(300, on { model.sound.state.value.sound!!.edits.tuneCents })
         on { model.sound.setKeys(true) }
         page(Page.SOUND)
-        press("Your sounds")
         SystemClock.sleep(1_500)
         shot("in-tune")
     }
@@ -312,7 +320,7 @@ class WholeAppOnAPhoneTest {
         until("your last jam") { on { model.jams.state.value.lastJam } != null }
         on { model.jams.takeLastJam() }
         until("the drums are back") { on { model.groove.state.value.of(GroovePart.DRUMS).count } == 6 }
-        page(Page.GROOVE)
+        arrange()
         shot("groove-again")
         press("Play the jam")
         shell("dumpsys gfxinfo ${context.packageName} reset")
@@ -361,6 +369,10 @@ class WholeAppOnAPhoneTest {
         on { model.closeSheet(); model.openPage(page) }
         SystemClock.sleep(700)
     }
+
+    /** All four parts, and the pads: on a folded phone one or the other. */
+    private fun arrange() { page(Page.PLAY); on { model.showArrange(true) }; SystemClock.sleep(700) }
+    private fun free() { page(Page.PLAY); on { model.showArrange(false) }; SystemClock.sleep(700) }
 
     private fun <T> on(what: () -> T): T {
         var result: Result<T>? = null
@@ -412,13 +424,16 @@ class WholeAppOnAPhoneTest {
         return at
     }
 
-    private fun touch(at: Rect) {
+    /** Long enough to open what is behind it. */
+    private fun hold(spoken: String) = touch(where(spoken), 900)
+
+    private fun touch(at: Rect, ms: Long = 80) {
         val began = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
             val touch = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, at.exactCenterX(), at.exactCenterY(), 0)
             touch.source = InputDevice.SOURCE_TOUCHSCREEN
             assertTrue(here.uiAutomation.injectInputEvent(touch, true))
-            SystemClock.sleep(80)
+            SystemClock.sleep(if (action == MotionEvent.ACTION_DOWN) ms else 80)
         }
     }
 

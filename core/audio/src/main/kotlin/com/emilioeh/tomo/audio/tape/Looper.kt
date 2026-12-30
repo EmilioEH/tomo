@@ -1,7 +1,9 @@
 package com.emilioeh.tomo.audio.tape
 
+import com.emilioeh.tomo.audio.PIECE
 import com.emilioeh.tomo.audio.SAMPLE_RATE
 import com.emilioeh.tomo.audio.Transport
+import com.emilioeh.tomo.audio.fx.TrackFx
 import com.emilioeh.tomo.audio.bpmOf
 import com.emilioeh.tomo.audio.groove.PartScore
 import com.emilioeh.tomo.audio.groove.PartSound
@@ -710,7 +712,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     }
 
     /** Adds the loops to both. */
-    fun render(transport: Transport, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+    fun render(transport: Transport, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx? = null) {
         lastBeat = transport.beatsIn
         val pace = transport.framesPerBeat
         val speed = speed
@@ -718,7 +720,21 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         val beat = if (brake == Brake.OFF) transport.beatsIn else tapeBeat
         for (index in 0 until TRACKS) tracks[index].let { it.silent = it.muted || leftOut(index) }
         transportIsIn = brake != Brake.OFF && transport.beatsIn >= zeroBeat - 1e-4 // he may pull it back past bar 1
-        for (track in tracks) play(track, beat, speed / pace, faster / pace, speed, faster, toLeft, toRight, frames)
+        for (index in 0 until TRACKS) {
+            val track = tracks[index]
+            if (fx == null || !fx.isActive(index) || (track.sounding == null && track.from == null && track.oldTake == null)) {
+                play(track, beat, speed / pace, faster / pace, speed, faster, toLeft, toRight, frames)
+                continue
+            }
+            ownLeft.fill(0f, 0, frames)
+            ownRight.fill(0f, 0, frames)
+            play(track, beat, speed / pace, faster / pace, speed, faster, ownLeft, ownRight, frames)
+            fx.color(index, TrackFx.AS_SOUND, ownLeft, ownRight, frames)
+            for (i in 0 until frames) {
+                toLeft[i] += ownLeft[i]
+                toRight[i] += ownRight[i]
+            }
+        }
         if (brake != Brake.OFF) {
             tapeBeat += (speed * frames + faster * frames * (frames - 1) / 2) / pace
             brakeSpeed = (speed + faster * frames).coerceIn(-FASTEST, FASTEST)
@@ -734,6 +750,8 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     }
 
     private var transportIsIn = false
+    private val ownLeft = FloatArray(PIECE)
+    private val ownRight = FloatArray(PIECE)
 
     private fun play(track: Track, beat: Double, beatStep: Double, beatFaster: Double, speed: Double, faster: Double, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
         val take = track.sounding?.takeIf { playing && (beat >= zeroBeat - 1e-4 || transportIsIn) }

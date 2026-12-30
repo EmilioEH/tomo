@@ -1,6 +1,5 @@
 package com.emilioeh.tomo.ui
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -31,58 +31,71 @@ import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
 import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.fxsample.EffectsPane
+import com.emilioeh.tomo.fxsample.SoundPage
 import com.emilioeh.tomo.groove.color
 import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.tape.TapePage
+import com.emilioeh.tomo.ui.parts.Choice
+import com.emilioeh.tomo.ui.parts.Choices
+import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.parts.TallSlider
 import com.emilioeh.tomo.ui.theme.Glyph
+import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
 import kotlin.math.abs
 
-/** Everything that sounds, side by side. It lies over any page, and the bar under it stays. */
+/** Everything that sounds, side by side, and the effects on all of it. It lies over any page, and the bar under it stays. */
 @Composable
-fun Mixer(page: TapePage, wide: Boolean, modifier: Modifier = Modifier) {
+fun Mixer(page: TapePage, effects: SoundPage, layout: Layout, tab: Int, modifier: Modifier = Modifier) = when (layout) {
+    Layout.UNFOLDED -> Column(modifier.fillMaxSize()) {
+        MixerHead(page, 0, {}, wide = true, Modifier.fillMaxWidth().padding(start = 62.dp))
+        Row(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), Arrangement.spacedBy(20.dp)) {
+            Loudness(page, wide = true, Modifier.weight(1.25f))
+            EffectsPane(effects, Modifier.weight(1f), named = true)
+        }
+    }
+    Layout.COVER -> if (tab == 0) Loudness(page, wide = false, modifier) else EffectsPane(effects, modifier.padding(horizontal = 4.dp))
+    Layout.COVER_SIDEWAYS -> if (tab == 0) Loudness(page, wide = false, modifier) else Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) { EffectsPane(effects, Modifier.height(560.dp)) }
+}
+
+@Composable
+private fun Loudness(page: TapePage, wide: Boolean, modifier: Modifier) = Row(modifier.fillMaxSize()) {
     val model = page.model
     val now = page.tape.now
     val levels = page.ui.levels
     val only = now.only
-    Column(
-        modifier.fillMaxSize()
-            .drawBehind { drawRoundRect(Tomo.Panel, cornerRadius = CornerRadius(34.dp.toPx())) }
-            .pointerInput(Unit) { detectTapGestures { } } // the page under it is not there right now
-            .padding(horizontal = 10.dp, vertical = 12.dp),
-    ) {
-        if (wide) MixerHead(page, Modifier.fillMaxWidth().padding(start = 36.dp))
-        Row(Modifier.fillMaxWidth().weight(1f).padding(top = if (wide) 8.dp else 0.dp)) {
-            for (part in GroovePart.entries) {
-                val loop = now.loops[part.ordinal]
-                Strip(
-                    part.word, part.color, loop.volume, { model.setPartVolume(part, it) }, wide,
-                    quiet = now.isQuiet(part.ordinal), muted = loop.muted, onMute = { page.parts.setMuted(part, !loop.muted) },
-                    only = only == part.ordinal, onOnly = { model.setOnly(part.ordinal) }, fm1 = page.groove.isOnFm1(part), Modifier.weight(1f),
-                )
-            }
-            Strip(
-                if (wide) "Your sounds" else "Yours", Tomo.Sounds, levels.sounds, { model.setLevels(levels.copy(sounds = it)) }, wide,
-                quiet = levels.soundsMuted || only !in setOf(EVERYTHING, HIS_SOUNDS, GroovePart.DRUMS.ordinal), muted = levels.soundsMuted, onMute = { model.setLevels(levels.copy(soundsMuted = !levels.soundsMuted)) },
-                only = only == HIS_SOUNDS, onOnly = { model.setOnly(HIS_SOUNDS) }, fm1 = false, Modifier.weight(1f), spoken = "Your sounds",
-            )
-            Strip("All", Tomo.Gold, levels.whole, { model.setLevels(levels.copy(whole = it)) }, wide, false, false, null, false, null, false, Modifier.weight(1f), spoken = "The whole jam")
-        }
+    for (part in GroovePart.entries) {
+        val loop = now.loops[part.ordinal]
+        Strip(
+            part.word, part.color, loop.volume, { model.setPartVolume(part, it) }, wide,
+            quiet = now.isQuiet(part.ordinal), muted = loop.muted, onMute = { page.parts.setMuted(part, !loop.muted) },
+            only = only == part.ordinal, onOnly = { model.setOnly(part.ordinal) }, fm1 = page.groove.isOnFm1(part), Modifier.weight(1f), onName = { model.openTrack(part) },
+        )
     }
+    Strip(
+        "Yours", Tomo.Sounds, levels.sounds, { model.setLevels(levels.copy(sounds = it)) }, wide,
+        quiet = levels.soundsMuted || only !in setOf(EVERYTHING, HIS_SOUNDS, GroovePart.DRUMS.ordinal), muted = levels.soundsMuted, onMute = { model.setLevels(levels.copy(soundsMuted = !levels.soundsMuted)) },
+        only = only == HIS_SOUNDS, onOnly = { model.setOnly(HIS_SOUNDS) }, fm1 = false, Modifier.weight(1f), spoken = "Your sounds", onName = model::openYours,
+    )
+    Strip("All", Tomo.Gold, levels.whole, { model.setLevels(levels.copy(whole = it)) }, wide, false, false, null, false, null, false, Modifier.weight(1f), spoken = "The whole jam")
 }
 
-/** Folded, this stands beside Tomo like the head of any page. */
+/** Folded, this stands beside Tomo like the head of any page, with one half of the mixer at a time. */
 @Composable
-fun MixerHead(page: TapePage, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+fun MixerHead(page: TapePage, tab: Int, onTab: (Int) -> Unit, wide: Boolean, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     val only = page.tape.now.only
-    Line("Mixer", 25.sp, 800, Modifier.semantics { heading() })
-    Line(if (only == EVERYTHING) "How loud each one is" else "Only ${nameOf(only)}", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
-    SoftButton("Done", { page.model.showMixer(false) }, Modifier.width(86.dp).height(48.dp), textSize = 16.sp)
+    if (wide) {
+        Line("Mixer", 25.sp, 800, Modifier.semantics { heading() })
+        Line(if (only == EVERYTHING) "Tap a name for that track's own options" else "Only ${nameOf(only)}", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
+    } else {
+        Choices(listOf(Choice("Loudness"), Choice("Effects")), tab, onTab, Modifier.weight(1f), color = if (tab == 1) Tomo.Gold else Tomo.Chosen, tall = 48.dp)
+    }
+    SoftButton("Done", { page.model.showMixer(false) }, Modifier.width(78.dp).height(48.dp), textSize = 16.sp)
 }
 
 private fun nameOf(what: Int) = GroovePart.entries.getOrNull(what)?.word ?: "your sounds"
@@ -102,6 +115,7 @@ private fun Strip(
     fm1: Boolean,
     modifier: Modifier,
     spoken: String = name,
+    onName: (() -> Unit)? = null,
 ) = Column(
     modifier.fillMaxHeight().padding(horizontal = 3.dp).drawBehind { if (onMute == null) drawRoundRect(mix(Tomo.Control, Tomo.Line, .3f), cornerRadius = CornerRadius(26.dp.toPx())) }.padding(vertical = 8.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -113,7 +127,14 @@ private fun Strip(
         if (fm1) Line("FM-1", 13.sp, 800, Modifier.drawBehind { drawPath(lozenge(-9.dp.toPx(), -3.dp.toPx(), size.width + 18.dp.toPx(), size.height + 6.dp.toPx()), Tomo.Mint) }, Tomo.Ink)
     }
     TallSlider(moving ?: value, { moving = it; onValue(it) }, "Loudness of $spoken", Modifier.fillMaxWidth().widthIn(max = 72.dp).weight(1f), if (quiet) mix(color, Tomo.Panel, .62f) else color, if (wide) 46.dp else 38.dp)
-    Line(name, if (wide) 18.sp else 16.sp, 800, Modifier.padding(vertical = 8.dp), if (quiet) Tomo.QuietText else Tomo.Text)
+    val ink = if (quiet) Tomo.QuietText else Tomo.Text
+    if (onName == null) Box(Modifier.height(48.dp), Alignment.Center) { Line(name, if (wide) 17.sp else 16.sp, 800, color = ink) }
+    else Pressable(onName, Modifier.fillMaxWidth().height(48.dp), spoken = "Options for $spoken") {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Line(name, if (wide) 17.sp else 16.sp, 800, color = ink)
+            GlyphIcon(Glyph.MORE, 13.dp, ink)
+        }
+    }
     if (onMute == null || onOnly == null) {
         Column(Modifier.height(102.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Line("Whole", 14.sp, 600, color = Tomo.QuietText)
@@ -122,7 +143,7 @@ private fun Strip(
         return@Column
     }
     val fit = Modifier.widthIn(max = 112.dp).fillMaxWidth().height(48.dp)
-    SoftButton(if (wide) (if (muted) "Muted" else "Mute") else "", onMute, fit, on = muted, glyph = if (muted) Glyph.MUTE else Glyph.SOUND, glyphSize = 18.dp, textSize = 15.sp, spoken = "Mute $spoken")
+    SoftButton("", onMute, fit, on = muted, glyph = if (muted) Glyph.MUTE else Glyph.SOUND, glyphSize = 18.dp, textSize = 15.sp, spoken = "Mute $spoken")
     Spacer(Modifier.height(6.dp))
-    SoftButton(if (wide) "Only this" else "Only", onOnly, fit, on = only, fill = if (only) color else Tomo.Control, textSize = 15.sp, spoken = "Hear only $spoken")
+    SoftButton("Only", onOnly, fit, on = only, fill = if (only) color else Tomo.Control, textSize = 15.sp, spoken = "Hear only $spoken")
 }

@@ -1,19 +1,7 @@
 package com.emilioeh.tomo.fxsample
 
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.unit.TextUnit
-import com.emilioeh.tomo.audio.groove.PartSound
-import com.emilioeh.tomo.contracts.PartPlayer
-import com.emilioeh.tomo.groove.color
-import com.emilioeh.tomo.groove.word
-import com.emilioeh.tomo.tape.TapePage
-import com.emilioeh.tomo.tape.TapeStopButton
-import com.emilioeh.tomo.tape.dim
-import com.emilioeh.tomo.ui.parts.Pressable
-import com.emilioeh.tomo.ui.theme.Line
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,12 +25,14 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.groove.color
+import com.emilioeh.tomo.tape.TapePage
+import com.emilioeh.tomo.tape.TapeStopButton
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.Tip
-import com.emilioeh.tomo.ui.parts.Choice
-import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.theme.Glyph
+import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
@@ -67,119 +57,51 @@ class SoundPage(
     val jam: TapePage,
 )
 
-/** Folded, one thing at a time: the chosen part's sound, the effects on everything, or his own sounds. */
+/** Where a new sound comes from. It stands beside Tomo. */
 @Composable
-fun SoundHead(page: SoundPage, wide: Boolean, tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val part = page.jam.part
-    if (!wide) {
-        Choices(listOf(Choice(part.word), Choice("Effects"), Choice("Your sounds")), tab, onTab, modifier, color = listOf(part.color, Tomo.Gold, Tomo.Sounds)[tab], tall = 50.dp, textSize = 15.sp)
-        return
-    }
-    Row(modifier.height(50.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Line(part.word, 25.sp, 800, Modifier.weight(1f).semantics { heading() })
-        PlayerRow(page.jam, Modifier.width(236.dp), small = true)
-    }
+fun SoundHead(page: SoundPage, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Line("New from", 14.sp, 600, Modifier.padding(end = 2.dp).semantics { heading() }, Tomo.QuietText)
+    val each = Modifier.weight(1f)
+    SoftButton("Mic", page.actions.onMic, each.height(48.dp), fill = Tomo.Sounds, glyph = Glyph.MIC, textSize = 15.sp, glyphSize = 16.dp, spoken = "Record from the mic")
+    SoftButton("App", page.actions.onApp, each.height(48.dp), textSize = 15.sp, spoken = "Record from another app")
+    SoftButton("File", page.actions.onFile, each.height(48.dp), textSize = 15.sp, spoken = "Take a sound from a file")
 }
 
+/** Only his own sounds: the eight of them, and changing the chosen one. On the open screen that lies beside them, in [SoundPanel]. */
 @Composable
-fun SoundScreen(page: SoundPage, layout: Layout, tab: Int, modifier: Modifier = Modifier) {
-    val scroll = if (layout == Layout.COVER_SIDEWAYS) Modifier.verticalScroll(rememberScrollState()) else Modifier
-    val pane: @Composable (Modifier) -> Unit = { m ->
-        when (tab) {
-            0 -> PartSoundPane(page.jam, m)
-            1 -> EffectsPane(page, m)
-            else -> SoundsPane(page, m)
-        }
-    }
-    when (layout) {
-        Layout.UNFOLDED -> Column(modifier.fillMaxSize().padding(horizontal = 6.dp)) {
-            Voices(page.jam, Modifier.fillMaxWidth().padding(start = 30.dp).height(66.dp), 16.sp)
-            NotYet(page.jam, Modifier.padding(start = 34.dp))
-            Effects(page.model, page.ui, page.onXy, page.onMore, Modifier.weight(1f).padding(top = 12.dp)) { TapeStopButton(page.jam, Modifier.width(206.dp).height(50.dp), small = true) }
-        }
-        Layout.COVER -> pane(modifier.fillMaxSize().padding(horizontal = 6.dp))
-        Layout.COVER_SIDEWAYS -> Column(modifier.fillMaxSize().padding(horizontal = 6.dp).then(scroll)) { pane(Modifier.height(if (tab == 0) 300.dp else 560.dp)) }
-    }
-}
-
-/** What the chosen part sounds like, and who plays it. */
-@Composable
-private fun PartSoundPane(jam: TapePage, modifier: Modifier) = Column(modifier) {
-    val part = jam.part
-    Line("What ${part.word} sounds like", 20.sp, 800, Modifier.padding(start = 4.dp, top = 6.dp).semantics { heading() })
-    Line(
-        when {
-            jam.groove.isOnFm1(part) -> "Track ${jam.groove.fm1Channels[part]} on the FM-1, whatever sound is on it."
-            PartSound.of(part).size > 1 -> "Tap one. The jam plays on."
-            else -> "One set for now. Your sounds lie beside it on Play."
-        },
-        15.sp, 500, Modifier.padding(start = 4.dp, bottom = 12.dp), Tomo.QuietText,
-    )
-    Voices(jam, Modifier.fillMaxWidth().weight(1f).heightIn(max = 176.dp), 19.sp)
-    Spacer(Modifier.height(22.dp))
-    Line("Who plays it", 20.sp, 800, Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() })
-    PlayerRow(jam, Modifier.fillMaxWidth())
-    NotYet(jam, Modifier.padding(start = 4.dp, top = 6.dp))
-    Spacer(Modifier.weight(.35f))
-}
-
-/** The sounds of the chosen part, each a pebble. The jam plays on while he tries them. */
-@Composable
-private fun Voices(jam: TapePage, modifier: Modifier, size: TextUnit) = Row(modifier) {
-    val grain = LocalGrain.current
-    val part = jam.part
-    val now = jam.groove.of(part).sound
-    val color = if (jam.groove.isOnFm1(part)) mix(part.color, Tomo.Night, .45f) else part.color
-    PartSound.of(part).forEachIndexed { i, sound ->
-        val on = sound == now
-        Pressable({ jam.model.setPartSound(sound) }, Modifier.weight(1f).fillMaxHeight().semantics { selected = on }, spoken = sound.title) {
-            Spacer(Modifier.matchParentSize().drawWithCache {
-                val shape = pebble(if (i % 2 == 0) Side.LEFT else Side.RIGHT, i * 5f + 2, this.size.width / 2, this.size.height / 2, this.size.width - 11.dp.toPx(), this.size.height - 6.dp.toPx())
-                onDrawBehind { print(shape, if (on) color else Tomo.Control, grain.takeIf { on }) }
-            })
-            Column(Modifier.padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                sound.title.split(" ").forEach { Line(it, size, 800, color = if (on) Tomo.Ink else Tomo.Text) }
-            }
-        }
-    }
-}
-
-/** The phone or the FM-1. The FM-1 can only play parts on firmwares that tell them apart. */
-@Composable
-private fun PlayerRow(jam: TapePage, modifier: Modifier, small: Boolean = false) = Row(modifier, Arrangement.spacedBy(6.dp)) {
-    val part = jam.part
-    val wanted = jam.groove.of(part).player
-    val can = part in jam.groove.fm1Channels
-    val fit = Modifier.weight(1f).height(if (small) 48.dp else 54.dp)
-    val size = if (small) 15.sp else 17.sp
-    val glyph = if (small) 17.dp else 20.dp
-    val other = if (can || wanted == PartPlayer.FM1 || small) "FM-1" else if (jam.ui.fm1Ready) "Not this FM-1" else "Not plugged in"
-    SoftButton("Phone", { jam.parts.setPlayer(part, PartPlayer.PHONE) }, fit, on = wanted == PartPlayer.PHONE, glyph = Glyph.PHONE, textSize = size, glyphSize = glyph, spoken = "The phone plays ${part.word}")
-    SoftButton(
-        other, { if (can) jam.parts.setPlayer(part, PartPlayer.FM1) }, fit.dim(!can && wanted != PartPlayer.FM1),
-        on = wanted == PartPlayer.FM1, fill = if (wanted == PartPlayer.FM1) Tomo.Mint else Tomo.Control, glyph = Glyph.FM, textSize = size, glyphSize = glyph, spoken = "The FM-1 plays ${part.word}",
-    )
-}
-
-/** He wants the FM-1 to play it, but it cannot right now. */
-@Composable
-private fun NotYet(jam: TapePage, modifier: Modifier) {
-    if (jam.groove.of(jam.part).player != PartPlayer.FM1 || jam.part in jam.groove.fm1Channels) return
-    Line(if (jam.ui.fm1Ready) "${jam.ui.profile?.displayName} has no separate parts, so the phone plays it." else "The phone plays it until the FM-1 is plugged in.", 14.sp, 500, modifier, Tomo.QuietText)
-}
-
-@Composable
-private fun EffectsPane(page: SoundPage, modifier: Modifier) = Column(modifier) {
-    Effects(page.model, page.ui, page.onXy, page.onMore, Modifier.weight(1f))
-    TapeStopButton(page.jam, Modifier.fillMaxWidth().padding(top = 8.dp).height(62.dp))
-}
-
-/** Also the right half of the open screen. */
-@Composable
-fun SoundsPane(page: SoundPage, modifier: Modifier = Modifier) = Column(modifier) {
+fun SoundScreen(page: SoundPage, layout: Layout, modifier: Modifier = Modifier) = Column(modifier.fillMaxSize().padding(horizontal = 4.dp).then(if (layout == Layout.COVER_SIDEWAYS) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
     page.ui.message?.let { Said(it) { page.model.say(null) } }
     if (page.ui.opening) Said("Opening your file") {}
-    Sounds(page.model, page.ui, page.fm1Ready, page.strums, page.keysPlaySounds, page.actions, Modifier.weight(1f))
+    when (layout) {
+        Layout.UNFOLDED -> SoundsToPlay(page, Modifier.weight(1f).padding(top = 10.dp))
+        Layout.COVER -> {
+            SoundsToPlay(page, Modifier.weight(1f))
+            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp)
+        }
+        Layout.COVER_SIDEWAYS -> {
+            SoundsToPlay(page, Modifier.height(190.dp))
+            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp)
+        }
+    }
+}
+
+/** The right half of the open screen. */
+@Composable
+fun SoundPanel(page: SoundPage, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
+    val wave = (maxHeight - 300.dp).coerceIn(92.dp, 260.dp)
+    Column(Modifier.verticalScroll(rememberScrollState())) { SoundEditor(page, Modifier.fillMaxWidth(), wave) }
+}
+
+/** The effects on all that the phone plays, in the mixer. [named] says so where nothing else does. */
+@Composable
+fun EffectsPane(page: SoundPage, modifier: Modifier, named: Boolean = false) = Column(modifier) {
+    if (named) Line("Effects on the whole jam", 18.sp, 800, Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() }, Tomo.Gold)
+    else Row(Modifier.padding(start = 4.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Line("On the whole jam", 16.sp, 800, color = Tomo.Gold)
+        Line("Hold a track for its own", 14.sp, 500, color = Tomo.QuietText)
+    }
+    Effects(page.model, page.ui, page.onXy, page.onMore, Modifier.weight(1f))
+    TapeStopButton(page.jam, Modifier.fillMaxWidth().padding(top = 8.dp).height(56.dp))
 }
 
 @Composable

@@ -2,6 +2,8 @@ package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.SetFx
+import com.emilioeh.tomo.audio.fx.SetTrackFx
+import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
 import com.emilioeh.tomo.audio.groove.PartScore
 import com.emilioeh.tomo.audio.groove.QueuePartsAt
 import com.emilioeh.tomo.audio.groove.SetPartNotes
@@ -64,6 +66,7 @@ class EverythingOnTest {
         for (slot in 0..5) engine.post(SetSample(slot, SampleEdits(Sound.of(TonePcmSource(200.0 + 90 * slot, 2, 48_000))!!, mode = SampleMode.LOOP, reversed = slot % 2 == 0)))
         for (slot in 0..5) engine.post(SampleOn(slot, 57 + slot))
         for (knob in FxKnob.entries) engine.post(SetFx(knob, .7f))
+        for (track in 0..4) for (knob in TRACK_KNOBS) engine.post(SetTrackFx(track, knob, .6f))
         engine.post(SetMonitor(true)); engine.post(SetMetronome(true)); engine.post(SetTempo(97.0)); engine.post(SetTapePlaying(true))
         // Recordings are louder than notes, so these are worked on without being heard.
         val chords = List(16) { GrooveNote(it / 4.0, .5, place = KeyPlace(it % 7), chord = ChordQuality.SEVENTH) }

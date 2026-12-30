@@ -26,6 +26,7 @@ import com.emilioeh.tomo.audio.tape.SetTrack
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.Undo
 import com.emilioeh.tomo.audio.tape.onsets
+import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GrooveNote
@@ -151,15 +152,31 @@ class NotePlayerTest {
     }
 
     @Test
-    fun bass_is_one_note_at_a_time_and_ends_when_he_let_go() {
+    fun notes_that_overlap_sound_together_and_end_when_he_let_go() {
         val desk = Desk()
-        desk.post(notes(GroovePart.BASS, bass(0.0, 48, beats = 4.0), bass(1.0, 55, beats = 1.0)), SetTapePlaying(true))
+        desk.post(notes(GroovePart.BASS, bass(0.0, 48, beats = 2.5), bass(1.0, 55, beats = 1.0)), SetTapePlaying(true))
         desk.run(beat * 4)
         fun strength(note: Int, atBeat: Double) = (desk.limiter + (atBeat * beat).toInt()).let { desk.left.strengthAt(hzOf(note), it, it + 6_000) }
         assertTrue(strength(48, .5) > .01)
-        assertTrue(strength(48, 1.5) < strength(48, .5) / 20, "the long note made way")
+        assertTrue(strength(48, 1.5) > .003, "the long note goes on, as he played it")
         assertTrue(strength(55, 1.5) > .01)
         assertTrue(desk.left.peak(beat * 3, beat * 4) < .001f, "and nothing hangs")
+    }
+
+    @Test
+    fun the_lead_plays_chords_as_well() {
+        val desk = Desk()
+        desk.post(notes(GroovePart.LEAD, GrooveNote(0.0, 2.0, place = KeyPlace(0), chord = ChordQuality.MAJOR)), SetTapePlaying(true))
+        desk.run(beat * 4)
+        val steps = listOf(0, 4, 7).map { step -> (48..84).filter { it % 12 == step }.maxOf { desk.left.strengthAt(hzOf(it), 6_000, 30_000) } }
+        assertTrue(steps.all { it > .003 }, "all three notes of it: $steps")
+        assertTrue(desk.left.peak(beat * 3, beat * 4) < .001f)
+        // And by hand.
+        val hand = Desk()
+        hand.post(PlayPart(GroovePart.LEAD, 60, Chord(0, ChordQuality.MAJOR), 100))
+        hand.run(beat)
+        val played = listOf(0, 4, 7).map { step -> (48..84).filter { it % 12 == step }.maxOf { hand.left.strengthAt(hzOf(it), 6_000, 20_000) } }
+        assertTrue(played.all { it > .003 }, "$played")
     }
 
     @Test

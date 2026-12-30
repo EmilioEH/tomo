@@ -1,7 +1,6 @@
 package com.emilioeh.tomo.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +27,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
@@ -40,17 +40,16 @@ import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.groove.FormPicture
 import com.emilioeh.tomo.groove.PartForms
 import com.emilioeh.tomo.groove.color
-import com.emilioeh.tomo.groove.shown
 import com.emilioeh.tomo.groove.side
 import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.tape.BarStrip
-import com.emilioeh.tomo.tape.dragsTape
-import com.emilioeh.tomo.ui.parts.touchedAt
 import com.emilioeh.tomo.tape.TapePage
+import com.emilioeh.tomo.tape.dragsTape
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.rememberTaffy
 import com.emilioeh.tomo.ui.parts.squeeze
 import com.emilioeh.tomo.ui.parts.taffyPath
+import com.emilioeh.tomo.ui.parts.touchedAt
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
@@ -95,11 +94,11 @@ fun JamBar(page: TapePage, forms: PartForms, frame: State<Long>, wide: Boolean, 
     val now = page.tape.now
     val countingIn by remember(page) { derivedStateOf { page.tape.now.playing && page.time.beats.doubleValue < page.tape.now.zeroBeat } }
     Row(
-        modifier.fillMaxWidth().height(80.dp).drawBehind { drawRoundRect(Tomo.Bar, cornerRadius = CornerRadius(30.dp.toPx())) }.padding(horizontal = if (wide) 8.dp else 5.dp),
+        modifier.fillMaxWidth().height((80 * LocalDensity.current.fontScale.coerceIn(1f, 1.2f)).dp).drawBehind { drawRoundRect(Tomo.Bar, cornerRadius = CornerRadius(30.dp.toPx())) }.padding(horizontal = if (wide) 8.dp else 5.dp),
         Arrangement.spacedBy(if (wide) 10.dp else 5.dp),
         Alignment.CenterVertically,
     ) {
-        val each = if (wide) 80.dp else 58.dp
+        val each = if (wide) 80.dp else 56.dp
         PlayButton(page, less, Modifier.size(each, 66.dp))
         RecordButton(page, countingIn, less, Modifier.size(each, 66.dp))
         Column(Modifier.weight(1f).padding(start = 2.dp)) {
@@ -162,7 +161,7 @@ private fun RecordButton(page: TapePage, countingIn: Boolean, less: Boolean, mod
     }
 }
 
-/** The four parts. A tap picks one, and every page is about it from then on. */
+/** The four parts. A tap picks one, and every page is about it from then on. Holding one, or a tap on the picked one, opens its options. */
 @Composable
 private fun Parts(page: TapePage, forms: PartForms, frame: State<Long>, less: Boolean, modifier: Modifier) {
     val taffy = rememberTaffy(page.tape.chosen)
@@ -171,7 +170,7 @@ private fun Parts(page: TapePage, forms: PartForms, frame: State<Long>, less: Bo
     val shape = remember { Path() }
     Row(
         modifier.drawBehind {
-            val each = size.width / 4
+            val each = size.width / GroovePart.entries.size
             taffyPath(each * (taffy.lead.value + .5f), each * (taffy.tail.value + .5f), 0f, each - 4.dp.toPx(), size.height - 3.dp.toPx(), 18.dp.toPx(), shape)
             if (ring) drawPath(shape, Tomo.Record, style = Stroke(5.dp.toPx()))
             drawPath(shape, color)
@@ -183,10 +182,14 @@ private fun Parts(page: TapePage, forms: PartForms, frame: State<Long>, less: Bo
             val quiet = page.tape.now.isQuiet(part.ordinal)
             val onFm1 = page.groove.isOnFm1(part)
             val state = listOfNotNull(if (!full) "Empty" else if (quiet) "Muted" else null, if (onFm1) "Played by the FM-1" else null).joinToString(", ").ifEmpty { null }
-            Pressable({ page.parts.choose(part) }, Modifier.weight(1f).fillMaxHeight().semantics { selected = on }, spoken = part.word, state = state) {
+            Pressable(
+                { page.model.tapPart(part) }, Modifier.weight(1f).fillMaxHeight().semantics { selected = on }, spoken = if (on) "${part.word}, options" else part.word, state = state,
+                onHold = { page.model.openTrack(part) }, holdWord = "Options for ${part.word}",
+            ) {
+                if (on) GlyphIcon(Glyph.MORE, 13.dp, Tomo.Ink, color, Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 7.dp))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     MiniForm(forms, part, frame, full || (on && ring), if (on) Tomo.Ink else if (full) part.color else Tomo.QuietText, if (quiet) (if (on) color else Tomo.Bar) else null, if (onFm1) (if (on) Tomo.Ink else Tomo.Mint) else null)
-                    Line(part.word, 14.sp, 700, Modifier.padding(horizontal = 3.dp), if (on) Tomo.Ink else if (full) Tomo.Text else Tomo.QuietText)
+                    Line(part.word, 14.sp, 700, Modifier.padding(horizontal = 7.dp), if (on) Tomo.Ink else if (full) Tomo.Text else Tomo.QuietText)
                 }
             }
         }
@@ -208,7 +211,7 @@ private fun MiniForm(forms: PartForms, part: GroovePart, frame: State<Long>, ful
             } else {
                 drawPath(empty, color, style = dots)
             }
-            if (dot != null) disc(dot, size.width * .94f, size.height * .2f, 4.dp.toPx())
+            if (dot != null) disc(dot, size.width * .08f, size.height * .2f, 4.dp.toPx())
         }
     })
 }

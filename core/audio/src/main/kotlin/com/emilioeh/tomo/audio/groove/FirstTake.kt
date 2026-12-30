@@ -165,8 +165,8 @@ class FirstLoop(val bpm: Double, val bars: Int, val notes: List<GrooveNote>, val
  * loop. Times are when his finger came down, so the phone's delay does not matter: it is the same for all of them.
  */
 class FirstTake(private val part: GroovePart) {
-    private class Held(val finger: Long, val start: Long, val note: GrooveNote)
-    private class Done(val start: Long, val end: Long, val note: GrooveNote)
+    private class Held(val finger: Long, val start: Long, val note: GrooveNote, val string: Boolean)
+    private class Done(val start: Long, val end: Long, val note: GrooveNote, val string: Boolean = false)
 
     private val done = ArrayList<Done>()
     private val held = ArrayList<Held>()
@@ -180,21 +180,22 @@ class FirstTake(private val part: GroovePart) {
     /** It cannot get any longer, so it has to end by itself. */
     fun full(nanos: Long) = seconds(nanos) >= LONGEST_SECONDS
 
-    fun down(finger: Long, note: GrooveNote, nanos: Long) {
+    /** [string] is true for one of many that a finger slides over. */
+    fun down(finger: Long, note: GrooveNote, nanos: Long, string: Boolean = false) {
         if (part == GroovePart.DRUMS) {
             done += Done(nanos, nanos, note)
             return
         }
         up(finger, nanos)
-        // Bass and Lead have one note at a time and Rhythm one chord, so a new one ends the last. Strings ring on by themselves.
-        if (part != GroovePart.RHYTHM || note.chord != null) held.toList().forEach { if (part != GroovePart.RHYTHM || it.note.chord != null) up(it.finger, nanos) }
-        held += Held(finger, nanos, note)
+        // There is one chord at a time, so a new one ends the last. Single notes and strings ring on by themselves.
+        if (note.chord != null) held.toList().forEach { if (it.note.chord != null) up(it.finger, nanos) }
+        held += Held(finger, nanos, note, string)
     }
 
     fun up(finger: Long, nanos: Long) {
         val one = held.firstOrNull { it.finger == finger } ?: return
         held -= one
-        done += Done(one.start, nanos, one.note)
+        done += Done(one.start, nanos, one.note, one.string)
     }
 
     /** Ends it. Null when he played nothing. */
@@ -209,12 +210,12 @@ class FirstTake(private val part: GroovePart) {
         var before = Long.MIN_VALUE
         var string = Long.MIN_VALUE
         for (one in done) {
-            val strums = part == GroovePart.RHYTHM && one.note.chord == null && string != Long.MIN_VALUE && one.start - string < STRUM_NANOS
+            val strums = one.string && string != Long.MIN_VALUE && one.start - string < STRUM_NANOS
             if (!strums && (before == Long.MIN_VALUE || one.start - before > TOGETHER_NANOS)) {
                 length.add((one.start - zero) / 1e9)
                 before = one.start
             }
-            if (part == GroovePart.RHYTHM && one.note.chord == null) string = one.start
+            if (one.string) string = one.start
         }
         val again = last.start - zero > TOGETHER_NANOS && opening.any { it.note soundsLike last.note }
         length.measure((nanos - zero) / 1e9, again, PatternBook.BARS.last())

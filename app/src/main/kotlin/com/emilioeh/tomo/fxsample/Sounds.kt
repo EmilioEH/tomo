@@ -2,20 +2,16 @@ package com.emilioeh.tomo.fxsample
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -30,9 +26,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -76,63 +72,42 @@ import kotlin.math.abs
 /** What the Sound page cannot do by itself, because Android has to ask him something first. */
 class SoundActions(val onMic: () -> Unit = {}, val onApp: () -> Unit = {}, val onFile: () -> Unit = {}, val onKeysPlaySounds: (Boolean) -> Unit = {}, val onRename: () -> Unit = {})
 
-/** Eight of his own sounds, and what can be done with the chosen one. Where it is too low for all of that, it scrolls. */
+/** His eight sounds, or the chosen one over piano keys. */
 @Composable
-fun Sounds(model: SoundModel, ui: SoundUi, fm1Ready: Boolean, strums: Boolean, keysPlaySounds: Boolean, actions: SoundActions, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
-    val low = maxHeight < 560.dp && ui.sound != null
-    Column(if (low) Modifier.verticalScroll(rememberScrollState()) else Modifier) { SoundsIn(if (low) Modifier.height(176.dp) else Modifier.weight(1f), model, ui, fm1Ready, strums, keysPlaySounds, actions) }
+fun SoundsToPlay(page: SoundPage, modifier: Modifier) {
+    if (page.ui.keys && page.ui.sound != null) SoundKeys(page.model, page.ui, modifier.fillMaxWidth())
+    else SoundPads(page.ui, page.model, 4, 8, modifier.fillMaxWidth(), onEmpty = page.actions.onMic)
 }
 
+/** What can be done with the chosen sound. */
 @Composable
-private fun SoundsIn(high: Modifier, model: SoundModel, ui: SoundUi, fm1Ready: Boolean, strums: Boolean, keysPlaySounds: Boolean, actions: SoundActions) {
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        Line("Your sounds", 23.sp, 800, Modifier.weight(1f).semantics { heading() })
-        Line("New from", 15.sp, 600, Modifier.padding(end = 4.dp), Tomo.QuietText)
-        FromButton(0, Glyph.MIC, "Mic", "Record from the mic", actions.onMic)
-        FromButton(1, Glyph.PADS, "App", "Record from another app", actions.onApp)
-        FromButton(2, Glyph.FILE, "File", "Take a sound from a file", actions.onFile)
-    }
-    Spacer(Modifier.height(10.dp))
-    if (ui.keys && ui.sound != null) SoundKeys(model, ui, high.fillMaxWidth()) else SoundPads(ui, model, 4, 8, high.fillMaxWidth(), onEmpty = actions.onMic)
-    val sound = ui.sound
-    if (ui.keys && sound != null) TuneRow(sound, model::setInTune, Modifier.padding(top = 8.dp))
-    Column(Modifier.padding(top = 6.dp), Arrangement.spacedBy(10.dp)) {
-        if (sound == null) {
-            EmptyWords()
-        } else {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Pressable(actions.onRename, Modifier.weight(1f), spoken = "${sound.name}, ${sound.edits.seconds.inWords()}. Rename") {
-                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        Line(sound.name, 19.sp, 800, Modifier.weight(1f, fill = false))
-                        Line(sound.edits.seconds.inWords(), 14.sp, 500, color = Tomo.QuietText)
-                    }
+fun SoundEditor(page: SoundPage, modifier: Modifier, waveTall: Dp) = Column(modifier, Arrangement.spacedBy(9.dp)) {
+    val model = page.model
+    val sound = page.ui.sound
+    if (sound == null) {
+        EmptyWords()
+    } else {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Pressable(page.actions.onRename, Modifier.weight(1f), spoken = "${sound.name}, ${sound.edits.seconds.inWords()}. Rename") {
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Line(sound.name, 20.sp, 800, Modifier.weight(1f, fill = false), Tomo.Sounds)
+                    Line(sound.edits.seconds.inWords(), 14.sp, 500, color = Tomo.QuietText)
                 }
-                Choices(listOf(Choice("Pads", Glyph.PADS), Choice("Keys", Glyph.KEYS)), if (ui.keys) 1 else 0, { model.setKeys(it == 1) }, Modifier.width(170.dp), color = Tomo.Sounds, tall = 40.dp, textSize = 15.sp)
             }
-            TrimWave(sound, model::trim, Modifier.fillMaxWidth().height(98.dp))
-            Choices(listOf(Choice("Play once"), Choice("Repeat"), Choice("While held")), MODES.indexOf(sound.edits.mode), { model.setMode(MODES[it]) }, Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                SoftButton("Backwards", { model.setBackwards(!sound.edits.reversed) }, Modifier.weight(1f).height(48.dp), on = sound.edits.reversed, textSize = 15.sp)
-                SoftButton("Louder", { model.setLouder(!sound.edits.normalized) }, Modifier.weight(1f).height(48.dp), on = sound.edits.normalized, textSize = 15.sp)
-                HoldButton("Hold to erase", model::erase, Modifier.weight(1.1f).height(48.dp), textSize = 14.sp)
-            }
+            Choices(listOf(Choice("Pads", Glyph.PADS), Choice("Keys", Glyph.KEYS)), if (page.ui.keys) 1 else 0, { model.setKeys(it == 1) }, Modifier.width(170.dp), color = Tomo.Sounds, tall = 42.dp, textSize = 15.sp)
         }
-        if (fm1Ready) KeysSwitch(strums, keysPlaySounds, sound != null, actions.onKeysPlaySounds)
-    }
-}
-
-/** Under the keys: which note it is, and whether the keys go by that. */
-@Composable
-private fun TuneRow(sound: MySound, onTune: (Boolean) -> Unit, modifier: Modifier) {
-    val note = sound.note
-    if (note == null) return Line("No clear note in it, so the keys play it as recorded.", 14.sp, 500, modifier.padding(start = 4.dp), Tomo.QuietText)
-    Pressable({ onTune(!sound.inTune) }, modifier.fillMaxWidth().height(48.dp), spoken = "Keys in tune. This sound is ${noteWord(note)}", state = if (sound.inTune) "On" else "Off") {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Line("This sound is ${noteWord(note)}", 17.sp, 700, Modifier.weight(1f))
-            Line("Keys in tune", 15.sp, 600, color = Tomo.QuietText)
-            Switch(sound.inTune, Modifier.size(54.dp, 30.dp))
+        TrimWave(sound, model::trim, Modifier.fillMaxWidth().height(waveTall))
+        Choices(listOf(Choice("Play once"), Choice("Repeat"), Choice("While held")), MODES.indexOf(sound.edits.mode), { model.setMode(MODES[it]) }, Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            SoftButton("Backwards", { model.setBackwards(!sound.edits.reversed) }, Modifier.weight(1f).height(48.dp), on = sound.edits.reversed, textSize = 15.sp)
+            // The keys play it at its own pitch, or as it was recorded.
+            sound.note?.let { note -> SoftButton("In tune: ${noteWord(note)}", { model.setInTune(!sound.inTune) }, Modifier.weight(1.1f).height(48.dp), on = sound.inTune, textSize = 15.sp, spoken = "Keys in tune. This sound is ${noteWord(note)}") }
+            SoftButton("Louder", { model.setLouder(!sound.edits.normalized) }, Modifier.weight(1f).height(48.dp), on = sound.edits.normalized, textSize = 15.sp)
+            HoldButton("Hold to erase", model::erase, Modifier.weight(1.1f).height(48.dp), textSize = 14.sp)
         }
+        if (page.ui.keys && sound.note == null) Line("No clear note in it, so the keys play it as recorded.", 14.sp, 500, Modifier.padding(start = 4.dp), Tomo.QuietText)
     }
+    if (page.fm1Ready) KeysSwitch(page.strums, page.keysPlaySounds, sound != null, page.actions.onKeysPlaySounds)
 }
 
 private val MODES = listOf(SampleMode.ONE_SHOT, SampleMode.LOOP, SampleMode.GATE)
@@ -143,25 +118,6 @@ private fun EmptyWords() = Column(Modifier.padding(vertical = 14.dp), Arrangemen
     Line("This one is empty", 19.sp, 800)
     Line("Tap its plus to record from the mic.", 15.sp, 500, color = Tomo.QuietText)
     Line("The first four are pads under your drums, too.", 15.sp, 500, color = Tomo.QuietText)
-}
-
-@Composable
-private fun FromButton(i: Int, glyph: Glyph, word: String, spoken: String, onClick: () -> Unit) {
-    val grain = LocalGrain.current
-    val fill = if (i == 0) Tomo.Sounds else Tomo.Control
-    val ink = if (i == 0) Tomo.Ink else Tomo.Text
-    Pressable(onClick, Modifier.size(56.dp, 60.dp), spoken = spoken) {
-        Spacer(
-            Modifier.matchParentSize().drawWithCache {
-                val shape = pebble(if (i % 2 == 0) Side.LEFT else Side.RIGHT, i * 3f + 1, size.width / 2, size.height / 2, size.width, size.height)
-                onDrawBehind { print(shape, fill, grain.takeIf { i == 0 }) }
-            },
-        )
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            GlyphIcon(glyph, 19.dp, ink, fill)
-            Line(word, 13.sp, 700, color = ink)
-        }
-    }
 }
 
 /** [count] of his sounds, starting at [first]. An empty one can be tapped to fill it. */
@@ -313,11 +269,12 @@ fun TrimWave(sound: MySound, onTrim: (Float, Float) -> Unit, modifier: Modifier 
     val b = edits.end / frames
     val held = remember { mutableMapOf<Long, Boolean>() } // finger to: is it the start
     val wave = remember(edits.sound) { waveOf(edits.sound) }
+    val density = LocalDensity.current.density
     Spacer(
         modifier
             .fingers(
                 onTouch = { finger, at, size ->
-                    val r = size.height * .13f
+                    val r = trimHandle(size.height.toFloat(), density)
                     val x = ((at.x - r) / (size.width - 2 * r)).coerceIn(0f, 1f)
                     val isStart = held.getOrPut(finger) { abs(x - a) < abs(x - b) || (a == b && x < a) }
                     if (isStart) onTrim(minOf(x, b), b) else onTrim(a, maxOf(x, a))
@@ -329,7 +286,7 @@ fun TrimWave(sound: MySound, onTrim: (Float, Float) -> Unit, modifier: Modifier 
                 stateDescription = "From ${(edits.start / 48_000f).inWords()} to ${(edits.end / 48_000f).inWords()}"
             }
             .drawWithCache {
-                val r = size.height * .13f
+                val r = trimHandle(size.height, density)
                 val long = size.width - 2 * r
                 val tall = size.height - 2 * r - 6.dp.toPx()
                 onDrawBehind {
@@ -350,6 +307,9 @@ fun TrimWave(sound: MySound, onTrim: (Float, Float) -> Unit, modifier: Modifier 
     )
 }
 
+/** As big as a fingertip can see, however tall the picture is. */
+private fun trimHandle(tall: Float, density: Float) = minOf(tall * .14f, 15 * density)
+
 private fun waveOf(sound: Sound): FloatArray {
     val wave = sound.wave(52)
     val most = wave.max().coerceAtLeast(.01f)
@@ -359,15 +319,15 @@ private fun waveOf(sound: Sound): FloatArray {
 @Composable
 private fun KeysSwitch(strums: Boolean, on: Boolean, ready: Boolean, onSwitch: (Boolean) -> Unit) = Pressable(
     { if (ready || on) onSwitch(!on) },
-    Modifier.fillMaxWidth().heightIn(min = 68.dp),
+    Modifier.fillMaxWidth().heightIn(min = 54.dp),
     spoken = if (strums) "Strum it on the FM-1" else "Play it on the FM-1's keys",
     state = if (on) "On" else "Off",
 ) {
     Spacer(Modifier.matchParentSize().drawWithCache { val shape = lozenge(0f, 0f, size.width, size.height); onDrawBehind { drawPath(shape, Tomo.Control) } })
-    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        GlyphIcon(Glyph.FM, 32.dp, if (on) Tomo.Mint else Tomo.QuietText, Tomo.Control)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        GlyphIcon(Glyph.FM, 26.dp, if (on) Tomo.Mint else Tomo.QuietText, Tomo.Control)
         Column(Modifier.weight(1f)) {
-            Line(if (strums) "Strum it on the FM-1" else "Play it on the FM-1's keys", 17.sp, 700)
+            Line(if (strums) "Strum it on the FM-1" else "Play it on the FM-1's keys", 16.sp, 700)
             Line(if (strums) "The white keys play this sound" else "The FM-1 still sounds too. Turn it down there.", 14.sp, 500, color = Tomo.QuietText)
         }
         Switch(on, Modifier.size(54.dp, 30.dp))

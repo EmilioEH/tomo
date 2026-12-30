@@ -3,13 +3,10 @@ package com.emilioeh.tomo.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
@@ -18,9 +15,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.TomoUi
 import com.emilioeh.tomo.contracts.LinkState
-import com.emilioeh.tomo.contracts.OutputRoute
-import com.emilioeh.tomo.ui.parts.BeatDots
 import com.emilioeh.tomo.play.Key
+import com.emilioeh.tomo.ui.parts.BeatDots
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.theme.Glyph
@@ -43,7 +39,7 @@ class StatusActions(val onDevice: () -> Unit, val onTempo: () -> Unit, val onKey
 @Composable
 fun TopRow(ui: TomoUi, key: Key, beat: State<Float>, actions: StatusActions, modifier: Modifier = Modifier, named: Boolean = true) {
     val (name, below) = ui.link.inWords(narrow = true)
-    Row((if (named) modifier.fillMaxWidth() else modifier).height(50.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Row((if (named) modifier.fillMaxWidth() else modifier).height(50.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         if (named) Pressable(actions.onDevice, Modifier.weight(1f), spoken = "$name. $below") {
             // A long name takes two short lines.
             val lines = if (name.length > 8 && ' ' in name) listOf(name.substringBeforeLast(' '), name.substringAfterLast(' ')) else listOf(name)
@@ -74,12 +70,15 @@ private fun KeyButton(key: Key, onClick: () -> Unit, modifier: Modifier, glyph: 
 @Composable
 private fun TempoButton(ui: TomoUi, beat: State<Float>, onClick: () -> Unit, big: Boolean) =
     Pressable(onClick, spoken = "Tempo ${ui.bpm} beats a minute" + if (ui.metronome) ", metronome on" else "") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        if (big) Row(verticalAlignment = Alignment.CenterVertically) {
             Column {
-                Line("${ui.bpm}", if (big) 28.sp else 24.sp, 800, Modifier.width(if (big) 54.dp else 44.dp))
-                if (big) Line("a minute", 13.sp, 500, Modifier.width(54.dp), Tomo.QuietText)
+                Line("${ui.bpm}", 28.sp, 800, Modifier.width(54.dp))
+                Line("a minute", 13.sp, 500, Modifier.width(54.dp), Tomo.QuietText)
             }
-            BeatDots(beat, Tomo.Gold, Modifier.size(if (big) 84.dp else 76.dp, if (big) 25.dp else 22.dp), if (big) Tomo.Line else Tomo.Control)
+            BeatDots(beat, Tomo.Gold, Modifier.size(84.dp, 25.dp), Tomo.Line)
+        } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Line("${ui.bpm}", 23.sp, 800)
+            BeatDots(beat, Tomo.Gold, Modifier.size(60.dp, 17.dp), Tomo.Control)
         }
     }
 

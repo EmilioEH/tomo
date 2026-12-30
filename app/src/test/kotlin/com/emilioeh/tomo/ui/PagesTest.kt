@@ -1,5 +1,7 @@
 package com.emilioeh.tomo.ui
 
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
@@ -49,11 +51,11 @@ class PagesTest {
     @Test
     fun a_sound_is_recorded_muted_and_erased_with_a_finger() {
         val tomo = OnScreen(compose, OPEN).show()
-        tomo.model.openPage(Page.GROOVE)
+        tomo.openArrange()
         tomo.beatRuns()
         tomo.model.setMetronome(true)
         tomo.settle()
-        tap("Keep the sound itself")
+        tap("Record keeps notes. Change to the sound itself")
         tomo.settle()
         tap("Record Drums")
         assertEquals(LoopState.WAITING, tomo.rig.tape.loops[0].state)
@@ -70,19 +72,21 @@ class PagesTest {
         compose.onAllNodesWithText("Muted", substring = true).onFirst().assertIsDisplayed()
 
         // Erasing takes a long press, so a slip does nothing.
-        compose.onNodeWithText("Hold to erase").performClick()
+        tap("Drums steps")
+        tomo.run(.2)
+        compose.onNodeWithText("Hold to erase it").performClick()
         tomo.run(.2)
         assertEquals(LoopState.MUTED, tomo.rig.tape.loops[0].state)
-        compose.onNodeWithText("Hold to erase").performTouchInput { down(center); advanceEventTime(1_500) }
-        compose.mainClock.advanceTimeBy(1_500)
-        compose.onNodeWithText("Hold to erase").performTouchInput { up() }
+        compose.onNodeWithText("Hold to erase it").performTouchInput { down(center); advanceEventTime(1_500) }
+        repeat(6) { compose.mainClock.advanceTimeBy(250); compose.waitForIdle() }
+        compose.onNodeWithText("Hold to erase it").performTouchInput { up() }
         tomo.run(.2)
         assertEquals(LoopState.EMPTY, tomo.rig.tape.loops[0].state)
     }
 
     private fun openSteps(part: GroovePart, size: androidx.compose.ui.unit.DpSize = OPEN): OnScreen {
         val tomo = OnScreen(compose, size).show(lessMotion = true)
-        tomo.model.openPage(Page.GROOVE)
+        tomo.openArrange()
         tomo.model.groove.openSteps(part)
         tomo.settle()
         return tomo
@@ -94,24 +98,29 @@ class PagesTest {
     @Test
     fun squares_are_tapped_in_and_out() {
         val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
-        tomo.model.openPage(Page.GROOVE)
+        tomo.openArrange()
         tomo.settle()
-        compose.onNodeWithText("Tap steps").performClick()
+        tap("Drums steps")
         tomo.settle()
         square("Kick", 1, 1).performTouchInput { click() }
         square("Kick", 2, 3).performTouchInput { click() }
+        tomo.model.groove.pickLane(1)
+        tomo.settle()
         square("Snare", 2, 1).performTouchInput { click() }
+        tomo.model.groove.pickLane(0)
         tomo.settle()
         assertEquals(listOf(0.0, 1.0, 1.5), tomo.beats(GroovePart.DRUMS))
         square("Kick", 1, 1).performTouchInput { click() }
         tomo.settle()
         assertEquals(listOf(1.0, 1.5), tomo.beats(GroovePart.DRUMS))
-        compose.onNodeWithText("Undo").performClick()
+        compose.onAllNodesWithContentDescription("Undo").onLast().performClick()
         tomo.settle()
         assertEquals(listOf(0.0, 1.0, 1.5), tomo.beats(GroovePart.DRUMS))
         tap("All four parts")
         tomo.settle()
-        compose.onNodeWithContentDescription("Pick Bass").assertExists()
+        tap("Pick Bass")
+        tomo.settle()
+        assertEquals(GroovePart.BASS, tomo.model.groove.part)
     }
 
     @Test
@@ -179,7 +188,7 @@ class PagesTest {
         tap("Stop recording Drums")
         tomo.run(.1)
         assertEquals(1, tomo.model.groove.state.value.of(GroovePart.DRUMS).count)
-        compose.onNodeWithText("Your take is looping").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Undo take").assertExists()
         compose.onNodeWithText("Swung").performClick()
         tomo.settle()
         assertEquals(com.emilioeh.tomo.contracts.Feel.SWUNG, tomo.model.groove.feel)
@@ -198,7 +207,7 @@ class PagesTest {
 
     private fun grooveFits(size: androidx.compose.ui.unit.DpSize, name: String) {
         val tomo = OnScreen(compose, size).show(lessMotion = true)
-        tomo.model.openPage(Page.GROOVE)
+        tomo.openArrange()
         tomo.settle()
         tomo.noWordIsCut("all four $name")
         tomo.everyButtonIsFine()
@@ -207,41 +216,51 @@ class PagesTest {
             tomo.settle()
             tomo.noWordIsCut("$part steps $name")
             tomo.everyButtonIsFine()
-            tomo.model.openPage(Page.PLAY)
+            tomo.openFree()
             tomo.settle()
             tomo.noWordIsCut("$part $name")
             tomo.everyButtonIsFine()
-            tomo.model.openPage(Page.SOUND)
+            tomo.model.openTrack(part)
             tomo.settle()
-            tomo.noWordIsCut("$part sound $name")
+            tomo.noWordIsCut("$part options $name")
             tomo.everyButtonIsFine()
-            tomo.model.openPage(Page.GROOVE)
+            tomo.openArrange()
         }
+        tomo.model.openPage(Page.SOUND)
+        tomo.settle()
+        tomo.noWordIsCut("sound $name")
+        tomo.everyButtonIsFine()
+        tomo.model.openYours()
+        tomo.settle()
+        tomo.noWordIsCut("your sounds $name")
+        tomo.everyButtonIsFine()
         tomo.model.showMixer(true)
         tomo.settle()
         tomo.noWordIsCut("mixer $name")
+        tomo.everyButtonIsFine()
+        if (size == OPEN) return
+        compose.onNodeWithText("Effects").performClick()
+        tomo.settle()
+        tomo.noWordIsCut("effects $name")
         tomo.everyButtonIsFine()
     }
 
     @Test
     fun letters_ideas_and_who_plays_it() {
         val tomo = OnScreen(compose, OPEN, FirmwareId.MELODEE).show(lessMotion = true)
-        tomo.model.openPage(Page.SOUND)
+        tomo.model.openTrack(GroovePart.DRUMS)
         tomo.settle()
         compose.onNodeWithContentDescription("The FM-1 plays Drums").performClick()
         tomo.settle()
         assertEquals(com.emilioeh.tomo.contracts.PartPlayer.FM1, tomo.model.groove.state.value.of(GroovePart.DRUMS).player)
-        tomo.model.openPage(Page.PLAY)
-        tomo.settle()
-        compose.onNodeWithContentDescription("Drums sounds like Played by the FM-1. Change").assertExists()
+        compose.onNodeWithText("The FM-1 makes this sound, so phone effects miss it.").assertIsDisplayed()
 
         // Unplugged, the phone plays it, and Tomo says so.
         tomo.link.unplug()
-        tomo.model.openPage(Page.SOUND)
         tomo.settle()
         compose.onNodeWithText("The phone plays it until the FM-1 is plugged in.").assertIsDisplayed()
 
-        tomo.model.openPage(Page.GROOVE)
+        tomo.openArrange()
         tomo.settle()
         tap("Pattern B")
         tomo.settle()
@@ -249,7 +268,7 @@ class PagesTest {
 
         tap("Bass")
         tomo.settle()
-        compose.onNodeWithText("Try an idea").performClick()
+        compose.onAllNodesWithText("Try an idea").onFirst().performClick()
         tomo.beatRuns()
         assertTrue(tomo.model.groove.state.value.of(GroovePart.BASS).hasNotes)
     }
@@ -263,23 +282,58 @@ class PagesTest {
         tap("Bass")
         tomo.settle()
         compose.onNodeWithContentDescription("Kick").assertDoesNotExist()
-        compose.onNodeWithContentDescription("C, higher").assertExists()
-        tap("Sound")
+        compose.onNodeWithContentDescription("C major, lowest note").assertExists()
+        compose.onNodeWithContentDescription("String 12").assertExists()
+        // A tap on the one he picked opens its options, and another closes them.
+        tap("Bass, options")
         tomo.settle()
         compose.onNodeWithContentDescription("Buzzy bass").performClick()
         compose.onNodeWithContentDescription("The phone plays Bass").assertExists()
         assertEquals("Buzzy bass", tomo.model.groove.state.value.of(GroovePart.BASS).sound.title)
-        tap("Groove")
+        tap("Bass, options")
         tomo.settle()
-        compose.onNodeWithText("Tap steps").performClick()
+        compose.onNodeWithContentDescription("Buzzy bass").assertDoesNotExist()
+        tap("Bass steps")
         tomo.settle()
         compose.onNodeWithText("Bass steps").assertIsDisplayed()
         tap("Rhythm")
         tomo.settle()
         compose.onNodeWithText("Rhythm steps").assertIsDisplayed()
-        tap("Play")
-        tomo.settle()
-        compose.onNodeWithContentDescription("String 1").assertExists()
+        compose.onNodeWithContentDescription("String 16").assertExists()
+    }
+
+    @Test
+    fun holding_a_part_opens_its_options_and_they_work() {
+        for (size in listOf(OPEN)) {
+            val tomo = OnScreen(compose, size).show(lessMotion = true)
+            compose.onNodeWithContentDescription("Lead").performTouchInput { longClick() }
+            tomo.settle()
+            assertEquals(GroovePart.LEAD, tomo.model.groove.part)
+            assertEquals(com.emilioeh.tomo.Over.TRACK, tomo.model.ui.value.over)
+            compose.onNodeWithContentDescription("Echo on Lead").performTouchInput { click(center.copy(y = height * .2f)) }
+            tomo.settle()
+            val ui = tomo.model.sound.state.value
+            assertTrue(ui.trackFx(3, com.emilioeh.tomo.audio.fx.FxKnob.ECHO) > .6f)
+            assertEquals(0f, ui.trackFx(1, com.emilioeh.tomo.audio.fx.FxKnob.ECHO), "and only there")
+            compose.onNodeWithText("Done").performClick()
+            tomo.settle()
+            assertNull(tomo.model.ui.value.over)
+        }
+    }
+
+    @Test
+    fun strings_play_the_chord_or_a_melody_on_every_part() {
+        val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
+        for (part in GroovePart.entries.drop(1)) {
+            tomo.model.groove.choose(part)
+            tomo.settle()
+            compose.onNodeWithContentDescription("String 1").assertExists()
+            compose.onNodeWithText("Chord notes").performClick()
+            tomo.settle()
+            compose.onNodeWithContentDescription("String 2, D").assertExists()
+            compose.onNodeWithText("All notes").performClick()
+            tomo.settle()
+        }
     }
 
     @Test
@@ -290,7 +344,7 @@ class PagesTest {
         tomo.settle()
         tap("Record Drums")
         tomo.run(tomo.rig.barSeconds + .2)
-        for (page in listOf("Groove", "Sound", "FM-1", "Play")) {
+        for (page in listOf("Sound", "FM-1", "Play")) {
             tap(page)
             tomo.run(.1)
             assertTrue(tomo.model.groove.state.value.recording, page)
@@ -331,8 +385,8 @@ class PagesTest {
         assertEquals(4, tomo.model.groove.state.value.of(GroovePart.DRUMS).count)
         assertTrue(tomo.rig.tape.playing)
         assertEquals(120.0, tomo.model.ui.value.tempo, 9.0)
-        compose.onNodeWithText("Playing").assertIsDisplayed()
-        compose.onNodeWithText("Your take is looping").assertIsDisplayed()
+        compose.onAllNodesWithText("Playing").onLast().assertIsDisplayed()
+        compose.onNodeWithText("Swung").assertIsDisplayed()
     }
 
     @Test
@@ -395,6 +449,7 @@ class PagesTest {
             tap("Open the mixer")
             tomo.settle()
             compose.onNodeWithContentDescription("Loudness of Bass").assertIsDisplayed()
+            compose.onNodeWithText("Tape Stop").assertIsDisplayed()
             compose.onNodeWithContentDescription("Play the jam").assertIsDisplayed()
             compose.onNodeWithText("Done").performClick()
             tomo.settle()
@@ -422,11 +477,11 @@ class PagesTest {
         tomo.run(.1)
         assertTrue(!tomo.rig.tape.playing)
         compose.onNodeWithText("New jam").assertIsDisplayed()
-        tomo.model.openPage(Page.GROOVE)
+        tomo.openArrange()
         tomo.settle()
         tap("Start Lead")
         tomo.settle()
-        assertEquals(Page.PLAY, tomo.model.ui.value.page, "an empty part is there to be played")
+        assertEquals(false, tomo.model.ui.value.arrange, "an empty part is there to be played")
         compose.onNodeWithText("Record Lead").assertDoesNotExist()
         compose.onNodeWithContentDescription("Record Lead").assertExists()
     }
@@ -453,7 +508,7 @@ class PagesTest {
         val tomo = OnScreen(compose, OPEN, exporter = exporter).show()
         tomo.beatRuns()
         tomo.rig.recordLoop(0)
-        tomo.model.openPage(Page.GROOVE)
+        tomo.openArrange()
         tomo.settle()
         tap("Save or share")
         tomo.settle()
@@ -576,7 +631,7 @@ class PagesTest {
         tomo.model.openPage(Page.SOUND)
         tomo.model.sound.setKeys(true)
         tomo.settle()
-        compose.onNodeWithText("This sound is A").assertIsDisplayed()
+        compose.onNodeWithText("In tune: A").assertIsDisplayed()
         assertEquals(300, tomo.model.sound.state.value.sounds[0]!!.edits.tuneCents)
         tap("Keys in tune. This sound is A")
         tomo.settle()

@@ -247,8 +247,6 @@ class MainActivityTest {
     private fun openSound() {
         model.openPage(Page.SOUND)
         compose.waitForIdle()
-        compose.onNodeWithText("Your sounds").performClick()
-        compose.waitForIdle()
     }
 
     /** Kid Lock's shapes never rest, so from here on the test moves the clock itself. */
