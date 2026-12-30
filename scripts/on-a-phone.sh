@@ -13,7 +13,8 @@ adb shell appops set $APP PROJECT_MEDIA allow
 adb logcat -c
 failed=0
 for step in ${STEPS:-reads_every_kind_of_sound_file plays_everything_at_once_saves_it_and_makes_a_mix a_saved_jam_is_still_there_the_next_time \
-  the_jam_he_did_not_save_is_offered another_app_and_the_mic_can_be_recorded_but_never_tomo_itself}; do
+  the_jam_he_did_not_save_is_offered what_he_taps_loops_exactly_as_he_tapped_it the_groove_is_still_there_the_next_time \
+  another_app_and_the_mic_can_be_recorded_but_never_tomo_itself}; do
   echo "== $step"
   timeout 300 adb shell am instrument -w -e class "$TEST#$step" $APP.test/androidx.test.runner.AndroidJUnitRunner | tee "$OUT/$step.txt"
   grep -q "^OK" "$OUT/$step.txt" || failed=1

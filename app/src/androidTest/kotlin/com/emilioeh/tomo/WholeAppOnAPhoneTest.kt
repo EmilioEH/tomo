@@ -14,13 +14,15 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.SetMetronome
+import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.SampleMode
 import com.emilioeh.tomo.data.audio.FileSound
+import com.emilioeh.tomo.groove.PartPage
 import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.ui.Page
 import java.io.File
@@ -28,6 +30,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.sin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -177,6 +180,61 @@ class WholeAppOnAPhoneTest {
         until("it plays") { tape.loops[0].state != LoopState.EMPTY }
     }
 
+    // ---- with a real touch, all the way from the glass to the note
+
+    @Test
+    fun what_he_taps_loops_exactly_as_he_tapped_it() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(3_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
+        page(Page.GROOVE)
+        on { model.groove.open(GroovePart.DRUMS, PartPage.STEPS) }
+        SystemClock.sleep(700)
+        press("Kick, beat 1, square 1")
+        press("Kick, beat 3, square 1")
+        until("two kicks") { on { model.groove.state.value.of(GroovePart.DRUMS).count } == 2 }
+        shot("steps")
+        press("Play the jam")
+        until("it plays") { tape.playing }
+        on { model.groove.turnTo(PartPage.LIVE) }
+        SystemClock.sleep(700)
+        press("Record what you play")
+        until("it records") { on { model.groove.state.value.recording } }
+
+        // One tap each time he would hear these beats. No tap is on a square, and Tomo must not put them there.
+        val trim = on { model.ui.value.trims[model.ui.value.output] ?: TomoModel.startTrim(model.ui.value.output) }
+        val round = on { (floor(beatNow(trim) / 4) + 1) * 4 }
+        val wanted = listOf(.6, 1.37, 2.71, 3.4)
+        val at = where("Snare")
+        for (beat in wanted) {
+            while (beatNow(trim) < round + beat) Thread.sleep(1)
+            touch(at)
+        }
+        press("Stop recording")
+        val got = on { model.groove.state.value.of(GroovePart.DRUMS).timing.notes.filter { it.note.drum == DrumVoice.SNARE }.map { it.beat }.sorted() }
+        val off = got.zip(wanted).map { (a, b) -> (a - b) * 60_000 / model.phone.clock.bpm }
+        note("groove.txt", "wanted $wanted, kept $got, off by ${off.map { "%.1f".format(it) }} ms\n")
+        shot("after-a-take")
+        assertEquals(wanted.size, got.size)
+        assertTrue("off by $off ms", off.all { abs(it) < 12 })
+        on { model.groove.turnTo(PartPage.STEPS) }
+        shot("steps-by-hand")
+        SystemClock.sleep(4_000) // it is kept by itself
+    }
+
+    @Test
+    fun the_groove_is_still_there_the_next_time() {
+        until("your last jam") { on { model.jams.state.value.lastJam } != null }
+        on { model.jams.takeLastJam() }
+        until("the drums are back") { on { model.groove.state.value.of(GroovePart.DRUMS).count } == 6 }
+        page(Page.GROOVE)
+        shot("groove-again")
+        on { model.jams.mix(1) }
+        until("a mix", 60) { on { model.jams.state.value.mixed } != null }
+    }
+
+    private fun beatNow(trim: Int): Double = model.phone.now.let { (System.nanoTime() - it.clock.barOneNanos - trim * 1_000_000L) * it.clock.bpm / 60e9 - it.tape.zeroBeat }
+
     // ---- 5, with Android's question already answered by the workflow
 
     @Test
@@ -230,7 +288,9 @@ class WholeAppOnAPhoneTest {
     private fun shell(command: String) = here.uiAutomation.executeShellCommand(command).close()
 
     /** With a finger, where Android's own reading of the screen says the button is. */
-    private fun press(spoken: String) {
+    private fun press(spoken: String) = touch(where(spoken))
+
+    private fun where(spoken: String): Rect {
         fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
             if (node == null) return null
             if (node.contentDescription?.toString() == spoken) return node
@@ -239,6 +299,10 @@ class WholeAppOnAPhoneTest {
         }
         val at = Rect()
         until("a button that says $spoken") { find(here.uiAutomation.rootInActiveWindow)?.also { it.getBoundsInScreen(at) } != null }
+        return at
+    }
+
+    private fun touch(at: Rect) {
         val began = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
             val touch = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, at.exactCenterX(), at.exactCenterY(), 0)
