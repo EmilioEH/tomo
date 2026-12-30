@@ -8,6 +8,8 @@ These rules apply to **all coding agents** working in `EmilioEH/tomo` (Antigravi
 
 Work through the plan's stages in order. Nothing from the next stage goes into the app until Emilio has tried the current one and said yes.
 
+**Lifted for the full build (2026-12-29).** Emilio's words: "Can you take it to the full build with everything we decided on", and later the same day: "Proceed however you think is best to complete the app." So Stages 3 to 6 may go into the app without a stop after each one. Everything below still holds, and two things still wait for a yes of their own: the `INFO` message, and calling it version 1.0.
+
 ## Hardware & Platform Safety Invariants
 
 1. **User's FM-1 hardware:** Newer **UC25HQ80** SPI NOR flash (**JEDEC `0xB36014`, 1 MiB**), distinct from earlier Puya `P25Q80` (`0x856014`). Stock backup is official V15 (`FM-1_015`).

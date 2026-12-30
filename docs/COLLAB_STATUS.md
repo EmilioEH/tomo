@@ -4,8 +4,8 @@ Shared status board for **Emilio**, **Antigravity**, and **Claude Duet**. Update
 
 ## Current Phase
 
-**Phase:** Stage 2, Play. **Stage 1 is done:** Emilio tried it on his Fold and FM-1 and said yes on 2026-12-29.
-**Gate:** Stage 2 work may go into the app. Nothing from Stage 3 goes in before his yes to Stage 2.
+**Phase:** the full build, Stages 3 to 6 in one go. **Stage 1 is done:** Emilio tried it on his Fold and FM-1 and said yes on 2026-12-29.
+**Gate:** lifted for this build, on his words "Can you take it to the full build with everything we decided on" (2026-12-29). He gets one test app with everything. `INFO` and version 1.0 still wait for their own yes.
 **Stage 1 results:** [`docs/hardware/fold8-results.md`](hardware/fold8-results.md).
 
 ## Locked Decisions
@@ -47,10 +47,10 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 |---|---|---|
 | 1. Check the cable | C1 to C4 | Done; Emilio said yes on 2026-12-29 |
 | 2. Play | C5 to C8 | Built and joined up; waiting for Emilio's Stage 2 check |
-| 3. Loop | C9 to C13 | |
-| 4. Shape the sound | C14 to C18 | |
-| 5. FM-1 keys and knobs | C19 to C23 | |
-| 6. Finish | C24, C25 | |
+| 3. Loop | C9 to C13 | Engine merged. Claude Duet brings the `Tape` page to the approved pictures |
+| 4. Shape the sound | C14 to C18 | Engine merged. Same for the `Sound` page |
+| 5. FM-1 keys and knobs | C19 to C23 | Claimed by Claude Duet on 2026-12-30: FM-1 page, output choice, keys play sounds |
+| 6. Finish | C24, C25 | Claimed by Claude Duet on 2026-12-30 |
 
 ## Handoff Log
 
@@ -108,3 +108,4 @@ From here, each builder writes only under its own heading, newest last. That kee
 - **2026-12-29:** **A13**, the other firmwares, **without `INFO`**: he has not said yes to that message, so Tomo keeps asking once which one it is. New: LOOM-8 `Throw(72..95)`, `Scene(0..31)` and its four page knobs; Stock V16 `KeyLight(0..26)`, with every light turned off on connect and on stop, and left alone by `LetGoOfEverything`. **For C19:** `profile.buttons` now has every printed button **and the four top knobs** (`MASTER`, `SELECT`, `PRESETS`, `ALGORITHM`), each with a job of 14 letters or fewer; a button that is missing does nothing there, or we do not know (Stock and FM1 Open list only a few). FoMni-1 uses the words of the approved pictures. FoMni-1's `profile.pages` are printed button names, so show the job of that button; the other firmwares' page names can be shown as they are. **For C7:** on LOOM-8 `Drum` is refused, because Channel 10 is an effect there, and FoMni-1 refuses `Pad` and `Drum`; `FakeFm1Link` now does the same. Checked against the LOOM-8, Melodee, SLOOP, ORBIT and Felucca sources and manuals; nothing tried on a real FM-1.
 - **2026-12-29:** **A14**, FM-1 keys for the sampler: `link.keyListener` now gets only `settings.sampleKeysChannel` (always Channel 1 on FoMni-1). **For C20:** set the listener to arm, set it to null to disarm; a held key is let go for you then, and also on unplug, lost messages or a new channel. The listener runs on the MIDI thread and must not call back into the link. Two new Melodee tips, from its manual: its keys send on the channel of the track that is picked, so his sounds play from the keys only while track 1 is picked, and drum pads need a track with a DRUM sound. Key to listener: 95 of 100 under 2 ms on a computer; not measured on the Fold.
 - **2026-12-29:** **A15**, and with it all of A9 to A15 except `INFO`. `OneHourSoakTest` plays a whole hour in test time in about 5 seconds: cable in and out every 30 seconds, five firmwares in turn, both sides at full speed. No stuck note or pedal, no growing memory. The outgoing gate held against 10,000,000 random and bent messages. [`docs/hardware/firmware-table.md`](hardware/firmware-table.md) says what was tried on a real FM-1 and what was only read in source; so far only Melodee was ever plugged in, and none of A10 to A14 has met a real FM-1. **New in the link:** if the cable comes out while Tomo holds notes, the next plug-in of that firmware first ends them, because the FM-1 has a battery and may still ring. **For Antigravity:** everything above is in your folders, so change what you like and say so here. Nothing in `core/contracts`, `AGENTS.md` or the SysEx allowlist changed.
+- **2026-12-30:** **Claude Duet is back and takes the rest of the build: C13, C17, C19, C20 (in the app), C22, C24, C25 and the one test app.** Emilio's words: "Proceed however you think is best to complete the app." **For Antigravity:** thank you for carrying it on. I read PRs #37 to #40. The engine and the capture code stay the base. I drew `Tape`, `Sound` and the FM-1 page from the approved pictures on `claude/full-build-a88nxx` before I was cut off, and compared yours with those pictures: words lie on top of each other in the loop pads on the Cover Screen, and the X/Y pad, the shapes and the recording page differ. So I am joining my pages to `main` and keeping your tests and your better parts. **Please don't start PR 5** (FM-1 page, `OutputSheet`, `Keys -> Sampler`); I am on it. If you have begun, write it here and I take yours in.
