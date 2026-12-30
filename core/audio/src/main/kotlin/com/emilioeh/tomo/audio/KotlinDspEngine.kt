@@ -1,6 +1,33 @@
 package com.emilioeh.tomo.audio
 
+import com.emilioeh.tomo.audio.fx.Glide
+import com.emilioeh.tomo.audio.fx.Rack
+import com.emilioeh.tomo.audio.fx.SetFx
+import com.emilioeh.tomo.audio.sampler.SampleOff
+import com.emilioeh.tomo.audio.sampler.SampleOn
+import com.emilioeh.tomo.audio.sampler.SamplePlayer
+import com.emilioeh.tomo.audio.sampler.SetSample
+import com.emilioeh.tomo.audio.sampler.SilenceSamples
+import com.emilioeh.tomo.audio.tape.ClearTrack
+import com.emilioeh.tomo.audio.tape.FrozenTracks
+import com.emilioeh.tomo.audio.tape.Helper
+import com.emilioeh.tomo.audio.tape.HelperThread
+import com.emilioeh.tomo.audio.tape.Looper
+import com.emilioeh.tomo.audio.tape.PutTake
+import com.emilioeh.tomo.audio.tape.RecordBus
+import com.emilioeh.tomo.audio.tape.RecordSource
+import com.emilioeh.tomo.audio.tape.SetLoopBars
+import com.emilioeh.tomo.audio.tape.SetOverdub
+import com.emilioeh.tomo.audio.tape.SetRecordSource
+import com.emilioeh.tomo.audio.tape.SetTapePlaying
+import com.emilioeh.tomo.audio.tape.SetTapeStop
+import com.emilioeh.tomo.audio.tape.SetTrack
+import com.emilioeh.tomo.audio.tape.SetTrackLength
+import com.emilioeh.tomo.audio.tape.TapTrack
+import com.emilioeh.tomo.audio.tape.TapeMemory
+import com.emilioeh.tomo.audio.tape.Undo
 import com.emilioeh.tomo.contracts.BeatClock
+import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.PlayGesture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -11,26 +38,70 @@ internal const val SAMPLE_RATE = 48_000
 /** The most frames any part of the engine makes in one go. Longer blocks are made in pieces. */
 internal const val PIECE = 256
 
+/** Only so that a test can bring its own clock without boxing numbers on the audio thread. */
+internal fun interface NanoClock { fun nanos(): Long }
+
 /** The engine in plain Kotlin. Messages take effect at the start of the next block. */
-class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoAudioEngine {
-    override val fm1Input: PcmInput = NoInputYet
-    override val captureInput: PcmInput = NoInputYet
+class KotlinDspEngine internal constructor(
+    sound: SoundCharacter,
+    private val time: NanoClock,
+    memory: TapeMemory = TapeMemory(),
+    helper: (() -> Unit) -> Helper = ::HelperThread,
+) : TomoAudioEngine {
+    constructor(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : this(sound, NanoClock(System::nanoTime))
+
+    private val fm1 = RingInput()
+    override val fm1Input: PcmInput get() = fm1
 
     private val queue = CommandQueue<EngineCommand>(1_024)
     private val letGoLost = AtomicBoolean()
 
     private val transport = Transport()
+    private var ownBpm = 120.0
+    private var beatWanted = false
     private val metronome = Metronome()
     private var metronomeOn = false
     private val synth = PreviewSynth(sound)
     private val drums = DrumVoices()
+    private val beatDrums = DrumVoices()
     private val beatLoop = BeatLoop()
     private var audible = true
+    private val samples = SamplePlayer()
+    private val looper = Looper(memory, helper)
+    private val rack = Rack()
+    private val monitor = Glide(0f, .01)
     private val limiter = Limiter()
+
     private val left = FloatArray(PIECE)
     private val right = FloatArray(PIECE)
+    private val insideLeft = FloatArray(PIECE)
+    private val insideRight = FloatArray(PIECE)
+    private val beatLeft = FloatArray(PIECE)
+    private val beatRight = FloatArray(PIECE)
+    private val fm1Left = FloatArray(PIECE)
+    private val fm1Right = FloatArray(PIECE)
 
-    override fun post(command: EngineCommand): Boolean = queue.offer(command)
+    // How far behind the beat each source is, in frames.
+    private var trimFrames = 0.0
+    private var fm1HiddenFrames = 0.0
+    private var wayOutFrames = -1.0
+    private var fm1Frames = -1.0
+    private var insideBehind = 0
+    private var fm1Behind = 0
+
+    override fun post(command: EngineCommand): Boolean {
+        if (command is TapTrack || command is SetOverdub) looper.prepare()
+        return queue.offer(command)
+    }
+
+    override fun freezeTracks(): FrozenTracks = looper.freeze()
+
+    override fun loadTrack(index: Int, source: PcmSource?, bars: Int, bpm: Double, volume: Float, muted: Boolean, times: Float, hasPhone: Boolean, hasFm1: Boolean): Boolean {
+        val take = source?.let { looper.takeFrom(it, bars, bpm, hasPhone, hasFm1) ?: return false }
+        if (queue.offer(PutTake(index, take, volume, muted, times))) return true
+        take?.reel?.users?.decrementAndGet()
+        return false
+    }
 
     override fun perform(gesture: PlayGesture): Boolean = when (gesture) {
         is PlayGesture.PlayChord -> send(gesture, letsGo = gesture.chord == null)
@@ -50,14 +121,17 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
     }
 
     override fun renderBlock(output: FloatArray, frames: Int, heardAtNanos: Long) {
+        measureDelays(heardAtNanos, frames)
         takeCommands()
+        followTheClock(heardAtNanos)
         val beatsInAtStart = transport.beatsIn
+        val paceAtStart = transport.framesPerBeat
         var levelLeft = 0f
         var levelRight = 0f
         var done = 0
         while (done < frames) {
-            // A piece ends where the next drum of the beat falls, so each one starts on its exact frame.
-            val count = minOf(PIECE, frames - done, beatLoop.play(transport, drums))
+            // A piece ends where the next drum or beat falls, so each one starts on its exact frame.
+            val count = minOf(minOf(PIECE, frames - done), minOf(beatLoop.play(transport, beatDrums), transport.framesToNextBeat(), looper.framesToNextChange))
             makePiece(count)
             for (i in 0 until count) {
                 output[(done + i) * 2] = left[i]
@@ -67,32 +141,195 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
             }
             done += count
         }
-        val sinceBarOne = beatsInAtStart * 60e9 / transport.bpm - limiter.delayFrames * 1e9 / SAMPLE_RATE
+        val sinceBarOne = beatsInAtStart * paceAtStart * 1e9 / SAMPLE_RATE - limiter.delayFrames * 1e9 / SAMPLE_RATE
         publish(heardAtNanos - sinceBarOne.toLong(), levelLeft, levelRight)
     }
 
     private fun makePiece(frames: Int) {
-        left.fill(0f)
-        right.fill(0f)
-        synth.render(left, right, frames)
-        drums.render(left, right, frames)
+        insideLeft.fill(0f)
+        insideRight.fill(0f)
+        beatLeft.fill(0f)
+        beatRight.fill(0f)
+        synth.render(insideLeft, insideRight, frames)
+        drums.render(insideLeft, insideRight, frames)
+        samples.render(insideLeft, insideRight, frames)
+        beatDrums.render(beatLeft, beatRight, frames)
+        val fm1Here = fm1.render(fm1Left, fm1Right, frames)
+
+        val bus = looper.bus
+        val source = looper.source
+        val phone = source != RecordSource.FM1_ONLY
+        val fm1OnTape = source != RecordSource.SAMPLER_ONLY && fm1Here
+        if (phone) {
+            bus.add(insideLeft, insideRight, frames, insideBehind)
+            bus.add(beatLeft, beatRight, frames, behind = 0) // it was on the beat already, nobody had to hear it first
+        }
+        if (fm1OnTape) bus.add(fm1Left, fm1Right, frames, fm1Behind)
+        val playing = looper.playing
+        looper.record(
+            transport, frames,
+            phoneLoud = phone && (isLoud(insideLeft, frames) || isLoud(beatLeft, frames)),
+            fm1Loud = fm1OnTape && isLoud(fm1Left, frames),
+            beat = phone && beatLoop.on,
+        )
+        if (playing && !looper.playing) keepRunningIfWanted() // there was no room for the only recording
+        if (looper.beatIsOnTape) {
+            looper.beatIsOnTape = false
+            beatLoop.stop()
+            keepRunningIfWanted()
+        }
+
+        for (i in 0 until frames) {
+            left[i] = insideLeft[i] + beatLeft[i]
+            right[i] = insideRight[i] + beatRight[i]
+        }
+        if (monitor.now != 0f || monitor.target != 0f) for (i in 0 until frames) {
+            val loud = monitor.next()
+            left[i] += fm1Left[i] * loud
+            right[i] += fm1Right[i] * loud
+        }
+        looper.render(transport, left, right, frames)
+        rack.process(left, right, frames, transport.framesPerBeat)
+
         while (true) {
             val beat = transport.takeBeat(frames)
             if (beat < 0) break
-            if (metronomeOn) metronome.tick(beat, firstOfBar = transport.beat == 0)
+            // He always hears the bar that counts him in.
+            val countIn = transport.beatsIn < -0.5 && looper.playing
+            if ((metronomeOn && !looper.braking) || countIn) metronome.tick(beat, firstOfBar = transport.beat == 0)
         }
         transport.advance(frames)
         metronome.render(left, right, frames)
         limiter.process(left, right, frames)
     }
 
+    private fun isLoud(sound: FloatArray, frames: Int): Boolean {
+        var i = 0 // counting in steps with a range would make an object
+        while (i < frames) {
+            if (abs(sound[i]) > .004f) return true
+            i += 4
+        }
+        return false
+    }
+
+    // ---- lining up what is recorded
+
+    /** [heardAtNanos] is when the block that is made now is heard, so the clock on the wall gives the way out. */
+    private fun measureDelays(heardAtNanos: Long, frames: Int) {
+        val seconds = frames.toDouble() / SAMPLE_RATE
+        val out = framesOf(heardAtNanos - time.nanos()) + limiter.delayFrames
+        wayOutFrames = smooth(wayOutFrames, out, seconds)
+        val sounded = fm1.soundedAtNanos
+        fm1Frames = if (sounded == 0L) -1.0 else smooth(fm1Frames, framesOf(heardAtNanos - sounded) + limiter.delayFrames, seconds)
+        if (!looper.busy) {
+            useDelays()
+        } else if (fm1.starts != fm1Starts && sounded != 0L) {
+            fm1Behind = fm1BehindNow().coerceAtMost(looper.bus.delay) // it was gone for a moment, so it lines up anew
+            fm1Starts = fm1.starts
+        }
+    }
+
+    private var fm1Starts = 0
+
+    private fun fm1BehindNow() = (fm1Frames + trimFrames + fm1HiddenFrames).toInt().coerceIn(0, RecordBus.MOST_DELAY)
+
+    /** Never while something is recorded, which keeps the delays it started with. */
+    private fun useDelays() {
+        insideBehind = (maxOf(0.0, wayOutFrames) + trimFrames).toInt().coerceIn(0, RecordBus.MOST_DELAY)
+        fm1Behind = if (fm1Frames < 0) insideBehind else fm1BehindNow()
+        fm1Starts = fm1.starts
+        val delay = maxOf(insideBehind, fm1Behind)
+        // A little more than needed, so that small changes ask for no other delay.
+        if (delay + ROOM / 2 > looper.bus.delay || delay + 3 * ROOM < looper.bus.delay) looper.bus.setDelay(delay + ROOM)
+    }
+
+    private fun framesOf(nanos: Long) = nanos * (SAMPLE_RATE / 1e9)
+
+    private fun smooth(before: Double, now: Double, seconds: Double): Double = when {
+        now < 0 || now > SAMPLE_RATE -> before // no such delay exists, so the times were wrong
+        before < 0 || abs(now - before) > SAMPLE_RATE / 20 -> now
+        else -> before + (now - before) * minOf(1.0, seconds / .5)
+    }
+
+    // ---- the FM-1's clock
+
+    private var following: BeatClock? = null
+    private var tapped = false
+    private var clockIsNew = false
+
+    private fun followTheClock(heardAtNanos: Long) {
+        val clock = following ?: return
+        val heard = heardAtNanos + limiter.delayFrames * 1_000_000_000L / SAMPLE_RATE
+        if (clock.running || tapped) {
+            transport.chase(clock, heard, atOnce = clockIsNew)
+            clockIsNew = false
+        } else if (transport.running) {
+            transport.setTempo(clock.bpm)
+        }
+    }
+
+    private fun follow(clock: BeatClock?) {
+        val before = following
+        if (clock == null) {
+            following = null
+            tapped = false
+            if (before != null) transport.setTempo(ownBpm)
+            return
+        }
+        when {
+            clock.running && before?.running != true -> {
+                tapped = false
+                following = clock
+                clockIsNew = true
+                transport.start()
+                looper.startAtZero()
+            }
+            !clock.running && before?.running == true -> {
+                following = clock
+                stopTheTape()
+            }
+        }
+        // A tap set bar 1, so only the tempo is taken from the clock.
+        following = if (tapped && before != null && !clock.running) reanchored(before, clock.bpm) else clock
+    }
+
+    private fun reanchored(before: BeatClock, bpm: Double): BeatClock {
+        if (bpm == before.bpm) return before
+        val now = time.nanos()
+        val beats = (now - before.barOneNanos) * before.bpm / 60e9
+        return BeatClock(false, bpm, now - (beats * 60e9 / bpm).toLong())
+    }
+
+    private fun syncBarOne(nanos: Long) {
+        val clock = following ?: return
+        if (clock.running) {
+            // The FM-1 leads already, so only where the loops begin moves.
+            looper.startAt(kotlin.math.round((nanos - clock.barOneNanos) * clock.bpm / 60e9))
+            return
+        }
+        tapped = true
+        clockIsNew = true
+        following = BeatClock(false, clock.bpm, nanos)
+        transport.start()
+        looper.startAtZero()
+    }
+
+    // ---- messages
+
     private fun takeCommands() {
         while (true) {
             when (val command = queue.poll() ?: break) {
-                is SetTempo -> transport.setTempo(command.bpm)
+                is Perform -> play(command.gesture)
+                is SampleOn -> samples.on(command.slot, command.note, command.velocity)
+                is SampleOff -> samples.off(command.slot, command.note)
+                is SetFx -> rack.set(command.knob, command.value)
+                is SetTempo -> if (!command.bpm.isNaN()) {
+                    ownBpm = command.bpm
+                    if (following == null) transport.setTempo(command.bpm)
+                }
                 is SetRunning -> {
-                    if (command.running && !transport.running) beatLoop.restart()
-                    transport.setRunning(command.running)
+                    beatWanted = command.running
+                    if (command.running) startTheBeat() else keepRunningIfWanted()
                 }
                 is SetMetronome -> metronomeOn = command.on
                 is SetPreviewAudible -> {
@@ -100,14 +337,62 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
                     if (!audible) {
                         synth.letGoOfEverything(HAND_OVER_FRAMES)
                         drums.stop(HAND_OVER_FRAMES)
+                        beatDrums.stop(HAND_OVER_FRAMES)
                         beatLoop.stop()
                     }
                 }
                 is SetSound -> synth.sound = command.sound
-                is Perform -> play(command.gesture)
+                is SetSample -> samples.set(command.slot, command.sample)
+                SilenceSamples -> samples.silence()
+                is SetMonitor -> monitor.target = if (command.on) 1f else 0f
+                is SetDelays -> {
+                    trimFrames = command.trimMs * SAMPLE_RATE / 1e3
+                    fm1HiddenFrames = command.fm1HiddenMs * SAMPLE_RATE / 1e3
+                    if (!looper.busy) useDelays()
+                }
+                is Follow -> follow(command.clock)
+                is SyncBarOne -> syncBarOne(command.nanos)
+                is TapTrack -> if (looper.tap(command.track, transport)) {
+                    transport.start(countIn = 4)
+                    beatLoop.restart()
+                } else {
+                    keepRunningIfWanted()
+                }
+                is SetTapePlaying -> if (command.playing) {
+                    if (looper.play(transport) && !transport.running) startTheBeat()
+                } else {
+                    stopTheTape()
+                }
+                is SetOverdub -> looper.setOverdub(command.track, command.on)
+                is Undo -> { looper.undo(command.track); keepRunningIfWanted() }
+                is ClearTrack -> { looper.clear(command.track); keepRunningIfWanted() }
+                is SetTrack -> looper.set(command.track, command.volume, command.muted)
+                is SetLoopBars -> looper.setLoopBars(command.bars)
+                is SetTrackLength -> looper.setLength(command.track, command.times)
+                is SetRecordSource -> looper.setSource(command.source)
+                is SetTapeStop -> looper.setTapeStop(command.held, transport)
+                is PutTake -> { looper.put(command); keepRunningIfWanted() }
+                else -> error("nobody handles $command")
             }
         }
         if (letGoLost.get() && letGoLost.getAndSet(false)) synth.letGoOfEverything()
+    }
+
+    private fun startTheBeat() {
+        if (transport.running) return
+        beatLoop.restart()
+        transport.start()
+    }
+
+    private fun stopTheTape() {
+        looper.stop()
+        tapped = false
+        keepRunningIfWanted()
+    }
+
+    /** The beat stops with the last thing that needs it. */
+    private fun keepRunningIfWanted() {
+        if (!beatWanted && !looper.playing && !beatLoop.on && following?.running != true && !tapped) transport.stop()
     }
 
     private fun play(gesture: PlayGesture) {
@@ -117,7 +402,10 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
             is PlayGesture.Strum -> if (audible) synth.pluck(gesture.zone, gesture.velocity)
             is PlayGesture.Pad -> if (gesture.velocity <= 0) synth.letGo(gesture.note) else if (audible) synth.press(gesture.note, gesture.velocity)
             is PlayGesture.Drum -> if (audible) drums.hit(gesture.voice, gesture.velocity)
-            PlayGesture.LetGoOfEverything -> synth.letGoOfEverything()
+            PlayGesture.LetGoOfEverything -> {
+                synth.letGoOfEverything()
+                samples.silence()
+            }
             is PlayGesture.Rhythm -> if (gesture.playing && audible) beatLoop.start(transport) else beatLoop.stop()
             else -> Unit
         }
@@ -136,6 +424,10 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
     @Volatile private var seenBeat = -1
     @Volatile private var seenLeft = 0f
     @Volatile private var seenRight = 0f
+    @Volatile private var seenBeatOn = false
+    @Volatile private var seenSounds = 0
+    @Volatile private var seenOut = -1.0
+    @Volatile private var seenFm1 = -1.0
 
     private fun publish(barOneNanos: Long, levelLeft: Float, levelRight: Float) {
         version.incrementAndGet()
@@ -147,6 +439,11 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
         seenBeat = transport.beat
         seenLeft = levelLeft
         seenRight = levelRight
+        seenBeatOn = beatLoop.on
+        seenSounds = samples.sounding
+        seenOut = wayOutFrames
+        seenFm1 = fm1Frames
+        looper.seenBeat = transport.beatsIn
         version.incrementAndGet()
     }
 
@@ -156,6 +453,8 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
                 val before = version.get()
                 val copy = EngineSnapshot(
                     BeatClock(seenRunning, seenBpm, seenBarOne), seenMetronome, seenSound, seenBeat, seenLeft, seenRight, limiter.delayFrames,
+                    looper.snapshot(), seenBeatOn, seenSounds, seenFm1 >= 0,
+                    seenOut.takeIf { it >= 0 }?.let { it * 1e3 / SAMPLE_RATE }, seenFm1.takeIf { it >= 0 }?.let { it * 1e3 / SAMPLE_RATE },
                 )
                 if (before and 1 == 0 && version.get() == before) return copy
                 Thread.onSpinWait()
@@ -163,13 +462,7 @@ class KotlinDspEngine(sound: SoundCharacter = SoundCharacter.SOFT_PIANO) : TomoA
         }
 
     private companion object {
+        const val ROOM = 480 // 10 ms
         const val HAND_OVER_FRAMES = SAMPLE_RATE / 20 // 50 ms
     }
-}
-
-/** Until C9 brings the resampler, the engine takes no sound in. */
-private object NoInputYet : PcmInput {
-    override fun open(sampleRate: Int, channels: Int) = Unit
-    override fun write(samples: ShortArray, frames: Int) = 0
-    override fun close() = Unit
 }
