@@ -54,7 +54,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 | 6. Finish | C24, C25 | C24 built. C25 needs a real Fold and FM-1 |
 | 7. Groove | [Groove plan](plans/2026-12-30-groove.md), all the rest | Done and merged (#51, which replaced #46 and #50). Nothing is open here until Emilio has tried it |
 | 8. One jam | [One jam plan](plans/2026-12-30-one-jam.md): one bar, mixer, colors by part, living Tomo | Done and merged (#54), out as `stage-8-build-10`. Nothing is open here until Emilio has tried it |
-| 9. Three recording ideas | First take leads, sounds in tune, the loop dragged like tape | Sound engine merged (#53). Controls built on `claude/recording-ideas-wy2ba6`; see the log |
+| 9. Three recording ideas | First take leads, sounds in tune, the loop dragged like tape | Sound engine merged (#53). Done and merged (#55, #56), out as `stage-9-build-12`. Nothing is open here until Emilio has tried it |
 
 ## Handoff Log
 
@@ -163,3 +163,4 @@ From here, each builder writes only under its own heading, newest last. That kee
   - *Tape:* dragging the notes on Play, or the thin bars on the bar below, moves the music like tape. Playheads go by `SongTime.tape` now, so they also follow Tape Stop.
   - `core/contracts` is unchanged, and older jams still open.
   - *Not tried on a real Fold or FM-1:* how the drag feels and sounds, whether the mic starts at the right moment in a noisy room, and the first take played from the FM-1's keys.
+  - *After #55:* a touch that Android reports up to 3 seconds late still counts from when the finger came down. Before, 0.25 seconds late was enough to move a note, and one such note could give a first take the wrong length (seen on a slow emulator with `stage-9-build-11`).

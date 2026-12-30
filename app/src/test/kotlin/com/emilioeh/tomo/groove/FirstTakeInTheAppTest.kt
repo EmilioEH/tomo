@@ -69,6 +69,23 @@ class FirstTakeInTheAppTest {
         assertEquals(2.49, heard.mod(4 * 60 / bpm) + 4 * 60 / bpm, .08, "it goes on where he is")
     }
 
+    /** A busy phone may tell Tomo about a touch much later. What counts is when his finger came down. */
+    @Test
+    fun a_touch_that_comes_in_late_is_kept_where_it_was() = test {
+        val tomo = tomo()
+        tomo.record()
+        for ((i, late) in listOf(0.0, .0, .4, 1.0).withIndex()) {
+            val touched = tomo.phone.nanos
+            tomo.run(late)
+            tomo.groove.padDown(5, 0, touched)
+            tomo.groove.padUp(5, touched + 50_000_000)
+            while (tomo.phone.nanos - touched < (if (i == 3) 1.0 else .6) * 1e9) tomo.phone.run(.002)
+        }
+        tomo.groove.record(tomo.phone.nanos - 400_000_000)
+        assertEquals(100.0, tomo.model.ui.value.tempo, 1.5)
+        assertEquals(4, tomo.ui.of(GroovePart.DRUMS).count)
+    }
+
     @Test
     fun without_a_note_it_is_taken_back() = test {
         val tomo = tomo()
