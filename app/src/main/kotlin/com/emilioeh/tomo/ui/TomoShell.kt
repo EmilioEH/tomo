@@ -20,6 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -32,15 +35,20 @@ import com.emilioeh.tomo.AppPage
 import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.TomoModel
 import com.emilioeh.tomo.TomoUi
+import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.check.CalibrateSheet
 import com.emilioeh.tomo.contracts.PlaySurface
+import com.emilioeh.tomo.fxsample.FxSampleScreen
+import com.emilioeh.tomo.fxsample.SoundActions
 import com.emilioeh.tomo.kidlock.KidLockScreen
 import com.emilioeh.tomo.play.DrumsPanel
 import com.emilioeh.tomo.play.PlayPage
 import com.emilioeh.tomo.play.PlayScreen
+import com.emilioeh.tomo.play.QuickSampleStrip
 import com.emilioeh.tomo.tape.MiniTapeStrip
 import com.emilioeh.tomo.tape.TapeActions
 import com.emilioeh.tomo.tape.TapeScreen
+import com.emilioeh.tomo.tape.sessions.ExportSheet
 import com.emilioeh.tomo.tape.sessions.LastJamBanner
 import com.emilioeh.tomo.tape.sessions.SessionSheet
 import com.emilioeh.tomo.ui.parts.LinkLight
@@ -56,10 +64,11 @@ import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
 
-/** The pages that are built. `Sound` and `FM-1` join in their own stages; until then they do not show. */
+/** The pages that are built. `FM-1` joins in Stage 5; until then it does not show. */
 enum class Page(val id: AppPage, val word: String, val glyph: Glyph, val color: Color) {
     PLAY(AppPage.PLAY, "Play", Glyph.PICK, Tomo.Coral),
     TAPE(AppPage.TAPE, "Tape", Glyph.TAPE, Tomo.Gold),
+    SOUND(AppPage.SOUND, "Sound", Glyph.MIX, Tomo.Violet),
 }
 
 /** What the shell cannot do by itself. */
@@ -67,6 +76,10 @@ class ShellActions(
     val onCheckSetup: () -> Unit = {},
     /** Null when Tomo is already pinned to the screen. */
     val onPin: (() -> Unit)? = null,
+    val onStartMic: ((Int) -> Unit)? = null,
+    val onPickFile: ((Int) -> Unit)? = null,
+    val onStartAppCapture: ((Int) -> Unit)? = null,
+    val onShareWav: (String) -> Unit = {},
 )
 
 /** Everything on the screen: the page, the bar above it, and what slides over it. [bars] is what Android keeps for itself. */
@@ -91,11 +104,33 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         onOverdub = model::setOverdub,
         onUndo = model::undoTrack,
         onClear = model::clearTrack,
-        onWarmth = { model.setFx(com.emilioeh.tomo.audio.fx.FxKnob.WARMTH, it) },
+        onWarmth = { model.setFx(FxKnob.WARMTH, it) },
         onOpenSessions = { model.open(Sheet.SESSIONS) },
         onConfirmBpm = model::confirmBpmChange,
         onCancelBpm = model::cancelBpmChange,
         onDismissNotice = model::dismissSaveNotice,
+    )
+    val sound = SoundActions(
+        onFx = model::setFx,
+        onPreset = model::applyPreset,
+        onTab = model::selectSoundTab,
+        onSelectSlot = model::selectSampleSlot,
+        onStartMic = { slot -> actions.onStartMic?.invoke(slot) ?: model.startMicSampling(slot) },
+        onPickFile = { slot -> actions.onPickFile?.invoke(slot) },
+        onStartAppCapture = { slot -> actions.onStartAppCapture?.invoke(slot) ?: model.beginAppSampling(slot) },
+        onStopCapture = model::stopSampling,
+        onTrim = model::trimSample,
+        onMode = model::setSampleMode,
+        onReverse = model::toggleSampleReverse,
+        onNormalize = model::toggleSampleNormalize,
+        onClearSlot = model::clearSampleSlot,
+        onNoteOn = { slot, note -> model.sampleOn(slot, note) },
+        onNoteOff = { slot, note -> model.sampleOff(slot, note) },
+        onXyMode = model::setXyModeFm1,
+        onXyMove = model::moveXy,
+        onSaveXyPreset = model::saveXyPreset,
+        onApplyXyPreset = model::applyXyPreset,
+        onDismissSampleNotice = model::dismissSampleNotice,
     )
 
     BoxWithConstraints(modifier.fillMaxSize().background(Tomo.Night)) {
@@ -105,9 +140,9 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             return@BoxWithConstraints
         }
         if (layout == Layout.UNFOLDED) {
-            Unfolded(model, ui, beat, page, tape, status, bars)
+            Unfolded(model, ui, beat, page, tape, sound, status, bars)
         } else {
-            Cover(model, ui, beat, page, tape, status, layout, bars)
+            Cover(model, ui, beat, page, tape, sound, status, layout, bars)
         }
 
         val inside = Modifier.padding(bars)
@@ -125,10 +160,15 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             Sheet.KEY -> KeySheet(play.key, model.play::setKey, model::closeSheet, inside)
             Sheet.SOUND -> SoundSheet(ui.sound, model::setSound, model::closeSheet, inside)
             Sheet.SESSIONS -> SessionSheet(
-                ui, model::saveSession, model::loadSession, model::deleteSession, { model.open(Sheet.CALIBRATE) }, model::closeSheet, inside,
+                ui, model::saveSession, model::loadSession, model::deleteSession,
+                { model.open(Sheet.CALIBRATE) }, model::closeSheet, inside,
+                onExport = { model.open(Sheet.EXPORT) },
             )
             Sheet.CALIBRATE -> CalibrateSheet(
                 ui, model::recordCalibrationTap, model::saveCalibratedTrim, model::resetCalibratedTrim, model::closeSheet, inside,
+            )
+            Sheet.EXPORT -> ExportSheet(
+                ui, model::setExportRepeats, model::exportWav, model::cancelExport, actions.onShareWav, model::closeSheet, inside,
             )
             null -> Unit
         }
@@ -142,37 +182,55 @@ private fun Unfolded(
     beat: State<Float>,
     page: PlayPage,
     tape: TapeActions,
+    sound: SoundActions,
     status: StatusActions,
     bars: PaddingValues,
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val drums = ui.surface == PlaySurface.CHORDS_AND_RIBBON && !ui.fm1Ready
     val showPlaySide = ui.page == AppPage.PLAY && maxWidth > maxHeight
     val showSidePanel = showPlaySide || ui.page == AppPage.TAPE
+    var samplesExpanded by remember { mutableStateOf(false) }
     if (showSidePanel) SidePanel(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(maxWidth * .31f))
     Row(Modifier.fillMaxSize().padding(bars)) {
         Rail(ui, beat, status, model::selectPage, Modifier.width(88.dp).fillMaxHeight())
-        if (ui.page == AppPage.TAPE) {
-            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 6.dp, end = 6.dp, bottom = 14.dp)) {
+        when (ui.page) {
+            AppPage.TAPE -> Column(Modifier.weight(1f).fillMaxHeight().padding(start = 6.dp, end = 6.dp, bottom = 14.dp)) {
                 WideStatusBar(ui, beat, status, Modifier.padding(horizontal = 4.dp))
                 Problem(model, ui)
                 if (ui.lastJamAvailable) LastJam(model)
                 TapeScreen(ui, beat, Layout.UNFOLDED, tape, Modifier.weight(1f))
             }
-        } else {
-            Column(Modifier.weight(if (showPlaySide) 560f else 1f).fillMaxHeight().padding(start = 6.dp, end = 6.dp, bottom = 14.dp)) {
+            AppPage.SOUND -> Column(Modifier.weight(1f).fillMaxHeight().padding(start = 6.dp, end = 12.dp, bottom = 14.dp)) {
                 WideStatusBar(ui, beat, status, Modifier.padding(horizontal = 4.dp))
                 Problem(model, ui)
                 if (ui.lastJamAvailable) LastJam(model)
-                PlayScreen(page, Layout.UNFOLDED, Modifier.weight(1f))
-                if (drums && !showPlaySide) DrumsPanel(page, 4, Modifier.height(210.dp).padding(top = 14.dp))
+                FxSampleScreen(ui, Layout.UNFOLDED, sound, Modifier.weight(1f))
             }
-            if (showPlaySide) {
-                Column(
-                    Modifier.weight(290f).fillMaxHeight().padding(start = 24.dp, end = 12.dp, top = 16.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    MiniTapeStrip(ui, beat, model::tapTrack, { model.selectPage(AppPage.TAPE) })
-                    if (drums) DrumsPanel(page, 2, Modifier.weight(1f))
+            else -> {
+                Column(Modifier.weight(if (showPlaySide) 560f else 1f).fillMaxHeight().padding(start = 6.dp, end = 6.dp, bottom = 14.dp)) {
+                    WideStatusBar(ui, beat, status, Modifier.padding(horizontal = 4.dp))
+                    Problem(model, ui)
+                    if (ui.lastJamAvailable) LastJam(model)
+                    PlayScreen(page, Layout.UNFOLDED, Modifier.weight(1f))
+                    if (drums && !showPlaySide) DrumsPanel(page, 4, Modifier.height(210.dp).padding(top = 14.dp))
+                }
+                if (showPlaySide) {
+                    val loadedMask = ui.sampleSlots.fold(0) { acc, s -> if (s.hasSound) acc or (1 shl s.slot) else acc }
+                    Column(
+                        Modifier.weight(290f).fillMaxHeight().padding(start = 24.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MiniTapeStrip(ui, beat, model::tapTrack, { model.selectPage(AppPage.TAPE) })
+                        QuickSampleStrip(
+                            loadedMask = loadedMask,
+                            playingMask = ui.soundsPlaying,
+                            expanded = samplesExpanded,
+                            onToggleExpand = { samplesExpanded = !samplesExpanded },
+                            onTrigger = { slot -> model.sampleOn(slot) },
+                            onOpenSound = { model.selectPage(AppPage.SOUND) },
+                        )
+                        if (drums) DrumsPanel(page, 2, Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -186,6 +244,7 @@ private fun Cover(
     beat: State<Float>,
     page: PlayPage,
     tape: TapeActions,
+    sound: SoundActions,
     status: StatusActions,
     layout: Layout,
     bars: PaddingValues,
@@ -196,6 +255,7 @@ private fun Cover(
     Box(Modifier.weight(1f).padding(top = 4.dp, bottom = 6.dp)) {
         when (ui.page) {
             AppPage.TAPE -> TapeScreen(ui, beat, layout, tape)
+            AppPage.SOUND -> FxSampleScreen(ui, layout, sound)
             else -> PlayScreen(page, layout)
         }
     }

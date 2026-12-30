@@ -289,19 +289,19 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Files:** `app/fxsample/`: `FxSampleScreen.kt`, `Waveform.kt`, `SampleKeys.kt`, `XyPad.kt`; sample strip in `app/play/`; tests.
 
 **Tests:**
-- [ ] `words`: no attack, resonance, threshold or LFO on the page.
-- [ ] `record_trim_play_in_three_taps` from an empty slot.
-- [ ] `xy_pad_moves_phone_effects_or_live_fm1_knobs`; the FM-1 choice is hidden when no knob is `live`.
-- [ ] `xy_presets_are_kept_per_firmware`.
+- [x] `words`: no attack, resonance, threshold or LFO on the page.
+- [x] `record_trim_play_in_three_taps` from an empty slot.
+- [x] `xy_pad_moves_phone_effects_or_live_fm1_knobs`; the FM-1 choice is hidden when no knob is `live`.
+- [x] `xy_presets_are_kept_per_firmware`.
 
 ### C18. Mixdown, joined up for Stage 4
 
 **Files:** `core/audio/Mixdown.kt` (`fun mixdown(tracks: FrozenTracks, fx: Map<String, Float>, bpm: Double, repeats: Int): PcmSource`, faster than real time, with effects; 2 repeats unless he picks 1, 4 or 8); `app/tape/sessions/ExportSheet.kt`; tests. Joins A9, A10.
 
 **Tests:**
-- [ ] `mixdown_matches_what_plays` within 0.1 dB, and playing on is not disturbed.
-- [ ] `tail_is_included`; `cancel_leaves_no_file`.
-- [ ] `samples_and_effects_come_back_with_a_saved_jam`.
+- [x] `mixdown_matches_what_plays` within 0.1 dB, and playing on is not disturbed.
+- [x] `tail_is_included`; `cancel_leaves_no_file`.
+- [x] `samples_and_effects_come_back_with_a_saved_jam`.
 - [ ] **Real check (Emilio):** the Stage 4 list.
 
 ---
