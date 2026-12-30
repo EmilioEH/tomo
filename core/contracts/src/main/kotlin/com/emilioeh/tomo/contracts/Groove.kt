@@ -1,0 +1,83 @@
+package com.emilioeh.tomo.contracts
+
+import kotlinx.serialization.Serializable
+
+/** The four parts, in the order of the four loops: part n uses the loop, the loudness and the mute of `TrackDoc` n. */
+@Serializable enum class GroovePart { DRUMS, BASS, RHYTHM, LEAD }
+
+@Serializable enum class PartPlayer { PHONE, FM1 }
+
+/** How a take is played back. The saved timing never changes, so going back to AS_PLAYED is exact. */
+@Serializable enum class Feel { AS_PLAYED, A_LITTLE_TIGHTER, TIGHT, SWUNG }
+
+/** A place in the jam's key: scale step 0..6, or the note a half step above it. Octave 0 is the one the Play pads start in. */
+@Serializable data class KeyPlace(val step: Int, val octave: Int = 0, val halfUp: Boolean = false)
+
+/** root 0 = C .. 11 = B. Notes are kept as places, so a new key moves them all along. */
+@Serializable data class JamKey(val root: Int = 0, val minor: Boolean = false) {
+    /** The MIDI note at [place]. */
+    fun note(place: KeyPlace): Int = lowest + 12 * place.octave + steps[place.step] + if (place.halfUp) 1 else 0
+
+    /** Every MIDI note has exactly one place in every key. */
+    fun place(note: Int): KeyPlace {
+        val above = note - lowest
+        val inOctave = above.mod(12)
+        val step = steps.indexOfLast { it <= inOctave }
+        return KeyPlace(step, above.floorDiv(12), halfUp = steps[step] != inOctave)
+    }
+
+    // The nearest one to middle C, so that changing the key moves notes by half an octave at most.
+    private val lowest get() = if (root > 6) 48 + root else 60 + root
+    private val steps get() = if (minor) MINOR else MAJOR
+
+    private companion object {
+        val MAJOR = intArrayOf(0, 2, 4, 5, 7, 9, 11)
+        val MINOR = intArrayOf(0, 2, 3, 5, 7, 8, 10)
+    }
+}
+
+/**
+ * One note. [beat] counts quarter notes from the pattern's first beat and is where it was really played,
+ * fraction included; never a step number. It lies in 0 until the pattern's length.
+ *
+ * Drums set [drum]. Bass and Lead set [place]. Rhythm sets [place], the chord's root, and [chord].
+ */
+@Serializable data class GrooveNote(
+    val beat: Double,
+    val beats: Double, // how long it is held
+    val velocity: Int = 100, // 1..127
+    val drum: DrumVoice? = null,
+    val place: KeyPlace? = null,
+    val chord: ChordQuality? = null,
+)
+
+/** What came in between starting and stopping. Undo takes the newest one out. */
+@Serializable data class GrooveTake(
+    val notes: List<GrooveNote>,
+    val feel: Feel = Feel.AS_PLAYED,
+    val tapped: Boolean = false, // tapped in as steps, so already on the beat
+)
+
+/** One part under one letter. It repeats inside the jam's length. */
+@Serializable data class GroovePattern(
+    val bars: Int = 1, // 1, 2 or 4
+    val takes: List<GrooveTake> = emptyList(),
+    val beatsInThrees: List<Int> = emptyList(), // beats he set to three squares himself
+)
+
+/**
+ * A part holds notes or a recording. While `TrackDoc` with the same index has sound, that plays in every letter,
+ * and notes kept here wait for Undo.
+ */
+@Serializable data class PartDoc(
+    val part: GroovePart,
+    val player: PartPlayer = PartPlayer.PHONE,
+    val sound: String? = null, // a sound's name from :core:audio; null is the part's first one
+    val patterns: List<GroovePattern> = emptyList(), // A, B, C, D; a missing letter is empty
+)
+
+@Serializable data class GrooveDoc(
+    val key: JamKey = JamKey(),
+    val letter: Int = 0, // 0 = A .. 3 = D
+    val parts: List<PartDoc> = GroovePart.entries.map { PartDoc(it) },
+)
