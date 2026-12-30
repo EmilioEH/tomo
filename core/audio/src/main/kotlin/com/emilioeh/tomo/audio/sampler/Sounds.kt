@@ -158,6 +158,9 @@ internal class SamplePlayer {
         free?.start(sample, slot, note, velocity.coerceIn(1, 127), starts++, once)
     }
 
+    /** How his sound in [slot] is played. */
+    fun modeOf(slot: Int): SampleMode? = slots.getOrNull(slot)?.mode
+
     fun off(slot: Int, note: Int) {
         for (voice in voices) {
             val sample = voice.sample ?: continue

@@ -7,10 +7,10 @@ import com.emilioeh.tomo.audio.fx.TrackFx
 import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.groove.NotePlayer
 import com.emilioeh.tomo.audio.tape.FrozenTracks
-import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
 import com.emilioeh.tomo.audio.tape.Helper
 import com.emilioeh.tomo.audio.tape.Looper
 import com.emilioeh.tomo.audio.tape.PutTake
+import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.audio.tape.TapeMemory
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.PcmSource
@@ -74,7 +74,7 @@ private class Mixdown(
         val longest = tracks.tracks.filter { !it.muted }.maxOfOrNull { (tracks.loopBars * it.times).coerceIn(1f, 16f).toInt() } ?: tracks.loopBars
         val extraBars = extraTracks.maxOfOrNull { it.bars } ?: 0
         music = maxOf(longest, tracks.loopBars, extraBars) * 4 * framesPerBeatAt(bpm) * repeats.coerceIn(1, 16)
-        val rings = listOf(FxKnob.ECHO, FxKnob.SPACE).any { knob -> (fx[knob.id] ?: 0f) > 0 || (0..HIS_SOUNDS).any { (fx[knob.idOn(it)] ?: 0f) > 0 } }
+        val rings = listOf(FxKnob.ECHO, FxKnob.SPACE).any { knob -> (fx[knob.id] ?: 0f) > 0 || (0 until TRACKS).any { (fx[knob.idOn(it)] ?: 0f) > 0 } }
         frames = music + if (rings) RINGING else SAMPLE_RATE / 10
         begin()
     }
@@ -89,12 +89,11 @@ private class Mixdown(
                 val includeOnPhone = part.onPhone || !useBounce
                 notes.set(GroovePart.entries[index], part.notes)
                 notes.setOnPhone(GroovePart.entries[index], includeOnPhone)
-                notes.use(part.sound)
+                notes.use(GroovePart.entries[index], part.sound)
                 set(index, part.volume, part.muted)
             }
             tracks.samples.forEachIndexed(notes::setSample)
             only = tracks.only
-            soundsVolume = tracks.soundsVolume
             notesThere = notes.hasNotes
             for (track in tracks.tracks) put(PutTake(track.index, track.take, track.volume, track.muted, track.times))
             startAtZero()
@@ -104,7 +103,7 @@ private class Mixdown(
             settle(transport.framesPerBeat)
         }
         trackFx = TrackFx().apply {
-            for (track in 0..HIS_SOUNDS) for (knob in TRACK_KNOBS) set(track, knob, fx[knob.idOn(track)] ?: 0f)
+            for (track in 0 until TRACKS) for (knob in TRACK_KNOBS) set(track, knob, fx[knob.idOn(track)] ?: 0f)
             setEchoTime(fx[FxKnob.ECHO_TIME.id] ?: FxKnob.ECHO_TIME.start)
             settle(transport.framesPerBeat)
         }

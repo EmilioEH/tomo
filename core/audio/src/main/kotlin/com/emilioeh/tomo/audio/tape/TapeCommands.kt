@@ -6,7 +6,7 @@ import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.contracts.PcmSource
 
-const val TRACKS = 4
+const val TRACKS = 8
 const val MOST_BARS = 16
 
 /** What a big loop pad does: record when empty, stop recording while it records, and mute or unmute when it plays. */
@@ -41,14 +41,13 @@ data class Undo(val track: Int) : EngineCommand
 data class ClearTrack(val track: Int) : EngineCommand
 data class SetTrack(val track: Int, val volume: Float, val muted: Boolean) : EngineCommand
 
-/** Only this one is heard: a track from 0 to 3, [HIS_SOUNDS], or [EVERYTHING] again. The mutes stay as they are. */
+/** Only this one is heard: a track, or [EVERYTHING] again. The mutes stay as they are. */
 data class SetOnly(val what: Int) : EngineCommand
 
 const val EVERYTHING = -1
-const val HIS_SOUNDS = 4
 
-/** How loud his own sounds are when he plays them by hand. .8 leaves them as they are, like [SetTrack]. */
-data class SetSoundsLevel(val volume: Float) : EngineCommand
+/** The track of his own sounds. Its loudness and effects are also those of the sounds he plays by hand. */
+const val HIS_SOUNDS = 4
 
 /** How loud all of it is together. .8 leaves it as it is. */
 data class SetWholeLevel(val volume: Float) : EngineCommand
@@ -130,7 +129,6 @@ class FrozenPart internal constructor(
 /** What [Looper] gives for saving. Close it, or its loops cannot take another layer. */
 class FrozenTracks internal constructor(
     val loopBars: Int, val tracks: List<FrozenTrack>, val parts: List<FrozenPart>, internal val samples: List<SampleEdits?> = emptyList(), internal val only: Int = EVERYTHING,
-    internal val soundsVolume: Float = 1f,
     private val letGo: () -> Unit,
 ) : AutoCloseable {
     private var open = true

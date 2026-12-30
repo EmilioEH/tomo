@@ -1,5 +1,8 @@
 package com.emilioeh.tomo.audio.groove
 
+import kotlin.math.sin
+import kotlin.math.PI
+import com.emilioeh.tomo.contracts.SampleMode
 import com.emilioeh.tomo.audio.KotlinDspEngine
 import com.emilioeh.tomo.audio.Script
 import com.emilioeh.tomo.audio.SetTempo
@@ -16,7 +19,6 @@ import com.emilioeh.tomo.audio.tape.Desk
 import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
 import com.emilioeh.tomo.audio.tape.SetOnly
-import com.emilioeh.tomo.audio.tape.SetSoundsLevel
 import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.tape.SetLoopBars
@@ -379,7 +381,7 @@ class NotePlayerTest {
         assertTrue(loudest() < 1e-3f, "not with the bass alone")
         desk.post(SetOnly(HIS_SOUNDS))
         assertTrue(loudest() > .1f, "alone")
-        desk.post(SetSoundsLevel(0f))
+        desk.post(SetTrack(HIS_SOUNDS, 0f, false))
         assertTrue(loudest() < 1e-3f, "and they follow the mixer")
     }
 
@@ -389,5 +391,93 @@ class NotePlayerTest {
         desk.post(SetSample(0, blip(9_000)), SetSample(1, blip(9_000)), notes(GroovePart.DRUMS, *(0 until 16).map { own(it / 4.0, it % 2) }.toTypedArray()), SetTapePlaying(true))
         val out = FloatArray(256)
         assertMakesNoObjects(stretch = 1_500) { desk.engine.renderBlock(out, 128, desk.nanos) }
+    }
+
+    // ---- the Samples track, and tracks he adds
+
+    private fun tap(at: Double, slot: Int, long: Double = .25, place: KeyPlace? = null) = GrooveNote(at, long, sound = slot, place = place)
+    private fun Desk.peakAt(beats: Double, long: Double = .2) = left.peak((beats * beat).toInt() + limiter, ((beats + long) * beat).toInt() + limiter)
+
+    @Test
+    fun his_sounds_have_a_track_of_their_own() {
+        val desk = Desk()
+        desk.post(SetSample(9, blip()), notes(GroovePart.SAMPLES, tap(.5, 9), tap(2.25, 9)), SetTapePlaying(true))
+        desk.run(beat * 8)
+        assertHits(listOf(.5, 2.25, 4.5, 6.25), desk.hits())
+        desk.post(SetTrack(HIS_SOUNDS, .8f, true))
+        val from = desk.frame.toInt() + 4_800
+        desk.run(beat * 4)
+        assertTrue(desk.left.peak(from, desk.frame.toInt()) < 1e-3f, "muted")
+    }
+
+    @Test
+    fun a_sound_that_is_held_ends_with_its_note_and_a_loop_plays_once() {
+        val long = blip(beat / 2)
+        val desk = Desk()
+        desk.post(SetSample(0, long.copy(mode = SampleMode.GATE)), SetSample(1, long.copy(mode = SampleMode.LOOP)), SetSample(2, long))
+        desk.post(notes(GroovePart.SAMPLES, tap(0.0, 0, .25), tap(1.0, 1, .25), tap(2.0, 2, .25)), SetTapePlaying(true))
+        desk.run(beat * 4)
+        assertTrue(desk.peakAt(.05) > .1f && desk.peakAt(.35, .1) < .01f, "held for a quarter beat")
+        assertTrue(desk.peakAt(1.3, .1) > .1f && desk.peakAt(1.7, .2) < .01f, "a loop goes to its end and no further")
+        assertTrue(desk.peakAt(2.3, .1) > .1f, "one that plays on by itself isn't cut")
+    }
+
+    @Test
+    fun a_sound_can_be_a_tune() {
+        // A tone in A, two octaves long to play, so on another key it is another note.
+        val tone = Sound(ShortBuffer.wrap(ShortArray(48_000) { (12_000 * sin(2 * PI * 440 * it / 48_000)).toInt().toShort() }), 1, 48_000)
+        fun crossings(place: KeyPlace?): Int {
+            val desk = Desk()
+            desk.post(SetSample(0, SampleEdits(tone, mode = SampleMode.GATE)), notes(GroovePart.SAMPLES, tap(0.0, 0, 1.0, place)), SetTapePlaying(true))
+            desk.run(beat)
+            return (6_000 until 18_000).count { desk.left[it] < 0 && desk.left[it + 1] >= 0 }
+        }
+        val plain = crossings(null)
+        assertTrue(abs(plain - 110) < 3, "$plain")
+        assertTrue(crossings(KeyPlace(0, 1)) > crossings(KeyPlace(0, 0)) * 1.9)
+    }
+
+    @Test
+    fun a_second_bass_has_its_own_sound_and_loudness() {
+        val desk = Desk()
+        desk.post(SetPartSound(PartSound.WARM_BASS, GroovePart.SIXTH))
+        desk.post(SetPartNotes(GroovePart.SIXTH, PartScore.of(GroovePart.BASS, GroovePattern(1, listOf(GrooveTake(listOf(bass(0.0, 40, 4.0))))), JamKey())), SetTapePlaying(true))
+        desk.run(beat * 4)
+        assertTrue(desk.left.copyOfRange(beat, beat * 3).rmsDb() > -45)
+        assertTrue(!desk.tape.isQuiet(5))
+        desk.post(SetOnly(GroovePart.BASS.ordinal))
+        val from = desk.frame.toInt() + 9_600
+        desk.run(beat * 4)
+        assertTrue(desk.left.copyOfRange(from, desk.frame.toInt()).rmsDb() < -80, "it isn't the first bass")
+        desk.engine.freezeTracks().use { frozen -> assertTrue(frozen.parts[5].notes != null && frozen.parts[5].sound == PartSound.WARM_BASS) }
+    }
+
+    @Test
+    fun an_added_track_can_become_something_else() {
+        val desk = Desk()
+        fun loudest(part: GroovePart, score: PartScore?): Float {
+            desk.post(SetPartNotes(part, score), SetTapePlaying(true))
+            val from = desk.frame.toInt() + desk.limiter
+            desk.run(beat * 4)
+            return desk.left.peak(from + beat, desk.frame.toInt())
+        }
+        fun score(kind: GroovePart, note: GrooveNote) = PartScore.of(kind, GroovePattern(1, listOf(GrooveTake(listOf(note, note.copy(beat = note.beat + 2))))), JamKey())
+        desk.post(SetSample(3, blip()))
+        for ((sound, note) in listOf(PartSound.HIS_OWN to tap(1.0, 3), PartSound.DRUM_KIT to hat(1.0), PartSound.WHISTLE to bass(1.0, 70, 1.0), PartSound.HIS_OWN to tap(1.0, 3))) {
+            desk.post(SetPartSound(sound, GroovePart.EIGHTH))
+            assertTrue(loudest(GroovePart.EIGHTH, score(sound.part, note)) > .02f, "$sound")
+        }
+    }
+
+    @Test
+    fun what_he_plays_by_hand_on_an_added_track_is_heard() {
+        for ((sound, pitch) in listOf(PartSound.HIS_OWN to soundPitch(3), PartSound.HIS_OWN to soundPitch(3, 64), PartSound.DRUM_KIT to 0, PartSound.WHISTLE to 60)) {
+            val desk = Desk()
+            desk.post(SetSample(3, blip()), SetPartSound(sound, GroovePart.SIXTH))
+            desk.run(4_800)
+            desk.post(PlayPart(GroovePart.SIXTH, pitch, null, 100))
+            desk.run(9_600)
+            assertTrue(desk.left.peak(4_800, desk.frame.toInt()) > .02f, "$sound $pitch")
+        }
     }
 }
