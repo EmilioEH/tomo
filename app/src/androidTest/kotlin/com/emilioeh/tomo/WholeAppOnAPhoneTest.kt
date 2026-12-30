@@ -261,7 +261,8 @@ class WholeAppOnAPhoneTest {
         on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
         until("an empty jam") { !tape.playing && !on { model.groove.state.value.hasAnyNotes } }
         free()
-        press("Drums")
+        on { model.groove.choose(GroovePart.DRUMS) }
+        SystemClock.sleep(500)
         press("Record Drums")
         until("it waits for him") { on { model.groove.state.value.waiting } }
         SystemClock.sleep(2_000)

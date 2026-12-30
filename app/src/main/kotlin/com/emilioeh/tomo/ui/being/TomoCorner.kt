@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -121,11 +122,12 @@ fun TomoOnTop(being: Being, spot: Spot, middle: Spot, around: Around, opening: B
                     picture.draw(this, being, size.width / 2, size.height / 2, size.height / ROOM, grain, still = stands != null)
                 },
             )
+            // On its way through the page it would be over his pads, so there it feels nothing.
+            val home by remember { derivedStateOf { hypot(goal.x - at.x, goal.y - at.y) < goal.big / 4 && abs(goal.big - at.big) < goal.big / 2 } }
             val box = with(LocalDensity.current) { (at.big * density * .92f).toDp() }
             Spacer(
                 Modifier.size(box)
-                    .pointerInput(less) {
-                        if (less) return@pointerInput
+                    .then(if (less || opening || !home) Modifier else Modifier.pointerInput(Unit) {
                         awaitPointerEventScope {
                             var from: Offset? = null
                             var moved = 0f
@@ -151,7 +153,7 @@ fun TomoOnTop(being: Being, spot: Spot, middle: Spot, around: Around, opening: B
                                 change.consume()
                             }
                         }
-                    }
+                    })
                     .semantics {
                         role = Role.Image
                         contentDescription = "Tomo"
