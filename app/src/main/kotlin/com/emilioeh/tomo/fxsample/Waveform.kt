@@ -86,10 +86,10 @@ fun Waveform(
                 drawRoundRect(Tomo.Text, Offset(selX1 - 2.dp.toPx(), 6.dp.toPx()), Size(4.dp.toPx(), size.height - 12.dp.toPx()), CornerRadius(2.dp.toPx(), 2.dp.toPx()))
             },
     ) {
-    val handlePx = 48.dp
-    val handleWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) { handlePx.roundToPx() }
-    val startOffset = ((startFrac * (widthPx - handleWidthPx).coerceAtLeast(1))).roundToInt()
-    val endOffset = ((endFrac * (widthPx - handleWidthPx).coerceAtLeast(1))).roundToInt()
+        val handlePx = 48.dp
+        val handleWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) { handlePx.roundToPx() }
+        val startOffset = ((startFrac * (widthPx - handleWidthPx).coerceAtLeast(1))).roundToInt()
+        val endOffset = ((endFrac * (widthPx - handleWidthPx).coerceAtLeast(1))).roundToInt()
 
         Box(
             Modifier
