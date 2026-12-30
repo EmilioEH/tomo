@@ -42,11 +42,17 @@ val COVER = DpSize(475.dp, 751.dp)
 val SIDEWAYS = DpSize(751.dp, 475.dp)
 
 /** All of Tomo's screens with a pretend FM-1 and a silent phone. */
-class OnScreen(private val compose: ComposeContentTestRule, size: DpSize, firmware: FirmwareId? = null) {
+class OnScreen(
+    private val compose: ComposeContentTestRule,
+    size: DpSize,
+    firmware: FirmwareId? = null,
+    val sessions: com.emilioeh.tomo.contracts.SessionStore = com.emilioeh.tomo.fakes.InMemorySessionStore(),
+    val settings: InMemorySettingsStore = InMemorySettingsStore(),
+) {
     val link = FakeFm1Link().apply { start() }
     val phone = FakePhoneSound()
     val audio = MutableStateFlow(HostStatus(running = true))
-    val model = TomoModel(link, phone, InMemorySettingsStore(), audio, {}, CoroutineScope(Dispatchers.Unconfined))
+    val model = TomoModel(link, phone, settings, audio, {}, CoroutineScope(Dispatchers.Unconfined), sessions = sessions, ioDispatcher = Dispatchers.Unconfined)
     var size by mutableStateOf(size)
     var pinned = 0
 

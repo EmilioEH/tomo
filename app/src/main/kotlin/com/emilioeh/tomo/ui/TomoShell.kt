@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,14 +28,21 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.AppPage
 import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.TomoModel
 import com.emilioeh.tomo.TomoUi
+import com.emilioeh.tomo.check.CalibrateSheet
 import com.emilioeh.tomo.contracts.PlaySurface
 import com.emilioeh.tomo.kidlock.KidLockScreen
 import com.emilioeh.tomo.play.DrumsPanel
 import com.emilioeh.tomo.play.PlayPage
 import com.emilioeh.tomo.play.PlayScreen
+import com.emilioeh.tomo.tape.MiniTapeStrip
+import com.emilioeh.tomo.tape.TapeActions
+import com.emilioeh.tomo.tape.TapeScreen
+import com.emilioeh.tomo.tape.sessions.LastJamBanner
+import com.emilioeh.tomo.tape.sessions.SessionSheet
 import com.emilioeh.tomo.ui.parts.LinkLight
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.rememberBeat
@@ -44,11 +52,15 @@ import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
 
-/** The pages that are built. `Tape`, `Sound` and `FM-1` join in their own stages; until then they do not show. */
-enum class Page(val word: String, val glyph: Glyph, val color: Color) { PLAY("Play", Glyph.PICK, Tomo.Coral) }
+/** The pages that are built. `Sound` and `FM-1` join in their own stages; until then they do not show. */
+enum class Page(val id: AppPage, val word: String, val glyph: Glyph, val color: Color) {
+    PLAY(AppPage.PLAY, "Play", Glyph.PICK, Tomo.Coral),
+    TAPE(AppPage.TAPE, "Tape", Glyph.TAPE, Tomo.Gold),
+}
 
 /** What the shell cannot do by itself. */
 class ShellActions(
@@ -62,9 +74,29 @@ class ShellActions(
 fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modifier, bars: PaddingValues = PaddingValues(0.dp)) {
     val ui by model.ui.collectAsState()
     val play by model.play.state.collectAsState()
-    val beat = rememberBeat(ui.metronome || (play.rhythm && !ui.fm1Ready)) { model.phone.clock }
+    val beat = rememberBeat(ui.metronome || ui.tape.playing || (play.rhythm && !ui.fm1Ready)) { model.phone.clock }
     val page = PlayPage(ui, play, model.play, onKey = { model.open(Sheet.KEY) }, onSound = { model.open(Sheet.SOUND) })
     val status = StatusActions(model::openDevice, { model.open(Sheet.TEMPO) }, model::lock)
+    val tape = TapeActions(
+        onTapTrack = model::tapTrack,
+        onSelectTrack = model::selectTrack,
+        onSetPlaying = model::setTapePlaying,
+        onTapeStop = model::setTapeStop,
+        onLoopBars = model::setLoopBars,
+        onSource = model::setRecordSource,
+        onClockMode = model::setClockMode,
+        onSyncBarOne = { model.syncBarOne(System.nanoTime()) },
+        onTrackVolume = model::setTrackVolume,
+        onTrackLength = model::setTrackLength,
+        onOverdub = model::setOverdub,
+        onUndo = model::undoTrack,
+        onClear = model::clearTrack,
+        onWarmth = { model.setFx(com.emilioeh.tomo.audio.fx.FxKnob.WARMTH, it) },
+        onOpenSessions = { model.open(Sheet.SESSIONS) },
+        onConfirmBpm = model::confirmBpmChange,
+        onCancelBpm = model::cancelBpmChange,
+        onDismissNotice = model::dismissSaveNotice,
+    )
 
     BoxWithConstraints(modifier.fillMaxSize().background(Tomo.Night)) {
         val layout = layoutFor(maxWidth.value, maxHeight.value)
@@ -72,44 +104,112 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             KidLockScreen(model.play, play, beat, pairs = if (layout == Layout.UNFOLDED) 3 else 2, strings = if (layout == Layout.UNFOLDED) 9 else 6, actions.onPin, model::unlock, bars)
             return@BoxWithConstraints
         }
-        if (layout == Layout.UNFOLDED) Unfolded(model, ui, beat, page, status, bars) else Cover(model, ui, beat, page, status, layout, bars)
+        if (layout == Layout.UNFOLDED) {
+            Unfolded(model, ui, beat, page, tape, status, bars)
+        } else {
+            Cover(model, ui, beat, page, tape, status, layout, bars)
+        }
 
         val inside = Modifier.padding(bars)
         when (ui.sheet) {
-            Sheet.TEMPO -> TempoSheet(ui, beat, model::setBpm, model::tapTempo, model::setMetronome, model::closeSheet, inside)
-            Sheet.DEVICE -> DeviceSheet(ui, { model.open(Sheet.FIRMWARE) }, { model.closeSheet(); actions.onCheckSetup() }, model::closeSheet, inside)
+            Sheet.TEMPO -> TempoSheet(
+                ui, beat, model::requestBpmChange, model::tapTempo, model::setMetronome, model::closeSheet, inside,
+                onConfirmBpm = model::confirmBpmChange,
+                onCancelBpm = model::cancelBpmChange,
+            )
+            Sheet.DEVICE -> DeviceSheet(
+                ui, { model.open(Sheet.FIRMWARE) }, { model.closeSheet(); actions.onCheckSetup() }, model::closeSheet, inside,
+                onCalibrate = { model.open(Sheet.CALIBRATE) },
+            )
             Sheet.FIRMWARE -> FirmwareSheet(ui.link, model::chooseFirmware, model::closeSheet, inside)
             Sheet.KEY -> KeySheet(play.key, model.play::setKey, model::closeSheet, inside)
             Sheet.SOUND -> SoundSheet(ui.sound, model::setSound, model::closeSheet, inside)
+            Sheet.SESSIONS -> SessionSheet(
+                ui, model::saveSession, model::loadSession, model::deleteSession, { model.open(Sheet.CALIBRATE) }, model::closeSheet, inside,
+            )
+            Sheet.CALIBRATE -> CalibrateSheet(
+                ui, model::recordCalibrationTap, model::saveCalibratedTrim, model::resetCalibratedTrim, model::closeSheet, inside,
+            )
             null -> Unit
         }
     }
 }
 
 @Composable
-private fun Unfolded(model: TomoModel, ui: TomoUi, beat: State<Float>, page: PlayPage, status: StatusActions, bars: PaddingValues) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun Unfolded(
+    model: TomoModel,
+    ui: TomoUi,
+    beat: State<Float>,
+    page: PlayPage,
+    tape: TapeActions,
+    status: StatusActions,
+    bars: PaddingValues,
+) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val drums = ui.surface == PlaySurface.CHORDS_AND_RIBBON && !ui.fm1Ready
-    val beside = drums && maxWidth > maxHeight
-    if (beside) SidePanel(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(maxWidth * .31f))
+    val showPlaySide = ui.page == AppPage.PLAY && maxWidth > maxHeight
+    val showSidePanel = showPlaySide || ui.page == AppPage.TAPE
+    if (showSidePanel) SidePanel(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(maxWidth * .31f))
     Row(Modifier.fillMaxSize().padding(bars)) {
-        Rail(ui, beat, status, Modifier.width(88.dp).fillMaxHeight())
-        Column(Modifier.weight(if (beside) 560f else 1f).fillMaxHeight().padding(start = 6.dp, end = 6.dp, bottom = 14.dp)) {
-            WideStatusBar(ui, beat, status, Modifier.padding(horizontal = 4.dp))
-            Problem(model, ui)
-            PlayScreen(page, Layout.UNFOLDED, Modifier.weight(1f))
-            if (drums && !beside) DrumsPanel(page, 4, Modifier.height(210.dp).padding(top = 14.dp))
+        Rail(ui, beat, status, model::selectPage, Modifier.width(88.dp).fillMaxHeight())
+        if (ui.page == AppPage.TAPE) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 6.dp, end = 6.dp, bottom = 14.dp)) {
+                WideStatusBar(ui, beat, status, Modifier.padding(horizontal = 4.dp))
+                Problem(model, ui)
+                if (ui.lastJamAvailable) LastJam(model)
+                TapeScreen(ui, beat, Layout.UNFOLDED, tape, Modifier.weight(1f))
+            }
+        } else {
+            Column(Modifier.weight(if (showPlaySide) 560f else 1f).fillMaxHeight().padding(start = 6.dp, end = 6.dp, bottom = 14.dp)) {
+                WideStatusBar(ui, beat, status, Modifier.padding(horizontal = 4.dp))
+                Problem(model, ui)
+                if (ui.lastJamAvailable) LastJam(model)
+                PlayScreen(page, Layout.UNFOLDED, Modifier.weight(1f))
+                if (drums && !showPlaySide) DrumsPanel(page, 4, Modifier.height(210.dp).padding(top = 14.dp))
+            }
+            if (showPlaySide) {
+                Column(
+                    Modifier.weight(290f).fillMaxHeight().padding(start = 24.dp, end = 12.dp, top = 16.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    MiniTapeStrip(ui, beat, model::tapTrack, { model.selectPage(AppPage.TAPE) })
+                    if (drums) DrumsPanel(page, 2, Modifier.weight(1f))
+                }
+            }
         }
-        if (beside) DrumsPanel(page, 1, Modifier.weight(290f).fillMaxHeight().padding(start = 36.dp, end = 18.dp, top = 28.dp, bottom = 14.dp))
     }
 }
 
 @Composable
-private fun Cover(model: TomoModel, ui: TomoUi, beat: State<Float>, page: PlayPage, status: StatusActions, layout: Layout, bars: PaddingValues) =
-    Column(Modifier.fillMaxSize().padding(bars).padding(horizontal = 8.dp)) {
-        NarrowStatusBar(ui, beat, status)
-        Problem(model, ui)
-        PlayScreen(page, layout, Modifier.weight(1f).padding(top = 4.dp, bottom = 10.dp))
+private fun Cover(
+    model: TomoModel,
+    ui: TomoUi,
+    beat: State<Float>,
+    page: PlayPage,
+    tape: TapeActions,
+    status: StatusActions,
+    layout: Layout,
+    bars: PaddingValues,
+) = Column(Modifier.fillMaxSize().padding(bars).padding(horizontal = 8.dp)) {
+    NarrowStatusBar(ui, beat, status)
+    Problem(model, ui)
+    if (ui.lastJamAvailable) LastJam(model)
+    Box(Modifier.weight(1f).padding(top = 4.dp, bottom = 6.dp)) {
+        when (ui.page) {
+            AppPage.TAPE -> TapeScreen(ui, beat, layout, tape)
+            else -> PlayScreen(page, layout)
+        }
     }
+    if (Page.entries.size > 1) {
+        CoverNavBar(ui.page, model::selectPage, Modifier.padding(bottom = 4.dp))
+    }
+}
+
+@Composable
+private fun LastJam(model: TomoModel) = LastJamBanner(
+    onOpen = model::restoreLastJam,
+    onDismiss = model::dismissLastJam,
+    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+)
 
 @Composable
 private fun Problem(model: TomoModel, ui: TomoUi) {
@@ -129,11 +229,13 @@ private fun SidePanel(modifier: Modifier) {
 }
 
 @Composable
-private fun Rail(ui: TomoUi, beat: State<Float>, status: StatusActions, modifier: Modifier) =
+private fun Rail(ui: TomoUi, beat: State<Float>, status: StatusActions, onPage: (AppPage) -> Unit, modifier: Modifier) =
     Column(modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Pressable(status.onDevice, spoken = "FM-1 details") { LinkLight(ui.link.closeness(), beat, Modifier.size(84.dp, 76.dp)) }
-        Spacer(Modifier.height(24.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { Page.entries.forEach { RailItem(it, chosen = it == Page.PLAY) } }
+        Spacer(Modifier.height(16.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Page.entries.forEach { RailItem(it, chosen = it.id == ui.page, onClick = { onPage(it.id) }) }
+        }
         Spacer(Modifier.weight(1f))
         Pressable(status.onKidLock, Modifier.width(80.dp).height(76.dp), spoken = "Kid Lock") {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -144,20 +246,54 @@ private fun Rail(ui: TomoUi, beat: State<Float>, status: StatusActions, modifier
     }
 
 @Composable
-private fun RailItem(page: Page, chosen: Boolean) {
+private fun RailItem(page: Page, chosen: Boolean, onClick: () -> Unit) {
     val grain = LocalGrain.current
     val ink = if (chosen) Tomo.Ink else Tomo.QuietText
     val side = if (page.ordinal % 2 == 0) Side.LEFT else Side.RIGHT
-    Pressable({}, Modifier.size(78.dp, 92.dp).semantics { selected = chosen }, spoken = page.word) {
+    Pressable(onClick, Modifier.size(78.dp, 88.dp).semantics { selected = chosen }, spoken = page.word) {
         Spacer(
             Modifier.matchParentSize().drawWithCache {
-                val shape = pebble(side, page.ordinal * 3f + 2, size.width / 2, size.height / 2, 71.dp.toPx(), 88.dp.toPx())
+                val shape = pebble(side, page.ordinal * 3f + 2, size.width / 2, size.height / 2, 71.dp.toPx(), 84.dp.toPx())
                 onDrawBehind { if (chosen) print(shape, page.color, grain) }
             },
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             GlyphIcon(page.glyph, 26.dp, ink, if (chosen) page.color else Tomo.Night)
             Line(page.word, 14.sp, 700, color = ink)
+        }
+    }
+}
+
+@Composable
+private fun CoverNavBar(active: AppPage, onPage: (AppPage) -> Unit, modifier: Modifier = Modifier) {
+    val grain = LocalGrain.current
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Page.entries.forEach { page ->
+            val chosen = page.id == active
+            val ink = if (chosen) Tomo.Ink else Tomo.QuietText
+            Pressable(
+                onClick = { onPage(page.id) },
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp).semantics { selected = chosen },
+                spoken = page.word,
+            ) {
+                Spacer(
+                    Modifier.matchParentSize().drawWithCache {
+                        val pill = lozenge(0f, 0f, size.width, size.height)
+                        onDrawBehind { if (chosen) print(pill, page.color, grain) else print(pill, Tomo.Panel) }
+                    },
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    GlyphIcon(page.glyph, 20.dp, ink, if (chosen) page.color else Tomo.Panel)
+                    Line(page.word, 14.sp, 700, color = ink)
+                }
+            }
         }
     }
 }

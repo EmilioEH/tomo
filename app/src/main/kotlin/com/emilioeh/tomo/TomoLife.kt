@@ -20,6 +20,8 @@ class TomoLife(
     /** Ends a check that is running and waits until it has let go of the sound. */
     private val endCheck: suspend () -> Unit,
     private val meter: PlayMeter = PlayMeter(),
+    private val fm1Capture: com.emilioeh.tomo.data.audio.CaptureSink? = null,
+    private val onAudioStopped: () -> Unit = {},
 ) {
     private val _checking = MutableStateFlow(false)
     val checking: StateFlow<Boolean> = _checking
@@ -78,6 +80,7 @@ class TomoLife(
         keepAwake(true)
         oldGaps = audio.status.value.run { if (running) outputDropouts else 0 }
         on = true
+        if (fm1Capture != null) audio.setCapture(com.emilioeh.tomo.data.audio.CaptureOwner.USB_FM1, fm1Capture)
         audio.start(render)
         link.start()
     }
@@ -88,6 +91,7 @@ class TomoLife(
         model.allQuiet()
         link.stop() // waits until the FM-1 has the last messages
         audio.stop()
+        onAudioStopped()
         keepAwake(false)
     }
 }
