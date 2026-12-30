@@ -3,6 +3,8 @@ package com.emilioeh.tomo.audio
 import com.emilioeh.tomo.audio.fx.Glide
 import com.emilioeh.tomo.audio.fx.Rack
 import com.emilioeh.tomo.audio.fx.SetFx
+import com.emilioeh.tomo.audio.groove.NotePlayer
+import com.emilioeh.tomo.audio.groove.SetPartNotes
 import com.emilioeh.tomo.audio.sampler.SampleOff
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.sampler.SamplePlayer
@@ -68,6 +70,7 @@ class KotlinDspEngine internal constructor(
     private var audible = true
     private val samples = SamplePlayer()
     private val looper = Looper(memory, helper)
+    private val notes = NotePlayer()
     private val rack = Rack()
     private val monitor = Glide(0f, .01)
     private val limiter = Limiter()
@@ -94,7 +97,7 @@ class KotlinDspEngine internal constructor(
         return queue.offer(command)
     }
 
-    override fun freezeTracks(): FrozenTracks = looper.freeze()
+    override fun freezeTracks(): FrozenTracks = looper.freeze(notes.scores())
 
     override fun loadTrack(index: Int, source: PcmSource?, bars: Int, bpm: Double, volume: Float, muted: Boolean, times: Float, hasPhone: Boolean, hasFm1: Boolean): Boolean {
         val take = source?.let { looper.takeFrom(it, bars, bpm, hasPhone, hasFm1) ?: return false }
@@ -131,7 +134,8 @@ class KotlinDspEngine internal constructor(
         var done = 0
         while (done < frames) {
             // A piece ends where the next drum or beat falls, so each one starts on its exact frame.
-            val count = minOf(minOf(PIECE, frames - done), minOf(beatLoop.play(transport, beatDrums), transport.framesToNextBeat(), looper.framesToNextChange))
+            val hits = minOf(beatLoop.play(transport, beatDrums), notes.play(transport, looper))
+            val count = minOf(minOf(PIECE, frames - done), minOf(hits, transport.framesToNextBeat(), looper.framesToNextChange))
             makePiece(count)
             for (i in 0 until count) {
                 output[(done + i) * 2] = left[i]
@@ -188,6 +192,7 @@ class KotlinDspEngine internal constructor(
             left[i] += fm1Left[i] * loud
             right[i] += fm1Right[i] * loud
         }
+        notes.render(looper, left, right, frames)
         looper.render(transport, left, right, frames)
         rack.process(left, right, frames, transport.framesPerBeat)
 
@@ -369,6 +374,10 @@ class KotlinDspEngine internal constructor(
                 is SetTrack -> looper.set(command.track, command.volume, command.muted)
                 is SetLoopBars -> looper.setLoopBars(command.bars)
                 is SetTrackLength -> looper.setLength(command.track, command.times)
+                is SetPartNotes -> {
+                    notes.set(command.part, command.notes)
+                    looper.notesThere = notes.hasNotes
+                }
                 is SetRecordSource -> looper.setSource(command.source)
                 is SetTapeStop -> looper.setTapeStop(command.held, transport)
                 is PutTake -> { looper.put(command); keepRunningIfWanted() }

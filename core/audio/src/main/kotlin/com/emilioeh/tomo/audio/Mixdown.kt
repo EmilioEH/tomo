@@ -2,11 +2,13 @@ package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.Rack
+import com.emilioeh.tomo.audio.groove.NotePlayer
 import com.emilioeh.tomo.audio.tape.FrozenTracks
 import com.emilioeh.tomo.audio.tape.Helper
 import com.emilioeh.tomo.audio.tape.Looper
 import com.emilioeh.tomo.audio.tape.PutTake
 import com.emilioeh.tomo.audio.tape.TapeMemory
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.PcmSource
 import java.nio.ShortBuffer
 import kotlin.math.round
@@ -25,6 +27,7 @@ private class Mixdown(private val tracks: FrozenTracks, private val fx: Map<Stri
 
     private var transport = Transport()
     private var looper = Looper(NONE) { NOBODY }
+    private var notes = NotePlayer()
     private var rack = Rack()
     private var limiter = Limiter()
     private var made = 0 // frames given out so far
@@ -42,8 +45,14 @@ private class Mixdown(private val tracks: FrozenTracks, private val fx: Map<Stri
 
     private fun begin() {
         transport = Transport().apply { setTempo(bpm); start() }
+        notes = NotePlayer()
         looper = Looper(NONE) { NOBODY }.apply {
             setLoopBars(tracks.loopBars)
+            tracks.parts.forEachIndexed { index, part ->
+                notes.set(GroovePart.entries[index], part.notes)
+                set(index, part.volume, part.muted)
+            }
+            notesThere = notes.hasNotes
             for (track in tracks.tracks) put(PutTake(track.index, track.take, track.volume, track.muted, track.times))
             startAtZero()
         }
@@ -54,7 +63,8 @@ private class Mixdown(private val tracks: FrozenTracks, private val fx: Map<Stri
         limiter = Limiter()
         made = 0
         stopped = false
-        make(limiter.delayFrames) // the limiter holds sound back, and here nobody has to wait for it
+        var early = 0 // the limiter holds sound back, and here nobody has to wait for it
+        while (early < limiter.delayFrames) early += make(limiter.delayFrames - early)
     }
 
     override fun read(startFrame: Int, dest: ShortBuffer, frameCount: Int): Int {
@@ -85,9 +95,10 @@ private class Mixdown(private val tracks: FrozenTracks, private val fx: Map<Stri
             looper.stop()
             stopped = true
         }
-        val count = minOf(most, transport.framesToNextBeat())
+        val count = minOf(minOf(most, PIECE), minOf(transport.framesToNextBeat(), notes.play(transport, looper)))
         left.fill(0f)
         right.fill(0f)
+        notes.render(looper, left, right, count)
         looper.render(transport, left, right, count)
         rack.process(left, right, count, transport.framesPerBeat)
         limiter.process(left, right, count)

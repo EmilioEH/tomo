@@ -2,6 +2,8 @@ package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.SetFx
+import com.emilioeh.tomo.audio.groove.PartScore
+import com.emilioeh.tomo.audio.groove.SetPartNotes
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.sampler.SetSample
@@ -15,6 +17,12 @@ import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.contracts.GrooveNote
+import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.GroovePattern
+import com.emilioeh.tomo.contracts.GrooveTake
+import com.emilioeh.tomo.contracts.JamKey
+import com.emilioeh.tomo.contracts.KeyPlace
 import com.emilioeh.tomo.contracts.PlayGesture.Drum
 import com.emilioeh.tomo.contracts.PlayGesture.PlayChord
 import com.emilioeh.tomo.contracts.PlayGesture.Strum
@@ -27,7 +35,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Four loops with a new layer on one, six of his sounds, all effects, the FM-1 coming in, chords, strings, drums and clicks. */
+/** Notes in all four parts, four loops with a new layer on one, six of his sounds, all effects, the FM-1 coming in, chords, strings, drums and clicks. */
 class EverythingOnTest {
     private var nanos = 1_000_000_000_000L
     private val engine = KotlinDspEngine(SoundCharacter.SOFT_ORGAN, NanoClock { nanos }, TapeMemory())
@@ -53,6 +61,10 @@ class EverythingOnTest {
         for (slot in 0..5) engine.post(SampleOn(slot, 57 + slot))
         for (knob in FxKnob.entries) engine.post(SetFx(knob, .7f))
         engine.post(SetMonitor(true)); engine.post(SetMetronome(true)); engine.post(SetTempo(97.0)); engine.post(SetTapePlaying(true))
+        // Recordings are louder than notes, so these are worked on without being heard.
+        val chords = List(16) { GrooveNote(it / 4.0, .5, place = KeyPlace(it % 7), chord = ChordQuality.SEVENTH) }
+        val hits = List(32) { GrooveNote(it / 8.0, .1, drum = DrumVoice.entries[it % 4]) }
+        for (part in GroovePart.entries) engine.post(SetPartNotes(part, PartScore.of(part, GroovePattern(1, listOf(GrooveTake(if (part == GroovePart.DRUMS) hits else chords))), JamKey())))
         step()
         engine.post(SetOverdub(1, true))
     }

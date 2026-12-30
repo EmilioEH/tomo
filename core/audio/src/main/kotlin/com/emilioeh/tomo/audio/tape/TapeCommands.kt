@@ -1,6 +1,7 @@
 package com.emilioeh.tomo.audio.tape
 
 import com.emilioeh.tomo.audio.EngineCommand
+import com.emilioeh.tomo.audio.groove.PartScore
 import com.emilioeh.tomo.contracts.PcmSource
 
 const val TRACKS = 4
@@ -75,8 +76,11 @@ class FrozenTrack internal constructor(
     internal val take: Take,
 )
 
+/** The notes of a part, as they are now. They play where the track with the same index has no recording. */
+class FrozenPart internal constructor(internal val notes: PartScore?, val volume: Float, val muted: Boolean)
+
 /** What [Looper] gives for saving. Close it, or its loops cannot take another layer. */
-class FrozenTracks internal constructor(val loopBars: Int, val tracks: List<FrozenTrack>, private val letGo: () -> Unit) : AutoCloseable {
+class FrozenTracks internal constructor(val loopBars: Int, val tracks: List<FrozenTrack>, val parts: List<FrozenPart>, private val letGo: () -> Unit) : AutoCloseable {
     private var open = true
 
     @Synchronized
