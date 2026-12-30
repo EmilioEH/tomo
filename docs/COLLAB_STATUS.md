@@ -52,7 +52,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 | 4. Shape the sound | C14 to C18 | Same |
 | 5. FM-1 keys and knobs | C19 to C23 | Same; `INFO` still waits for his yes |
 | 6. Finish | C24, C25 | C24 built. C25 needs a real Fold and FM-1 |
-| 7. Groove | [Groove plan](plans/2026-12-30-groove.md), all the rest | **Claimed by Claude Duet on 2026-12-30** on `claude/groove-finish`, which goes on from #50. Please leave #50 as it is |
+| 7. Groove | [Groove plan](plans/2026-12-30-groove.md), all the rest | Done and merged (#51, which replaced #46 and #50). Nothing is open here until Emilio has tried it |
 
 ## Handoff Log
 
@@ -143,3 +143,4 @@ From here, each builder writes only under its own heading, newest last. That kee
   - *Why the check failed:* `GrooveModelTest` was right. A note that was only tapped to hear it went on sounding on the phone after the FM-1 took over the part, because letting go went to the FM-1. Letting go now always reaches the phone too, and changing who plays a part ends such a note first.
   - *The FM-1's parts came too early:* the phone's speaker is heard later than Android says (22 ms on Emilio's Fold), and the FM-1 did not wait for it. `PartMidiSender.advance` now takes that delay.
   - *A shared mix had the FM-1 too late:* the recording of its parts started with the phone's bar 1, not with the FM-1's, which comes in later by both delays. It now starts there, like a recorded loop does.
+- **2026-12-30 (Claude Duet):** **Groove is on `main`** (#51) and out as the test app `stage-7-build-9`. Both checks passed, and all seven runs on the Android 16 emulator, where real taps were kept within 3 ms. #46 and #50 are in it. *Not tried on a real Fold or FM-1:* which FM-1 track plays which part (`ROUT` on `CH1-4`), their loudness, how tightly the FM-1's parts sit with the phone's, playing parts from the FM-1's keys, and the FM-1 in a shared mix. `INFO` SysEx and version 1.0 still wait for Emilio's yes.
