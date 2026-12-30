@@ -1,26 +1,43 @@
 package com.emilioeh.tomo
 
+import com.emilioeh.tomo.audio.EngineCommand
+import com.emilioeh.tomo.audio.EngineSnapshot
+import com.emilioeh.tomo.audio.SetMetronome
+import com.emilioeh.tomo.audio.SetPreviewAudible
+import com.emilioeh.tomo.audio.SetRunning
+import com.emilioeh.tomo.audio.SetSound
+import com.emilioeh.tomo.audio.SetTempo
 import com.emilioeh.tomo.audio.SoundCharacter
+import com.emilioeh.tomo.audio.tape.FrozenTracks
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.Fm1Link
 import com.emilioeh.tomo.contracts.LinkState
+import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.PlayTarget
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 
-/** The phone's own sound, as the screens see it. */
+/** Everything the phone sounds and records, as the screens see it. */
 interface PhoneSound : PlayTarget {
-    /** The newest beat clock. Any thread. */
-    val clock: BeatClock
-    fun setTempo(bpm: Int)
-    fun setRunning(running: Boolean)
-    fun setMetronome(on: Boolean)
+    /** How it is right now. Any thread. */
+    val now: EngineSnapshot
+    val clock: BeatClock get() = now.clock
 
-    fun setSound(sound: SoundCharacter)
+    /** Any thread, never waits. */
+    fun post(command: EngineCommand): Boolean
+
+    /** Both take a while, so not on the main thread. */
+    fun freezeTracks(): FrozenTracks
+    fun loadTrack(index: Int, source: PcmSource?, bars: Int, bpm: Double, volume: Float, muted: Boolean, times: Float, hasPhone: Boolean, hasFm1: Boolean): Boolean
+
+    fun setTempo(bpm: Int) { post(SetTempo(bpm.toDouble())) }
+    fun setRunning(running: Boolean) { post(SetRunning(running)) }
+    fun setMetronome(on: Boolean) { post(SetMetronome(on)) }
+    fun setSound(sound: SoundCharacter) { post(SetSound(sound)) }
 
     /** False fades out whatever the phone's synth still plays. The metronome is not part of it. */
-    fun setAudible(audible: Boolean)
+    fun setAudible(audible: Boolean) { post(SetPreviewAudible(audible)) }
 }
 
 /** Sends every touch to the FM-1 once it is ready, and to the phone's own sound in every other state. */

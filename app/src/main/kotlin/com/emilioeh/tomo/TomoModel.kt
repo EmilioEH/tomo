@@ -1,20 +1,45 @@
 package com.emilioeh.tomo
 
+import com.emilioeh.tomo.audio.Follow
+import com.emilioeh.tomo.audio.SetDelays
+import com.emilioeh.tomo.audio.SetMonitor
 import com.emilioeh.tomo.audio.SoundCharacter
+import com.emilioeh.tomo.audio.SyncBarOne
+import com.emilioeh.tomo.audio.check.tapAlong
+import com.emilioeh.tomo.audio.sampler.KeyRouter
+import com.emilioeh.tomo.audio.tape.RecordSource
+import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.ChipSource
 import com.emilioeh.tomo.contracts.FirmwareId
+import com.emilioeh.tomo.contracts.FirmwareProfile
+import com.emilioeh.tomo.contracts.Fm1KeyListener
 import com.emilioeh.tomo.contracts.Fm1Link
+import com.emilioeh.tomo.contracts.Fm1Readout
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.OutputRoute
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.PlaySurface
 import com.emilioeh.tomo.contracts.PlayTarget
+import com.emilioeh.tomo.contracts.SessionStore
 import com.emilioeh.tomo.contracts.SettingsStore
 import com.emilioeh.tomo.contracts.TomoSettings
+import com.emilioeh.tomo.contracts.WavExporter
+import com.emilioeh.tomo.data.audio.AudioHost
+import com.emilioeh.tomo.data.audio.CaptureOwner
+import com.emilioeh.tomo.data.audio.CaptureStatus
 import com.emilioeh.tomo.data.audio.HostStatus
+import com.emilioeh.tomo.data.audio.SoundCatcher
+import com.emilioeh.tomo.fxsample.SoundModel
 import com.emilioeh.tomo.play.PlayModel
+import com.emilioeh.tomo.tape.Heard
+import com.emilioeh.tomo.tape.JamKeeper
+import com.emilioeh.tomo.tape.TapeModel
+import com.emilioeh.tomo.ui.Page
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,32 +50,61 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY, SOUND }
+enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY, SOUND, OUTPUT, LINE_UP, JAMS, SHARE, LOOP, EFFECTS, XY }
+
+/** How far lining up recordings has come. */
+data class LineUp(val taps: Int = 0, val trimMs: Int? = null, val failed: Boolean = false) {
+    companion object { const val TAPS = 8 }
+}
 
 data class TomoUi(
+    val page: Page = Page.PLAY,
     val link: LinkState = LinkState.Unplugged,
     val bpm: Int = 96,
     val metronome: Boolean = false,
+    /** Something keeps a beat: the click, the drums or the loops. */
+    val beatRuns: Boolean = false,
     /** What the phone sounds like when it plays by itself. */
     val sound: SoundCharacter = SoundCharacter.SOFT_PIANO,
     val kidLock: Boolean = false,
     val sheet: Sheet? = null,
     val route: OutputRoute? = null,
+    /** Where he wants the sound, and what is there. */
+    val output: OutputRoute = OutputRoute.SPEAKER,
+    val outputs: Set<OutputRoute> = setOf(OutputRoute.SPEAKER),
+    /** The FM-1's sound also comes out of the phone. */
+    val monitor: Boolean = false,
+    /** The FM-1 leads and Tomo follows its beat. */
+    val follow: Boolean = false,
+    /** Its beat is coming in. */
+    val fm1Beat: BeatClock? = null,
+    /** The FM-1's keys play his own sounds. */
+    val keysPlaySounds: Boolean = false,
+    val capture: CaptureStatus = CaptureStatus(),
+    /** A new tempo that waits for his yes, because it changes how his loops sound. */
+    val askedBpm: Int? = null,
+    val lineUp: LineUp? = null,
+    /** For each output, what he lined up. */
+    val trims: Map<OutputRoute, Int> = emptyMap(),
+    /** Something he should know, once. */
+    val message: String? = null,
+    private val clockTipSeen: Boolean = false,
     private val phoneProblem: String? = null,
     private val phoneNeedsATap: Boolean = false,
     private val chipInSettings: String = TomoSettings().flashChip,
 ) {
+    val profile: FirmwareProfile? get() = (link as? LinkState.Ready)?.profile
     val fm1Ready: Boolean get() = link is LinkState.Ready
 
-    /** With an FM-1 the phone only clicks, so he can play along with music from another app. */
-    private val phoneMatters get() = !fm1Ready || metronome
+    /** With an FM-1 the phone may have nothing to play, so he can play along with music from another app. */
+    private val phoneMatters get() = !fm1Ready || metronome || beatRuns || monitor
 
     /** Why he hears nothing, in plain words. */
     val soundProblem: String? get() = phoneProblem.takeIf { phoneMatters }
     val soundNeedsATap: Boolean get() = phoneNeedsATap && phoneMatters
 
     /** With no FM-1, the phone has chords and strings. */
-    val surface: PlaySurface get() = (link as? LinkState.Ready)?.profile?.playSurface ?: PlaySurface.CHORDS_AND_RIBBON
+    val surface: PlaySurface get() = profile?.playSurface ?: PlaySurface.CHORDS_AND_RIBBON
 
     /** Only ever says where the name comes from. No firmware reports the chip reliably, so it never warns. */
     val badge: String
@@ -58,6 +112,18 @@ data class TomoUi(
             is LinkState.Ready -> if (link.chipSource == ChipSource.REPORTED) "${link.chip} (said by the FM-1)" else "${link.chip} (set by you)"
             else -> "$chipInSettings (set by you)"
         }
+
+    val chip: String get() = (link as? LinkState.Ready)?.chip ?: chipInSettings
+
+    /** The phone cannot send its own sound back into the FM-1 and hear the FM-1 at the same time. */
+    val mayMonitor: Boolean get() = fm1Ready && output != OutputRoute.FM1_RETURN && output != OutputRoute.BLUETOOTH
+    val mayPlayThroughFm1: Boolean get() = profile?.canPlayPhoneAudio == true && OutputRoute.FM1_RETURN in outputs
+
+    /** Only Melodee keeps its own beat unless he tells it to follow. */
+    val clockTip: String? get() = profile?.takeIf { it.id == FirmwareId.MELODEE && !follow && !clockTipSeen }?.tips?.get("CLK")
+
+    /** Why the FM-1's own sound cannot be recorded, if it cannot. */
+    val deafTo: String? get() = capture.missing.takeIf { fm1Ready && capture.owner == CaptureOwner.USB_FM1 }
 }
 
 /** Everything the screens show and do. It lives as long as the app, so folding never disturbs it. Main thread only. */
@@ -65,23 +131,45 @@ class TomoModel(
     private val link: Fm1Link,
     val phone: PhoneSound,
     private val settings: SettingsStore,
-    audio: StateFlow<HostStatus>,
+    private val audio: AudioHost,
     private val restartSound: () -> Unit,
     private val scope: CoroutineScope,
+    sessions: SessionStore,
+    exporter: WavExporter? = null,
+    private val nanos: () -> Long = System::nanoTime,
+    work: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val _ui = MutableStateFlow(TomoUi())
     val ui: StateFlow<TomoUi> = _ui
+    val readout: StateFlow<Fm1Readout> = link.readout
 
     private val router = PlayRouter(link, phone) { onSwitch(it) }
+
+    val tape = TapeModel(phone)
 
     /** Touching a pad is also the tap that brings back sound a call took away. */
     val play = PlayModel(object : PlayTarget {
         override fun perform(gesture: PlayGesture): Boolean {
             if (_ui.value.soundNeedsATap && gesture.starts) restartSound()
-            return router.perform(gesture)
+            return router.perform(gesture).also { if (it) tape.played(gesture) }
         }
     })
 
+    val sound: SoundModel = SoundModel(
+        phone, SoundCatcher(audio), settings, scope,
+        turnFm1Knob = { id, position -> link.perform(PlayGesture.Knob(id, position)) },
+        hush = ::hush,
+        unhush = ::unhush,
+        onPlayed = {
+            if (_ui.value.soundNeedsATap) restartSound()
+            tape.mark(Heard.SOUNDS)
+        },
+        onKeep = { jams.keepSoon() },
+    )
+
+    val jams: JamKeeper = JamKeeper(phone, tape, sound, sessions, exporter, scope, bpm = { _ui.value.bpm }, useBpm = ::openedWithBpm, work = work)
+
+    private val keys = KeyRouter(phone::post)
     private val taps = TapTempo()
     private var soundKnown = false
     private var taste: Job? = null
@@ -91,36 +179,122 @@ class TomoModel(
         fun follow(work: suspend () -> Unit) = scope.launch(start = CoroutineStart.UNDISPATCHED) { work() }
         follow {
             settings.settings.collect { saved ->
-                _ui.update { it.copy(chipInSettings = saved.flashChip) }
+                _ui.update { it.copy(chipInSettings = saved.flashChip, trims = saved.delayTrimMs) }
+                sound.useXySets(saved.xyPresets)
+                useDelays()
                 if (!soundKnown) useSound(SoundCharacter.named(saved.previewSound))
             }
         }
-        follow {
-            audio.collect { now ->
-                _ui.update { it.copy(route = now.route, phoneProblem = now.stoppedReason ?: now.mutedReason, phoneNeedsATap = now.stoppedReason != null) }
-            }
-        }
+        follow { audio.status.collect(::onAudio) }
         follow { link.state.collect(::onLink) }
         follow { router.follow() }
         follow { play.state.map { it.rhythm }.distinctUntilChanged().collect { runBeatIfNeeded() } }
+        follow { sound.state.map { it.chosen }.distinctUntilChanged().collect { keys.slot = it } }
     }
 
-    private fun onLink(state: LinkState) = _ui.update {
-        it.copy(
-            link = state,
-            sheet = when {
-                state is LinkState.AskWhichFirmware && it.link !is LinkState.AskWhichFirmware && !it.kidLock -> Sheet.FIRMWARE
-                state !is LinkState.AskWhichFirmware && it.sheet == Sheet.FIRMWARE -> null
-                state is LinkState.Ready && it.sheet == Sheet.SOUND -> null // the FM-1 has its own sounds
-                else -> it.sheet
-            },
-        )
+    private fun onLink(state: LinkState) {
+        val before = _ui.value
+        _ui.update {
+            it.copy(
+                link = state,
+                sheet = when {
+                    state is LinkState.AskWhichFirmware && it.link !is LinkState.AskWhichFirmware && !it.kidLock -> Sheet.FIRMWARE
+                    state !is LinkState.AskWhichFirmware && it.sheet == Sheet.FIRMWARE -> null
+                    state is LinkState.Ready && it.sheet == Sheet.SOUND -> null // the FM-1 has its own sounds
+                    else -> it.sheet
+                },
+            )
+        }
+        val profile = (state as? LinkState.Ready)?.profile
+        if (profile?.id == before.profile?.id) return
+        sound.useFirmware(profile)
+        useDelays()
+        if (profile == null) {
+            setMonitor(false)
+            if (before.follow) setFollow(false)
+            letKeysPlaySounds(false)
+        }
     }
 
     private fun onSwitch(ready: LinkState.Ready?) {
         play.forget()
         play.stringsAreNotes = ready != null && ready.profile.playSurface != PlaySurface.CHORDS_AND_RIBBON
     }
+
+    private fun onAudio(now: HostStatus) {
+        val movedTo = now.wanted != _ui.value.output
+        _ui.update {
+            it.copy(
+                route = now.route, output = now.wanted, outputs = now.outputs, capture = now.capture,
+                phoneProblem = now.stoppedReason ?: now.mutedReason, phoneNeedsATap = now.stoppedReason != null,
+            )
+        }
+        if (movedTo) useDelays()
+        val lost = now.lostOutput ?: return
+        // Never blast out of the speaker what was meant for his ears or for the FM-1.
+        tape.pause()
+        setMetronome(false)
+        play.letGo()
+        setMonitor(false)
+        audio.useOutput(OutputRoute.SPEAKER)
+        tell("${lost.inWords().replaceFirstChar(Char::uppercase)} is gone, so Tomo stopped the loops. The phone's speaker is on again.")
+    }
+
+    // ---- many times a second
+
+    private var seenChanges = phone.now.tape.changes
+    private var leadsFm1 = false
+    private var toldFm1At = 0L
+
+    /** Looks at how the sound is now. Nothing waits for it, so it may come late. */
+    fun look() {
+        val now = phone.now
+        tape.look(now.tape)
+        sound.look()
+        if (now.clock.running != _ui.value.beatRuns) _ui.update { it.copy(beatRuns = now.clock.running) }
+        if (now.tape.changes != seenChanges) {
+            seenChanges = now.tape.changes
+            jams.keepSoon()
+        }
+        if (_ui.value.follow) followFm1() else leadFm1(now.clock.takeIf { now.tape.playing && _ui.value.fm1Ready }, now.tape.zeroBeat)
+    }
+
+    /** The FM-1 starts, stops and keeps time with the loops. */
+    private fun leadFm1(clock: BeatClock?, zeroBeat: Double) {
+        if (clock == null) {
+            if (leadsFm1) link.driveClock(null)
+            leadsFm1 = false
+            return
+        }
+        val at = nanos()
+        if (leadsFm1 && at - toldFm1At < TELL_FM1_NANOS) return
+        leadsFm1 = true
+        toldFm1At = at
+        link.driveClock(clock.copy(barOneNanos = clock.barOneNanos + (zeroBeat * 60e9 / clock.bpm).toLong()))
+    }
+
+    private fun followFm1() {
+        val clock = link.externalClock.value
+        val before = _ui.value.fm1Beat
+        if (clock != null) {
+            phone.post(Follow(clock))
+        } else if (before != null) {
+            phone.post(Follow(before.copy(running = false))) // the loops stop, and a recording is kept
+        }
+        if (clock != before) {
+            _ui.update { it.copy(fm1Beat = clock, bpm = clock?.bpm?.roundToInt()?.coerceIn(SLOWEST_BPM, FASTEST_BPM) ?: it.bpm) }
+        }
+    }
+
+    // ---- pages
+
+    fun openPage(page: Page) {
+        if (_ui.value.kidLock) return
+        sound.letGo()
+        _ui.update { it.copy(page = page, sheet = null) }
+    }
+
+    fun tell(words: String?) = _ui.update { it.copy(message = words) }
 
     // ---- the FM-1
 
@@ -132,17 +306,156 @@ class TomoModel(
         closeSheet()
     }
 
+    /** Chooses who keeps the beat. */
+    fun setFollow(on: Boolean) {
+        if (on == _ui.value.follow || (on && !_ui.value.fm1Ready)) return
+        if (on) {
+            link.driveClock(null)
+            leadsFm1 = false
+            _ui.update { it.copy(follow = true, fm1Beat = null, askedBpm = null) }
+        } else {
+            phone.setTempo(_ui.value.bpm) // goes on at the tempo it had
+            phone.post(Follow(null))
+            _ui.update { it.copy(follow = false, fm1Beat = null) }
+        }
+    }
+
+    /** For an FM-1 that ticks but never says where a bar begins: it begins now. */
+    fun syncBarOne() { phone.post(SyncBarOne(nanos())) }
+
+    fun hideClockTip() = _ui.update { it.copy(clockTipSeen = true) }
+
+    private var sourceBefore: RecordSource? = null
+
+    /** The FM-1's keys play the sound he picked, and only that is recorded. */
+    fun letKeysPlaySounds(on: Boolean) {
+        val ui = _ui.value
+        if (on == ui.keysPlaySounds || (on && !ui.fm1Ready)) return
+        _ui.update { it.copy(keysPlaySounds = on) }
+        if (on) {
+            sourceBefore = phone.now.tape.source
+            tape.recordFrom(RecordSource.SAMPLER_ONLY)
+            setMonitor(false)
+            link.keyListener = object : Fm1KeyListener by keys {
+                override fun onNote(channel: Int, note: Int, velocity: Int, nanos: Long) {
+                    keys.onNote(channel, note, velocity, nanos)
+                    if (velocity > 0) scope.launch { tape.mark(Heard.SOUNDS) }
+                }
+            }
+        } else {
+            link.keyListener = null
+            keys.onReleaseAll()
+            sourceBefore?.let(tape::recordFrom)
+            sourceBefore = null
+        }
+    }
+
+    // ---- where the sound goes
+
+    private var bluetoothTold = false
+
+    fun useOutput(route: OutputRoute) {
+        if (route == OutputRoute.FM1_RETURN && !_ui.value.mayPlayThroughFm1) return
+        if (route == OutputRoute.FM1_RETURN || route == OutputRoute.BLUETOOTH) setMonitor(false)
+        audio.useOutput(route)
+        if (route == OutputRoute.BLUETOOTH && !bluetoothTold) {
+            bluetoothTold = true
+            tell("Bluetooth plays a little late. That's fine for listening. If your loops land off the beat, line them up under Sound comes out of.")
+        }
+    }
+
+    fun setMonitor(on: Boolean) {
+        if (on && !_ui.value.mayMonitor) return
+        _ui.update { it.copy(monitor = on) }
+        phone.post(SetMonitor(on))
+    }
+
+    private fun useDelays() {
+        val ui = _ui.value
+        phone.post(SetDelays(ui.trims[ui.output] ?: startTrim(ui.output), if (ui.profile?.id == FirmwareId.MELODEE) MELODEE_HIDDEN_MS else 0.0))
+    }
+
+    // ---- lining up recordings
+
+    private val alongTaps = mutableListOf<Long>()
+    private var clickBefore = false
+
+    fun startLineUp() {
+        tape.pause()
+        clickBefore = _ui.value.metronome
+        alongTaps.clear()
+        _ui.update { it.copy(lineUp = LineUp()) }
+        setMetronome(true)
+    }
+
+    /** He plays along with the click. [at] is when his finger came down. */
+    fun tapAlongNow(at: Long) {
+        val now = _ui.value.lineUp ?: return
+        if (now.trimMs != null || now.failed) return
+        alongTaps += at
+        if (alongTaps.size < LineUp.TAPS + WARM_UP_TAPS) {
+            _ui.update { it.copy(lineUp = LineUp(taps = (alongTaps.size - WARM_UP_TAPS).coerceAtLeast(0))) }
+            return
+        }
+        val clock = phone.clock
+        val trim = tapAlong(alongTaps.drop(WARM_UP_TAPS), clock.barOneNanos, clock.bpm).trimMs
+        setMetronome(clickBefore)
+        _ui.update { it.copy(lineUp = LineUp(LineUp.TAPS, trim, failed = trim == null)) }
+        if (trim != null) setTrim(trim)
+    }
+
+    fun setTrim(ms: Int?) {
+        val route = _ui.value.output
+        scope.launch { settings.update { it.copy(delayTrimMs = if (ms == null) it.delayTrimMs - route else it.delayTrimMs + (route to ms)) } }
+    }
+
+    fun endLineUp() {
+        val now = _ui.value.lineUp ?: return
+        if (now.trimMs == null && !now.failed) setMetronome(clickBefore)
+        _ui.update { it.copy(lineUp = null) }
+    }
+
     // ---- sheets
 
     fun open(sheet: Sheet) = _ui.update { if (it.kidLock) it else it.copy(sheet = sheet) }
-    fun closeSheet() = _ui.update { it.copy(sheet = null) }
+
+    fun closeSheet() {
+        endLineUp()
+        _ui.update { it.copy(sheet = null, askedBpm = null) }
+        jams.quietMessage()
+    }
 
     // ---- tempo
 
+    /** Once for each jam: a new tempo changes how recorded loops sound, so he hears about it first. */
+    private var tempoTold = false
+
     fun setBpm(bpm: Int) {
         val inside = bpm.coerceIn(SLOWEST_BPM, FASTEST_BPM)
-        _ui.update { it.copy(bpm = inside) }
-        phone.setTempo(inside)
+        if (_ui.value.follow) return
+        if (phone.now.tape.hasLoops && !tempoTold && inside != _ui.value.bpm) {
+            _ui.update { it.copy(askedBpm = inside, sheet = Sheet.TEMPO) }
+            return
+        }
+        useBpm(inside)
+    }
+
+    fun answerNewBpm(yes: Boolean) {
+        val asked = _ui.value.askedBpm ?: return
+        _ui.update { it.copy(askedBpm = null) }
+        if (!yes) return
+        tempoTold = true
+        useBpm(asked)
+    }
+
+    private fun useBpm(bpm: Int) {
+        _ui.update { it.copy(bpm = bpm) }
+        phone.setTempo(bpm)
+    }
+
+    private fun openedWithBpm(bpm: Int) {
+        tempoTold = false
+        useBpm(bpm.coerceIn(SLOWEST_BPM, FASTEST_BPM))
     }
 
     fun tapTempo(nanos: Long) {
@@ -163,11 +476,32 @@ class TomoModel(
     fun startSoundAgain() = restartSound()
 
     /** True while something is meant to go on although nobody touches Tomo. */
-    val keepsPlaying: Boolean get() = _ui.value.metronome || play.state.value.rhythm
+    val keepsPlaying: Boolean get() = _ui.value.metronome || play.state.value.rhythm || phone.now.tape.playing || sound.state.value.catching != null
 
+    /** Tomo is going away. */
     fun allQuiet() {
+        sound.keep()
+        sound.letGo()
+        tape.pause()
         setMetronome(false)
         play.letGo()
+        setMonitor(false)
+        if (leadsFm1) link.driveClock(null)
+        leadsFm1 = false
+    }
+
+    private var hushedClick = false
+
+    private fun hush() {
+        hushedClick = _ui.value.metronome
+        play.letGo()
+        tape.pause()
+        if (hushedClick) setMetronome(false)
+    }
+
+    private fun unhush() {
+        if (hushedClick) setMetronome(true)
+        hushedClick = false
     }
 
     // ---- the phone's own sound
@@ -193,6 +527,7 @@ class TomoModel(
     // ---- Kid Lock
 
     fun lock() {
+        sound.letGo()
         play.setHold(false)
         play.setMinor(false)
         play.setSeventh(false)
@@ -213,7 +548,22 @@ class TomoModel(
             else -> false
         }
 
-    private companion object {
-        const val TASTE_MS = 900L
+    companion object {
+        /** What Emilio's Fold measured for its speaker (docs/hardware/fold8-results.md). */
+        fun startTrim(route: OutputRoute) = if (route == OutputRoute.SPEAKER) 22 else 0
+
+        /** Melodee's sound is this much older than Android says, from the same measurements. */
+        private const val MELODEE_HIDDEN_MS = 11.6
+        private const val TASTE_MS = 900L
+        private const val TELL_FM1_NANOS = 300_000_000L
+        private const val WARM_UP_TAPS = 2
     }
+}
+
+/** For the middle of a sentence. */
+fun OutputRoute.inWords(): String = when (this) {
+    OutputRoute.SPEAKER -> "the phone's speaker"
+    OutputRoute.FM1_RETURN -> "the FM-1"
+    OutputRoute.BLUETOOTH -> "Bluetooth"
+    OutputRoute.OTHER -> "what you plugged in"
 }

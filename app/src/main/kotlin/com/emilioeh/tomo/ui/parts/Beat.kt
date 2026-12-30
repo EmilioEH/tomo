@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
@@ -37,15 +39,30 @@ fun beatAt(clock: BeatClock, nanos: Long): Float {
     return (beats - floor(beats / 4) * 4).toFloat()
 }
 
+/** Where the music is right now, for whatever moves with it. */
+@Stable
+class SongTime {
+    /** As in [beatAt]. */
+    val beat = mutableFloatStateOf(-1f)
+
+    /** Beats since bar 1. Below zero while counting in. */
+    val beats = mutableDoubleStateOf(0.0)
+
+    fun follow(clock: BeatClock, nanos: Long) {
+        beat.floatValue = beatAt(clock, nanos)
+        if (clock.running) beats.doubleValue = (nanos - clock.barOneNanos) / 1e9 * clock.bpm / 60
+    }
+}
+
 /** Follows the sound's own clock, never a timer of its own. Costs nothing while [running] is false. */
 @Composable
-fun rememberBeat(running: Boolean, clock: () -> BeatClock): State<Float> {
-    val beat = remember { mutableFloatStateOf(-1f) }
+fun rememberSongTime(running: Boolean, clock: () -> BeatClock): SongTime {
+    val time = remember { SongTime() }
     LaunchedEffect(running) {
-        if (running) while (true) withFrameNanos { beat.floatValue = beatAt(clock(), System.nanoTime()) }
-        beat.floatValue = -1f
+        if (running) while (true) withFrameNanos { time.follow(clock(), System.nanoTime()) }
+        time.beat.floatValue = -1f
     }
-    return beat
+    return time
 }
 
 /** A short squeeze right on the beat that is gone before the next one. */

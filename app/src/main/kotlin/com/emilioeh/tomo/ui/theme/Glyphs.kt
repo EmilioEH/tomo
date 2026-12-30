@@ -16,7 +16,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 
 /** Small symbols, drawn from the icon's own shapes (docs/design/source/parts.js). */
-enum class Glyph { PICK, PLAY, STOP, LOCK, SOUND, NOTE, BACK, PLUS, MINUS, CLOSE, CHECK }
+enum class Glyph {
+    PICK, PLAY, PAUSE, STOP, LOCK, SOUND, MUTE, NOTE, BACK, PLUS, MINUS, CLOSE, CHECK, MORE,
+    TAPE, FX, FM, MIC, FILE, PADS, KEYS, UNDO, LAYER, SAVE, SHARE, MIX, PEN,
+}
 
 /** [cut] is the color behind it, for the holes. */
 fun DrawScope.glyph(which: Glyph, x: Float, y: Float, tall: Float, color: Color, cut: Color) {
@@ -54,6 +57,35 @@ fun DrawScope.glyph(which: Glyph, x: Float, y: Float, tall: Float, color: Color,
             drawPath(horn, color, style = Stroke(1.6f * u, join = StrokeJoin.Round))
             for (r in floatArrayOf(5.5f, 10f)) arc(1f, 0f, r, -45.8f, 91.6f, 2.3f)
         }
+        Glyph.MUTE -> {
+            val horn = Path().apply {
+                moveTo(x - 11 * u, y - 4 * u); lineTo(x - 6 * u, y - 4 * u); lineTo(x, y - 9 * u); lineTo(x, y + 9 * u)
+                lineTo(x - 6 * u, y + 4 * u); lineTo(x - 11 * u, y + 4 * u); close()
+            }
+            drawPath(horn, color)
+            drawPath(horn, color, style = Stroke(1.6f * u, join = StrokeJoin.Round))
+            line(2.4f, 5f, -4f, 12f, 4f); line(2.4f, 12f, -4f, 5f, 4f)
+        }
+        Glyph.PAUSE -> { block(-8f, -9f, 6f, 18f, 2.6f); block(2f, -9f, 6f, 18f, 2.6f) }
+        Glyph.MORE -> { dot(-7f, 0f, 2.5f); dot(0f, 0f, 2.5f); dot(7f, 0f, 2.5f) }
+        Glyph.TAPE -> { dot(-6f, -1f, 6.2f); dot(6f, -1f, 6.2f); block(-6f, 3f, 12f, 2.4f, 0f); dot(-6f, -1f, 2.2f, cut); dot(6f, -1f, 2.2f, cut) }
+        Glyph.FX -> floatArrayOf(5f, 11f, 18f, 9f, 14f).forEachIndexed { i, h -> block(-11 + i * 4.9f, -h / 2, 3.1f, h, 1.55f) }
+        Glyph.FM -> {
+            block(-12f, -8f, 24f, 16f, 4.5f)
+            bar(cut, x - 3.4f * u, y - 5.6f * u, 6.8f * u, 5.4f * u, 1.6f * u)
+            dot(-8f, -3f, 1.9f, cut); dot(8f, -3f, 1.9f, cut)
+            for (i in 0 until 6) bar(cut, x + (-9.4f + i * 3.35f) * u, y + 1.8f * u, 2 * u, 4 * u, u)
+        }
+        Glyph.MIC -> { block(-4.2f, -12f, 8.4f, 15f, 4.2f); arc(0f, -1f, 7.6f, 0f, 180f, 2.4f); line(2.4f, 0f, 7f, 0f, 11f) }
+        Glyph.FILE -> { block(-8f, -11f, 16f, 22f, 4f); bar(cut, x - 4.6f * u, y - 4.1f * u, 9.2f * u, 2.2f * u, 1.1f * u); bar(cut, x - 4.6f * u, y + .9f * u, 9.2f * u, 2.2f * u, 1.1f * u) }
+        Glyph.PADS -> for (a in floatArrayOf(-5.5f, 5.5f)) for (b in floatArrayOf(-5.5f, 5.5f)) block(a - 4.4f, b - 4.4f, 8.8f, 8.8f, 3.6f)
+        Glyph.KEYS -> { block(-11f, -8f, 22f, 16f, 3.6f); for (i in 0 until 3) bar(cut, x + (-7.4f + i * 5.6f) * u, y - 8 * u, 3.4f * u, 9 * u, 1.4f * u) }
+        Glyph.UNDO -> { arc(1f, 1f, 7.6f, -143f, 269f, 2.8f); drawPath(pick(x - 6.6f * u, y - 4.8f * u, 4.6f * u, -125f), color) }
+        Glyph.LAYER -> { dot(-4f, 3f, 7.4f); drawCircle(color, 7 * u, Offset(x + 4 * u, y - 3 * u), style = Stroke(2.4f * u)) }
+        Glyph.SAVE -> { line(2.8f, 0f, -10f, 0f, 3f); drawPath(pick(x, y + 2.4f * u, 5.6f * u, 180f), color); line(2.8f, -9f, 6f, -9f, 10f, 9f, 10f, 9f, 6f) }
+        Glyph.SHARE -> { line(2.8f, 0f, -6f, 0f, 6f); drawPath(pick(x, y - 6 * u, 5.4f * u), color); line(2.8f, -9f, 3f, -9f, 10f, 9f, 10f, 9f, 3f) }
+        Glyph.MIX -> { line(2.4f, -10f, -5f, 10f, -5f); line(2.4f, -10f, 5f, 10f, 5f); dot(3f, -5f, 4f); dot(-4f, 5f, 4f) }
+        Glyph.PEN -> { line(4.6f, -6f, 6f, 6f, -6f); drawPath(pick(x - 8 * u, y + 8 * u, 3.4f * u, -135f), color) }
         Glyph.NOTE -> { dot(-4f, 7f, 4.4f); line(2.8f, -.8f, 7f, -.8f, -10f, 7f, -7f) }
         Glyph.BACK -> line(3.2f, 4f, -8f, -4f, 0f, 4f, 8f)
         Glyph.PLUS -> { block(-1.7f, -9f, 3.4f, 18f, 1.7f); block(-9f, -1.7f, 18f, 3.4f, 1.7f) }

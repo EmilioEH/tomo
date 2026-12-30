@@ -95,7 +95,7 @@ fun Notice(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = words(16.sp, 500), lineHeight = 22.sp)
 
 @Composable
-private fun Quiet(text: String, modifier: Modifier = Modifier) =
+fun Quiet(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = words(15.sp, 500, Tomo.QuietText), lineHeight = 21.sp)
 
 @Composable
