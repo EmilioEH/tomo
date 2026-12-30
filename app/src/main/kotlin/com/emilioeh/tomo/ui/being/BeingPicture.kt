@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -114,13 +116,16 @@ class BeingPicture(fine: Int = 40) {
 fun rememberFrames(running: Boolean = true, slow: () -> Boolean = { false }, each: (seconds: Float) -> Unit): State<Long> {
     val frame = remember { mutableLongStateOf(0L) }
     val less = LocalLessMotion.current
+    // It runs on while the screen changes, so it always asks for what holds now.
+    val isSlow by rememberUpdatedState(slow)
+    val step by rememberUpdatedState(each)
     LaunchedEffect(running, less) {
         if (!running || less) return@LaunchedEffect
         var before = withInfiniteAnimationFrameNanos { it }
         while (true) {
-            delay(if (slow()) 24 else 8)
+            delay(if (isSlow()) 24 else 8)
             withInfiniteAnimationFrameNanos { now ->
-                each((now - before) / 1e9f)
+                step((now - before) / 1e9f)
                 before = now
                 frame.longValue = now
             }

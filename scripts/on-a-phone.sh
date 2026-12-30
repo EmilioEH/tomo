@@ -26,24 +26,19 @@ for step in ${STEPS:-reads_every_kind_of_sound_file plays_everything_at_once_sav
     for thread in '"main" ' '"Instr: ' 'tomo-out'; do grep -A28 "$thread" "$OUT/stuck-$step.txt" | head -30; done
     adb shell dumpsys window | grep -iE "mCurrentFocus|not responding" | head -4
   fi
-  adb shell dumpsys gfxinfo $APP | grep -E "Total frames|Janky frames:|50th|90th|99th|High input|Slow UI|Slow issue" | head -8 # how long Tomo's own drawing takes
   adb shell am force-stop $APP
 done
 adb pull /sdcard/Android/data/$APP/files/phone "$OUT/" > /dev/null
 adb logcat -d > "$OUT/log.txt"
 for f in "$OUT"/phone/*.txt; do echo "-- $f"; cat "$f"; done
 grep -E "FATAL|AndroidRuntime|ANR in" "$OUT/log.txt" | head -40
+[ -z "${SHOW:-}" ] || python3 -m pip install -q --break-system-packages pillow > /dev/null 2>&1
 for name in ${SHOW:-}; do # small, as text
   [ -f "$OUT/phone/$name.png" ] || continue
   echo "== picture $name"
   python3 - "$OUT/phone/$name.png" <<'PY'
 import base64, io, sys
-try:
-    from PIL import Image
-except ImportError:
-    import subprocess
-    subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "pillow"], check=True)
-    from PIL import Image
+from PIL import Image
 picture = Image.open(sys.argv[1]).convert("RGB")
 picture.thumbnail((720, 1138))
 out = io.BytesIO()
