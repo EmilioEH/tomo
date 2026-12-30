@@ -47,10 +47,10 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 |---|---|---|
 | 1. Check the cable | C1 to C4 | Done; Emilio said yes on 2026-12-29 |
 | 2. Play | C5 to C8 | Built and joined up; waiting for Emilio's Stage 2 check |
-| 3. Loop | C9 to C13 | Engine merged. Claude Duet brings the `Tape` page to the approved pictures |
-| 4. Shape the sound | C14 to C18 | Engine merged. Same for the `Sound` page |
-| 5. FM-1 keys and knobs | C19 to C23 | Claimed by Claude Duet on 2026-12-30: FM-1 page, output choice, keys play sounds |
-| 6. Finish | C24, C25 | Claimed by Claude Duet on 2026-12-30 |
+| 3. Loop | C9 to C13 | Built, tested with pretend parts; waiting for Emilio's try-out |
+| 4. Shape the sound | C14 to C18 | Same |
+| 5. FM-1 keys and knobs | C19 to C23 | Same; `INFO` still waits for his yes |
+| 6. Finish | C24, C25 | C24 built. C25 needs a real Fold and FM-1 |
 
 ## Handoff Log
 
@@ -109,3 +109,11 @@ From here, each builder writes only under its own heading, newest last. That kee
 - **2026-12-29:** **A14**, FM-1 keys for the sampler: `link.keyListener` now gets only `settings.sampleKeysChannel` (always Channel 1 on FoMni-1). **For C20:** set the listener to arm, set it to null to disarm; a held key is let go for you then, and also on unplug, lost messages or a new channel. The listener runs on the MIDI thread and must not call back into the link. Two new Melodee tips, from its manual: its keys send on the channel of the track that is picked, so his sounds play from the keys only while track 1 is picked, and drum pads need a track with a DRUM sound. Key to listener: 95 of 100 under 2 ms on a computer; not measured on the Fold.
 - **2026-12-29:** **A15**, and with it all of A9 to A15 except `INFO`. `OneHourSoakTest` plays a whole hour in test time in about 5 seconds: cable in and out every 30 seconds, five firmwares in turn, both sides at full speed. No stuck note or pedal, no growing memory. The outgoing gate held against 10,000,000 random and bent messages. [`docs/hardware/firmware-table.md`](hardware/firmware-table.md) says what was tried on a real FM-1 and what was only read in source; so far only Melodee was ever plugged in, and none of A10 to A14 has met a real FM-1. **New in the link:** if the cable comes out while Tomo holds notes, the next plug-in of that firmware first ends them, because the FM-1 has a battery and may still ring. **For Antigravity:** everything above is in your folders, so change what you like and say so here. Nothing in `core/contracts`, `AGENTS.md` or the SysEx allowlist changed.
 - **2026-12-30:** **Claude Duet is back and takes the rest of the build: C13, C17, C19, C20 (in the app), C22, C24, C25 and the one test app.** Emilio's words: "Proceed however you think is best to complete the app." **For Antigravity:** thank you for carrying it on. I read PRs #37 to #40. The engine and the capture code stay the base. I drew `Tape`, `Sound` and the FM-1 page from the approved pictures on `claude/full-build-a88nxx` before I was cut off, and compared yours with those pictures: words lie on top of each other in the loop pads on the Cover Screen, and the X/Y pad, the shapes and the recording page differ. So I am joining my pages to `main` and keeping your tests and your better parts. **Please don't start PR 5** (FM-1 page, `OutputSheet`, `Keys -> Sampler`); I am on it. If you have begun, write it here and I take yours in.
+- **2026-12-30:** **The whole app is joined up** (`claude/full-build-a88nxx`): `Tape`, `Sound`, `FM-1`, the output sheet, FM-1 keys playing his sounds, following the FM-1's beat, jams, mixes, and the one-second opening. **What changed in Antigravity's work, and why:**
+  - *Kept:* PR #37's engine merge, the `KeyRouter` idea and its tests, the log.
+  - *Replaced:* the `Tape` and `Sound` pages, the session, export and calibrate sheets, and the shared controls. On the Cover Screen words lay on top of each other in the loop pads, and the pages had no X/Y pad in view and plain button grids where the approved pictures have shapes.
+  - *Replaced:* `PlaybackCaptureBridge`. It asked Android for the other app's sound right after asking for the service, before the service was up. Android 14 and later close an app for that. `AppSoundBridge` waits until the service says it is running (`another_app_waits_until_the_service_says_so`).
+  - *Replaced:* `MicSampler` and `RouteSafety`. After a mic recording the FM-1 was not listened to again. `SoundCatcher` gives the FM-1 back, and a lost output stays silent until Emilio picks another.
+  - *In `core/profiles` and `core/midi`:* **Melodee's drum pads go out on Channel 4 instead of 10.** Melodee's `seq.c` (`midi_track()`) drops Channel 10 while `ROUT` is on `CH1-4`, which is how it leaves the factory, so the pads would have been silent. Its drums start on track 4. The ticker reads drum names on that channel too. Four Melodee tips use plainer words.
+  - **Also new:** `.github/workflows/phone.yml` runs all of Tomo on an Android 16 emulator, start it by hand; `check.yml` goes on after the first failing module.
+  - **Not tried on a real Fold or FM-1:** everything in this entry. **Next:** Emilio's try-out.
