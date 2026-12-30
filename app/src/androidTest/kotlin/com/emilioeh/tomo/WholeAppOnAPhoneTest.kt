@@ -303,6 +303,7 @@ class WholeAppOnAPhoneTest {
         on { model.sound.setKeys(true) }
         page(Page.SOUND)
         press("Your sounds")
+        SystemClock.sleep(1_500)
         shot("in-tune")
     }
 
