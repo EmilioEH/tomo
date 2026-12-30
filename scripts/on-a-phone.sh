@@ -6,8 +6,9 @@ TEST=$APP.WholeAppOnAPhoneTest
 OUT=phone-out
 mkdir -p "$OUT"
 adb root > /dev/null 2>&1 && sleep 3 && adb wait-for-device # only an emulator allows it; it is for reading why Tomo hangs
-adb install -r -g app/build/outputs/apk/debug/app-debug.apk
-adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+put() { for _ in 1 2 3 4 5 6; do adb install -r "$@" && return; sleep 10; done; exit 1; } # right after its start a phone may refuse
+put -g app/build/outputs/apk/debug/app-debug.apk
+put app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell appops set $APP PROJECT_MEDIA allow
 adb logcat -c
 failed=0
