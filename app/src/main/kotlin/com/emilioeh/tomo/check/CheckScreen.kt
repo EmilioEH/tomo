@@ -95,6 +95,7 @@ private fun Played(played: PlayedSoFar) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Fact("Played since you opened Tomo", if (minutes == 1) "1 minute" else "$minutes minutes")
         Fact("Gaps in the sound", "${played.gaps}")
+        Fact("Gaps in the FM-1's sound", "${played.fm1Gaps}")
     }
 }
 

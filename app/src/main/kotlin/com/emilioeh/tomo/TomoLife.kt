@@ -2,9 +2,13 @@ package com.emilioeh.tomo
 
 import com.emilioeh.tomo.contracts.Fm1Link
 import com.emilioeh.tomo.data.audio.AudioHost
+import com.emilioeh.tomo.data.audio.CaptureOwner
+import com.emilioeh.tomo.data.audio.Fm1Listener
 import com.emilioeh.tomo.data.audio.RenderCall
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -19,14 +23,14 @@ class TomoLife(
     private val keepAwake: (Boolean) -> Unit,
     /** Ends a check that is running and waits until it has let go of the sound. */
     private val endCheck: suspend () -> Unit,
+    private val fm1Sound: Fm1Listener,
     private val meter: PlayMeter = PlayMeter(),
-    private val fm1Capture: com.emilioeh.tomo.data.audio.CaptureSink? = null,
-    private val onAudioStopped: () -> Unit = {},
 ) {
     private val _checking = MutableStateFlow(false)
     val checking: StateFlow<Boolean> = _checking
     private var onScreen = false
     private var on = false
+    private var looking: Job? = null
 
     /** The sound turns on a moment after we ask. Until then the status still has the gaps of the check before it. */
     private var oldGaps = 0
@@ -36,13 +40,14 @@ class TomoLife(
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             audio.status.collect { now ->
+                if (now.capture.owner != CaptureOwner.USB_FM1 || !now.capture.listening) fm1Sound.gone()
                 if (!now.running || now.outputDropouts < oldGaps) oldGaps = 0
                 if (on && oldGaps == 0) { if (now.running) meter.sound(true, now.outputDropouts) else meter.pause() }
             }
         }
     }
 
-    fun played(): PlayedSoFar = meter.soFar()
+    fun played(): PlayedSoFar = meter.soFar().copy(fm1Gaps = fm1Sound.gaps)
 
     fun shown() {
         onScreen = true
@@ -80,18 +85,28 @@ class TomoLife(
         keepAwake(true)
         oldGaps = audio.status.value.run { if (running) outputDropouts else 0 }
         on = true
-        if (fm1Capture != null) audio.setCapture(com.emilioeh.tomo.data.audio.CaptureOwner.USB_FM1, fm1Capture)
         audio.start(render)
+        audio.setCapture(CaptureOwner.USB_FM1, fm1Sound) // waits until there is one
         link.start()
+        looking = scope.launch {
+            while (true) {
+                model.look()
+                delay(LOOK_EVERY_MS)
+            }
+        }
     }
 
     private fun turnOff() {
         on = false
         meter.pause()
+        looking?.cancel()
         model.allQuiet()
         link.stop() // waits until the FM-1 has the last messages
         audio.stop()
-        onAudioStopped()
         keepAwake(false)
+    }
+
+    private companion object {
+        const val LOOK_EVERY_MS = 50L
     }
 }

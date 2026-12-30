@@ -111,6 +111,7 @@ class PhoneCheckTest {
         }
 
         override fun permissionChanged() = Unit
+        override fun useOutput(route: com.emilioeh.tomo.contracts.OutputRoute) = Unit
 
         fun aCallComesIn() {
             render = null

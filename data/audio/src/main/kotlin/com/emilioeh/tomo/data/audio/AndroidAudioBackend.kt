@@ -31,13 +31,6 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
     private val devices = RouteWatcher(audio, main) { onChanged() }
     private var focus: AudioFocusRequest? = null
 
-    @Volatile
-    private var appPlaybackFactory: (() -> InputPort?)? = null
-
-    override fun setAppPlaybackFactory(factory: (() -> InputPort?)?) {
-        appPlaybackFactory = factory
-    }
-
     override fun mayRecord() =
         context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -93,6 +86,8 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
         return TrackPort(track, burst)
     }
 
+    override fun outputs() = devices.outputs()
+
     override fun openInput(owner: CaptureOwner): OpenInput = when (owner) {
         CaptureOwner.USB_FM1 -> devices.fm1Input()?.let(::openFm1) ?: OpenInput.NotThere
         CaptureOwner.FOLD_MIC -> {
@@ -100,11 +95,8 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
             record(mic, micSource(), CapturePlan(OUTPUT_RATE, 1, null), "Phone mic")
                 ?.let { OpenInput.Opened(it, null) } ?: OpenInput.Failed(BUSY)
         }
-        CaptureOwner.APP_PLAYBACK -> {
-            val port = appPlaybackFactory?.invoke()
-            if (port != null) OpenInput.Opened(port, null) else OpenInput.Failed("Could not record from another app right now.")
-        }
-        CaptureOwner.IDLE -> OpenInput.Failed("No capture source selected.")
+        CaptureOwner.APP_PLAYBACK -> openAppSound()
+        CaptureOwner.IDLE -> OpenInput.NotThere
     }
 
     private fun openFm1(device: AudioDeviceInfo): OpenInput {
@@ -114,6 +106,28 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
             ?: record(device, MediaRecorder.AudioSource.MIC, plan.copy(channels = 2), name)
             ?: return OpenInput.Failed(BUSY)
         return OpenInput.Opened(port, plan.warning)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun openAppSound(): OpenInput {
+        val allowed = AppSoundBridge.projection ?: return OpenInput.Failed("Android has to ask you first.")
+        val plan = CapturePlan(OUTPUT_RATE, 2, null)
+        val record = try {
+            AudioRecord.Builder()
+                .setAudioFormat(formatOf(plan))
+                .setAudioPlaybackCaptureConfig(appSoundRules(allowed, context.applicationInfo.uid))
+                .setBufferSizeInBytes(bufferOf(plan))
+                .build()
+        } catch (_: UnsupportedOperationException) {
+            return OpenInput.Failed(BUSY)
+        } catch (_: IllegalStateException) {
+            return OpenInput.Failed(BUSY) // he ended the sharing in the same moment
+        }
+        if (record.state != AudioRecord.STATE_INITIALIZED) {
+            record.release()
+            return OpenInput.Failed(BUSY)
+        }
+        return OpenInput.Opened(RecordPort(record, null, "Another app", plan), null)
     }
 
     /** Sources that leave the sound alone. An echo canceller would erase the very clicks the setup check listens for. */
@@ -126,16 +140,8 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
 
     @SuppressLint("MissingPermission") // CaptureManager asks mayRecord() first
     private fun record(device: AudioDeviceInfo?, source: Int, plan: CapturePlan, name: String): InputPort? {
-        val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(plan.sampleRate).apply {
-            when (plan.channels) {
-                1 -> setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-                2 -> setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
-                else -> setChannelIndexMask((1 shl plan.channels) - 1)
-            }
-        }.build()
-        val quarterSecond = plan.sampleRate / 4 * plan.channels * Short.SIZE_BYTES
         val record = try {
-            AudioRecord.Builder().setAudioSource(source).setAudioFormat(format).setBufferSizeInBytes(quarterSecond).build()
+            AudioRecord.Builder().setAudioSource(source).setAudioFormat(formatOf(plan)).setBufferSizeInBytes(bufferOf(plan)).build()
         } catch (_: UnsupportedOperationException) {
             return null
         } catch (_: IllegalArgumentException) {
@@ -149,6 +155,17 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
         record.addOnRoutingChangedListener({ onChanged() }, main)
         return RecordPort(record, device?.id, name, plan)
     }
+
+    private fun formatOf(plan: CapturePlan) = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(plan.sampleRate).apply {
+        when (plan.channels) {
+            1 -> setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+            2 -> setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
+            else -> setChannelIndexMask((1 shl plan.channels) - 1)
+        }
+    }.build()
+
+    /** A quarter of a second. */
+    private fun bufferOf(plan: CapturePlan) = plan.sampleRate / 4 * plan.channels * Short.SIZE_BYTES
 
     private companion object {
         const val OUTPUT_RATE = 48_000

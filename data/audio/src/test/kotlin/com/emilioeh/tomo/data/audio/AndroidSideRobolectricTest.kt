@@ -47,6 +47,28 @@ class AndroidSideRobolectricTest {
         assertTrue(shadowOf(service.get()).isStoppedBySelf)
     }
 
+    /** Android 14 and up close an app that asks for the other app's sound before its service says so. */
+    @Test
+    fun another_app_waits_until_the_service_says_so() {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val bridge = AppSoundBridge(app)
+        var answers = 0
+        bridge.begin(android.app.Activity.RESULT_CANCELED, null, {}) { answers++; assertFalse(it, "he said no") }
+        assertEquals(1, answers)
+
+        bridge.begin(android.app.Activity.RESULT_OK, Intent(), {}) {
+            answers++
+            assertTrue(service.get().foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION != 0)
+        }
+        assertEquals(1, answers, "not before the service is up")
+        service.startCommand(0, 1)
+        assertEquals(2, answers)
+
+        bridge.end()
+        service.startCommand(0, 2)
+        assertEquals(0, service.get().foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION, "back to being a music app")
+    }
+
     @Test
     fun service_adds_the_microphone_only_after_permission() {
         TomoForegroundService.start(app)

@@ -1,7 +1,9 @@
 package com.emilioeh.tomo
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -15,9 +17,17 @@ import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.MidiCheck
 import com.emilioeh.tomo.contracts.PlayGesture
+import com.emilioeh.tomo.contracts.ExportedWav
+import com.emilioeh.tomo.data.audio.AppSound
+import com.emilioeh.tomo.data.audio.CaptureOwner
+import com.emilioeh.tomo.data.audio.FileSound
+import com.emilioeh.tomo.data.audio.SoundFiles
 import com.emilioeh.tomo.data.audio.TomoForegroundService
+import com.emilioeh.tomo.ui.Page
+import com.emilioeh.tomo.data.storage.TomoStorage
 import com.emilioeh.tomo.fakes.FakeFm1Link
 import com.emilioeh.tomo.fakes.FakeMidiCheck
+import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.fakes.InMemorySettingsStore
 import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.profiles.Profiles
@@ -46,7 +56,23 @@ class TestApp : TomoApp() {
         override fun close() { sound += "check lets go" }
     }
 
-    override fun makeGraph() = TomoGraph(this, FakeAudioHost { sound += it }, InMemorySettingsStore(), fm1, Check())
+    /** Another app, as if Android had asked him. */
+    class OtherApp : AppSound {
+        var ended: (() -> Unit)? = null
+        override fun question() = Intent("ask")
+        override fun begin(resultCode: Int, data: Intent?, onEnded: () -> Unit, then: (Boolean) -> Unit) {
+            ended = onEnded
+            then(resultCode == Activity.RESULT_OK)
+        }
+        override fun end() { ended = null }
+    }
+    val otherApp = OtherApp()
+    val audio = FakeAudioHost(log = { sound += it })
+
+    override fun makeGraph() = TomoGraph(
+        this, audio, TomoStorage(InMemorySettingsStore(), InMemorySessionStore(), NoExporter), fm1, Check(),
+        files = SoundFiles { FileSound.Problem("This file has no sound in it.") }, appSound = otherApp,
+    )
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -165,6 +191,62 @@ class MainActivityTest {
         assertEquals("text/plain", send.type)
         assertContains(send.getStringExtra(Intent.EXTRA_TEXT).orEmpty(), "Tomo setup check")
         assertFalse(send.hasExtra(Intent.EXTRA_STREAM), "no files")
+    }
+
+    @Test
+    fun a_mix_goes_out_as_a_sound_other_apps_may_read() {
+        compose.activity.send(ExportedWav("content://media/7", "Kitchen.wav"))
+        val send = assertNotNull(shadowOf(compose.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java))
+        assertEquals("audio/x-wav", send.type)
+        assertEquals("content://media/7", send.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java).toString())
+        assertTrue(send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+    }
+
+    @Test
+    fun recording_asks_for_the_microphone_first() {
+        openSound()
+        compose.onNodeWithContentDescription("Record from the mic").performClick()
+        assertNull(model.sound.state.value.catching)
+        assertNotNull(shadowOf(compose.activity).lastRequestedPermission)
+    }
+
+    @Test
+    fun another_app_is_heard_only_after_androids_question_and_let_go_afterwards() {
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        openSound()
+        compose.onNodeWithContentDescription("Record from another app").performClick()
+        assertNull(model.sound.state.value.catching)
+        val asked = shadowOf(compose.activity).nextStartedActivityForResult
+        assertEquals("ask", asked.intent.action)
+
+        // No.
+        shadowOf(compose.activity).receiveResult(asked.intent, Activity.RESULT_CANCELED, null)
+        assertNull(model.sound.state.value.catching)
+
+        // Yes, and then Android ends it by itself. What was recorded stays.
+        compose.onNodeWithContentDescription("Record from another app").performClick()
+        compose.mainClock.autoAdvance = false
+        shadowOf(compose.activity).receiveResult(shadowOf(compose.activity).nextStartedActivityForResult.intent, Activity.RESULT_OK, Intent())
+        assertEquals(CaptureOwner.APP_PLAYBACK, app.audio.owner)
+        app.audio.hear(1.0, channels = 2)
+        assertNotNull(app.otherApp.ended).invoke()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNotNull(model.sound.state.value.sounds[0])
+        assertNull(app.otherApp.ended, "Tomo no longer listens")
+    }
+
+    @Test
+    fun a_file_without_sound_says_so_and_keeps_everything() {
+        app.graph.openFile(Uri.parse("content://nothing"))
+        compose.waitForIdle()
+        assertEquals("This file has no sound in it.", model.sound.state.value.message)
+    }
+
+    private fun openSound() {
+        model.openPage(Page.SOUND)
+        compose.waitForIdle()
+        compose.onNodeWithText("Your sounds").performClick()
+        compose.waitForIdle()
     }
 
     /** Kid Lock's shapes never rest, so from here on the test moves the clock itself. */

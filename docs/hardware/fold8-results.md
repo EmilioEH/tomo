@@ -87,3 +87,26 @@ Windows also listed 751 x 475: the Cover Screen on its side. Clock send jitter 4
 **Note to sound, about 39 ms:** sending the note, Melodee's blocks of 128 frames (2.9 ms), the start of the patch, the 11.6 ms above and Android's 6.6 ms. It is only an upper limit for the USB input.
 
 **Memory (C10).** 512 MB per app leaves room for the 100 MB loop budget.
+
+## The full build: not on a real Fold or FM-1 yet
+
+What only a machine has seen so far (2026-12-30):
+
+| What | Where | Result |
+|---|---|---|
+| 4 loops, 6 of his sounds and every effect, 60 s, folding every 8 s | Android 16 emulator without a graphics chip | 1 and 2 gaps in two runs, the loops went on |
+| The same sound without a screen | A computer, plain Java | Takes 2% of the time it has |
+| WAV, MP3, M4A and OGG at 44.1 and 48 kHz | The same emulator | All open, at the right length |
+| Save a jam, end Tomo, open it again; and the same without saving | The same emulator | Both came back |
+| Recording from another app and from the mic, with Tomo's own click running | The same emulator | Android goes along with it, and Tomo does not hear itself. The emulator has no sound to record |
+| A mix of one time round | The same emulator | A 15-second file in `Music/Tomo` for 10 seconds of loops and the last echo |
+
+Nobody has measured yet, and only a real Fold and FM-1 can tell:
+
+- Gaps while everything plays on the Fold (C25), and whether its battery or heat minds.
+- Whether loops land where he heard them. Tomo starts from the 22 ms measured on his Fold for the speaker, and 0 for everything else.
+- Melodee's drum pads on Channel 4. The channel comes from Melodee's source; no FM-1 has played it.
+- The FM-1 starting, stopping and keeping time with the loops, and the loops following the FM-1.
+- FM-1 keys playing his sounds, live knobs, and sound sent back to the FM-1.
+- Recording from another app on the Fold, and whether closing the Fold ends it.
+- Headphones, Bluetooth, and pulling either out while the loops play.

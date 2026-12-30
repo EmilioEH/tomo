@@ -93,6 +93,11 @@ class FakeFm1Link : Fm1Link {
         if (_state.value is LinkState.Ready) keyListener?.onNote(channel, note, velocity, nanos)
     }
 
+    /** What the FM-1 shows and plays. */
+    fun show(readout: Fm1Readout) {
+        if (_state.value is LinkState.Ready) _readout.value = readout
+    }
+
     /** The FM-1 sends its own clock. */
     fun sendClock(clock: BeatClock?) {
         if (_state.value is LinkState.Ready) _externalClock.value = clock

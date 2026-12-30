@@ -26,7 +26,7 @@ fun gestureMidiFor(id: FirmwareId): GestureMidi = when (id) {
     FirmwareId.FOMNI -> FomniGestureMidi()
     FirmwareId.LOOM8 -> Loom8GestureMidi(KeyboardGestureMidi(knobControlsFor(id)))
     FirmwareId.STOCK_V16 -> StockV16GestureMidi(KeyboardGestureMidi(knobControlsFor(id)))
-    else -> KeyboardGestureMidi(knobControlsFor(id))
+    else -> KeyboardGestureMidi(knobControlsFor(id), drumChannelOf(id))
 }
 
 private fun chordNotes(chord: Chord): IntArray {
@@ -127,8 +127,15 @@ private class FomniGestureMidi : GestureMidi {
     }
 }
 
-/** Every firmware whose keys are a piano. They differ only in which knobs Tomo can turn. */
-private class KeyboardGestureMidi(knobs: List<KnobControl>) : GestureMidi {
+/**
+ * Where the drums are. With its factory setting Melodee only lets in Channels 1 to 4, one for each track, and its drums
+ * start out on track 4 (`seq.c`, `midi_track()`).
+ */
+fun drumChannelOf(id: FirmwareId): Int = if (id == FirmwareId.MELODEE) 4 else 10
+
+/** Every firmware whose keys are a piano. They differ in where the drums are and which knobs Tomo can turn. */
+private class KeyboardGestureMidi(knobs: List<KnobControl>, drumChannel: Int = 10) : GestureMidi {
+    private val drum = drumChannel - 1
     private val lock = Any()
     private val knobs = knobs.associateBy { it.id }
     private var heldChordNotes: List<Int> = emptyList()
@@ -148,8 +155,8 @@ private class KeyboardGestureMidi(knobs: List<KnobControl>) : GestureMidi {
         is PlayGesture.Drum -> {
             val note = (gesture.voice.note and 0x7F).toByte()
             val vel = gesture.velocity.coerceIn(1, 127).toByte()
-            out.now(byteArrayOf(0x99.toByte(), note, vel))
-            out.after(DRUM_NOTE_OFF_DELAY_MS, byteArrayOf(0x89.toByte(), note, 0))
+            out.now(byteArrayOf((0x90 + drum).toByte(), note, vel))
+            out.after(DRUM_NOTE_OFF_DELAY_MS, byteArrayOf((0x80 + drum).toByte(), note, 0))
             true
         }
 

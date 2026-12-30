@@ -4,12 +4,10 @@ import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.Fm1Link
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.PlayGesture
-import com.emilioeh.tomo.data.audio.AudioHost
-import com.emilioeh.tomo.data.audio.CaptureOwner
-import com.emilioeh.tomo.data.audio.CaptureSink
+import com.emilioeh.tomo.data.audio.Fm1Listener
 import com.emilioeh.tomo.data.audio.HostStatus
-import com.emilioeh.tomo.data.audio.RenderCall
 import com.emilioeh.tomo.fakes.FakeFm1Link
+import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.fakes.InMemorySettingsStore
 import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.profiles.Profiles
@@ -19,19 +17,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-
-class FakeAudioHost(private val log: (String) -> Unit = {}) : AudioHost {
-    override val status = MutableStateFlow(HostStatus())
-    var startsWith = 0
-    override fun start(render: RenderCall) { log("sound on"); status.value = HostStatus(running = true, outputDropouts = startsWith) }
-    override fun stop() { log("sound off"); status.value = status.value.copy(running = false) }
-    override fun setCapture(owner: CaptureOwner, sink: CaptureSink) = Unit
-    override fun permissionChanged() = Unit
-}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TomoLifeTest {
@@ -45,17 +33,17 @@ class TomoLifeTest {
             return fm1.perform(gesture)
         }
     }
-    private val audio = FakeAudioHost { log += it }
+    private val audio = FakeAudioHost(log = { log += it })
     private val phone = FakePhoneSound()
     private val checkEnds = CompletableDeferred<Unit>()
     private var seconds = 0L
     private lateinit var tomo: TomoModel
 
     private fun TestScope.life(): TomoLife {
-        tomo = TomoModel(link, phone, InMemorySettingsStore(), audio.status, {}, backgroundScope)
+        tomo = TomoModel(link, phone, InMemorySettingsStore(), audio, {}, backgroundScope, InMemorySessionStore())
         return TomoLife(
             backgroundScope, tomo, link, audio, { _, _, _ -> }, { log += if (it) "awake" else "asleep" }, { checkEnds.await() },
-            meter = PlayMeter { seconds * 1_000_000_000 },
+            Fm1Listener(phone.engine.fm1Input), meter = PlayMeter { seconds * 1_000_000_000 },
         )
     }
 

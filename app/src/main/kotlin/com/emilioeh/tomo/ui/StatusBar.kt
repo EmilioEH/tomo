@@ -1,7 +1,6 @@
 package com.emilioeh.tomo.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
@@ -23,6 +23,7 @@ import com.emilioeh.tomo.ui.parts.BeatDots
 import com.emilioeh.tomo.ui.parts.Closeness
 import com.emilioeh.tomo.ui.parts.LinkLight
 import com.emilioeh.tomo.ui.parts.Pressable
+import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
@@ -50,22 +51,36 @@ private fun OutputRoute?.inWords(): Pair<String, String> = when (this) {
     OutputRoute.OTHER -> "Head-" to "phones"
 }
 
-class StatusActions(val onDevice: () -> Unit, val onTempo: () -> Unit, val onKidLock: () -> Unit)
+class StatusActions(val onDevice: () -> Unit, val onTempo: () -> Unit, val onKidLock: () -> Unit, val onOutput: () -> Unit, val onKeysOff: () -> Unit)
 
 /** Unfolded: name, where the sound comes out, tempo and beat. The link light and Kid Lock are in the rail. */
 @Composable
-fun WideStatusBar(ui: TomoUi, beat: State<Float>, actions: StatusActions, modifier: Modifier = Modifier) {
+fun WideStatusBar(ui: TomoUi, beat: State<Float>, actions: StatusActions, narrow: Boolean, modifier: Modifier = Modifier) {
     val (name, below) = ui.link.inWords(narrow = false)
     Row(modifier.fillMaxWidth().height(76.dp), verticalAlignment = Alignment.CenterVertically) {
         Pressable(actions.onDevice, Modifier.weight(1f), spoken = "$name. $below") {
             TwoLines(name, below, 20.sp, 14.sp, Modifier.fillMaxWidth())
         }
-        val (from, kind) = ui.route.inWords()
-        Row(Modifier.padding(start = 10.dp, end = 34.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            GlyphIcon(Glyph.SOUND, 19.dp, Tomo.QuietText)
-            TwoLines(from, kind, 14.sp, 14.sp)
+        if (ui.keysPlaySounds) {
+            KeysBadge(actions.onKeysOff, Modifier.padding(end = if (narrow) 8.dp else 22.dp))
+        } else if (!narrow && ui.page != Page.FM1) {
+            val (from, kind) = ui.route.inWords()
+            Pressable(actions.onOutput, Modifier.padding(start = 10.dp, end = 26.dp), spoken = "Sound comes out of the $from $kind".replace("Head- ", "head")) {
+                Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    GlyphIcon(Glyph.SOUND, 19.dp, Tomo.QuietText)
+                    TwoLines(from, kind, 14.sp, 14.sp)
+                }
+            }
         }
         TempoButton(ui, beat, actions.onTempo, big = true)
+        if (ui.page == Page.FM1 && ui.fm1Ready) {
+            Pressable(actions.onDevice, Modifier.padding(start = 34.dp, end = 12.dp), spoken = "Memory chip, ${ui.badge}") {
+                Column {
+                    Line("Memory chip", 14.sp, 500, color = Tomo.QuietText)
+                    Line(ui.badge.replace(" (", ", ").removeSuffix(")"), 15.sp, 700)
+                }
+            }
+        }
     }
 }
 
@@ -80,6 +95,7 @@ fun NarrowStatusBar(ui: TomoUi, beat: State<Float>, actions: StatusActions, modi
                 TwoLines(name, below, 17.sp, 13.sp, Modifier.weight(1f))
             }
         }
+        if (ui.keysPlaySounds) KeysBadge(actions.onKeysOff, Modifier.padding(end = 4.dp), small = true)
         TempoButton(ui, beat, actions.onTempo, big = false)
         Pressable(actions.onKidLock, Modifier.padding(start = 6.dp).width(66.dp), spoken = "Kid Lock") {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -103,17 +119,16 @@ private fun TempoButton(ui: TomoUi, beat: State<Float>, onClick: () -> Unit, big
         }
     }
 
+/** Shows on every page that the FM-1's keys play his sounds now. One tap ends it. */
+@Composable
+private fun KeysBadge(onOff: () -> Unit, modifier: Modifier, small: Boolean = false) = SoftButton(
+    if (small) "" else "Keys play your sound", onOff, if (small) modifier.width(52.dp) else modifier.widthIn(max = 230.dp),
+    fill = Tomo.Mint, glyph = Glyph.KEYS, textSize = 15.sp, glyphSize = 19.dp, spoken = "The FM-1's keys play your sound. Stop that",
+)
+
 @Composable
 private fun TwoLines(top: String, below: String, topSize: androidx.compose.ui.unit.TextUnit, belowSize: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier) =
     Column(modifier) {
         Line(top, topSize, 700)
         Line(below, belowSize, 500, color = Tomo.QuietText)
     }
-
-/** Shown only when he would hear nothing. */
-@Composable
-fun SoundProblem(text: String, onTap: (() -> Unit)?, modifier: Modifier = Modifier) = Box(modifier) {
-    Pressable(onTap ?: {}, Modifier.fillMaxWidth()) {
-        Notice(text)
-    }
-}

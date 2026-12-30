@@ -39,11 +39,11 @@ internal val melodeeProfile = FirmwareProfile(
     canPlayPhoneAudio = true,
     hasKeyLights = false,
     tips = mapOf(
-        "Drums" to "Tomo's drum pads need a track on the FM-1 that has a DRUM sound.",
-        "Sample keys" to "Pick track 1 on the FM-1 to play your sounds from its keys: each track's keys have their own channel.",
+        "Drums" to "Tomo's drum pads play track 4 on the FM-1. Give it a DRUM sound, and keep ROUT on CH1-4.",
+        "Sample keys" to "Pick track 1 on the FM-1. Then its keys play your sounds.",
         "Filter" to "Cutoff and Resonance only change sounds that have a filter of their own.",
-        "ROUT" to "Set GLO > SYSTEM > ROUT to CH1-4 for separate tracks, or SEL for the active track.",
-        "CLK" to "Set GLO > GLOBAL > CLK to USB so Melodee follows Tomo; INT sends clock even while stopped.",
-        "USB VOLUME" to "Hold HOME to adjust USB VOLUME for phone audio return; MASTER does not change it.",
+        "ROUT" to "On the FM-1, set GLO > SYSTEM > ROUT to CH1-4, so each track plays its own part.",
+        "CLK" to "On the FM-1, set GLO > GLOBAL > CLK to USB. Then its beat follows your loops.",
+        "USB VOLUME" to "Hold HOME on the FM-1 to set how loud Tomo is there. MASTER does not change it.",
     ),
 )

@@ -313,10 +313,10 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Files:** `app/fm1/`: `Fm1Screen.kt`, `Faceplate.kt`, `KeyMap.kt`, `Knob.kt`; tests.
 
 **Tests:**
-- [ ] `every_firmware_draws_without_cut_text`, both layouts. Cover Screen shows 4 pads and cards, not 27 tiny keys.
-- [ ] `printed_name_faint_real_job_bold`.
-- [ ] `fomni_knobs_say_live_sync_and_cannot_be_dragged`; its `MASTER` warns that it also turns down USB sound.
-- [ ] `readout_follows_the_link`; `no_fm1_explains_how_to_plug_in`.
+- [x] `every_firmware_draws_without_cut_text`, both layouts. Cover Screen shows 4 pads and cards, not 27 tiny keys.
+- [x] `printed_name_faint_real_job_bold`.
+- [x] `fomni_knobs_say_live_sync_and_cannot_be_dragged`; its `MASTER` warns that it also turns down USB sound.
+- [x] `readout_follows_the_link`; `no_fm1_explains_how_to_plug_in`.
 
 ### C20. Samples from the FM-1's keys
 
@@ -325,7 +325,7 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Tests:**
 - [x] `piano_keys_play_notes`; `fomni_says_strum_your_sample`.
 - [x] `arming_sets_sampler_only_and_disarming_restores` the record source he had.
-- [ ] `stays_armed_when_changing_page`; `unplug_lets_go`.
+- [x] `stays_armed_when_changing_page`; `unplug_lets_go`.
 - [x] `burst_of_200_notes_drops_none_and_never_blocks_midi`.
 
 ### C21. Following the FM-1's clock
@@ -344,12 +344,12 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Files:** `data/audio/` routes; `app/ui/OutputSheet.kt`; tests.
 
 **Tests:**
-- [ ] `live_monitor_is_off_at_every_start`, and carries FM-1 sound through the effects when he turns it on.
-- [ ] `fm1_return_forces_live_monitor_off`, and so does Bluetooth. Turning either off does not turn the monitor back on.
-- [ ] `return_sends_tomo_sound_only`: no FM-1 input in it.
-- [ ] `return_offered_only_when_the_profile_allows`; Melodee shows the `USB VOLUME` tip.
-- [ ] `route_disappears`: falls back to the speaker, monitor off, tape stopped rather than blasting out loud.
-- [ ] `bluetooth_warns_once_about_delay`.
+- [x] `live_monitor_is_off_at_every_start`, and carries FM-1 sound through the effects when he turns it on.
+- [x] `fm1_return_forces_live_monitor_off`, and so does Bluetooth. Turning either off does not turn the monitor back on.
+- [x] `return_sends_tomo_sound_only`: no FM-1 input in it.
+- [x] `return_offered_only_when_the_profile_allows`; Melodee shows the `USB VOLUME` tip.
+- [x] `route_disappears`: falls back to the speaker, monitor off, tape stopped rather than blasting out loud.
+- [x] `bluetooth_warns_once_about_delay`.
 
 ### C23. Sampling another app, joined up for Stage 5
 
@@ -373,8 +373,8 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Needs Emilio's approved pictures in `docs/design/`. Can run at any time after C6, stage by stage.**
 
 - [ ] Theme, icon and motion match the approved pictures at both sizes, side by side in the pull request.
-- [ ] Beat motion follows `EngineSnapshot`, never its own timer. Android's "remove animations" setting stops it.
-- [ ] Text contrast is 4.5:1 or better. State is never shown by color alone.
+- [x] Beat motion follows `EngineSnapshot`, never its own timer. Android's "remove animations" setting stops it.
+- [x] Text contrast is 4.5:1 or better. State is never shown by color alone.
 - [ ] No dropouts added: repeat the 10-minute run with animations on.
 
 ### C25. Is Kotlin fast enough?

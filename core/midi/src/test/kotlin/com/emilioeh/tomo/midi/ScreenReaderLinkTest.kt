@@ -160,7 +160,7 @@ class ScreenReaderLinkTest {
         advanceTimeBy(50)
         assertEquals(null, melodee.shown.chord)
         melodee.key(0x90, 67, 90)
-        melodee.key(0x99, 38, 90) // a drum changes no chord
+        melodee.key(0x93, 38, 90) // a drum changes no chord
         advanceTimeBy(50)
         assertEquals("C", melodee.shown.chord)
         melodee.key(0x80, 67, 0)

@@ -14,7 +14,7 @@ fun reportText(state: CheckState): String = buildList {
     if (state.windows.isNotEmpty()) add("Windows (dp): " + state.windows.joinToString { "${it.widthDp} x ${it.heightDp}" })
     add("App memory (MB): ${state.facts.memoryClassMb}, large ${state.facts.largeMemoryClassMb}")
 
-    state.played?.let { add("Played: ${it.seconds / 60} min, gaps ${it.gaps}") }
+    state.played?.let { add("Played: ${it.seconds / 60} min, gaps ${it.gaps}, FM-1 gaps ${it.fm1Gaps}") }
 
     add("")
     val clicks = state.phone.speakerToMic

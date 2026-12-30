@@ -30,8 +30,8 @@ internal class Take(val reel: Reel, val framesPerBeat: Int, bars: Int) {
         val before = frames
         this.bars = bars
         frames = bars * 4 * framesPerBeat
-        // The picture was drawn for the whole length.
-        for (i in 0 until PEAKS) peaks[i] = peaks[(i.toLong() * frames / before).toInt()]
+        // The picture was drawn for the whole length. From the end, so that nothing is overwritten before it was read.
+        for (i in PEAKS - 1 downTo 0) peaks[i] = peaks[(i.toLong() * frames / before).toInt()]
     }
 
     fun add(frame: Int, left: Float, right: Float) {

@@ -46,7 +46,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Run check and process release manifest
-        run: ./gradlew check :app:processReleaseMainManifest --no-daemon
+        run: ./gradlew check :app:processReleaseMainManifest --continue --no-daemon
 
       - name: Run guard checks
         run: bash scripts/check-guards.sh

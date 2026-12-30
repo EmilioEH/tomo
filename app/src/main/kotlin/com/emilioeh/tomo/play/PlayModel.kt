@@ -17,6 +17,8 @@ data class PlayState(
     val chord: Chord? = null,
     val key: Key = Key(0, Scale.MAJOR),
     val pads: Set<Int> = emptySet(),
+    /** The notes that sound because a finger holds a pad or a key. */
+    val notes: Set<Int> = emptySet(),
     val drums: Set<DrumVoice> = emptySet(),
     val rhythm: Boolean = false,
     val keyLights: Boolean = false,
@@ -144,13 +146,21 @@ class PlayModel(private val target: PlayTarget) {
         showPads()
     }
 
+    /** A key on the FM-1's own keyboard, drawn on its page. */
+    fun noteDown(finger: Long, note: Int) {
+        padUp(finger)
+        padFingers[finger] = NO_PAD to note
+        startNote(note)
+        showPads()
+    }
+
     fun setKey(key: Key) {
         val before = _state.value
         _state.update { it.copy(key = key) }
         if (before.keyLights) light(before.key, key)
     }
 
-    private fun showPads() = _state.update { state -> state.copy(pads = padFingers.values.map { it.first }.toSet()) }
+    private fun showPads() = _state.update { state -> state.copy(pads = padFingers.values.map { it.first }.filter { it != NO_PAD }.toSet(), notes = padFingers.values.map { it.second }.toSet()) }
 
     private fun startNote(note: Int) {
         val fingers = (notes[note] ?: 0) + 1
@@ -264,13 +274,14 @@ class PlayModel(private val target: PlayTarget) {
         notes.clear()
         sounding = null
         _state.update {
-            it.copy(chord = null, pads = emptySet(), drums = emptySet(), rhythm = false, keyLights = false, throws = emptySet(), scene = null)
+            it.copy(chord = null, pads = emptySet(), notes = emptySet(), drums = emptySet(), rhythm = false, keyLights = false, throws = emptySet(), scene = null)
         }
     }
 
-    private companion object {
-        const val VELOCITY = 100
-        const val LOWEST_NOTE = 53 // the FM-1's first key is an F
-        const val HIGHEST_KEY = 26
+    companion object {
+        private const val VELOCITY = 100
+        private const val NO_PAD = -1
+        internal const val LOWEST_NOTE = 53 // the FM-1's first key is an F
+        private const val HIGHEST_KEY = 26
     }
 }

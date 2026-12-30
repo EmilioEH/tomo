@@ -8,12 +8,13 @@ Emilio approved this look on 2026-12-29. It covers every page at both screen siz
 2. This folder decides how it looks, where things sit, and the words on the screen.
 3. The older files in [`docs/mockups/`](../mockups/README.md) no longer decide anything visual.
 
-**The pictures are not the whole spec.** Some controls are not drawn yet. They are listed under [Not drawn yet](#not-drawn-yet) and still have to be built.
+**The pictures are not the whole spec.** Some controls were never drawn. They are listed under [Not drawn yet](#not-drawn-yet), with how they came out.
 
 | Folder | What it holds |
 |---|---|
 | [`screens/`](screens/) | 17 pictures |
 | [`icon/`](icon/) | The still app icon and its Android layers |
+| [`built/`](built/) | How the parts nobody had drawn came out |
 | [`motion-lab/`](motion-lab/index.html) | A page to open in a browser and try the movement. Download it first; GitHub shows only its code |
 | [`source/`](source/README.md) | The scripts that drew the pictures, and the font |
 
@@ -172,7 +173,7 @@ Still, on the night background, always coral, mint and gold. Picture: [17](scree
 
 ## Not drawn yet
 
-These are in the spec or the build plan and still need building. Use the rules above. Show Emilio a picture of anything he will notice.
+All of these are built now (2026-12-30), by the rules above. Emilio has not seen them on his phone yet. How they look: [the sheets](built/not-drawn-before.webp), [Play and FM-1 with Melodee](built/melodee.webp), [the opening](built/opening.webp).
 
 **On any screen**
 
@@ -199,3 +200,15 @@ These are in the spec or the build plan and still need building. Use the rules a
 
 - `Play` for LOOM-8 (12 throw pads, 8 scenes) and stock V16 (scale pads, key lights)
 - The `FM-1` page for anything other than FoMni-1
+
+**Words chosen while building**
+
+| Spec | On the screen |
+|---|---|
+| `INT` / `FOLLOW` | Who keeps time: Tomo / FM-1 |
+| `Sync Bar 1` | Bar 1 is now |
+| Live Monitor | Hear the FM-1 here too |
+| Filter resonance | Whistle |
+| Delay calibration | Line up my recordings |
+
+**The opening.** One second, once each time Tomo starts. The icon's two shapes pull apart, clap on their way back, and hop to their place at the top left while the page appears. It never takes a touch, and with less motion it is not there.

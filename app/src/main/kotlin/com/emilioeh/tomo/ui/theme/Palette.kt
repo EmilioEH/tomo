@@ -23,3 +23,17 @@ object Tomo {
 }
 
 fun mix(from: Color, to: Color, amount: Float): Color = lerp(from, to, amount.coerceIn(0f, 1f))
+
+/** The same color, a few degrees further around the wheel. */
+fun Color.turned(degrees: Float): Color {
+    val max = maxOf(red, green, blue)
+    val min = minOf(red, green, blue)
+    val d = max - min
+    if (d == 0f) return this
+    val hue = 60 * when (max) {
+        red -> ((green - blue) / d).mod(6f)
+        green -> (blue - red) / d + 2
+        else -> (red - green) / d + 4
+    }
+    return Color.hsv((hue + degrees).mod(360f), d / max, max)
+}
