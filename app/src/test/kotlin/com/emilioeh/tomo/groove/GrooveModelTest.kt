@@ -393,6 +393,8 @@ class GrooveModelTest {
             bpm = 120.0,
             loopBars = 1,
             tracks = List(4) { i -> com.emilioeh.tomo.contracts.TrackDoc(i, "track-${i + 1}", 1, 120.0, .8f, false) },
+            samples = emptyList(),
+            fx = emptyMap(),
             groove = null,
         )
         store.save(oldDoc, (0..3).associate { "track-${it + 1}" to tone })

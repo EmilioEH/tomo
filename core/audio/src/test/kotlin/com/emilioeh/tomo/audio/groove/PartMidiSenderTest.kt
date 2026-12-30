@@ -100,7 +100,8 @@ class PartMidiSenderTest {
         val rhythmNotes = link.partNotes.filter { it.part == GroovePart.RHYTHM && it.velocity > 0 }.map { it.note }.sorted()
         assertEquals(listOf(60, 64, 67), rhythmNotes)
 
-        // Advance so Drum 40 ms gate and Bass/Lead/Rhythm 0.5-beat (250 ms) note-offs flush.
+        // Advance into the 40 ms drum gate window, then into the 0.5-beat (250 ms) Bass/Lead/Rhythm note-off window.
+        sender.advance(barOneNanos + 10_000_000L, snap())
         sender.advance(barOneNanos + 220_000_000L, snap())
         assertTrue(link.partNotes.any { it.part == GroovePart.DRUMS && it.note == DrumVoice.KICK.note && it.velocity == 0 && it.atNanos == barOneNanos + 40_000_000L })
         assertTrue(link.partNotes.any { it.part == GroovePart.BASS && it.note == 36 && it.velocity == 0 && it.atNanos == barOneNanos + 250_000_000L })
