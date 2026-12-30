@@ -1,0 +1,8 @@
+tone-44.wav: 1500.0 ms, loudest 0.36621094
+tone-44.mp3: 1500.0 ms, loudest 0.084228516
+tone-44.m4a: 1509.3125 ms, loudest 0.093811035
+tone-44.ogg: 1500.0 ms, loudest 0.09030151
+tone-48.wav: 1500.0 ms, loudest 0.36621094
+tone-48.mp3: 1500.0 ms, loudest 0.085632324
+tone-48.m4a: 1514.6666666666667 ms, loudest 0.097473145
+tone-48.ogg: 1500.0 ms, loudest 0.09085083

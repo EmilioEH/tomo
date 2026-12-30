@@ -1,0 +1,8 @@
+
+com.emilioeh.tomo.WholeAppOnAPhoneTest:.
+
+Time: 22.641
+
+OK (1 test)
+
+
