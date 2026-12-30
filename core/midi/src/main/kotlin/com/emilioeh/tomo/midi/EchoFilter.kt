@@ -75,8 +75,11 @@ class EchoFilter(
         if (isNoteOff && soundingIncoming.remove(NoteKey(channel, data1))) return true
 
         val lastSent = recentOutgoing[ShortKey(status, data1, data2)]
-        if (lastSent != null && nanos - lastSent <= windowNanos) {
-            return false
+        if (lastSent != null) {
+            val delta = nanos - lastSent
+            if (delta >= -LOOKAHEAD_TOLERANCE_NANOS && delta <= windowNanos) {
+                return false
+            }
         }
 
         if (fomniMode) {
@@ -116,6 +119,7 @@ class EchoFilter(
 
     companion object {
         const val DEFAULT_WINDOW_NANOS: Long = 200_000_000L
+        const val LOOKAHEAD_TOLERANCE_NANOS: Long = 100_000_000L
     }
 }
 
