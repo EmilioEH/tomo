@@ -1,11 +1,11 @@
 name: On a pretend phone
 
 # Runs all of Tomo on an Android 16 emulator: sound, files, saving, coming back, and pictures of every page.
-on:
-  workflow_dispatch:
+on: { push: { branches: ["claude/scratch-groove-pics"] } }
+concurrency: { group: phone, cancel-in-progress: true }
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   phone:
@@ -52,3 +52,12 @@ jobs:
         with:
           name: phone
           path: phone-out
+
+      - name: Push them where they can be read
+        if: always()
+        run: |
+          cp -r phone-out /tmp/phone-out
+          git config user.name ci && git config user.email ci@users.noreply.github.com
+          if git fetch origin claude/scratch-groove-phone-out; then git checkout -qf FETCH_HEAD; git rm -rqf .; else git checkout -q --orphan out; git rm -rqf .; fi
+          rm -rf phone-out; mkdir phone-out; find /tmp/phone-out \( -name '*.png' -o -name '*.txt' \) -size -3M -exec cp {} phone-out/ \;
+          git add -f phone-out; git commit -qm "phone run of $GITHUB_SHA"; git push -q origin HEAD:refs/heads/claude/scratch-groove-phone-out
