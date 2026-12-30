@@ -1,7 +1,6 @@
 package com.emilioeh.tomo.fxsample
 
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.TextUnit
 import com.emilioeh.tomo.audio.groove.PartSound
@@ -14,6 +13,7 @@ import com.emilioeh.tomo.tape.dim
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.theme.Line
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,10 +24,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -95,6 +99,7 @@ fun SoundScreen(page: SoundPage, layout: Layout, tab: Int, modifier: Modifier = 
         Layout.UNFOLDED -> Column(modifier.fillMaxSize().padding(horizontal = 6.dp)) {
             Voices(page.jam, Modifier.fillMaxWidth().padding(start = 30.dp).height(66.dp), 16.sp)
             NotYet(page.jam, Modifier.padding(start = 34.dp))
+            if (page.jam.groove.of(page.jam.part).sound == PartSound.WURLITZER) Line(CREDIT, 14.sp, 500, Modifier.padding(start = 34.dp), Tomo.QuietText)
             Effects(page.model, page.ui, page.onXy, page.onMore, Modifier.weight(1f).padding(top = 12.dp)) { TapeStopButton(page.jam, Modifier.width(206.dp).height(50.dp), small = true) }
         }
         Layout.COVER -> pane(modifier.fillMaxSize().padding(horizontal = 6.dp))
@@ -110,39 +115,71 @@ private fun PartSoundPane(jam: TapePage, modifier: Modifier) = Column(modifier) 
     Line(
         when {
             jam.groove.isOnFm1(part) -> "Track ${jam.groove.fm1Channels[part]} on the FM-1, whatever sound is on it."
-            PartSound.of(part).size > 1 -> "Tap one. The jam plays on."
-            else -> "One set for now. Your sounds lie beside it on Play."
+            else -> "Tap one. The jam plays on."
         },
         15.sp, 500, Modifier.padding(start = 4.dp, bottom = 12.dp), Tomo.QuietText,
     )
-    Voices(jam, Modifier.fillMaxWidth().weight(1f).heightIn(max = 176.dp), 19.sp)
-    Spacer(Modifier.height(22.dp))
+    VoiceShelf(jam, Modifier.fillMaxWidth().weight(1f))
     Line("Who plays it", 20.sp, 800, Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() })
     PlayerRow(jam, Modifier.fillMaxWidth())
     NotYet(jam, Modifier.padding(start = 4.dp, top = 6.dp))
-    Spacer(Modifier.weight(.35f))
 }
 
-/** The sounds of the chosen part, each a pebble. The jam plays on while he tries them. */
+/** All sounds of the chosen part, by where they come from. The jam plays on while he tries them. */
 @Composable
-private fun Voices(jam: TapePage, modifier: Modifier, size: TextUnit) = Row(modifier) {
+private fun VoiceShelf(jam: TapePage, modifier: Modifier) {
+    val part = jam.part
+    val scroll = key(part) { rememberScrollState() }
+    Column(modifier.verticalScroll(scroll)) {
+        var i = 0
+        for ((family, sounds) in PartSound.of(part).groupBy { it.family }) {
+            Line(family.title, 15.sp, 700, Modifier.padding(start = 6.dp, top = if (i == 0) 0.dp else 8.dp, bottom = 4.dp).semantics { heading() }, Tomo.QuietText)
+            for (three in sounds.chunked(3)) {
+                Row(Modifier.fillMaxWidth().height(64.dp)) {
+                    for (sound in three) Voice(jam, sound, i++, Modifier.weight(1f).fillMaxHeight(), 17.sp)
+                    repeat(3 - three.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        if (PartSound.WURLITZER.part == part) Line(CREDIT, 14.sp, 500, Modifier.padding(horizontal = 6.dp).padding(bottom = 14.dp), Tomo.QuietText)
+    }
+}
+
+/** The one source that asks for it. All of them are in assets/instruments-credits.txt. */
+private const val CREDIT = "Wurlitzer: Greg Sullivan, CC BY 3.0, changed"
+
+/** The same sounds in one row that he can push sideways. */
+@Composable
+private fun Voices(jam: TapePage, modifier: Modifier, size: TextUnit) = BoxWithConstraints(modifier) {
+    val sounds = PartSound.of(jam.part)
+    val each = if (sounds.size > 3) maxWidth / 3.3f else maxWidth / 3
+    val now = sounds.indexOf(jam.groove.of(jam.part).sound)
+    val row = key(jam.part) { rememberLazyListState(initialFirstVisibleItemIndex = (now - 1).coerceAtLeast(0)) }
+    LazyRow(Modifier.fillMaxSize(), row) {
+        itemsIndexed(sounds) { i, sound -> Voice(jam, sound, i, Modifier.width(each).fillMaxHeight(), size) }
+    }
+}
+
+@Composable
+private fun Voice(jam: TapePage, sound: PartSound, i: Int, modifier: Modifier, size: TextUnit) {
     val grain = LocalGrain.current
     val part = jam.part
-    val now = jam.groove.of(part).sound
+    val on = sound == jam.groove.of(part).sound
     val color = if (jam.groove.isOnFm1(part)) mix(part.color, Tomo.Night, .45f) else part.color
-    PartSound.of(part).forEachIndexed { i, sound ->
-        val on = sound == now
-        Pressable({ jam.model.setPartSound(sound) }, Modifier.weight(1f).fillMaxHeight().semantics { selected = on }, spoken = sound.title) {
-            Spacer(Modifier.matchParentSize().drawWithCache {
-                val shape = pebble(if (i % 2 == 0) Side.LEFT else Side.RIGHT, i * 5f + 2, this.size.width / 2, this.size.height / 2, this.size.width - 11.dp.toPx(), this.size.height - 6.dp.toPx())
-                onDrawBehind { print(shape, if (on) color else Tomo.Control, grain.takeIf { on }) }
-            })
-            Column(Modifier.padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                sound.title.split(" ").forEach { Line(it, size, 800, color = if (on) Tomo.Ink else Tomo.Text) }
-            }
+    Pressable({ jam.model.setPartSound(sound) }, modifier.semantics { selected = on }, spoken = sound.title) {
+        Spacer(Modifier.matchParentSize().drawWithCache {
+            val shape = pebble(if (i % 2 == 0) Side.LEFT else Side.RIGHT, i * 5f + 2, this.size.width / 2, this.size.height / 2, this.size.width - 11.dp.toPx(), this.size.height - 6.dp.toPx())
+            onDrawBehind { print(shape, if (on) color else Tomo.Control, grain.takeIf { on }) }
+        })
+        Column(Modifier.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            sound.title.inTwo().forEach { Line(it, size, 800, color = if (on) Tomo.Ink else Tomo.Text) }
         }
     }
 }
+
+/** On two lines at most. */
+private fun String.inTwo(): List<String> = split(" ").let { if (it.size > 2) listOf(it.dropLast(1).joinToString(" "), it.last()) else it }
 
 /** The phone or the FM-1. The FM-1 can only play parts on firmwares that tell them apart. */
 @Composable

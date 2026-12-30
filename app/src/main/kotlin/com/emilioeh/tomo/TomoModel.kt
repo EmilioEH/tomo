@@ -33,6 +33,7 @@ import com.emilioeh.tomo.contracts.SettingsStore
 import com.emilioeh.tomo.contracts.TomoSettings
 import com.emilioeh.tomo.contracts.WavExporter
 import com.emilioeh.tomo.data.audio.AudioHost
+import com.emilioeh.tomo.data.audio.Instruments
 import com.emilioeh.tomo.data.audio.CaptureOwner
 import com.emilioeh.tomo.data.audio.CaptureStatus
 import com.emilioeh.tomo.data.audio.HostStatus
@@ -162,6 +163,7 @@ class TomoModel(
     exporter: WavExporter? = null,
     private val nanos: () -> Long = System::nanoTime,
     work: CoroutineDispatcher = Dispatchers.Default,
+    instruments: Instruments = Instruments { false },
 ) {
     private val _ui = MutableStateFlow(TomoUi())
     val ui: StateFlow<TomoUi> = _ui
@@ -189,12 +191,17 @@ class TomoModel(
     /** Tomo itself. It lives as long as the app, so folding never interrupts it. */
     val being = Being()
 
+    private val packs = Packs(instruments, scope, inUse = { groove.state.value.parts.mapNotNull { it.sound.pack } }) {
+        tell("Those recordings didn't open, so a simpler sound plays instead.")
+    }
+
     /** The notes of the four parts. */
     val groove: GrooveModel = GrooveModel(
         phone, tape, scope,
         lateMs = ::trimNow,
         click = ::clickForATake,
         wake = { if (_ui.value.soundNeedsATap) restartSound() },
+        fetch = packs::fetch,
         onKeep = { jams.keepSoon() },
         fm1Channels = { _ui.value.profile?.partChannels.orEmpty() },
         sendFm1Note = { part, note, velocity, atNanos -> link.playPartNote(part, note, velocity, atNanos) },
@@ -263,7 +270,10 @@ class TomoModel(
                 _ui.update { it.copy(chipInSettings = saved.flashChip, trims = saved.delayTrimMs) }
                 sound.useXySets(saved.xyPresets)
                 useDelays()
-                if (!soundKnown) SoundCharacter.named(saved.previewSound).let { useSound(it); groove.startWith(PartSound.valueOf(it.name)) }
+                if (!soundKnown) {
+                    useSound(SoundCharacter.named(saved.previewSound))
+                    groove.startWith(PartSound.named(GroovePart.RHYTHM, saved.previewSound))
+                }
             }
         }
         follow { audio.status.collect(::onAudio) }
@@ -430,10 +440,11 @@ class TomoModel(
     }
 
     private fun followRhythmSound() {
-        val same = SoundCharacter.entries.firstOrNull { it.name == groove.state.value.of(GroovePart.RHYTHM).sound.name } ?: return
-        if (same == _ui.value.sound) return
-        useSound(same)
-        scope.launch { settings.update { it.copy(previewSound = same.name) } }
+        val name = groove.state.value.of(GroovePart.RHYTHM).sound.name
+        soundKnown = true
+        // Those that are only the part's reach the engine with it.
+        SoundCharacter.entries.firstOrNull { it.name == name }?.let(::useSound)
+        scope.launch { settings.update { it.copy(previewSound = name) } }
     }
 
     fun tell(words: String?) = _ui.update { it.copy(message = words) }

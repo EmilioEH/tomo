@@ -51,7 +51,7 @@ val FEELS = listOf(Feel.AS_PLAYED to "As I played it", Feel.A_LITTLE_TIGHTER to 
 private val TapePage.playedTake get() = groove.of(part).book.now.takes.lastOrNull()?.takeIf { !it.tapped && !holdsSound && !recording }
 
 /** What the part sounds like, or who plays it. */
-fun TapePage.soundWord(): String = if (groove.isOnFm1(part)) "Played by the FM-1" else if (part == GroovePart.DRUMS) "Tomo's drums" else groove.of(part).sound.title
+fun TapePage.soundWord(): String = if (groove.isOnFm1(part)) "Played by the FM-1" else groove.of(part).sound.title
 
 private fun TapePage.hint(): String = when {
     recording -> "It loops just as you play it"
@@ -103,7 +103,7 @@ private fun look(i: Int, lane: Lane, part: GroovePart) = PadLook(lane.label, lan
 @Composable
 private fun Pads(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifier: Modifier) {
     val part = page.part
-    val lanes = padsOf(part, page.groove.key, page.groove.seventh) { page.sound.sounds[it]?.name }
+    val lanes = padsOf(part, page.groove.key, page.groove.seventh, { page.sound.sounds[it]?.name }, page.groove.drumPads)
     // When the finger really came down, for whatever follows from it.
     val touched = remember { longArrayOf(0) }
     val grid: @Composable (List<Lane>, Int, Int, androidx.compose.ui.graphics.Color, Modifier) -> Unit = { some, first, columns, color, m ->

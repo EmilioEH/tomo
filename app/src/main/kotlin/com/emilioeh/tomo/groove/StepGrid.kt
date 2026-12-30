@@ -108,7 +108,7 @@ class StepBar(val part: GroovePart, val now: PartNow, val lanes: List<Lane>, val
         fun of(part: GroovePart, groove: GrooveUi): StepBar {
             val now = groove.shown(part)
             val rhythm = groove.of(GroovePart.RHYTHM)
-            val offered = lanesOf(part, groove.key)
+            val offered = lanesOf(part, groove.key, groove.drumPads)
             // Whatever else is in the part gets a row too, so that nothing sounds that cannot be seen.
             val more = now.timing.notes.map { it.note }.filter { note -> offered.none { it plays note } }.distinctBy { it.place to it.chord }
                 .map { Lane(nameOf(it, groove.key), nameOf(it, groove.key), it.drum, it.place, it.chord, it.place?.soundSlot) }

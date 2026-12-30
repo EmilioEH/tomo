@@ -109,6 +109,9 @@ data class GrooveUi(
     val hasNotes get() = parts.any { it.hasNotes }
     fun of(part: GroovePart) = parts[part.ordinal]
     fun isOnFm1(part: GroovePart): Boolean = of(part).player == PartPlayer.FM1 && part in fm1Channels
+
+    /** What lies on the drum pads, which depends on the kit. */
+    val drumPads: List<String> get() = (if (isOnFm1(GroovePart.DRUMS)) PartSound.DRUM_KIT else of(GroovePart.DRUMS).sound).pads
 }
 
 /** A part as it sounds now, with what he is just playing. */
@@ -126,6 +129,8 @@ class GrooveModel(
     /** He touched something that should sound. */
     private val wake: () -> Unit,
     private val onKeep: () -> Unit,
+    /** Gets what a sound needs into memory and then goes on. */
+    private val fetch: (PartSound, then: () -> Unit) -> Unit = { _, then -> then() },
     private val fm1Channels: () -> Map<GroovePart, Int> = { emptyMap() },
     private val sendFm1Note: (GroovePart, Int, Int, Long) -> Boolean = { _, _, _, _ -> false },
     private val onFm1Score: (GroovePart, PartScore?) -> Unit = { _, _ -> },
@@ -523,7 +528,7 @@ class GrooveModel(
     }
 
     /** The pads of the chosen part: drums and his own sounds, notes, or chords. */
-    fun pads(): List<Lane> = padsOf(part, _state.value.key, _state.value.seventh, soundName)
+    fun pads(): List<Lane> = padsOf(part, _state.value.key, _state.value.seventh, soundName, _state.value.drumPads)
 
     fun setSeventh(on: Boolean) = _state.update { it.copy(seventh = on) }
 
@@ -758,15 +763,20 @@ class GrooveModel(
     /** The sound he had the last time, before anything is played. */
     fun startWith(sound: PartSound) {
         phone.post(SetPartSound(sound))
+        fetch(sound) {}
         put(sound.part) { PartNow(it.book, sound, it.timing, it.player) }
     }
 
+    /** The old sound plays on until the new one is there, which takes a moment for recordings. */
     fun setSound(sound: PartSound) {
-        phone.post(SetPartSound(sound))
         put(sound.part) { PartNow(it.book, sound, it.timing, it.player) }
         onKeep()
-        val lanes = lanesOf(sound.part, _state.value.key)
-        hear(sound.part, lanes[if (sound.part == GroovePart.RHYTHM) 1 else 0])
+        fetch(sound) {
+            if (_state.value.of(sound.part).sound != sound) return@fetch // he is one further already
+            phone.post(SetPartSound(sound))
+            val lanes = lanesOf(sound.part, _state.value.key)
+            hear(sound.part, lanes[if (sound.part == GroovePart.RHYTHM) 1 else 0])
+        }
     }
 
     fun setPlayer(part: GroovePart, player: PartPlayer) {
@@ -958,6 +968,7 @@ class GrooveModel(
             val partUi = _state.value.of(p)
             val activeOnFm1 = partUi.player == PartPlayer.FM1 && p in channels
             phone.post(SetPartSound(partUi.sound))
+            fetch(partUi.sound) {}
             phone.post(SetPartPlayer(p, !activeOnFm1))
             onFm1Part(p, activeOnFm1)
             send(p)
