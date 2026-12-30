@@ -13,8 +13,17 @@ failed=0
 for step in reads_every_kind_of_sound_file plays_everything_at_once_saves_it_and_makes_a_mix a_saved_jam_is_still_there_the_next_time \
   the_jam_he_did_not_save_is_offered another_app_and_the_mic_can_be_recorded_but_never_tomo_itself; do
   echo "== $step"
-  adb shell am instrument -w -e class "$TEST#$step" $APP.test/androidx.test.runner.AndroidJUnitRunner | tee "$OUT/$step.txt"
+  timeout 360 adb shell am instrument -w -e class "$TEST#$step" $APP.test/androidx.test.runner.AndroidJUnitRunner | tee "$OUT/$step.txt"
   grep -q "^OK" "$OUT/$step.txt" || failed=1
+  if ! grep -qE "^OK|^FAILURES|INSTRUMENTATION" "$OUT/$step.txt"; then # it hangs: where?
+    adb shell "kill -3 \$(pidof $APP)" && sleep 3
+    adb exec-out screencap -p > "$OUT/stuck-$step.png"
+    adb shell dumpsys activity processes | grep -iE "anr|not responding" | head -5
+    adb logcat -d -s TomoTest | tail -30
+    adb root > /dev/null && sleep 3 && adb shell 'cat $(ls -t /data/anr/* | head -1)' > "$OUT/stuck-$step.txt"
+    grep -A25 '"main" ' "$OUT/stuck-$step.txt" | head -40
+    grep -A25 '"Instr: ' "$OUT/stuck-$step.txt" | head -40
+  fi
   adb shell am force-stop $APP
 done
 adb pull /sdcard/Android/data/$APP/files/phone "$OUT/" > /dev/null

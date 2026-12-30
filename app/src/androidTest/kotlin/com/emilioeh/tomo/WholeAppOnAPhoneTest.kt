@@ -6,6 +6,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.os.SystemClock
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -207,6 +208,7 @@ class WholeAppOnAPhoneTest {
     // ----
 
     private fun page(page: Page) {
+        Log.i("TomoTest", "page: $page")
         on { model.closeSheet(); model.openPage(page) }
         SystemClock.sleep(700)
     }
@@ -218,6 +220,7 @@ class WholeAppOnAPhoneTest {
     }
 
     private fun until(what: String, seconds: Int = 10, there: () -> Boolean) {
+        Log.i("TomoTest", "waiting for: $what")
         val end = SystemClock.elapsedRealtime() + seconds * 1_000L
         while (!there()) {
             if (SystemClock.elapsedRealtime() > end) { shot("waited-in-vain"); throw AssertionError("Waited $seconds seconds for: $what. ${tape.loops.map { it.state }}, ${on { model.ui.value.message to model.sound.state.value.message }}, ${on { model.jams.state.value.message }}") }
@@ -243,6 +246,7 @@ class WholeAppOnAPhoneTest {
     private val out get() = File(context.getExternalFilesDir(null), "phone").apply { mkdirs() }
     private fun note(name: String, words: String) = File(out, name).writeText(words)
     private fun shot(name: String) {
+        Log.i("TomoTest", "picture: $name")
         SystemClock.sleep(400)
         val picture = here.uiAutomation.takeScreenshot() ?: return
         File(out, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 90, it) }
