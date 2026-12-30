@@ -1,6 +1,7 @@
 package com.emilioeh.tomo
 
-data class PlayedSoFar(val seconds: Int, val gaps: Int)
+/** [gaps] are in what comes out of Tomo, [fm1Gaps] in what comes in from the FM-1. */
+data class PlayedSoFar(val seconds: Int, val gaps: Int, val fm1Gaps: Int = 0)
 
 /** Counts how long Tomo's sound ran and how many gaps it had, so nobody has to run a test for it. */
 class PlayMeter(private val now: () -> Long = System::nanoTime) {

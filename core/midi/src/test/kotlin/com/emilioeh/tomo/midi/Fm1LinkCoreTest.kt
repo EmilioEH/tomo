@@ -363,7 +363,7 @@ class Fm1LinkCoreTest {
 
         assertEquals(1, melodeeTransport.sent.size)
         assertContentEquals(
-            hex("80 30 00 80 34 00 80 37 00 89 24 00 B0 7B 00 B9 7B 00"),
+            hex("80 30 00 80 34 00 80 37 00 83 24 00 B0 7B 00 B3 7B 00"),
             melodeeTransport.sent.single(),
         )
         assertEquals(listOf(false), stoppedAtSend)
@@ -434,7 +434,7 @@ class Fm1LinkCoreTest {
 
         assertEquals(1, transport.sent.size)
         assertContentEquals(
-            hex("80 30 00 80 34 00 80 37 00 89 26 00 B0 7B 00 B9 7B 00"),
+            hex("80 30 00 80 34 00 80 37 00 83 26 00 B0 7B 00 B3 7B 00"),
             transport.sent.single(),
         )
         assertEquals(FirmwareId.FOMNI, assertIs<LinkState.Ready>(link.state.value).profile.id)

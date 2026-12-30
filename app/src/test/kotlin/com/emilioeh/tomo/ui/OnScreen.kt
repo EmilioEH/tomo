@@ -19,19 +19,18 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import com.emilioeh.tomo.FakePhoneSound
-import com.emilioeh.tomo.TomoModel
+import com.emilioeh.tomo.NoExporter
+import com.emilioeh.tomo.Rig
+import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.FirmwareId
-import com.emilioeh.tomo.data.audio.HostStatus
-import com.emilioeh.tomo.fakes.FakeFm1Link
-import com.emilioeh.tomo.fakes.InMemorySettingsStore
-import com.emilioeh.tomo.profiles.Profiles
+import com.emilioeh.tomo.contracts.SessionStore
+import com.emilioeh.tomo.contracts.WavExporter
+import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.ui.theme.TomoTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
 
 // The real windows of Emilio's Fold (docs/hardware/fold8-results.md).
 const val OPEN_SCREEN = "w933dp-h704dp-420dpi"
@@ -41,31 +40,22 @@ val OPEN = DpSize(933.dp, 704.dp)
 val COVER = DpSize(475.dp, 751.dp)
 val SIDEWAYS = DpSize(751.dp, 475.dp)
 
-/** All of Tomo's screens with a pretend FM-1 and a silent phone. */
+/** All of Tomo's screens with a pretend FM-1 and a phone that nobody hears. */
 class OnScreen(
     private val compose: ComposeContentTestRule,
     size: DpSize,
     firmware: FirmwareId? = null,
-    val sessions: com.emilioeh.tomo.contracts.SessionStore = com.emilioeh.tomo.fakes.InMemorySessionStore(),
-    val settings: InMemorySettingsStore = InMemorySettingsStore(),
-    val exporter: com.emilioeh.tomo.contracts.WavExporter = NoOpExporter,
-    val captureHooks: com.emilioeh.tomo.CaptureHooks = com.emilioeh.tomo.CaptureHooks(),
-    val onShareWav: (String) -> Unit = {},
+    sessions: SessionStore = InMemorySessionStore(),
+    exporter: WavExporter = NoExporter,
 ) {
-    val link = FakeFm1Link().apply { start() }
-    val phone = FakePhoneSound()
-    val audio = MutableStateFlow(HostStatus(running = true))
-    val model = TomoModel(
-        link, phone, settings, audio, {}, CoroutineScope(Dispatchers.Unconfined),
-        sessions = sessions, exporter = exporter, ioDispatcher = Dispatchers.Unconfined, captureHooks = captureHooks,
-    )
+    val rig = Rig(CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, sessions, exporter = exporter, firmware = firmware)
+    val link get() = rig.link
+    val phone get() = rig.phone
+    val audio get() = rig.audio.status
+    val model get() = rig.model
     var size by mutableStateOf(size)
     var pinned = 0
-
-    init {
-        if (firmware != null) link.plugIn(Profiles.of(firmware))
-        phone.performed.clear()
-    }
+    var sent: ExportedWav? = null
 
     val heard get() = if (model.ui.value.fm1Ready) link.performed else phone.performed
 
@@ -74,11 +64,25 @@ class OnScreen(
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 TomoTheme(lessMotion) {
                     Box(Modifier.requiredSize(size)) {
-                        TomoShell(model, ShellActions(onPin = { pinned++ }, onShareWav = onShareWav), bars = bars)
+                        TomoShell(model, ShellActions(onPin = { pinned++ }, onSend = { sent = it }), bars = bars)
                     }
                 }
             }
         }
+    }
+
+    /** While a beat runs the screen never rests, so its time goes on only when it is told to. */
+    fun beatRuns() { compose.mainClock.autoAdvance = false }
+
+    /** Plays on and lets the screen catch up. */
+    fun run(seconds: Double) {
+        rig.run(seconds)
+        settle()
+    }
+
+    fun settle() {
+        compose.mainClock.advanceTimeBy(700)
+        compose.waitForIdle()
     }
 
     fun picture(name: String) = compose.onRoot().captureRoboImage("$name.png")
@@ -94,9 +98,4 @@ class OnScreen(
             buttons[i].assert(SemanticsMatcher("has words") { node -> node.config.any { it.key.name == "Text" || it.key.name == "ContentDescription" || it.key.name == "EditableText" } })
         }
     }
-}
-
-private object NoOpExporter : com.emilioeh.tomo.contracts.WavExporter {
-    override suspend fun export(title: String, mix: com.emilioeh.tomo.contracts.PcmSource) =
-        Result.failure<com.emilioeh.tomo.contracts.ExportedWav>(UnsupportedOperationException("No exporter in test"))
 }

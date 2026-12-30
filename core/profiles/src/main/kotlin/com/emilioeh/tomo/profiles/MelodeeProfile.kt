@@ -39,7 +39,7 @@ internal val melodeeProfile = FirmwareProfile(
     canPlayPhoneAudio = true,
     hasKeyLights = false,
     tips = mapOf(
-        "Drums" to "Tomo's drum pads need a track on the FM-1 that has a DRUM sound.",
+        "Drums" to "Tomo's drum pads play track 4 on the FM-1. Give it a DRUM sound, and keep ROUT on CH1-4.",
         "Sample keys" to "Pick track 1 on the FM-1 to play your sounds from its keys: each track's keys have their own channel.",
         "Filter" to "Cutoff and Resonance only change sounds that have a filter of their own.",
         "ROUT" to "Set GLO > SYSTEM > ROUT to CH1-4 for separate tracks, or SEL for the active track.",

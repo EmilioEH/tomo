@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.TomoModel
 import com.emilioeh.tomo.TomoUi
 import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.contracts.FirmwareId
@@ -52,6 +53,8 @@ import com.emilioeh.tomo.play.spokenNote
 import com.emilioeh.tomo.profiles.Profiles
 import com.emilioeh.tomo.ui.parts.BeatDots
 import com.emilioeh.tomo.ui.parts.ButtonRow
+import com.emilioeh.tomo.ui.parts.Choice
+import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.theme.Glyph
@@ -95,42 +98,47 @@ fun Notice(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = words(16.sp, 500), lineHeight = 22.sp)
 
 @Composable
-private fun Quiet(text: String, modifier: Modifier = Modifier) =
+fun Quiet(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = words(15.sp, 500, Tomo.QuietText), lineHeight = 21.sp)
 
 @Composable
-fun TempoSheet(
-    ui: TomoUi,
-    beat: State<Float>,
-    onBpm: (Int) -> Unit,
-    onTap: (nanos: Long) -> Unit,
-    onMetronome: (Boolean) -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-    onConfirmBpm: () -> Unit = {},
-    onCancelBpm: () -> Unit = {},
-) = SheetFrame("Tempo", onClose, modifier) {
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        StepButton(Glyph.MINUS, "Slower") { onBpm(ui.bpm - 1) }
+fun TempoSheet(model: TomoModel, ui: TomoUi, beat: State<Float>, modifier: Modifier = Modifier) = SheetFrame("Tempo", model::closeSheet, modifier) {
+    val asked = ui.askedBpm
+    if (asked != null) {
+        Notice("Your loops are like a tape: faster also makes them higher, slower makes them lower. Go to $asked?")
+        ButtonRow(Modifier.fillMaxWidth()) {
+            SoftButton("Go to $asked", { model.answerNewBpm(true) }, Modifier.weight(1f).height(64.dp), fill = Tomo.Coral, textSize = 19.sp)
+            SoftButton("Stay at ${ui.bpm}", { model.answerNewBpm(false) }, Modifier.weight(1f).height(64.dp), textSize = 19.sp)
+        }
+        return@SheetFrame
+    }
+    Row(Modifier.fillMaxWidth(), if (ui.follow) Arrangement.Center else Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        if (!ui.follow) StepButton(Glyph.MINUS, "Slower") { model.setBpm(ui.bpm - 1) }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BpmField(ui.bpm, onBpm)
+            if (ui.follow) Line("${ui.bpm}", 52.sp, 800) else BpmField(ui.bpm, model::setBpm)
             Line("beats a minute", 14.sp, 500, color = Tomo.QuietText)
         }
-        StepButton(Glyph.PLUS, "Faster") { onBpm(ui.bpm + 1) }
-    }
-    ui.tempoWarnPendingBpm?.let { nextBpm ->
-        Notice("Changing tempo from ${ui.bpm} to $nextBpm will pitch your loops like tape.")
-        ButtonRow(Modifier.fillMaxWidth()) {
-            SoftButton("Change tempo", onConfirmBpm, Modifier.weight(1f), fill = Tomo.Gold)
-            SoftButton("Keep ${ui.bpm}", onCancelBpm, Modifier.weight(1f))
-        }
+        if (!ui.follow) StepButton(Glyph.PLUS, "Faster") { model.setBpm(ui.bpm + 1) }
     }
     BeatDots(beat, Tomo.hot(ui.fm1Ready), Modifier.align(Alignment.CenterHorizontally).width(176.dp).height(44.dp))
     ButtonRow(Modifier.fillMaxWidth()) {
-        SoftButton("Tap the beat", { onTap(System.nanoTime()) }, Modifier.weight(1f).height(72.dp), fill = Tomo.Coral, textSize = 20.sp)
-        SoftButton("Click", { onMetronome(!ui.metronome) }, Modifier.weight(.7f).height(72.dp), on = ui.metronome, textSize = 20.sp, spoken = "Metronome click")
+        if (!ui.follow) SoftButton("Tap the beat", { model.tapTempo(System.nanoTime()) }, Modifier.weight(1f).height(72.dp), fill = Tomo.Coral, textSize = 20.sp)
+        SoftButton("Click", { model.setMetronome(!ui.metronome) }, Modifier.weight(.7f).height(72.dp), on = ui.metronome, textSize = 20.sp, spoken = "Metronome click")
     }
-    Quiet("Tap four times in time with a song and Tomo finds its tempo.")
+    if (ui.fm1Ready) {
+        Line("Who keeps time", 16.sp, 700, color = Tomo.QuietText)
+        Choices(listOf(Choice("Tomo"), Choice("FM-1")), if (ui.follow) 1 else 0, { model.setFollow(it == 1) }, Modifier.fillMaxWidth(), color = if (ui.follow) Tomo.Mint else Tomo.Coral)
+        when {
+            !ui.follow -> Quiet("The FM-1 starts, stops and stays on the beat with your loops.")
+            ui.fm1Beat == null -> Quiet("Waiting for the FM-1's beat. Start it there.")
+            else -> {
+                Quiet("Your loops start and stop with the FM-1.")
+                SoftButton("Bar 1 is now", model::syncBarOne, Modifier.fillMaxWidth(), spoken = "Start the bar right now")
+            }
+        }
+    } else {
+        Quiet("Tap four times in time with a song and Tomo finds its tempo.")
+    }
 }
 
 @Composable
@@ -163,14 +171,7 @@ private fun BpmField(bpm: Int, onBpm: (Int) -> Unit) {
 }
 
 @Composable
-fun DeviceSheet(
-    ui: TomoUi,
-    onFirmware: () -> Unit,
-    onCheck: () -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-    onCalibrate: (() -> Unit)? = null,
-) {
+fun DeviceSheet(ui: TomoUi, onFirmware: () -> Unit, onOutput: () -> Unit, onCheck: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val link = ui.link
     SheetFrame(link.inWords(narrow = false).first, onClose, modifier) {
         when (link) {
@@ -186,7 +187,7 @@ fun DeviceSheet(
             }
         }
         if (link !is LinkState.Ready) Fact("Memory chip", ui.badge)
-        if (onCalibrate != null) SoftButton("Calibrate delay", onCalibrate, Modifier.fillMaxWidth())
+        SoftButton("Where the sound comes out", onOutput, Modifier.fillMaxWidth(), glyph = Glyph.SOUND)
         SoftButton("Check my setup", onCheck, Modifier.fillMaxWidth())
     }
 }

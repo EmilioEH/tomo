@@ -16,8 +16,10 @@ import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.MidiCheck
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.data.audio.TomoForegroundService
+import com.emilioeh.tomo.data.storage.TomoStorage
 import com.emilioeh.tomo.fakes.FakeFm1Link
 import com.emilioeh.tomo.fakes.FakeMidiCheck
+import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.fakes.InMemorySettingsStore
 import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.profiles.Profiles
@@ -46,7 +48,7 @@ class TestApp : TomoApp() {
         override fun close() { sound += "check lets go" }
     }
 
-    override fun makeGraph() = TomoGraph(this, FakeAudioHost { sound += it }, InMemorySettingsStore(), fm1, Check())
+    override fun makeGraph() = TomoGraph(this, FakeAudioHost(log = { sound += it }), TomoStorage(InMemorySettingsStore(), InMemorySessionStore(), NoExporter), fm1, Check())
 }
 
 @RunWith(RobolectricTestRunner::class)

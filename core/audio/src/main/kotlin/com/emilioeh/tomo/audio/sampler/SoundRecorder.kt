@@ -79,6 +79,12 @@ class SoundRecorder(private val channels: Int, private val mostFrames: Int = LON
         return at < mostFrames
     }
 
+    /** Nothing worth keeping came in yet. */
+    fun silence(frames: Int, sampleRate: Int) {
+        silentFrames += frames
+        silentSeconds = silentFrames / sampleRate.toFloat()
+    }
+
     private fun draw(from: Int, until: Int) {
         val pcm = pcm ?: return
         synchronized(waves) {

@@ -41,25 +41,14 @@ class MainActivity : ComponentActivity() {
     private val graph get() = (application as TomoApp).graph
     private var lessMotion by mutableStateOf(false)
 
-    /** He pressed a check or mic record before Android asked about the microphone. It survives folding in between. */
+    /** He pressed a check before Android asked about the microphone. It survives folding in between. */
     private var waiting: String? = null
-    private var pendingSlot: Int = 0
 
-    private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         graph.permissionChanged()
-        when (waiting) {
-            PHONE, FM1 -> waiting?.let(::runCheck) // Yes or no, the check runs.
-            MIC -> if (granted) graph.model.startMicSampling(pendingSlot)
-        }
+        // Yes or no, the check runs. Without the microphone it says what it could not measure.
+        waiting?.let(::runCheck)
         waiting = null
-    }
-
-    private val pickAudioFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        graph.importSampleFile(pendingSlot, uri)
-    }
-
-    private val askForAppCapture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        graph.onAppCaptureConsent(pendingSlot, result.resultCode, result.data)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,7 +57,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         volumeControlStream = AudioManager.STREAM_MUSIC
         waiting = savedInstanceState?.getString(WAITING)
-        pendingSlot = savedInstanceState?.getInt(PENDING_SLOT, 0) ?: 0
         setContent {
             val checking by graph.life.checking.collectAsStateWithLifecycle()
             TomoTheme(lessMotion) { if (checking) Check() else Tomo() }
@@ -89,7 +77,6 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(WAITING, waiting)
-        outState.putInt(PENDING_SLOT, pendingSlot)
     }
 
     @Composable
@@ -101,19 +88,12 @@ class MainActivity : ComponentActivity() {
         BackHandler(ui.sheet != null) { model.closeSheet() }
         BackHandler(ui.kidLock) { } // the lock is the only way out
         KidProof(ui.kidLock)
-        StayLit(ui.kidLock || ui.metronome || play.rhythm || ui.tape.playing)
+        StayLit(ui.kidLock || ui.metronome || play.rhythm)
 
         val pinned = remember(ui.kidLock) { isPinned() }
         TomoShell(
             model,
-            ShellActions(
-                onCheckSetup = graph.life::openCheck,
-                onPin = if (pinned) null else ::startLockTask,
-                onStartMic = ::startMicSample,
-                onPickFile = ::openSampleFile,
-                onStartAppCapture = ::startAppSample,
-                onShareWav = ::shareWav,
-            ),
+            ShellActions(onCheckSetup = graph.life::openCheck, onPin = if (pinned) null else ::startLockTask),
             bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues(),
         )
     }
@@ -172,44 +152,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startMicSample(slot: Int) {
-        pendingSlot = slot
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            graph.model.startMicSampling(slot)
-        } else {
-            waiting = MIC
-            askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
-
-    private fun openSampleFile(slot: Int) {
-        pendingSlot = slot
-        pickAudioFile.launch(arrayOf("audio/*"))
-    }
-
-    private fun startAppSample(slot: Int) {
-        pendingSlot = slot
-        askForAppCapture.launch(graph.createAppCaptureIntent(slot))
-    }
-
     internal fun share(text: String) {
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
         startActivity(Intent.createChooser(send, null))
     }
 
-    internal fun shareWav(contentUri: String) {
-        val send = Intent(Intent.ACTION_SEND)
-            .setType("audio/x-wav")
-            .putExtra(Intent.EXTRA_STREAM, android.net.Uri.parse(contentUri))
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        startActivity(Intent.createChooser(send, null))
-    }
-
     private companion object {
         const val WAITING = "waiting"
-        const val PENDING_SLOT = "pending_slot"
         const val PHONE = "phone"
         const val FM1 = "fm1"
-        const val MIC = "mic"
     }
 }

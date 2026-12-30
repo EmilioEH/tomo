@@ -94,10 +94,19 @@ class GestureMidiTest {
         assertContentEquals(hex("90 3C 64"), out.nowWrites.last())
 
         assertTrue(mapper.write(PlayGesture.Drum(DrumVoice.SNARE, 100), out))
-        assertContentEquals(hex("99 26 64"), out.nowWrites.last())
+        assertContentEquals(hex("93 26 64"), out.nowWrites.last(), "track 4: Channel 10 never gets past ROUT")
         assertEquals(1, out.laterWrites.size)
         assertEquals(30L, out.laterWrites[0].first)
-        assertContentEquals(hex("89 26 00"), out.laterWrites[0].second)
+        assertContentEquals(hex("83 26 00"), out.laterWrites[0].second)
+    }
+
+    @Test
+    fun other_firmwares_drum_on_channel_10() {
+        val out = RecordingWrites()
+        for (id in listOf(FirmwareId.SLOOP, FirmwareId.ORBIT, FirmwareId.STOCK_V16)) {
+            assertTrue(gestureMidiFor(id).write(PlayGesture.Drum(DrumVoice.KICK, 100), out))
+            assertContentEquals(hex("99 24 64"), out.nowWrites.last())
+        }
     }
 
     private fun hex(text: String): ByteArray =

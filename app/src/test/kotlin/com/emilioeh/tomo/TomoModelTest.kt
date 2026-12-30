@@ -8,6 +8,7 @@ import com.emilioeh.tomo.contracts.PlaySurface
 import com.emilioeh.tomo.contracts.TomoSettings
 import com.emilioeh.tomo.data.audio.HostStatus
 import com.emilioeh.tomo.fakes.FakeFm1Link
+import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.fakes.InMemorySettingsStore
 import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.profiles.Profiles
@@ -17,7 +18,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -28,10 +28,10 @@ class TomoModelTest {
     private val link = FakeFm1Link().apply { start() }
     private val phone = FakePhoneSound()
     private val settings = InMemorySettingsStore(TomoSettings(flashChip = "UC25HQ80"))
-    private val audio = MutableStateFlow(HostStatus(running = true))
+    private val audio = FakeAudioHost(running = true)
     private var restarts = 0
 
-    private fun TestScope.model() = TomoModel(link, phone, settings, audio, { restarts++ }, backgroundScope)
+    private fun TestScope.model() = TomoModel(link, phone, settings, audio, { restarts++ }, backgroundScope, InMemorySessionStore())
     private fun test(body: suspend TestScope.(TomoModel) -> Unit) = runTest(UnconfinedTestDispatcher()) { body(model()) }
 
     // ---- which FM-1
@@ -234,7 +234,7 @@ class TomoModelTest {
     fun a_tap_on_a_pad_starts_stopped_sound_again() = test { tomo ->
         tomo.play.chordDown(1, CHORD_PADS[0])
         assertEquals(0, restarts)
-        audio.value = HostStatus(stoppedReason = "A call")
+        audio.status.value = HostStatus(stoppedReason = "A call")
         assertEquals("A call", tomo.ui.value.soundProblem)
         tomo.play.chordDown(1, CHORD_PADS[0])
         assertEquals(1, restarts)
@@ -243,7 +243,7 @@ class TomoModelTest {
     @Test
     fun playing_the_fm1_along_with_another_app_leaves_that_app_alone() = test { tomo ->
         link.plugIn(Profiles.of(FirmwareId.MELODEE))
-        audio.value = HostStatus(stoppedReason = "Another app")
+        audio.status.value = HostStatus(stoppedReason = "Another app")
         assertNull(tomo.ui.value.soundProblem, "the FM-1 makes the sound")
         tomo.play.padDown(1, 0)
         assertEquals(0, restarts)
@@ -259,7 +259,7 @@ class TomoModelTest {
 
     @Test
     fun muted_sound_says_why() = test { tomo ->
-        audio.value = HostStatus(running = true, mutedReason = "Went quiet")
+        audio.status.value = HostStatus(running = true, mutedReason = "Went quiet")
         assertEquals("Went quiet", tomo.ui.value.soundProblem)
         assertFalse(tomo.ui.value.soundNeedsATap)
     }

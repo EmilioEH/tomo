@@ -3,15 +3,18 @@ package com.emilioeh.tomo.midi
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.profiles.FomniKeys
 import com.emilioeh.tomo.profiles.KEY_LIGHTS
+import com.emilioeh.tomo.profiles.drumChannelOf
 
 /** What a message means on one firmware, where the same note can be a pitch, a key or a light. */
 internal class MidiWords(private val firmware: FirmwareId) {
+    private val drums = drumChannelOf(firmware)
+
     /** False for notes that are something else than a pitch, so they make no chord. */
     fun hasPitch(channel: Int, note: Int): Boolean = when {
         firmware == FirmwareId.FOMNI -> channel == 2 // 1 and 3 are strings, keys and bass
         firmware == FirmwareId.LOOM8 && channel == 11 -> false
         firmware == FirmwareId.STOCK_V16 && note < KEY_LIGHTS -> false
-        else -> channel != 10
+        else -> channel != drums
     }
 
     /**
@@ -50,7 +53,7 @@ internal class MidiWords(private val firmware: FirmwareId) {
     }
 
     private fun struckWord(channel: Int, note: Int): String? = when {
-        channel == 10 -> drumWord(note)
+        channel == drums -> drumWord(note)
         firmware == FirmwareId.FOMNI && channel == 3 && note in FomniKeys.WHITE_KEY_NOTES ->
             "String ${FomniKeys.WHITE_KEY_NOTES.indexOf(note) + 1}"
         firmware == FirmwareId.LOOM8 && channel == 11 -> "Throw"
