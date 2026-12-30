@@ -11,7 +11,7 @@ import org.junit.Test
 /** The files that come with the app fit the sounds that want them. Whether a phone can decode them only a phone can tell. */
 class InstrumentFilesTest {
     private val folder = File("src/main/assets/instruments")
-    private val packs = PartSound.entries.mapNotNull { it.pack?.file }
+    private val packs = PartSound.entries.mapNotNull { it.pack }.filterNot { it.made }.map { it.file }
 
     @Test
     fun every_recorded_sound_has_its_files_and_no_file_is_left_over() {
@@ -45,6 +45,6 @@ class InstrumentFilesTest {
     @Test
     fun whoever_asks_for_a_credit_gets_it() {
         val credits = File("src/main/assets/instruments-credits.txt").readText()
-        for (name in listOf("Greg Sullivan", "creativecommons.org/licenses/by/3.0", "Meta Open Sound", "Versilian", "Karoryfer")) assertTrue(name, name in credits)
+        for (name in listOf("Greg Sullivan", "creativecommons.org/licenses/by/3.0", "Meta Open Sound", "Versilian", "Karoryfer", "Emilie Gillet", "WITHOUT WARRANTY OF ANY KIND")) assertTrue(name, name in credits)
     }
 }

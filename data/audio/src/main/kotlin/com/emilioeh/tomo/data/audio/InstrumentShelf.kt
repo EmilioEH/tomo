@@ -25,6 +25,9 @@ fun interface Instruments {
 class InstrumentShelf(private val context: Context) : Instruments {
     override suspend fun fetch(pack: Pack): Boolean = withContext(Dispatchers.IO) {
         if (pack.ready) return@withContext true
+        if (pack.made) return@withContext withContext(Dispatchers.Default) {
+            pack.make { pieces -> coroutineScope { pieces.map { async { ensureActive(); it() } }.awaitAll() } }
+        }
         try {
             val index = context.assets.open("instruments/${pack.file}.txt").use { it.readBytes().decodeToString() }
             val pcm = decode(pack.file, index)

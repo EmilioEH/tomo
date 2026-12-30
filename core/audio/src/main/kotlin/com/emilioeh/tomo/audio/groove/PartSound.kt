@@ -6,6 +6,7 @@ import com.emilioeh.tomo.audio.NoteSource
 import com.emilioeh.tomo.audio.Partial
 import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.audio.Timbre
+import com.emilioeh.tomo.audio.modeled.Models
 import com.emilioeh.tomo.audio.recorded.Pack
 import com.emilioeh.tomo.audio.recorded.Recorded
 import com.emilioeh.tomo.audio.synth.Patch
@@ -17,7 +18,7 @@ import kotlin.math.pow
 data class SetPartSound(val sound: PartSound) : EngineCommand
 
 /** Where a sound comes from, so that a long list can be told apart. */
-enum class SoundFamily(val title: String) { TOMO("Tomo's own"), RECORDED("Recorded"), SYNTH("Synths") }
+enum class SoundFamily(val title: String) { TOMO("Tomo's own"), RECORDED("Recorded"), SYNTH("Synths"), MODELED("Modeled") }
 
 /**
  * The sounds a part can have. The first one of each part is what it starts with. To remember his pick, save [name].
@@ -43,6 +44,9 @@ enum class PartSound(
     DRUM_AND_BASS_KIT("Drum and bass", "drum-and-bass-kit", 0.758, "Kick", "Snare", "Hat", "Soft snare"),
     TRAP_KIT("Trap", "trap-kit", 0.394, "808 kick", "Snare", "Hat", "Open hat", family = SoundFamily.SYNTH),
     HOUSE_KIT("House", "house-kit", 0.414, "Kick", "Clap", "Hat", "Open hat", family = SoundFamily.SYNTH),
+
+    DEEP_KIT("Deep analog", Kit(Pack("deep-kit") { Models.DEEP_KIT }, 0.646), "Kick", "Snare", "Hat", "Open hat"),
+    HARD_KIT("Hard analog", Kit(Pack("hard-kit") { Models.HARD_KIT }, 0.849), "Kick", "Snare", "Hat", "Open hat"),
 
     // A phone's speaker hardly plays the lowest tone of a bass and headphones play all of it, so that one is held back.
     /** A plucked bass guitar with a bit of thumb. */
@@ -102,6 +106,9 @@ enum class PartSound(
     ACID(GroovePart.BASS, "Acid", Patches.ACID),
     FM_BASS(GroovePart.BASS, "FM bass", Patches.FM_BASS),
 
+    /** One thick string and a thumb. */
+    RUBBER_BASS(GroovePart.BASS, "Rubber bass", Recorded(Pack("rubber-bass") { Models.RUBBER_BASS }, level = 0.660, releaseFrames = 5_760, spare = ROUND_BASS.timbre)),
+
     SOFT_PIANO(GroovePart.RHYTHM, SoundCharacter.SOFT_PIANO.title, SoundCharacter.SOFT_PIANO.keys, strings = SoundCharacter.SOFT_PIANO.strings),
     MUSIC_BOX(GroovePart.RHYTHM, SoundCharacter.MUSIC_BOX.title, SoundCharacter.MUSIC_BOX.keys, strings = SoundCharacter.MUSIC_BOX.strings),
     SOFT_ORGAN(GroovePart.RHYTHM, SoundCharacter.SOFT_ORGAN.title, SoundCharacter.SOFT_ORGAN.keys, strings = SoundCharacter.SOFT_ORGAN.strings),
@@ -114,6 +121,8 @@ enum class PartSound(
     WARM_PAD(GroovePart.RHYTHM, "Warm pad", Patches.WARM_PAD),
     SYNTH_STRINGS(GroovePart.RHYTHM, "Synth strings", Patches.SYNTH_STRINGS),
     SYNTH_BRASS(GroovePart.RHYTHM, "Synth brass", Patches.SYNTH_BRASS),
+    ZITHER(GroovePart.RHYTHM, "Zither", Recorded(Pack("zither") { Models.ZITHER }, level = 0.454, releaseFrames = 24_000, spare = SOFT_PIANO.timbre)),
+    GLASS(GroovePart.RHYTHM, "Glass", Recorded(Pack("glass") { Models.GLASS }, level = 0.250, releaseFrames = 33_600, spare = MUSIC_BOX.timbre)),
 
     /** Somebody whistling, or a small flute. */
     WHISTLE(
@@ -161,12 +170,17 @@ enum class PartSound(
     PLUCK(GroovePart.LEAD, "Pluck", Patches.PLUCK),
     BELL(GroovePart.LEAD, "Bell", Patches.BELL),
     EIGHT_BIT(GroovePart.LEAD, "8-bit", Patches.EIGHT_BIT),
+    SITAR(GroovePart.LEAD, "Sitar", Recorded(Pack("sitar") { Models.SITAR }, level = 0.662, releaseFrames = 24_000, spare = THUMB_PIANO.timbre)),
+    MARIMBA(GroovePart.LEAD, "Marimba", Recorded(Pack("marimba") { Models.MARIMBA }, level = 0.572, releaseFrames = 24_000, spare = THUMB_PIANO.timbre)),
+    STEEL_BARS(GroovePart.LEAD, "Steel bars", Recorded(Pack("steel-bars") { Models.STEEL_BARS }, level = 0.308, releaseFrames = 38_400, spare = THUMB_PIANO.timbre)),
     ;
 
-    constructor(part: GroovePart, title: String, keys: Recorded) : this(part, title, keys, SoundFamily.RECORDED)
+    constructor(part: GroovePart, title: String, keys: Recorded) : this(part, title, keys, if (keys.pack.made) SoundFamily.MODELED else SoundFamily.RECORDED)
     constructor(part: GroovePart, title: String, keys: Patch) : this(part, title, keys, SoundFamily.SYNTH)
     constructor(title: String, file: String, level: Double, vararg pads: String, family: SoundFamily = SoundFamily.RECORDED) :
         this(GroovePart.DRUMS, title, null, family, null, Kit(Pack(file), level), pads.toList())
+
+    constructor(title: String, kit: Kit, vararg pads: String) : this(GroovePart.DRUMS, title, null, SoundFamily.MODELED, null, kit, pads.toList())
 
     /** The recordings behind it, if it has any. */
     val pack: Pack? get() = kit?.pack ?: (keys as? Recorded)?.pack

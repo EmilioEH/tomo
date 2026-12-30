@@ -1,5 +1,5 @@
-Tomo's recorded instruments
-All of them were shortened, tuned, evened out in loudness and packed for Tomo. How: scripts/instruments in Tomo's repository.
+Tomo's recorded and modeled instruments
+All recordings were shortened, tuned, evened out in loudness and packed for Tomo. How: scripts/instruments in Tomo's repository.
 
 Wurlitzer
   "Wurlitzer EP200 Electric Piano" by Greg Sullivan, https://github.com/sfzinstruments/GregSullivan.E-Pianos
@@ -26,3 +26,27 @@ Acoustic kit, and parts of the hip hop, drum and bass and house kits
   CC0 1.0 (public domain)
 
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+Rubber bass, zither, glass, sitar, marimba, steel bars, deep analog and hard analog kits
+  Not recordings. Worked out by code that was ported to Kotlin and changed for Tomo.
+  Ported to Kotlin from the "eurorack" and "stmlib" projects, https://github.com/pichenettes/eurorack
+  Copyright 2014-2016 Emilie Gillet.
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+  THE SOFTWARE.
+
