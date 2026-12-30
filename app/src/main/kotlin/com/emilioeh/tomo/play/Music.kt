@@ -75,7 +75,8 @@ data class Key(val root: Int, val scale: Scale) {
         return lowest + scale.steps[pad % 7] + 12 * (pad / 7)
     }
 
-    fun label(pad: Int): String = names[note(pad) % 12]
+    fun label(pad: Int): String = nameOf(note(pad))
+    fun nameOf(note: Int): String = names[note.mod(12)]
 
     operator fun contains(note: Int): Boolean = (note - root).mod(12) in scale.steps
 

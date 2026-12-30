@@ -1,6 +1,7 @@
 package com.emilioeh.tomo.tape
 
 import com.emilioeh.tomo.PhoneSound
+import com.emilioeh.tomo.audio.ExtraTrack
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.mixdown
 import com.emilioeh.tomo.audio.sampler.SLOTS
@@ -8,9 +9,12 @@ import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.tape.FrozenTracks
 import com.emilioeh.tomo.audio.tape.SetLoopBars
+import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.contracts.ExportedWav
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.LoadedSession
+import com.emilioeh.tomo.contracts.PartPlayer
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.SampleDoc
 import com.emilioeh.tomo.contracts.SessionDoc
@@ -20,6 +24,9 @@ import com.emilioeh.tomo.contracts.TrackDoc
 import com.emilioeh.tomo.contracts.WavExporter
 import com.emilioeh.tomo.fxsample.MySound
 import com.emilioeh.tomo.fxsample.SoundModel
+import com.emilioeh.tomo.groove.GrooveModel
+import com.emilioeh.tomo.groove.shown
+import com.emilioeh.tomo.play.Key
 import java.nio.ShortBuffer
 import java.time.Instant
 import java.time.ZoneId
@@ -54,6 +61,7 @@ data class JamsUi(
     val lastJam: LoadedSession? = null,
     /** From 0 to 1 while a mix is being made. */
     val mixing: Float? = null,
+    val mixingNote: String? = null,
     val mixed: ExportedWav? = null,
 )
 
@@ -61,6 +69,7 @@ data class JamsUi(
 class JamKeeper(
     private val phone: PhoneSound,
     private val tape: TapeModel,
+    private val groove: GrooveModel,
     private val sound: SoundModel,
     private val store: SessionStore,
     private val exporter: WavExporter?,
@@ -68,6 +77,10 @@ class JamKeeper(
     private val bpm: () -> Int,
     /** Sets the tempo of a jam that is opened. */
     private val useBpm: (Int) -> Unit,
+    /** And its key. */
+    private val useKey: (Key) -> Unit,
+    private val isMetronomeOn: () -> Boolean = { false },
+    private val setMetronome: (Boolean) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** Copying sound takes a while, so it happens here. */
@@ -85,7 +98,7 @@ class JamKeeper(
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { store.sessions.collect { saved -> _state.update { it.copy(saved = saved) } } }
         scope.launch {
-            val last = store.load(LAST_JAM).getOrNull()?.takeIf { it.doc.tracks.isNotEmpty() || it.doc.samples.isNotEmpty() }
+            val last = store.load(LAST_JAM).getOrNull()?.takeIf { it.doc.tracks.isNotEmpty() || it.doc.samples.isNotEmpty() || it.doc.groove != null }
             _state.update { it.copy(lastJam = last) }
         }
     }
@@ -155,10 +168,12 @@ class JamKeeper(
         )
     }
 
-    /** Empty loops. His own sounds and the effects stay. What was there is kept as his last jam until he records again. */
+    /** Four empty parts. His own sounds and the effects stay. What was there is kept as his last jam until he records again. */
     fun startNew() = busy("One moment") {
         tape.pause()
         withContext(work) { for (track in 0 until TRACKS) phone.loadTrack(track, null, 0, 120.0, .8f, false, 1f, hasPhone = false, hasFm1 = false) }
+        groove.load(null)
+        keeping?.cancel()
         _state.update { it.copy(open = null) }
         null
     }
@@ -179,18 +194,84 @@ class JamKeeper(
     fun mix(repeats: Int) {
         val exporter = exporter ?: return
         if (mixing?.isActive == true) return
-        _state.update { it.copy(mixing = 0f, mixed = null, message = null) }
+        val fm1Parts = groove.activeFm1Parts(phone.now.tape)
+        val hasFm1Parts = fm1Parts.isNotEmpty()
+        val hearFm1 = hasFm1Parts && phone.now.fm1Heard
+        _state.update {
+            it.copy(
+                mixing = 0f,
+                mixingNote = if (hearFm1) "Recording the FM-1's parts..." else "Making your mix",
+                mixed = null,
+                message = null,
+            )
+        }
         mixing = scope.launch {
+            var bounceActive = false
+            val wasPlaying = phone.now.tape.playing
+            val wasClick = isMetronomeOn()
             val result = try {
+                val extraTracks: List<ExtraTrack> = if (hearFm1) {
+                    val passBars = maxOf(phone.now.tape.loopBars, fm1Parts.maxOf { groove.state.value.of(it).bars }).coerceIn(1, 16)
+                    val tempo = bpm().toDouble()
+                    tape.pause()
+                    if (wasClick) setMetronome(false)
+                    bounceActive = phone.startFm1Bounce(passBars, tempo)
+                    if (!bounceActive) {
+                        return@launch _state.update { it.copy(message = "Tomo could not record the FM-1's parts.") }
+                    }
+                    phone.post(StartJam(countIn = false))
+                    val maxPolls = (((passBars * 4 * 60_000.0 / tempo) + 10_000.0) / 50.0).toLong().coerceAtLeast(1L)
+                    var sawPlaying = false
+                    var polls = 0L
+                    while (polls < maxPolls) {
+                        val progress = phone.fm1BounceProgress()
+                        if (progress < 0f) break
+                        _state.update { it.copy(mixing = progress * 0.7f) }
+                        if (progress >= 1f) break
+                        if (phone.now.tape.playing) sawPlaying = true
+                        else if (sawPlaying) break
+                        delay(50L)
+                        polls++
+                    }
+                    val captured = phone.finishFm1Bounce()
+                    bounceActive = false
+                    if (!wasPlaying) tape.pause()
+                    if (wasClick) setMetronome(true)
+                    if (captured == null) {
+                        return@launch _state.update { it.copy(message = "Tomo could not record the FM-1's parts.") }
+                    }
+                    _state.update { it.copy(mixingNote = "Making your mix") }
+                    listOf(ExtraTrack(captured, passBars, tempo))
+                } else {
+                    emptyList()
+                }
+                val startShare = if (extraTracks.isNotEmpty()) 0.7f else 0f
+                val span = 1f - startShare
                 withContext(work) { phone.freezeTracks() }.use { frozen ->
                     val fx = sound.state.value.fx.mapKeys { it.key.id }
-                    val mix = mixdown(frozen, fx, bpm().toDouble(), repeats)
-                    exporter.export(_state.value.open?.name ?: "Tomo ${dayAndTime(now())}", Watched(mix) { done -> _state.update { it.copy(mixing = done) } })
+                    val mix = mixdown(frozen, fx, bpm().toDouble(), repeats, extraTracks)
+                    exporter.export(
+                        _state.value.open?.name ?: "Tomo ${dayAndTime(now())}",
+                        Watched(mix) { done -> _state.update { it.copy(mixing = startShare + done * span) } },
+                    )
                 }
             } finally {
-                _state.update { it.copy(mixing = null) }
+                if (bounceActive) phone.stopFm1Bounce()
+                if (hearFm1) {
+                    if (!wasPlaying) tape.pause()
+                    if (wasClick) setMetronome(true)
+                }
+                _state.update { it.copy(mixing = null, mixingNote = null) }
             }
-            result.fold({ file -> _state.update { it.copy(mixed = file, message = "In your phone's Music, in the folder Tomo.") } }, { error -> _state.update { it.copy(message = error.message ?: "Tomo could not make the mix.") } })
+            val doneMessage = if (hasFm1Parts && !hearFm1) {
+                "In your phone's Music, in the folder Tomo. Your FM-1's sound was not coming in, so the phone's sounds stood in."
+            } else {
+                "In your phone's Music, in the folder Tomo."
+            }
+            result.fold(
+                { file -> _state.update { it.copy(mixed = file, message = doneMessage) } },
+                { error -> _state.update { it.copy(message = error.message ?: "Tomo could not make the mix.") } },
+            )
         }
     }
 
@@ -232,6 +313,10 @@ class JamKeeper(
             more["${track.index}.heard"] = heard[track.index].toFloat()
             TrackDoc(track.index, key, track.bars, track.bpm, track.volume, track.muted)
         }
+        // A part that is only notes (in any letter A..D) or assigned to the FM-1 keeps its loudness and mute here.
+        val notes = GroovePart.entries.map { it.ordinal }
+            .filter { (groove.hasNotesOn(GroovePart.entries[it]) || groove.state.value.parts[it].player == PartPlayer.FM1) && tracks.none { track -> track.index == it } }
+            .map { TrackDoc(it, null, 0, bpm().toDouble(), loops[it].volume, loops[it].muted) }
         val ui = sound.state.value
         val samples = ui.sounds.mapIndexedNotNull { slot, mine ->
             if (mine == null) return@mapIndexedNotNull null
@@ -240,7 +325,7 @@ class JamKeeper(
             SampleDoc(slot, mine.name, key, mine.edits.start, mine.edits.end, mine.edits.mode, mine.edits.reversed, mine.edits.normalized)
         }
         val fx = ui.fx.mapKeys { it.key.id } + more.mapKeys { "track.${it.key}" }
-        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm().toDouble(), loopBars = frozen.loopBars, tracks = tracks, samples = samples, fx = fx) to pcm
+        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm().toDouble(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe()) to pcm
     }
 
     private suspend fun put(jam: LoadedSession) {
@@ -266,6 +351,9 @@ class JamKeeper(
         }
         useBpm(kotlin.math.round(doc.bpm).toInt())
         phone.post(SetLoopBars(doc.loopBars))
+        doc.groove?.let { useKey(it.key.shown) }
+        groove.load(doc.groove)
+        keeping?.cancel() // nothing of this is new
         tape.setHeard(List(TRACKS) { (doc.fx["track.$it.heard"] ?: 0f).toInt() })
         sound.load(FxKnob.entries.mapNotNull { knob -> doc.fx[knob.id]?.let { knob to it } }.toMap(), sounds)
         settling = scope.launch { delay(SETTLES_MS) }

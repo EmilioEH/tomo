@@ -6,6 +6,7 @@ import com.emilioeh.tomo.audio.SetMonitor
 import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.audio.SyncBarOne
 import com.emilioeh.tomo.audio.check.tapAlong
+import com.emilioeh.tomo.audio.groove.PartMidiSender
 import com.emilioeh.tomo.audio.sampler.KeyRouter
 import com.emilioeh.tomo.audio.tape.RecordSource
 import com.emilioeh.tomo.contracts.BeatClock
@@ -15,6 +16,7 @@ import com.emilioeh.tomo.contracts.FirmwareProfile
 import com.emilioeh.tomo.contracts.Fm1KeyListener
 import com.emilioeh.tomo.contracts.Fm1Link
 import com.emilioeh.tomo.contracts.Fm1Readout
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.OutputRoute
 import com.emilioeh.tomo.contracts.PlayGesture
@@ -30,6 +32,7 @@ import com.emilioeh.tomo.data.audio.CaptureStatus
 import com.emilioeh.tomo.data.audio.HostStatus
 import com.emilioeh.tomo.data.audio.SoundCatcher
 import com.emilioeh.tomo.fxsample.SoundModel
+import com.emilioeh.tomo.groove.GrooveModel
 import com.emilioeh.tomo.play.PlayModel
 import com.emilioeh.tomo.tape.Heard
 import com.emilioeh.tomo.tape.JamKeeper
@@ -50,7 +53,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY, SOUND, OUTPUT, LINE_UP, JAMS, SHARE, LOOP, EFFECTS, XY, RENAME }
+enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY, SOUND, OUTPUT, LINE_UP, JAMS, SHARE, PART, EFFECTS, XY, RENAME }
 
 /** How far lining up recordings has come. */
 data class LineUp(val taps: Int = 0, val trimMs: Int? = null, val failed: Boolean = false) {
@@ -155,6 +158,25 @@ class TomoModel(
         }
     })
 
+    private val partMidi = PartMidiSender(link)
+
+    /** The notes of the four parts. */
+    val groove: GrooveModel = GrooveModel(
+        phone, tape, scope,
+        lateMs = ::trimNow,
+        click = ::clickForATake,
+        wake = { if (_ui.value.soundNeedsATap) restartSound() },
+        onKeep = { jams.keepSoon() },
+        fm1Channels = { _ui.value.profile?.partChannels.orEmpty() },
+        sendFm1Note = { part, note, velocity, atNanos -> link.playPartNote(part, note, velocity, atNanos) },
+        onFm1Score = partMidi::setScore,
+        onFm1Part = partMidi::setFm1Part,
+        onQueueSwap = { atBeat, scores ->
+            if (scores == null) partMidi.cancelSwap() else partMidi.queueSwap(atBeat, scores)
+        },
+        onReleaseFm1Part = partMidi::releasePart,
+    )
+
     val sound: SoundModel = SoundModel(
         phone, SoundCatcher(audio), settings, scope,
         turnFm1Knob = { id, position -> link.perform(PlayGesture.Knob(id, position)) },
@@ -167,15 +189,36 @@ class TomoModel(
         onKeep = { jams.keepSoon() },
     )
 
-    val jams: JamKeeper = JamKeeper(phone, tape, sound, sessions, exporter, scope, bpm = { _ui.value.bpm }, useBpm = ::openedWithBpm, work = work)
+    val jams: JamKeeper = JamKeeper(
+        phone, tape, groove, sound, sessions, exporter, scope,
+        bpm = { _ui.value.bpm },
+        useBpm = ::openedWithBpm,
+        useKey = { play.setKey(it); groove.useKey(it) },
+        isMetronomeOn = { _ui.value.metronome },
+        setMetronome = ::setMetronome,
+        work = work,
+    )
 
     private val keys = KeyRouter(phone::post)
     private val taps = TapTempo()
     private var soundKnown = false
     private var taste: Job? = null
+    private var partMidiTicker: Job? = null
+
+    private val partKeyInput = object : Fm1KeyListener {
+        override fun onNote(channel: Int, note: Int, velocity: Int, nanos: Long) {
+            if (_ui.value.keysPlaySounds) return
+            scope.launch { groove.onFm1Key(channel, note, velocity, nanos) }
+        }
+
+        override fun onReleaseAll() {
+            scope.launch { groove.onFm1KeysReleased() }
+        }
+    }
 
     init {
         phone.setTempo(_ui.value.bpm)
+        link.partKeyListener = partKeyInput
         fun follow(work: suspend () -> Unit) = scope.launch(start = CoroutineStart.UNDISPATCHED) { work() }
         follow {
             settings.settings.collect { saved ->
@@ -189,6 +232,7 @@ class TomoModel(
         follow { link.state.collect(::onLink) }
         follow { router.follow() }
         follow { play.state.map { it.rhythm }.distinctUntilChanged().collect { runBeatIfNeeded() } }
+        follow { play.state.map { it.key }.distinctUntilChanged().collect(groove::useKey) }
         follow { sound.state.map { it.chosen }.distinctUntilChanged().collect { keys.slot = it } }
     }
 
@@ -207,6 +251,9 @@ class TomoModel(
         }
         val profile = (state as? LinkState.Ready)?.profile
         if (profile?.id == before.profile?.id) return
+        partMidi.resetSession()
+        partMidi.setChannels(profile?.partChannels.orEmpty())
+        groove.onLinkChanged()
         sound.useFirmware(profile)
         useDelays()
         if (profile == null) {
@@ -232,12 +279,13 @@ class TomoModel(
         if (movedTo) useDelays()
         val lost = now.lostOutput ?: return
         // Never blast out of the speaker what was meant for his ears or for the FM-1.
+        groove.rest()
         tape.pause()
         setMetronome(false)
         play.letGo()
         setMonitor(false)
         audio.useOutput(OutputRoute.SPEAKER)
-        tell("${lost.inWords().replaceFirstChar(Char::uppercase)} is gone, so Tomo stopped the loops. The phone's speaker is on again.")
+        tell("${lost.inWords().replaceFirstChar(Char::uppercase)} is gone, so Tomo stopped the music. The phone's speaker is on again.")
     }
 
     // ---- many times a second
@@ -250,6 +298,9 @@ class TomoModel(
     fun look() {
         val now = phone.now
         tape.look(now.tape)
+        groove.look(now.tape)
+        partMidi.advance(nanos(), now, trimNow() * 1_000_000L)
+        syncPartMidiTicker(now.tape.playing && groove.hasActiveFm1Parts)
         sound.look()
         if (now.clock.running != _ui.value.beatRuns) _ui.update { it.copy(beatRuns = now.clock.running) }
         if (now.tape.changes != seenChanges) {
@@ -257,6 +308,20 @@ class TomoModel(
             jams.keepSoon()
         }
         if (_ui.value.follow) followFm1() else leadFm1(now.clock.takeIf { now.tape.playing && _ui.value.fm1Ready }, now.tape.zeroBeat)
+    }
+
+    private fun syncPartMidiTicker(wanted: Boolean) {
+        if (wanted && partMidiTicker?.isActive != true) {
+            partMidiTicker = scope.launch {
+                while (phone.now.tape.playing && groove.hasActiveFm1Parts) {
+                    delay(PART_MIDI_TICK_MS)
+                    partMidi.advance(nanos(), phone.now, trimNow() * 1_000_000L)
+                }
+            }
+        } else if (!wanted) {
+            partMidiTicker?.cancel()
+            partMidiTicker = null
+        }
     }
 
     /** The FM-1 starts, stops and keeps time with the loops. */
@@ -291,6 +356,7 @@ class TomoModel(
     fun openPage(page: Page) {
         if (_ui.value.kidLock) return
         sound.letGo()
+        groove.rest()
         _ui.update { it.copy(page = page, sheet = null) }
     }
 
@@ -370,9 +436,12 @@ class TomoModel(
         phone.post(SetMonitor(on))
     }
 
+    /** How much later he hears the phone than Android says, in ms. */
+    private fun trimNow(): Int = _ui.value.run { trims[output] ?: startTrim(output) }
+
     private fun useDelays() {
         val ui = _ui.value
-        phone.post(SetDelays(ui.trims[ui.output] ?: startTrim(ui.output), if (ui.profile?.id == FirmwareId.MELODEE) MELODEE_HIDDEN_MS else 0.0))
+        phone.post(SetDelays(trimNow(), if (ui.profile?.id == FirmwareId.MELODEE) MELODEE_HIDDEN_MS else 0.0))
     }
 
     // ---- lining up recordings
@@ -468,6 +537,14 @@ class TomoModel(
         runBeatIfNeeded()
     }
 
+    private var clickedBefore = false
+
+    /** Something to play the first take to. Afterwards the click is as he had it. */
+    private fun clickForATake(on: Boolean) {
+        if (on) clickedBefore = _ui.value.metronome
+        setMetronome(on || clickedBefore)
+    }
+
     private fun runBeatIfNeeded() = phone.setRunning(beatIsOn)
 
     /** The phone keeps a beat for the metronome and for its own drums. The FM-1 keeps its own. */
@@ -482,7 +559,11 @@ class TomoModel(
     fun allQuiet() {
         sound.keep()
         sound.letGo()
+        groove.rest()
         tape.pause()
+        partMidiTicker?.cancel()
+        partMidiTicker = null
+        partMidi.silence()
         setMetronome(false)
         play.letGo()
         setMonitor(false)
@@ -493,6 +574,10 @@ class TomoModel(
     private var hushedClick = false
 
     private fun hush() {
+        groove.rest()
+        partMidiTicker?.cancel()
+        partMidiTicker = null
+        partMidi.silence()
         hushedClick = _ui.value.metronome
         play.letGo()
         tape.pause()
@@ -528,6 +613,7 @@ class TomoModel(
 
     fun lock() {
         sound.letGo()
+        groove.rest()
         play.setHold(false)
         play.setMinor(false)
         play.setSeventh(false)
@@ -556,6 +642,7 @@ class TomoModel(
         private const val MELODEE_HIDDEN_MS = 11.6
         private const val TASTE_MS = 900L
         private const val TELL_FM1_NANOS = 300_000_000L
+        private const val PART_MIDI_TICK_MS = 10L
         private const val WARM_UP_TAPS = 2
     }
 }

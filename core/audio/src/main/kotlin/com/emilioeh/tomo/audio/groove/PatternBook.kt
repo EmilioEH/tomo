@@ -1,0 +1,103 @@
+package com.emilioeh.tomo.audio.groove
+
+import com.emilioeh.tomo.contracts.Feel
+import com.emilioeh.tomo.contracts.GrooveNote
+import com.emilioeh.tomo.contracts.GrooveTake
+import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.GroovePattern
+import kotlin.math.abs
+
+/** Which note: the take it came in with, and its place there. */
+data class NoteAt(val take: Int, val index: Int)
+
+/**
+ * One part under one letter while he works on it: what it is now, and the way back. Every change gives a new book and
+ * leaves the old one as it was, so undo brings back exactly what was there.
+ */
+class PatternBook private constructor(val part: GroovePart, val now: GroovePattern, private val before: List<GroovePattern>) {
+    constructor(part: GroovePart, now: GroovePattern = GroovePattern()) : this(part, now, emptyList())
+
+    /** A jam that was opened again has no steps back, but its takes still come off one by one. */
+    val canUndo: Boolean get() = before.isNotEmpty() || now.takes.isNotEmpty()
+
+    fun undo(): PatternBook = when {
+        before.isNotEmpty() -> PatternBook(part, before.last(), before.dropLast(1))
+        now.takes.isNotEmpty() -> PatternBook(part, now.copy(takes = now.takes.dropLast(1)))
+        else -> this
+    }
+
+    /** Everything between starting and stopping, just as it was played. An empty part becomes as long as it was: [bars]. */
+    fun played(notes: List<GrooveNote>, bars: Int = now.bars): PatternBook {
+        val long = now.copy(bars = if (now.takes.isEmpty()) bars else now.bars)
+        val there = notes.filter { it.beat in long }
+        return if (there.isEmpty()) this else to(long.copy(takes = now.takes + GrooveTake(there)))
+    }
+
+    /**
+     * Puts a note on a step. Bass and Lead have one note at a time and Rhythm one chord, so there it takes the place of
+     * what is on that step already; on Drums only the same drum makes way.
+     */
+    fun tapped(note: GrooveNote): PatternBook {
+        if (note.beat !in now) return this
+        val cleared = now.takes.map { take -> take.copy(notes = take.notes.filterNot { abs(it.beat - note.beat) < SAME_STEP && it.drum == note.drum }) }
+        val last = cleared.lastOrNull()
+        val takes = if (last != null && last.tapped) cleared.dropLast(1) + last.copy(notes = last.notes + note)
+        else cleared + GrooveTake(listOf(note), tapped = true)
+        return to(now.copy(takes = takes.withoutEmpty()))
+    }
+
+    fun removed(at: NoteAt): PatternBook = changed(at) { null }
+
+    /** Louder, softer, longer, or somewhere else. Null takes it out. */
+    fun changed(at: NoteAt, change: (GrooveNote) -> GrooveNote?): PatternBook {
+        val take = now.takes.getOrNull(at.take) ?: return this
+        val note = take.notes.getOrNull(at.index) ?: return this
+        val new = change(note)?.takeIf { it.beat in now }
+        if (new == note) return this
+        val notes = if (new == null) take.notes.filterIndexed { i, _ -> i != at.index } else take.notes.toMutableList().also { it[at.index] = new }
+        return to(now.copy(takes = now.takes.toMutableList().also { it[at.take] = take.copy(notes = notes) }.withoutEmpty()))
+    }
+
+    /** A shorter pattern loses the notes at its end, until undo. */
+    fun withBars(bars: Int): PatternBook {
+        if (bars == now.bars || bars !in BARS) return this
+        val takes = now.takes.map { take -> take.copy(notes = take.notes.filter { it.beat < bars * 4 }) }
+        return to(GroovePattern(bars, takes.withoutEmpty(), now.beatsInThrees.filter { it < bars * 4 }))
+    }
+
+    /** Three squares for this beat, or four again. */
+    fun withThrees(beat: Int, threes: Boolean): PatternBook {
+        if (beat !in 0 until now.bars * 4 || threes == beat in now.beatsInThrees) return this
+        return to(now.copy(beatsInThrees = if (threes) (now.beatsInThrees + beat).sorted() else now.beatsInThrees - beat))
+    }
+
+    fun cleared(): PatternBook = if (now.takes.isEmpty()) this else to(now.copy(takes = emptyList()))
+
+    /** Only how a take is heard, so it is no step for undo: that takes off the take, whatever he picked for it. */
+    fun withFeel(take: Int, feel: Feel): PatternBook {
+        fun GroovePattern.picked() = takes.getOrNull(take)?.let { old -> copy(takes = takes.toMutableList().also { it[take] = old.copy(feel = feel) }) } ?: this
+        return PatternBook(part, now.picked(), before.map { it.picked() })
+    }
+
+    /** Replaces the entire pattern as one undo step. */
+    fun replaced(pattern: GroovePattern): PatternBook = to(pattern)
+
+    /** Replaces the current pattern without adding another undo step (so cycling ideas undoes straight back). */
+    fun swappedTop(pattern: GroovePattern): PatternBook = PatternBook(part, pattern, before)
+
+    /** Every note changed the same way, also in what undo brings back. It is no step of its own. */
+    fun mapped(change: (GrooveNote) -> GrooveNote): PatternBook {
+        fun GroovePattern.changed() = copy(takes = takes.map { take -> take.copy(notes = take.notes.map(change)) })
+        return PatternBook(part, now.changed(), before.map { it.changed() })
+    }
+
+    private fun to(new: GroovePattern) = if (new == now) this else PatternBook(part, new, (before + now).takeLast(MOST_STEPS))
+    private operator fun GroovePattern.contains(beat: Double) = beat >= 0 && beat < bars * 4
+    private fun List<GrooveTake>.withoutEmpty() = filter { it.notes.isNotEmpty() }
+
+    companion object {
+        val BARS = listOf(1, 2, 4)
+        private const val SAME_STEP = 1e-3
+        private const val MOST_STEPS = 200
+    }
+}

@@ -3,6 +3,8 @@ package com.emilioeh.tomo.audio.tape
 import com.emilioeh.tomo.audio.SAMPLE_RATE
 import com.emilioeh.tomo.audio.Transport
 import com.emilioeh.tomo.audio.bpmOf
+import com.emilioeh.tomo.audio.groove.PartScore
+import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.contracts.PcmSource
 import java.nio.ShortBuffer
 import java.util.concurrent.locks.LockSupport
@@ -154,7 +156,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         if (fresh) {
             playing = true
             zeroBeat = if (transport.running) nextBar(transport.beatsIn) else 0.0
-        } else if (tracks.all { it.take == null } && recordings.none { it.active }) {
+        } else if (!notesThere && tracks.all { it.take == null } && recordings.none { it.active }) {
             zeroBeat = nextBar(transport.beatsIn)
         }
         val beats = laneBeats(track).toInt()
@@ -178,12 +180,33 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         if (nothingThere) playing = false
     }
 
-    private val nothingThere get() = tracks.all { it.take == null && it.layer == null } && recordings.none { it.active }
+    private val nothingThere get() = !notesThere && tracks.all { it.take == null && it.layer == null } && recordings.none { it.active }
+
+    /** Some part has notes, so there is something to play and to stay in line with even without a recording. */
+    var notesThere = false
+
+    fun volumeOf(index: Int): Float = tracks[index].volume.let { it * it * LOUDEST }
+
+    /** How loud the notes of a part are now. A recording takes their place, from its first beat on. */
+    fun partLoudness(index: Int): Float {
+        val track = tracks[index]
+        if (track.muted || track.sounding != null) return 0f
+        for (recording in recordings) if (recording.track == index && recording.active && seenBeat >= recording.startBeat) return 0f
+        return volumeOf(index)
+    }
 
     /** False when there is nothing to play. */
     fun play(transport: Transport): Boolean {
         if (playing) return false
         if (nothingThere) return false
+        playing = true
+        zeroBeat = if (transport.running) nextBar(transport.beatsIn) else 0.0
+        return true
+    }
+
+    /** Goes round although there may be nothing to play yet. False when it does already. */
+    fun begin(transport: Transport): Boolean {
+        if (playing) return false
         playing = true
         zeroBeat = if (transport.running) nextBar(transport.beatsIn) else 0.0
         return true
@@ -517,26 +540,23 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     /** A piece may not be longer than this, so that the loops are back on the beat to the very frame. */
     val framesToNextChange: Int get() = if (brake == Brake.RETURNING) returnLeft else Int.MAX_VALUE
 
+    /** The tape's speed at the start of the next piece: 1, but for Tape Stop. */
+    val speed: Double get() = if (brake == Brake.OFF) 1.0 else brakeSpeed
+
+    /** How much [speed] changes with every frame of a piece this long. */
+    fun faster(frames: Int): Double = when (brake) {
+        Brake.OFF -> 0.0
+        Brake.ON -> -minOf(1.0 / BRAKE_FRAMES, brakeSpeed / frames)
+        Brake.RETURNING -> (1 - brakeSpeed) / returnLeft
+    }
+
     /** Adds the loops to both. */
     fun render(transport: Transport, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
         lastBeat = transport.beatsIn
         val pace = transport.framesPerBeat
-        var speed = 1.0
-        var faster = 0.0
-        var beat = transport.beatsIn
-        when (brake) {
-            Brake.OFF -> Unit
-            Brake.ON -> {
-                beat = tapeBeat
-                speed = brakeSpeed
-                faster = -minOf(1.0 / BRAKE_FRAMES, brakeSpeed / frames)
-            }
-            Brake.RETURNING -> {
-                beat = tapeBeat
-                speed = brakeSpeed
-                faster = (1 - brakeSpeed) / returnLeft
-            }
-        }
+        val speed = speed
+        val faster = faster(frames)
+        val beat = if (brake == Brake.OFF) transport.beatsIn else tapeBeat
         for (track in tracks) play(track, beat, speed / pace, faster / pace, speed, faster, toLeft, toRight, frames)
         if (brake != Brake.OFF) {
             tapeBeat += (speed * frames + faster * frames * (frames - 1) / 2) / pace
@@ -673,14 +693,15 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     @Volatile private var saves = 0
     private val beingSaved get() = saves > 0
 
-    fun freeze(): FrozenTracks {
+    fun freeze(notes: List<PartScore?>, sounds: List<PartSound>, onPhone: List<Boolean> = List(TRACKS) { true }): FrozenTracks {
         val frozen = tracks.indices.mapNotNull { index ->
             val track = tracks[index]
             val take = keep(track) ?: return@mapNotNull null
             FrozenTrack(index, TakeSource(take), take.bars, bpmOf(take.framesPerBeat.toDouble()), track.volume, track.muted, track.times, take)
         }
         synchronized(memory) { saves++ }
-        return FrozenTracks(loopBars, frozen) {
+        val parts = notes.mapIndexed { index, score -> FrozenPart(score, sounds[index], tracks[index].volume, tracks[index].muted, onPhone.getOrElse(index) { true }) }
+        return FrozenTracks(loopBars, frozen, parts) {
             frozen.forEach { it.take.reel.users.decrementAndGet() }
             synchronized(memory) { saves-- }
         }

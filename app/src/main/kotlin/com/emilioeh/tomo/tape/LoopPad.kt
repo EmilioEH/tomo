@@ -2,19 +2,11 @@ package com.emilioeh.tomo.tape
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -32,18 +24,15 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.tape.LoopSnapshot
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.tape.RecordSource
-import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SongTime
 import com.emilioeh.tomo.ui.parts.squeeze
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
-import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.LocalLessMotion
 import com.emilioeh.tomo.ui.theme.Side
@@ -104,45 +93,8 @@ fun LoopSnapshot.under(name: String, beats: Double): String = when (state) {
     LoopState.EMPTY -> ""
 }
 
-/** One of the four big loops: a shape to tap, and its state in words. A tap on the words opens its settings. */
 @Composable
-fun LoopPad(
-    track: Int,
-    ui: TapeUi,
-    fm1Ready: Boolean,
-    time: SongTime,
-    onTap: () -> Unit,
-    /** Null leaves the words out, for the small ones beside Play. */
-    onWords: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    behind: Color = Tomo.Night,
-    wordSize: TextUnit = 19.sp,
-) {
-    val loop = ui.now.loops[track]
-    val name = ui.nameOf(track)
-    val under by remember(loop, name) { derivedStateOf { loop.under(name, time.beats.doubleValue) } }
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Pressable(onTap, Modifier.weight(1f).fillMaxWidth(), spoken = "Loop ${track + 1}", state = listOf(loop.word(), under).filter { it.isNotEmpty() }.joinToString(", ")) {
-            LoopShape(track, loop, Maker.of(loop, ui.now.source, fm1Ready), ui, time, behind, Modifier.matchParentSize())
-        }
-        val small = wordSize.value < 17
-        val words: @Composable () -> Unit = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy((wordSize.value * .35f).dp), Alignment.CenterVertically) {
-                    val ink = if (loop.state == LoopState.EMPTY || loop.state == LoopState.MUTED) Tomo.QuietText else Tomo.Text
-                    StateMark(loop.state, (wordSize.value * .95f).dp, ink, behind)
-                    Line(loop.word(), wordSize, 700, Modifier.weight(1f, fill = false), ink)
-                    if (onWords != null) GlyphIcon(Glyph.MORE, (wordSize.value * .95f).dp, Tomo.QuietText, behind)
-                }
-                if (!small) Line(under, wordSize * .8f, 500, color = Tomo.QuietText)
-            }
-        }
-        if (onWords == null) words() else Pressable(onWords, Modifier.fillMaxWidth(), spoken = "Loop ${track + 1} settings") { words() }
-    }
-}
-
-@Composable
-private fun StateMark(state: LoopState, size: Dp, ink: Color, behind: Color) = when (state) {
+fun StateMark(state: LoopState, size: Dp, ink: Color, behind: Color) = when (state) {
     LoopState.PLAYING -> GlyphIcon(Glyph.PLAY, size, ink, behind)
     LoopState.MUTED -> GlyphIcon(Glyph.MUTE, size, ink, behind)
     LoopState.RECORDING -> Spacer(Modifier.size(size).drawBehind { disc(Tomo.Coral, this.size.width / 2, this.size.height / 2, this.size.height * .48f) })
@@ -172,7 +124,7 @@ private class LoopPaths(moment: Float, private val cx: Float, private val cy: Fl
 private const val STRIPES = 15
 
 @Composable
-private fun LoopShape(track: Int, loop: LoopSnapshot, maker: Maker, ui: TapeUi, time: SongTime, behind: Color, modifier: Modifier) {
+fun LoopShape(track: Int, loop: LoopSnapshot, maker: Maker, ui: TapeUi, time: SongTime, behind: Color, modifier: Modifier) {
     val grain = LocalGrain.current
     val less = LocalLessMotion.current
     val measurer = rememberTextMeasurer()

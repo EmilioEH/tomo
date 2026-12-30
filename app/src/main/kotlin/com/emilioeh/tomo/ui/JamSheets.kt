@@ -72,10 +72,10 @@ fun JamsSheet(jams: JamKeeper, ui: JamsUi, somethingToSave: Boolean, onShare: ()
             SoftButton("Share", onShare, Modifier.weight(.8f), glyph = Glyph.SHARE)
         }
     } else {
-        Notice("Record a loop or a sound, and you can save it here.")
+        Notice("Make a part or record a sound, and you can save it here.")
     }
     ui.message?.let { Notice(it) }
-    if (somethingToSave) SoftButton("Start with empty loops", jams::startNew, Modifier.fillMaxWidth(), glyph = Glyph.PLUS, glyphSize = 17.dp)
+    if (somethingToSave) SoftButton("Start with four empty parts", jams::startNew, Modifier.fillMaxWidth(), glyph = Glyph.PLUS, glyphSize = 17.dp)
     if (ui.saved.isNotEmpty()) Line("Saved", 16.sp, 700, color = Tomo.QuietText)
     var asked by remember { mutableStateOf<String?>(null) }
     ui.saved.forEach { jam ->
@@ -100,15 +100,15 @@ private val ROUNDS = listOf(1, 2, 4, 8)
 
 /** One file with everything he hears. */
 @Composable
-fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasLoops: Boolean, seconds: (Int) -> Int, onSend: (ExportedWav) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Share a mix", onClose, modifier) {
+fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, seconds: (Int) -> Int, onSend: (ExportedWav) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Share a mix", onClose, modifier) {
     var rounds by remember { mutableStateOf(2) }
     val mixed = ui.mixed
     val mixing = ui.mixing
     LaunchedEffect(Unit) { if (mixed == null && mixing == null) jams.quietMessage() } // what was said about saving is old by now
     when {
-        !hasLoops -> Notice("Record a loop first. Then Tomo can turn your loops and effects into one file.")
+        !hasMusic -> Notice("Make a part first. Then Tomo can turn your jam into one file.")
         mixing != null -> {
-            Notice("Making your mix")
+            Notice(ui.mixingNote ?: "Making your mix")
             Box(Modifier.fillMaxWidth().height(16.dp).background(Tomo.Control, RoundedCornerShape(8.dp))) {
                 Box(Modifier.fillMaxWidth(mixing.coerceIn(.04f, 1f)).height(16.dp).background(Tomo.Violet, RoundedCornerShape(8.dp)))
             }

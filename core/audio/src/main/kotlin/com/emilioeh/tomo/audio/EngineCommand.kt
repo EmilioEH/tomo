@@ -35,3 +35,7 @@ data class Follow(val clock: BeatClock?) : EngineCommand
 data class SyncBarOne(val nanos: Long) : EngineCommand
 
 internal data class Perform(val gesture: PlayGesture) : EngineCommand
+
+internal class StartFm1Bounce(val buffer: ShortArray, val totalFrames: Int) : EngineCommand
+
+internal data object StopFm1Bounce : EngineCommand

@@ -157,6 +157,9 @@ class PlayModel(private val target: PlayTarget) {
     fun setKey(key: Key) {
         val before = _state.value
         _state.update { it.copy(key = key) }
+        if (sounding == null) {
+            lastChord = Chord(key.root, if (key.scale == Scale.MINOR) ChordQuality.MINOR else ChordQuality.MAJOR)
+        }
         if (before.keyLights) light(before.key, key)
     }
 

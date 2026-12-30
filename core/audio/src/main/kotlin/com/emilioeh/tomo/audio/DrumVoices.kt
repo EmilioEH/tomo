@@ -12,7 +12,7 @@ import kotlin.random.Random
 
 /** Kick, snare, hat and clap. They are made once at the start, a few versions of each, so a hit costs next to nothing. */
 internal class DrumVoices {
-    private val sounds = Array(DrumVoice.entries.size) { voice -> Array(VERSIONS) { make(DrumVoice.entries[voice], Random(voice * 100 + it)) } }
+    private val sounds = SOUNDS
     private val nextVersion = IntArray(sounds.size)
     private val hits = Array(16) { Hit() }
 
@@ -74,6 +74,9 @@ internal class DrumVoices {
         const val VERSIONS = 4
         const val QUICK = 288
         val NOTHING = FloatArray(0)
+
+        /** The same ones for everybody. */
+        val SOUNDS by lazy { Array(DrumVoice.entries.size) { voice -> Array(VERSIONS) { make(DrumVoice.entries[voice], Random(voice * 100 + it)) } } }
         val METAL = doubleArrayOf(1_047.0, 1_481.0, 2_207.0, 2_713.0, 3_329.0, 4_211.0)
 
         fun make(voice: DrumVoice, random: Random): FloatArray = when (voice) {

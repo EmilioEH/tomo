@@ -90,6 +90,20 @@ val KID_PAIRS = listOf(
     kidPair(7, 4, 0xFFC264F0, 0xFFF4F07A, 0xFF3FD6E6, 12f), // G, Em7, Em
 )
 
+/** Transposes the three Kid Lock chord pairs into the jam's key so nothing clashes with Groove. */
+fun kidPairsFor(key: com.emilioeh.tomo.play.Key): List<KidPair> {
+    val up = if (key.scale == com.emilioeh.tomo.play.Scale.MINOR) key.root + 3 else key.root
+    return KID_PAIRS.map { pair ->
+        KidPair(
+            left = pair.left.copy(root = (pair.left.root + up) % 12),
+            middle = pair.middle.copy(root = (pair.middle.root + up) % 12),
+            right = pair.right.copy(root = (pair.right.root + up) % 12),
+            colors = pair.colors,
+            moment = pair.moment,
+        )
+    }
+}
+
 private fun kidPair(major: Int, minor: Int, left: Long, both: Long, right: Long, moment: Float) = KidPair(
     Chord(major, ChordQuality.MAJOR),
     Chord(minor, ChordQuality.MINOR_SEVENTH),
@@ -159,12 +173,24 @@ fun KidLockScreen(
     ) {
         val across = maxWidth > maxHeight
         Column(Modifier.fillMaxSize()) {
-            val shown = KID_PAIRS.take(pairs)
+            val shown = remember(state.key, pairs) { kidPairsFor(state.key).take(pairs) }
             val shapes = Modifier.fillMaxWidth().weight(if (across) 474f else 540f)
             if (across) {
-                Row(shapes) { shown.forEachIndexed { i, pair -> KidPads(pair, i, model, state, beat, Modifier.weight(1f).fillMaxHeight()) } }
+                Row(shapes) {
+                    shown.forEachIndexed { i, pair ->
+                        androidx.compose.runtime.key(pair.left, pair.right) {
+                            KidPads(pair, i, model, state, beat, Modifier.weight(1f).fillMaxHeight())
+                        }
+                    }
+                }
             } else {
-                Column(shapes) { shown.forEachIndexed { i, pair -> KidPads(pair, i, model, state, beat, Modifier.weight(1f).fillMaxWidth()) } }
+                Column(shapes) {
+                    shown.forEachIndexed { i, pair ->
+                        androidx.compose.runtime.key(pair.left, pair.right) {
+                            KidPads(pair, i, model, state, beat, Modifier.weight(1f).fillMaxWidth())
+                        }
+                    }
+                }
             }
             Harp(
                 colors = if (strings == 9) STRING_COLORS else SIX_STRINGS,

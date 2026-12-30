@@ -2,39 +2,73 @@ package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.Rack
+import com.emilioeh.tomo.audio.groove.NotePlayer
 import com.emilioeh.tomo.audio.tape.FrozenTracks
 import com.emilioeh.tomo.audio.tape.Helper
 import com.emilioeh.tomo.audio.tape.Looper
 import com.emilioeh.tomo.audio.tape.PutTake
 import com.emilioeh.tomo.audio.tape.TapeMemory
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.PcmSource
 import java.nio.ShortBuffer
 import kotlin.math.round
+
+/** Captured stereo audio (such as a one-pass FM-1 recording) looped into [mixdown] before effects. */
+class ExtraTrack(val source: PcmSource, val bars: Int, val bpm: Double, val volume: Float = 0.8f)
 
 /**
  * The loops with their effects as one piece of music, made far faster than it plays and without touching what plays.
  * [repeats] counts rounds of the longest loop. The echoes at the end are part of it. Read it from front to back;
  * going back starts the work again. Keep [tracks] open until the last read.
  */
-fun mixdown(tracks: FrozenTracks, fx: Map<String, Float>, bpm: Double, repeats: Int): PcmSource = Mixdown(tracks, fx, bpm, repeats)
+fun mixdown(tracks: FrozenTracks, fx: Map<String, Float>, bpm: Double, repeats: Int, extraTracks: List<ExtraTrack> = emptyList()): PcmSource =
+    Mixdown(tracks, fx, bpm, repeats, extraTracks)
 
-private class Mixdown(private val tracks: FrozenTracks, private val fx: Map<String, Float>, private val bpm: Double, repeats: Int) : PcmSource {
+private class Mixdown(
+    private val tracks: FrozenTracks,
+    private val fx: Map<String, Float>,
+    private val bpm: Double,
+    repeats: Int,
+    private val extraTracks: List<ExtraTrack>,
+) : PcmSource {
     override val channels = 2
     private val music: Int
     override val frames: Int
 
     private var transport = Transport()
     private var looper = Looper(NONE) { NOBODY }
+    private var notes = NotePlayer()
     private var rack = Rack()
     private var limiter = Limiter()
     private var made = 0 // frames given out so far
     private var stopped = false
     private val left = FloatArray(PIECE)
     private val right = FloatArray(PIECE)
+    private val extraBuffers = extraTracks.map { extra ->
+        val total = extra.source.frames
+        val data = ShortArray(total * 2)
+        val buf = ShortBuffer.allocate(minOf(4_096, total.coerceAtLeast(1)) * extra.source.channels.coerceAtLeast(1))
+        val ch = extra.source.channels.coerceAtLeast(1)
+        var at = 0
+        while (at < total) {
+            buf.clear()
+            val got = extra.source.read(at, buf, minOf(4_096, total - at))
+            if (got <= 0) break
+            for (i in 0 until got) {
+                data[(at + i) * 2] = buf.get(i * ch)
+                data[(at + i) * 2 + 1] = buf.get(i * ch + if (ch > 1) 1 else 0)
+            }
+            at += got
+        }
+        LoadedExtra(data, total, extra.bars.coerceAtLeast(1) * 4.0, extra.bpm, extra.volume)
+    }
+
+    private class LoadedExtra(val pcm: ShortArray, val frames: Int, val beats: Double, val bpm: Double, val volume: Float)
 
     init {
         val longest = tracks.tracks.filter { !it.muted }.maxOfOrNull { (tracks.loopBars * it.times).coerceIn(1f, 16f).toInt() } ?: tracks.loopBars
-        music = maxOf(longest, tracks.loopBars) * 4 * framesPerBeatAt(bpm) * repeats.coerceIn(1, 16)
+        val extraBars = extraTracks.maxOfOrNull { it.bars } ?: 0
+        music = maxOf(longest, tracks.loopBars, extraBars) * 4 * framesPerBeatAt(bpm) * repeats.coerceIn(1, 16)
         val rings = (fx[FxKnob.ECHO.id] ?: 0f) > 0 || (fx[FxKnob.SPACE.id] ?: 0f) > 0
         frames = music + if (rings) RINGING else SAMPLE_RATE / 10
         begin()
@@ -42,8 +76,17 @@ private class Mixdown(private val tracks: FrozenTracks, private val fx: Map<Stri
 
     private fun begin() {
         transport = Transport().apply { setTempo(bpm); start() }
+        notes = NotePlayer()
+        val useBounce = extraTracks.isNotEmpty()
         looper = Looper(NONE) { NOBODY }.apply {
             setLoopBars(tracks.loopBars)
+            tracks.parts.forEachIndexed { index, part ->
+                val includeOnPhone = part.onPhone || !useBounce
+                notes.set(GroovePart.entries[index], if (includeOnPhone) part.notes else null)
+                notes.use(part.sound)
+                set(index, part.volume, part.muted)
+            }
+            notesThere = notes.hasNotes
             for (track in tracks.tracks) put(PutTake(track.index, track.take, track.volume, track.muted, track.times))
             startAtZero()
         }
@@ -54,7 +97,8 @@ private class Mixdown(private val tracks: FrozenTracks, private val fx: Map<Stri
         limiter = Limiter()
         made = 0
         stopped = false
-        make(limiter.delayFrames) // the limiter holds sound back, and here nobody has to wait for it
+        var early = 0 // the limiter holds sound back, and here nobody has to wait for it
+        while (early < limiter.delayFrames) early += make(limiter.delayFrames - early)
     }
 
     override fun read(startFrame: Int, dest: ShortBuffer, frameCount: Int): Int {
@@ -85,14 +129,36 @@ private class Mixdown(private val tracks: FrozenTracks, private val fx: Map<Stri
             looper.stop()
             stopped = true
         }
-        val count = minOf(most, transport.framesToNextBeat())
+        val count = minOf(minOf(most, PIECE), minOf(transport.framesToNextBeat(), notes.play(transport, looper)))
         left.fill(0f)
         right.fill(0f)
+        notes.render(looper, left, right, count)
+        if (!stopped && extraBuffers.isNotEmpty()) mixExtras(count)
         looper.render(transport, left, right, count)
         rack.process(left, right, count, transport.framesPerBeat)
         limiter.process(left, right, count)
         transport.advance(count)
         return count
+    }
+
+    private fun mixExtras(count: Int) {
+        val startBeat = transport.beatsIn
+        val beatPerFrame = 1.0 / transport.framesPerBeat
+        for (extra in extraBuffers) {
+            if (extra.frames <= 0) continue
+            val framesPerBeat = framesPerBeatAt(extra.bpm).toDouble()
+            for (i in 0 until count) {
+                val beat = (startBeat + i * beatPerFrame).mod(extra.beats)
+                val pos = (beat * framesPerBeat).coerceIn(0.0, (extra.frames - 1).toDouble())
+                val f0 = pos.toInt()
+                val f1 = (f0 + 1).coerceAtMost(extra.frames - 1)
+                val frac = (pos - f0).toFloat()
+                val l = extra.pcm[f0 * 2] + (extra.pcm[f1 * 2] - extra.pcm[f0 * 2]) * frac
+                val r = extra.pcm[f0 * 2 + 1] + (extra.pcm[f1 * 2 + 1] - extra.pcm[f0 * 2 + 1]) * frac
+                left[i] += l * (1f / 32_767f)
+                right[i] += r * (1f / 32_767f)
+            }
+        }
     }
 
     private companion object {

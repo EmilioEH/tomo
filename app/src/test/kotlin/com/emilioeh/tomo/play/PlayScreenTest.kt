@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.play
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -134,7 +135,7 @@ class PlayScreenTest {
         for (other in FirmwareId.entries - FirmwareId.FOMNI) {
             tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(other))
             compose.waitForIdle()
-            compose.onNodeWithText("Drums").assertDoesNotExist()
+            compose.onAllNodes(androidx.compose.ui.test.hasStateDescription("Off") and androidx.compose.ui.test.hasText("Drums")).assertCountEquals(0)
         }
     }
 

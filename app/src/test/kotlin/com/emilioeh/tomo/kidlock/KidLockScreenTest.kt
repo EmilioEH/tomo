@@ -169,4 +169,25 @@ class KidLockScreenTest {
     @Test
     @Config(qualifiers = COVER_SIDEWAYS)
     fun picture_cover_sideways() { val tomo = locked(SIDEWAYS); settle(9_000); tomo.picture("kidlock-cover-sideways") }
+
+    @Test
+    fun key_moves_kid_lock_chords_to_the_jams_key() {
+        val gMajor = kidPairsFor(com.emilioeh.tomo.play.Key(7, com.emilioeh.tomo.play.Scale.MAJOR))
+        assertEquals(listOf(Chord(7, ChordQuality.MAJOR), Chord(4, ChordQuality.MINOR)), listOf(gMajor[0].left, gMajor[0].right))
+        assertEquals(listOf(Chord(0, ChordQuality.MAJOR), Chord(9, ChordQuality.MINOR)), listOf(gMajor[1].left, gMajor[1].right))
+        assertEquals(listOf(Chord(2, ChordQuality.MAJOR), Chord(11, ChordQuality.MINOR)), listOf(gMajor[2].left, gMajor[2].right))
+
+        val dMinor = kidPairsFor(com.emilioeh.tomo.play.Key(2, com.emilioeh.tomo.play.Scale.MINOR))
+        assertEquals(listOf(Chord(5, ChordQuality.MAJOR), Chord(2, ChordQuality.MINOR)), listOf(dMinor[0].left, dMinor[0].right))
+        assertEquals(listOf(Chord(10, ChordQuality.MAJOR), Chord(7, ChordQuality.MINOR)), listOf(dMinor[1].left, dMinor[1].right))
+        assertEquals(listOf(Chord(0, ChordQuality.MAJOR), Chord(9, ChordQuality.MINOR)), listOf(dMinor[2].left, dMinor[2].right))
+
+        val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
+        tomo.model.play.setKey(com.emilioeh.tomo.play.Key(7, com.emilioeh.tomo.play.Scale.MAJOR))
+        compose.onNodeWithContentDescription("Kid Lock").performClick()
+        settle()
+        compose.onNodeWithContentDescription("G major").assertExists()
+        compose.onNodeWithContentDescription("E minor").assertExists()
+        compose.onNodeWithContentDescription("F major").assertDoesNotExist()
+    }
 }

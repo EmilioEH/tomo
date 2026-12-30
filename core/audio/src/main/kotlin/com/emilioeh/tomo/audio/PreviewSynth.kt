@@ -15,25 +15,33 @@ internal const val STRINGS = 16
  * Keys (chords and pads) share 16 voices, and a seventeenth takes over the oldest. The 16 strings have a voice each,
  * as on a real harp, so a slide never cuts a chord. The spare voices are for sounds on their way out.
  */
-internal class PreviewSynth(var sound: SoundCharacter) {
+internal class PreviewSynth(private var keys: Timbre, private var plucked: Timbre) {
+    constructor(sound: SoundCharacter) : this(sound.keys, sound.strings)
+
     private val voices = Array(MOST_KEYS + STRINGS + 16) { Voice() }
     private var strings = Chord(0, ChordQuality.MAJOR)
     private var starts = 0L
 
+    /** What the next notes sound like. */
+    fun use(keys: Timbre, plucked: Timbre) {
+        this.keys = keys
+        this.plucked = plucked
+    }
+
     /** Lets go of the last chord and plays the next. Null only lets go, and the strings stay where they are. */
     fun chord(chord: Chord?, velocity: Int, audible: Boolean) {
-        for (voice in voices) if (voice.kind == CHORD) voice.letGo(if (chord == null) LET_GO else CHANGE)
+        for (voice in voices) if (voice.kind == CHORD) if (chord == null) voice.letGo() else voice.letGo(CHANGE)
         if (chord == null) return
         strings = chord
         // What is left ringing has to fit the new chord.
         for (voice in voices) if (voice.kind == STRING && !chord.has(voice.note)) voice.letGo(DAMP)
         if (!audible) return
         val root = chord.root.mod(12)
-        start(CHORD, lowNote(root), lowNote(root), velocity * 2 / 3, sound.keys, wait = 0)
+        start(CHORD, lowNote(root), lowNote(root), velocity * 2 / 3, keys, wait = 0)
         // The notes above it are the ones nearest to the middle, so hands and ears never have to jump.
         var wait = ROLL
         for (note in CHORD_LOW until CHORD_LOW + 12) if (chord.has(note)) {
-            start(CHORD, note, note, velocity, sound.keys, wait)
+            start(CHORD, note, note, velocity, keys, wait)
             wait += ROLL
         }
     }
@@ -42,16 +50,16 @@ internal class PreviewSynth(var sound: SoundCharacter) {
         val steps = strings.quality.steps
         val note = lowNote(strings.root.mod(12)) + 12 * (zone / steps.size) + steps[zone % steps.size]
         for (voice in voices) if (voice.kind == STRING && voice.key == zone) voice.letGo(QUICK)
-        start(STRING, zone, note, velocity, sound.strings, wait = 0)
+        start(STRING, zone, note, velocity, plucked, wait = 0)
     }
 
     fun press(note: Int, velocity: Int) {
         for (voice in voices) if (voice.kind == PAD && voice.key == note) voice.letGo(QUICK)
-        start(PAD, note, note, velocity, sound.keys, wait = 0)
+        start(PAD, note, note, velocity, keys, wait = 0)
     }
 
     fun letGo(note: Int) {
-        for (voice in voices) if (voice.kind == PAD && voice.key == note) voice.letGo(LET_GO)
+        for (voice in voices) if (voice.kind == PAD && voice.key == note) voice.letGo()
     }
 
     fun letGoOfEverything(frames: Int = CHANGE) {
@@ -122,7 +130,6 @@ internal class PreviewSynth(var sound: SoundCharacter) {
         const val QUICK = 288 // 6 ms
         private const val CHANGE = 5_760
         private const val DAMP = 9_600
-        private const val LET_GO = 19_200
 
         private val MAJOR = intArrayOf(0, 4, 7)
         private val MINOR = intArrayOf(0, 3, 7)
@@ -158,6 +165,7 @@ private class Voice {
     private var age = 0
     private var life = 0
     private var attack = 1
+    private var release = 1
     private var gainLeft = 0f
     private var gainRight = 0f
 
@@ -188,6 +196,7 @@ private class Voice {
         age = 0
         life = from.lifeFrames
         attack = timbre.attackFrames
+        release = timbre.releaseFrames
         val angle = (pan + 1) * PI / 4
         gainLeft = (cos(angle) * SQRT_2).toFloat()
         gainRight = (sin(angle) * SQRT_2).toFloat()
@@ -196,6 +205,9 @@ private class Voice {
         letGoAt = 0
         letGoFrames = 0
     }
+
+    /** As a hand would, which takes as long as the sound wants. */
+    fun letGo() = letGo(release)
 
     /** Fades out over [frames]. Being let go again only matters if that is sooner. */
     fun letGo(frames: Int) {

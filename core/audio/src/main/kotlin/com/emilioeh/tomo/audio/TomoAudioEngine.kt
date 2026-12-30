@@ -27,6 +27,29 @@ interface TomoAudioEngine : PlayTarget {
 
     /** Audio thread only. Fills [output] with [frames] of left and right; the first of them is heard at [heardAtNanos]. */
     fun renderBlock(output: FloatArray, frames: Int, heardAtNanos: Long)
+
+    /** Prepares a one-shot capture of the FM-1's stereo input starting at the jam's next Bar 1. Any thread but the audio thread. */
+    fun startFm1Bounce(bars: Int, bpm: Double): Boolean = false
+
+    /** 0..1 while bouncing, >= 1 when finished, or -1 when no bounce is active. */
+    fun fm1BounceProgress(): Float = -1f
+
+    /** Ends the bounce and returns the captured stereo audio when finished, else null. */
+    fun finishFm1Bounce(): PcmSource? = null
+
+    /** Cancels any active bounce without returning audio. */
+    fun stopFm1Bounce() = Unit
+}
+
+/** Interleaved 16-bit stereo PCM backed by a [ShortArray]. */
+class StereoShortSource(private val samples: ShortArray, override val frames: Int) : PcmSource {
+    override val channels: Int = 2
+    override fun read(startFrame: Int, dest: java.nio.ShortBuffer, frameCount: Int): Int {
+        val count = minOf(frameCount, frames - startFrame, dest.remaining() / 2).coerceAtLeast(0)
+        if (startFrame < 0 || count == 0) return 0
+        dest.put(samples, startFrame * 2, count * 2)
+        return count
+    }
 }
 
 interface PcmInput {

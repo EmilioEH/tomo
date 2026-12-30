@@ -61,7 +61,7 @@ fun PlayScreen(page: PlayPage, layout: Layout, modifier: Modifier = Modifier, un
 
 @Composable
 private fun ChordsPage(page: PlayPage, layout: Layout, modifier: Modifier, under: Under, onUnder: ((Under) -> Unit)?, other: @Composable (Modifier) -> Unit) {
-    val choices = if (page.fm1) listOf(Under.STRINGS, Under.LOOPS, Under.SOUNDS) else Under.entries
+    val choices = if (page.fm1) listOf(Under.STRINGS, Under.PARTS, Under.SOUNDS) else Under.entries
     val now = under.takeIf { it in choices } ?: Under.STRINGS
     val below: @Composable (Modifier) -> Unit = { m -> if (now == Under.STRINGS) StringRibbon(page, m) else other(m) }
     if (layout == Layout.COVER_SIDEWAYS) {
@@ -145,7 +145,7 @@ private fun UnderRow(choices: List<Under>, now: Under, onUnder: ((Under) -> Unit
 
 @Composable
 private fun ScalePage(page: PlayPage, layout: Layout, modifier: Modifier, under: Under, onUnder: ((Under) -> Unit)?, other: @Composable (Modifier) -> Unit) {
-    val choices = listOf(Under.DRUMS, Under.LOOPS, Under.SOUNDS)
+    val choices = listOf(Under.DRUMS, Under.PARTS, Under.SOUNDS)
     val now = under.takeIf { it in choices } ?: Under.DRUMS
     val below: @Composable (Modifier, Int) -> Unit = { m, columns -> if (now == Under.DRUMS) DrumPads(page, columns, m) else other(m) }
     if (layout == Layout.COVER_SIDEWAYS) {

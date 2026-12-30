@@ -1,0 +1,346 @@
+package com.emilioeh.tomo.audio.groove
+
+import com.emilioeh.tomo.audio.DrumVoices
+import com.emilioeh.tomo.audio.PIECE
+import com.emilioeh.tomo.audio.PreviewSynth
+import com.emilioeh.tomo.audio.SAMPLE_RATE
+import com.emilioeh.tomo.audio.Transport
+import com.emilioeh.tomo.audio.tape.Looper
+import com.emilioeh.tomo.audio.tape.TRACKS
+import com.emilioeh.tomo.contracts.Chord
+import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.contracts.GroovePart
+import kotlin.math.floor
+
+/**
+ * Plays the notes of the four parts, round after round, next to the loops and with their loudness. Where a note falls
+ * follows from the beat alone, so notes and loops stay together. Audio thread only.
+ */
+internal class NotePlayer {
+    private val lanes = Array(TRACKS) { Lane(GroovePart.entries[it]) }
+    private val slowdown = Slowdown()
+    private val left = FloatArray(PIECE)
+    private val right = FloatArray(PIECE)
+    private var playing = false
+    private var lastBeat = 0.0
+    private var queuedBeat = Double.POSITIVE_INFINITY
+    private var queuedScores: List<PartScore?>? = null
+
+    val hasNotes: Boolean get() {
+        for (lane in lanes) if ((lane.score?.size ?: 0) > 0) return true
+        return false
+    }
+
+    val hasQueuedNotes: Boolean get() {
+        val queued = queuedScores ?: return false
+        for (score in queued) if ((score?.size ?: 0) > 0) return true
+        return false
+    }
+
+    fun set(part: GroovePart, score: PartScore?) {
+        lanes[part.ordinal].score = score
+    }
+
+    fun setOnPhone(part: GroovePart, onPhone: Boolean) {
+        lanes[part.ordinal].onPhone = onPhone
+    }
+
+    fun queueSwap(atBeat: Double, scores: List<PartScore?>?) {
+        if (scores == null) {
+            queuedScores = null
+            queuedBeat = Double.POSITIVE_INFINITY
+        } else {
+            queuedScores = scores
+            queuedBeat = atBeat
+        }
+    }
+
+    fun use(sound: PartSound) = lanes[sound.part.ordinal].use(sound)
+
+    /** Played by hand, so it sounds at once. */
+    fun touch(part: GroovePart, pitch: Int, chord: Chord?, velocity: Int) = lanes[part.ordinal].touch(pitch, chord, velocity)
+
+    /** Adds what is played by hand to both. */
+    fun renderHands(looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+        for (lane in lanes) lane.renderHand(looper.volumeOf(lane.index), toLeft, toRight, frames)
+    }
+
+    fun letGoOfHands() {
+        for (lane in lanes) lane.letGoOfHand()
+    }
+
+    /** What the parts play now. Any thread. */
+    fun scores(): List<PartScore?> = lanes.map { it.score }
+    fun sounds(): List<PartSound> = lanes.map { it.sound }
+    fun onPhone(): List<Boolean> = lanes.map { it.onPhone }
+
+    /** Plays what is due now and says how many frames there are until the next note starts or ends. */
+    fun play(transport: Transport, looper: Looper): Int {
+        if (!looper.playing || !transport.running) {
+            if (playing) for (lane in lanes) lane.letGo()
+            playing = false
+            return Int.MAX_VALUE
+        }
+        val now = transport.beatsIn
+        val frame = 1 / transport.framesPerBeat
+        if (!playing) {
+            for (lane in lanes) lane.start(now, looper.partLoudness(lane.index))
+        } else if (now < lastBeat - 2 * frame || now > lastBeat + 2 * PIECE * frame) {
+            for (lane in lanes) lane.letGo() // the clock it follows jumped, so where they should end is anyone's guess
+        }
+        var wait = Int.MAX_VALUE
+        val queued = queuedScores
+        if (queued != null) {
+            if (now >= queuedBeat - 1e-6) {
+                for (i in 0 until TRACKS) {
+                    val next = queued.getOrNull(i)
+                    if (lanes[i].score !== next) {
+                        lanes[i].score = next
+                        lanes[i].letGo()
+                    }
+                }
+                queuedScores = null
+                queuedBeat = Double.POSITIVE_INFINITY
+                looper.notesThere = hasNotes
+            } else {
+                wait = minOf(wait, transport.framesUntil(queuedBeat))
+            }
+        }
+        playing = true
+        lastBeat = now
+        for (lane in lanes) wait = minOf(wait, lane.play(transport, now, frame, looper.zeroBeat, looper.loopBars * 4.0))
+        return wait
+    }
+
+    /** Adds the parts to both. Call before the looper's own render, because Tape Stop moves on there. */
+    fun render(looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+        left.fill(0f, 0, frames)
+        right.fill(0f, 0, frames)
+        for (lane in lanes) lane.render(if (lane.onPhone) looper.partLoudness(lane.index) else 0f, left, right, frames)
+        slowdown.process(left, right, frames, looper.held, looper.speed, looper.faster(frames))
+        for (i in 0 until frames) {
+            toLeft[i] += left[i]
+            toRight[i] += right[i]
+        }
+    }
+
+    private class Lane(private val part: GroovePart) {
+        val index = part.ordinal
+        @Volatile var score: PartScore? = null
+        @Volatile var onPhone: Boolean = true
+
+        @Volatile var sound = PartSound.first(part)
+            private set
+
+        private val drums = if (part == GroovePart.DRUMS) DrumVoices() else null
+        private val synth = if (part == GroovePart.DRUMS) null else PreviewSynth(PartSound.first(part).keys!!, PartSound.first(part).keys!!)
+
+        // His own notes have voices of their own, so they never cut off the loop's.
+        private val handDrums = if (part == GroovePart.DRUMS) DrumVoices() else null
+        private val hand = if (part == GroovePart.DRUMS) null else PreviewSynth(PartSound.first(part).keys!!, PartSound.first(part).keys!!)
+
+        /** Every note before this beat has had its turn. */
+        private var from = 0.0
+        private var next = 0
+        private var nextBeat = 0.0
+        private var loud = 0f
+
+        // What sounds now and when it ends. A chord counts as one, under the key CHORD.
+        private val keys = IntArray(MOST_HELD)
+        private val ends = DoubleArray(MOST_HELD)
+        private var held = 0
+
+        private val left = FloatArray(PIECE)
+        private val right = FloatArray(PIECE)
+
+        fun use(sound: PartSound) {
+            this.sound = sound
+            val keys = sound.keys ?: return
+            synth?.use(keys, keys)
+            hand?.use(keys, keys)
+        }
+
+        fun start(beat: Double, loudness: Float) {
+            from = beat
+            loud = loudness
+        }
+
+        fun letGo() {
+            synth?.letGoOfEverything()
+            held = 0
+        }
+
+        fun play(transport: Transport, now: Double, frame: Double, zero: Double, jamBeats: Double): Int {
+            if (!onPhone) {
+                if (held > 0) letGo()
+                from = now
+                return Int.MAX_VALUE
+            }
+            // Pieces end where notes fall, so nothing can have been missed; after a jump it goes on from here.
+            from = from.coerceIn(now - 1.5 * frame, now + 2 * frame)
+            while (true) {
+                find(zero, jamBeats)
+                var ending = -1
+                for (i in 0 until held) if (ending < 0 || ends[i] < ends[ending]) ending = i
+                val ends = ending >= 0 && ends[ending] <= nextBeat
+                if (!ends && nextBeat == NEVER) return Int.MAX_VALUE
+                val wait = transport.framesUntil(if (ends) this.ends[ending] else nextBeat)
+                if (wait > 0) return wait
+                if (ends) end(ending) else hit()
+            }
+        }
+
+        /** Finds the first note from [from] on. */
+        private fun find(zero: Double, jamBeats: Double) {
+            nextBeat = NEVER
+            val score = score ?: return
+            // A pattern that is longer than the jam keeps what does not fit.
+            val beats = minOf(score.beats, jamBeats)
+            val count = score.before(beats)
+            if (count == 0) return
+            val start = maxOf(from, zero)
+            var round = floor((start - zero) / beats)
+            next = score.before(start - zero - round * beats)
+            // Adding and taking away again may be off by a hair.
+            while (next > 0 && zero + round * beats + score.at[next - 1] >= start) next--
+            while (true) {
+                if (next >= count) {
+                    next = 0
+                    round++
+                }
+                nextBeat = zero + round * beats + score.at[next]
+                if (nextBeat >= start) return
+                next++
+            }
+        }
+
+        /** Starts the note that was found, and all that fall on the same beat. */
+        private fun hit() {
+            val score = score ?: return
+            val beat = score.at[next]
+            var i = next
+            while (i < score.size && score.at[i] == beat) {
+                if (drums != null) drums.hit(DRUMS[score.pitch[i]], score.velocity[i]) else note(score, i)
+                i++
+            }
+            from = Math.nextUp(nextBeat)
+        }
+
+        private fun note(score: PartScore, i: Int) {
+            val synth = synth ?: return
+            val chord = score.chord[i]
+            val key = if (chord != null) CHORD else score.pitch[i]
+            // Bass and lead play one note at a time. Elsewhere only the same key makes way.
+            for (k in held - 1 downTo 0) if (keys[k] == key) forget(k) else if (part != GroovePart.RHYTHM) end(k)
+            if (held == MOST_HELD) end(0)
+            if (chord != null) synth.chord(chord, score.velocity[i], audible = true) else synth.press(key, score.velocity[i])
+            keys[held] = key
+            ends[held] = nextBeat + score.long[i]
+            held++
+        }
+
+        private fun end(k: Int) {
+            if (keys[k] == CHORD) synth?.chord(null, 0, audible = true) else synth?.letGo(keys[k])
+            forget(k)
+        }
+
+        private fun forget(k: Int) {
+            held--
+            for (i in k until held) {
+                keys[i] = keys[i + 1]
+                ends[i] = ends[i + 1]
+            }
+        }
+
+        fun touch(pitch: Int, chord: Chord?, velocity: Int) {
+            when {
+                handDrums != null -> if (velocity > 0) handDrums.hit(DRUMS[pitch], velocity)
+                part == GroovePart.RHYTHM && (chord != null || pitch < 0) -> hand?.chord(chord.takeIf { velocity > 0 }, velocity, audible = true)
+                velocity > 0 -> hand?.press(pitch, velocity)
+                else -> hand?.letGo(pitch)
+            }
+        }
+
+        fun letGoOfHand() {
+            hand?.letGoOfEverything()
+        }
+
+        fun renderHand(loudness: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+            left.fill(0f, 0, frames)
+            right.fill(0f, 0, frames)
+            handDrums?.render(left, right, frames)
+            hand?.render(left, right, frames)
+            for (i in 0 until frames) {
+                toLeft[i] += left[i] * loudness
+                toRight[i] += right[i] * loudness
+            }
+        }
+
+        fun render(loudness: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+            left.fill(0f, 0, frames)
+            right.fill(0f, 0, frames)
+            drums?.render(left, right, frames)
+            synth?.render(left, right, frames)
+            for (i in 0 until frames) {
+                loud += (loudness - loud) * GLIDE
+                toLeft[i] += left[i] * loud
+                toRight[i] += right[i] * loud
+            }
+        }
+    }
+
+    private companion object {
+        const val NEVER = Double.POSITIVE_INFINITY
+        const val CHORD = -1
+        const val MOST_HELD = 16
+        const val GLIDE = 0.004f // about 5 ms
+        val DRUMS = DrumVoice.entries.toTypedArray()
+    }
+}
+
+/**
+ * Tape Stop for sound that is made on the spot: what comes in while the tape slows down is read back slower and slower.
+ * Afterwards nothing is ahead to read from, so the parts just fade in while the loops get up to speed.
+ */
+internal class Slowdown {
+    private val left = FloatArray(SIZE)
+    private val right = FloatArray(SIZE)
+    private var wasHeld = false
+    private var written = 0
+    private var at = 0.0
+    private var slow = 0f // how much of the slowed sound is heard, against the sound as it comes
+
+    /** [speed] is the tape's at the first frame, and changes by [faster] with each one. */
+    fun process(toLeft: FloatArray, toRight: FloatArray, frames: Int, held: Boolean, speed: Double, faster: Double) {
+        if (held && !wasHeld) {
+            written = 0
+            at = 0.0
+            slow = 1f
+        }
+        wasHeld = held
+        if (!held && slow == 0f && speed == 1.0) return
+        for (i in 0 until frames) {
+            val pace = (speed + faster * i).coerceIn(0.0, 1.0)
+            left[written and MASK] = toLeft[i]
+            right[written and MASK] = toRight[i]
+            written++
+            if (!held) slow = maxOf(0f, slow - 1f / FADE)
+            val loud = minOf(1.0, pace * SOFTER_WHEN_SLOW).toFloat()
+            val before = at.toInt()
+            val part = (at - before).toFloat()
+            toLeft[i] = loud * (toLeft[i] * (1 - slow) + slow * between(left, before, part))
+            toRight[i] = loud * (toRight[i] * (1 - slow) + slow * between(right, before, part))
+            at += pace
+        }
+        if (written > SIZE) written -= SIZE // long since standing still, and only its place in the ring matters
+    }
+
+    private fun between(from: FloatArray, before: Int, part: Float) = from[before and MASK].let { it + (from[(before + 1) and MASK] - it) * part }
+
+    private companion object {
+        const val SIZE = 1 shl 15 // the tape stands still after 0.45 s
+        const val MASK = SIZE - 1
+        const val FADE = SAMPLE_RATE / 200
+        const val SOFTER_WHEN_SLOW = 4.0
+    }
+}

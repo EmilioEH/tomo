@@ -3,6 +3,12 @@ package com.emilioeh.tomo.audio
 import com.emilioeh.tomo.audio.fx.Glide
 import com.emilioeh.tomo.audio.fx.Rack
 import com.emilioeh.tomo.audio.fx.SetFx
+import com.emilioeh.tomo.audio.groove.NotePlayer
+import com.emilioeh.tomo.audio.groove.PlayPart
+import com.emilioeh.tomo.audio.groove.QueuePartsAt
+import com.emilioeh.tomo.audio.groove.SetPartNotes
+import com.emilioeh.tomo.audio.groove.SetPartPlayer
+import com.emilioeh.tomo.audio.groove.SetPartSound
 import com.emilioeh.tomo.audio.sampler.SampleOff
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.sampler.SamplePlayer
@@ -23,6 +29,7 @@ import com.emilioeh.tomo.audio.tape.SetTapePlaying
 import com.emilioeh.tomo.audio.tape.SetTapeStop
 import com.emilioeh.tomo.audio.tape.SetTrack
 import com.emilioeh.tomo.audio.tape.SetTrackLength
+import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.TapeMemory
 import com.emilioeh.tomo.audio.tape.Undo
@@ -32,6 +39,7 @@ import com.emilioeh.tomo.contracts.PlayGesture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal const val SAMPLE_RATE = 48_000
 
@@ -61,6 +69,7 @@ class KotlinDspEngine internal constructor(
     private var beatWanted = false
     private val metronome = Metronome()
     private var metronomeOn = false
+    private var sound = sound
     private val synth = PreviewSynth(sound)
     private val drums = DrumVoices()
     private val beatDrums = DrumVoices()
@@ -68,6 +77,7 @@ class KotlinDspEngine internal constructor(
     private var audible = true
     private val samples = SamplePlayer()
     private val looper = Looper(memory, helper)
+    private val notes = NotePlayer()
     private val rack = Rack()
     private val monitor = Glide(0f, .01)
     private val limiter = Limiter()
@@ -89,12 +99,57 @@ class KotlinDspEngine internal constructor(
     private var insideBehind = 0
     private var fm1Behind = 0
 
+    // One-pass FM-1 bounce capture for sharing mixes when parts play on the FM-1.
+    @Volatile private var bounceBuffer: ShortArray? = null
+    @Volatile private var bounceTotal = 0
+    @Volatile private var bounceWritten = 0
+    private var audioBounceBuffer: ShortArray? = null
+    private var audioBounceTotal = 0
+    private var audioBounceWritten = 0
+    private var audioBounceWaiting = false
+
     override fun post(command: EngineCommand): Boolean {
         if (command is TapTrack || command is SetOverdub) looper.prepare()
         return queue.offer(command)
     }
 
-    override fun freezeTracks(): FrozenTracks = looper.freeze()
+    override fun freezeTracks(): FrozenTracks = looper.freeze(notes.scores(), notes.sounds(), notes.onPhone())
+
+    override fun startFm1Bounce(bars: Int, bpm: Double): Boolean {
+        if (bars !in 1..16 || !bpm.isFinite() || bpm <= 0.0) return false
+        val total = (bars * 4 * framesPerBeatAt(bpm)).coerceAtLeast(1)
+        val buffer = ShortArray(total * 2)
+        bounceBuffer = buffer
+        bounceTotal = total
+        bounceWritten = 0
+        if (!queue.offer(StartFm1Bounce(buffer, total))) {
+            bounceBuffer = null
+            bounceTotal = 0
+            return false
+        }
+        return true
+    }
+
+    override fun fm1BounceProgress(): Float {
+        val total = bounceTotal
+        if (total <= 0 || bounceBuffer == null) return -1f
+        return (bounceWritten.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    }
+
+    override fun finishFm1Bounce(): PcmSource? {
+        val buf = bounceBuffer
+        val total = bounceTotal
+        val done = bounceWritten >= total && total > 0
+        stopFm1Bounce()
+        return if (buf != null && done) StereoShortSource(buf, total) else null
+    }
+
+    override fun stopFm1Bounce() {
+        bounceWritten = 0
+        bounceTotal = 0
+        bounceBuffer = null
+        queue.offer(StopFm1Bounce)
+    }
 
     override fun loadTrack(index: Int, source: PcmSource?, bars: Int, bpm: Double, volume: Float, muted: Boolean, times: Float, hasPhone: Boolean, hasFm1: Boolean): Boolean {
         val take = source?.let { looper.takeFrom(it, bars, bpm, hasPhone, hasFm1) ?: return false }
@@ -131,7 +186,8 @@ class KotlinDspEngine internal constructor(
         var done = 0
         while (done < frames) {
             // A piece ends where the next drum or beat falls, so each one starts on its exact frame.
-            val count = minOf(minOf(PIECE, frames - done), minOf(beatLoop.play(transport, beatDrums), transport.framesToNextBeat(), looper.framesToNextChange))
+            val hits = minOf(beatLoop.play(transport, beatDrums), notes.play(transport, looper))
+            val count = minOf(minOf(PIECE, frames - done), minOf(hits, transport.framesToNextBeat(), looper.framesToNextChange))
             makePiece(count)
             for (i in 0 until count) {
                 output[(done + i) * 2] = left[i]
@@ -153,6 +209,7 @@ class KotlinDspEngine internal constructor(
         synth.render(insideLeft, insideRight, frames)
         drums.render(insideLeft, insideRight, frames)
         samples.render(insideLeft, insideRight, frames)
+        notes.renderHands(looper, insideLeft, insideRight, frames)
         beatDrums.render(beatLeft, beatRight, frames)
         val fm1Here = fm1.render(fm1Left, fm1Right, frames)
 
@@ -165,6 +222,31 @@ class KotlinDspEngine internal constructor(
             bus.add(beatLeft, beatRight, frames, behind = 0) // it was on the beat already, nobody had to hear it first
         }
         if (fm1OnTape) bus.add(fm1Left, fm1Right, frames, fm1Behind)
+        val bounce = audioBounceBuffer
+        if (bounce != null) {
+            var first = 0
+            if (audioBounceWaiting && looper.playing) {
+                // What the FM-1 plays on bar 1 arrives this much later than the phone makes its own bar 1.
+                val due = (looper.zeroBeat - transport.beatsIn) * transport.framesPerBeat + fm1Behind
+                if (due < frames) {
+                    first = due.roundToInt().coerceIn(0, frames)
+                    audioBounceWaiting = false
+                }
+            }
+            if (!audioBounceWaiting && audioBounceWritten < audioBounceTotal) {
+                val count = minOf(frames - first, audioBounceTotal - audioBounceWritten)
+                val base = audioBounceWritten * 2
+                for (i in 0 until count) {
+                    val l = if (fm1Here) (fm1Left[first + i] * 32_767f).toInt().coerceIn(-32_768, 32_767).toShort() else 0
+                    val r = if (fm1Here) (fm1Right[first + i] * 32_767f).toInt().coerceIn(-32_768, 32_767).toShort() else 0
+                    bounce[base + i * 2] = l
+                    bounce[base + i * 2 + 1] = r
+                }
+                audioBounceWritten += count
+                if (bounceBuffer === bounce) bounceWritten = audioBounceWritten
+                if (audioBounceWritten >= audioBounceTotal) audioBounceBuffer = null
+            }
+        }
         val playing = looper.playing
         looper.record(
             transport, frames,
@@ -188,6 +270,7 @@ class KotlinDspEngine internal constructor(
             left[i] += fm1Left[i] * loud
             right[i] += fm1Right[i] * loud
         }
+        notes.render(looper, left, right, frames)
         looper.render(transport, left, right, frames)
         rack.process(left, right, frames, transport.framesPerBeat)
 
@@ -341,7 +424,12 @@ class KotlinDspEngine internal constructor(
                         beatLoop.stop()
                     }
                 }
-                is SetSound -> synth.sound = command.sound
+                is SetSound -> {
+                    sound = command.sound
+                    synth.use(sound.keys, sound.strings)
+                }
+                is PlayPart -> notes.touch(command.part, command.pitch, command.chord, command.velocity)
+                is SetPartSound -> notes.use(command.sound)
                 is SetSample -> samples.set(command.slot, command.sample)
                 SilenceSamples -> samples.silence()
                 is SetMonitor -> monitor.target = if (command.on) 1f else 0f
@@ -363,12 +451,37 @@ class KotlinDspEngine internal constructor(
                 } else {
                     stopTheTape()
                 }
+                is StartJam -> if (looper.begin(transport) && !transport.running) {
+                    transport.start(countIn = if (command.countIn) 4 else 0)
+                    beatLoop.restart()
+                }
                 is SetOverdub -> looper.setOverdub(command.track, command.on)
                 is Undo -> { looper.undo(command.track); keepRunningIfWanted() }
                 is ClearTrack -> { looper.clear(command.track); keepRunningIfWanted() }
                 is SetTrack -> looper.set(command.track, command.volume, command.muted)
                 is SetLoopBars -> looper.setLoopBars(command.bars)
                 is SetTrackLength -> looper.setLength(command.track, command.times)
+                is SetPartNotes -> {
+                    notes.set(command.part, command.notes)
+                    looper.notesThere = notes.hasNotes || notes.hasQueuedNotes
+                }
+                is SetPartPlayer -> notes.setOnPhone(command.part, command.onPhone)
+                is QueuePartsAt -> {
+                    notes.queueSwap(command.atBeat, command.scores)
+                    looper.notesThere = notes.hasNotes || notes.hasQueuedNotes
+                }
+                is StartFm1Bounce -> {
+                    audioBounceBuffer = command.buffer
+                    audioBounceTotal = command.totalFrames
+                    audioBounceWritten = 0
+                    audioBounceWaiting = true
+                }
+                StopFm1Bounce -> {
+                    audioBounceBuffer = null
+                    audioBounceTotal = 0
+                    audioBounceWritten = 0
+                    audioBounceWaiting = false
+                }
                 is SetRecordSource -> looper.setSource(command.source)
                 is SetTapeStop -> looper.setTapeStop(command.held, transport)
                 is PutTake -> { looper.put(command); keepRunningIfWanted() }
@@ -404,6 +517,7 @@ class KotlinDspEngine internal constructor(
             is PlayGesture.Drum -> if (audible) drums.hit(gesture.voice, gesture.velocity)
             PlayGesture.LetGoOfEverything -> {
                 synth.letGoOfEverything()
+                notes.letGoOfHands()
                 samples.silence()
             }
             is PlayGesture.Rhythm -> if (gesture.playing && audible) beatLoop.start(transport) else beatLoop.stop()
@@ -435,7 +549,7 @@ class KotlinDspEngine internal constructor(
         seenBpm = transport.bpm
         seenBarOne = barOneNanos
         seenMetronome = metronomeOn
-        seenSound = synth.sound
+        seenSound = sound
         seenBeat = transport.beat
         seenLeft = levelLeft
         seenRight = levelRight

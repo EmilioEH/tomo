@@ -18,8 +18,10 @@ import androidx.compose.ui.unit.Dp
 /** Small symbols, drawn from the icon's own shapes (docs/design/source/parts.js). */
 enum class Glyph {
     PICK, PLAY, PAUSE, STOP, LOCK, SOUND, MUTE, NOTE, BACK, PLUS, MINUS, CLOSE, CHECK, MORE,
-    TAPE, FX, FM, MIC, FILE, PADS, KEYS, UNDO, LAYER, SAVE, SHARE, MIX, PEN,
+    TAPE, FX, FM, MIC, FILE, PADS, KEYS, UNDO, LAYER, SAVE, SHARE, MIX, PEN, GROOVE, NEXT, IDEA,
 }
+
+private val GROOVE = listOf("x..x", ".xx.", "x.x.")
 
 /** [cut] is the color behind it, for the holes. */
 fun DrawScope.glyph(which: Glyph, x: Float, y: Float, tall: Float, color: Color, cut: Color) {
@@ -86,12 +88,20 @@ fun DrawScope.glyph(which: Glyph, x: Float, y: Float, tall: Float, color: Color,
         Glyph.SHARE -> { line(2.8f, 0f, -6f, 0f, 6f); drawPath(pick(x, y - 6 * u, 5.4f * u), color); line(2.8f, -9f, 3f, -9f, 10f, 9f, 10f, 9f, 3f) }
         Glyph.MIX -> { line(2.4f, -10f, -5f, 10f, -5f); line(2.4f, -10f, 5f, 10f, 5f); dot(3f, -5f, 4f); dot(-4f, 5f, 4f) }
         Glyph.PEN -> { line(4.6f, -6f, 6f, 6f, -6f); drawPath(pick(x - 8 * u, y + 8 * u, 3.4f * u, -135f), color) }
+        Glyph.GROOVE -> for (row in 0 until 3) for (column in 0 until 4) dot(-10.5f + column * 7, -7f + row * 7, if (GROOVE[row][column] == 'x') 3f else 1.35f)
         Glyph.NOTE -> { dot(-4f, 7f, 4.4f); line(2.8f, -.8f, 7f, -.8f, -10f, 7f, -7f) }
         Glyph.BACK -> line(3.2f, 4f, -8f, -4f, 0f, 4f, 8f)
+        Glyph.NEXT -> line(3.2f, -4f, -8f, 4f, 0f, -4f, 8f)
         Glyph.PLUS -> { block(-1.7f, -9f, 3.4f, 18f, 1.7f); block(-9f, -1.7f, 18f, 3.4f, 1.7f) }
         Glyph.MINUS -> block(-9f, -1.7f, 18f, 3.4f, 1.7f)
         Glyph.CLOSE -> { line(3.2f, -6f, -6f, 6f, 6f); line(3.2f, 6f, -6f, -6f, 6f) }
         Glyph.CHECK -> line(3.4f, -7f, 0f, -2f, 6f, 8f, -6f)
+        Glyph.IDEA -> {
+            dot(0f, -2f, 6.2f)
+            block(-3.2f, 3.2f, 6.4f, 5f, 1.8f)
+            block(-2.4f, 9.2f, 4.8f, 2f, 1f)
+            dot(0f, -2f, 2.2f, cut)
+        }
     }
 }
 

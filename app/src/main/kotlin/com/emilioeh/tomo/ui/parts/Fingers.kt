@@ -11,11 +11,13 @@ import androidx.compose.ui.unit.IntSize
 
 /**
  * Every finger that starts here, wherever it goes after that. [onUp] always comes, also when Android cancels the
- * touch or this leaves the screen, for example because the phone was folded.
+ * touch or this leaves the screen, for example because the phone was folded. [onTime] comes first and says when the
+ * touch really was, which is a little before the screen gets to it.
  */
-fun Modifier.fingers(onTouch: (finger: Long, at: Offset, size: IntSize) -> Unit, onUp: (finger: Long) -> Unit): Modifier = composed {
+fun Modifier.fingers(onTime: (nanos: Long) -> Unit = {}, onTouch: (finger: Long, at: Offset, size: IntSize) -> Unit, onUp: (finger: Long) -> Unit): Modifier = composed {
     val touch by rememberUpdatedState(onTouch)
     val up by rememberUpdatedState(onUp)
+    val time by rememberUpdatedState(onTime)
     pointerInput(Unit) {
         val down = mutableSetOf<Long>()
         try {
@@ -23,6 +25,7 @@ fun Modifier.fingers(onTouch: (finger: Long, at: Offset, size: IntSize) -> Unit,
                 while (true) {
                     awaitPointerEvent().changes.forEach { change ->
                         val finger = change.id.value
+                        time(change.uptimeMillis * 1_000_000)
                         if (change.pressed) {
                             if (finger in down || !change.previousPressed) {
                                 down += finger

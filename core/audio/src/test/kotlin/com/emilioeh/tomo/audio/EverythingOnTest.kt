@@ -2,6 +2,10 @@ package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.SetFx
+import com.emilioeh.tomo.audio.groove.PartScore
+import com.emilioeh.tomo.audio.groove.QueuePartsAt
+import com.emilioeh.tomo.audio.groove.SetPartNotes
+import com.emilioeh.tomo.audio.groove.SetPartPlayer
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.sampler.SetSample
@@ -15,19 +19,24 @@ import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.contracts.GrooveNote
+import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.GroovePattern
+import com.emilioeh.tomo.contracts.GrooveTake
+import com.emilioeh.tomo.contracts.JamKey
+import com.emilioeh.tomo.contracts.KeyPlace
 import com.emilioeh.tomo.contracts.PlayGesture.Drum
 import com.emilioeh.tomo.contracts.PlayGesture.PlayChord
 import com.emilioeh.tomo.contracts.PlayGesture.Strum
 import com.emilioeh.tomo.contracts.SampleMode
 import com.emilioeh.tomo.fakes.TonePcmSource
-import java.lang.management.ManagementFactory
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/** Four loops with a new layer on one, six of his sounds, all effects, the FM-1 coming in, chords, strings, drums and clicks. */
+/** Notes in all four parts, four loops with a new layer on one, six of his sounds, all effects, the FM-1 coming in, chords, strings, drums and clicks. */
 class EverythingOnTest {
     private var nanos = 1_000_000_000_000L
     private val engine = KotlinDspEngine(SoundCharacter.SOFT_ORGAN, NanoClock { nanos }, TapeMemory())
@@ -53,6 +62,14 @@ class EverythingOnTest {
         for (slot in 0..5) engine.post(SampleOn(slot, 57 + slot))
         for (knob in FxKnob.entries) engine.post(SetFx(knob, .7f))
         engine.post(SetMonitor(true)); engine.post(SetMetronome(true)); engine.post(SetTempo(97.0)); engine.post(SetTapePlaying(true))
+        // Recordings are louder than notes, so these are worked on without being heard.
+        val chords = List(16) { GrooveNote(it / 4.0, .5, place = KeyPlace(it % 7), chord = ChordQuality.SEVENTH) }
+        val hits = List(32) { GrooveNote(it / 8.0, .1, drum = DrumVoice.entries[it % 4]) }
+        val partScores = GroovePart.entries.map { part -> PartScore.of(part, GroovePattern(1, listOf(GrooveTake(if (part == GroovePart.DRUMS) hits else chords))), JamKey()) }
+        for (part in GroovePart.entries) engine.post(SetPartNotes(part, partScores[part.ordinal]))
+        engine.post(SetPartPlayer(GroovePart.BASS, onPhone = false))
+        engine.post(QueuePartsAt(8.0, partScores))
+        engine.startFm1Bounce(4, 97.0)
         step()
         engine.post(SetOverdub(1, true))
     }
@@ -70,18 +87,12 @@ class EverythingOnTest {
 
     @Test
     fun render_allocates_nothing_with_everything_on() {
-        val meter = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         allOn()
-        var used = 0L
-        for (block in 0 until 12_000) {
-            touch(block)
-            val before = meter.currentThreadAllocatedBytes
+        // Long enough for every kind of touch, a Tape Stop and a clock to follow.
+        assertMakesNoObjects(stretch = 1_500, stretches = 8, notCounted = ::touch) {
             plugFm1()
             step()
-            if (block >= 2_000) used += meter.currentThreadAllocatedBytes - before
         }
-        // When Java swaps in faster code it may put an object or two back by itself. Anything Tomo made would come every block.
-        assertTrue(used < 1_000, "$used bytes in 10,000 blocks")
         assertEquals(63, engine.snapshot.soundsPlaying)
         assertEquals(listOf(LoopState.PLAYING, LoopState.RECORDING, LoopState.PLAYING, LoopState.PLAYING), engine.snapshot.tape.loops.map { it.state })
         assertTrue(out.all { it.isFinite() } && out.peak() in .05f..1f)
