@@ -29,6 +29,7 @@ interface PcmSource {
     val tracks: List<TrackDoc>,
     val samples: List<SampleDoc>,
     val fx: Map<String, Float>,
+    val groove: GrooveDoc? = null, // null: saved before Groove, or nothing but recordings
 )
 data class SessionSummary(val id: String, val name: String, val savedAtEpochMs: Long)
 class LoadedSession(val doc: SessionDoc, val pcm: Map<String, PcmSource>)
