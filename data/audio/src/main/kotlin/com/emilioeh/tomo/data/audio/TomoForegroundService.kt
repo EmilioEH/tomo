@@ -24,10 +24,17 @@ class TomoForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val mayRecord = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        val playing = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-        val on = (mayRecord && goForeground(playing or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)) || goForeground(playing)
+        val wantProjection = intent?.getBooleanExtra(EXTRA_PROJECTION, false) == true || projectionWanted
+        var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        if (mayRecord) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        if (wantProjection) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+
+        val on = goForeground(types)
+            || (mayRecord && goForeground(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE))
+            || goForeground(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         _running.value = on
-        if (!on || !wanted) stopSelf()
+        _projectionRunning.value = on && wantProjection
+        if (!on || (!wanted && !projectionWanted)) stopSelf()
         return START_NOT_STICKY
     }
 
@@ -39,6 +46,7 @@ class TomoForegroundService : Service() {
 
     override fun onDestroy() {
         _running.value = false
+        _projectionRunning.value = false
         super.onDestroy()
     }
 
@@ -48,7 +56,7 @@ class TomoForegroundService : Service() {
     } catch (_: ForegroundServiceStartNotAllowedException) {
         false // Tomo was not on screen
     } catch (_: SecurityException) {
-        false // Android does not allow the microphone right now
+        false // Android does not allow the microphone or projection right now
     }
 
     private fun notification(): Notification {
@@ -70,11 +78,16 @@ class TomoForegroundService : Service() {
     companion object {
         private const val CHANNEL_ID = "tomo-on"
         private const val NOTIFICATION_ID = 1
+        private const val EXTRA_PROJECTION = "tomo.projection"
 
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running
 
+        private val _projectionRunning = MutableStateFlow(false)
+        val projectionRunning: StateFlow<Boolean> = _projectionRunning
+
         private var wanted = false
+        private var projectionWanted = false
 
         /** Called when he swipes Tomo away. End the sound here. */
         var onSwipedAway: () -> Unit = {}
@@ -88,12 +101,39 @@ class TomoForegroundService : Service() {
             false
         }
 
+        /** Upgrades the foreground service to include `mediaProjection` immediately after user consent. */
+        fun startForProjection(context: Context): Boolean = try {
+            wanted = true
+            projectionWanted = true
+            val intent = Intent(context, TomoForegroundService::class.java).putExtra(EXTRA_PROJECTION, true)
+            context.startForegroundService(intent)
+            true
+        } catch (_: ForegroundServiceStartNotAllowedException) {
+            projectionWanted = false
+            false
+        } catch (_: SecurityException) {
+            projectionWanted = false
+            false
+        }
+
+        /** Drops `mediaProjection` mode once app playback capture finishes. */
+        fun endProjection(context: Context) {
+            projectionWanted = false
+            _projectionRunning.value = false
+            if (wanted && _running.value) {
+                runCatching {
+                    context.startForegroundService(Intent(context, TomoForegroundService::class.java))
+                }
+            }
+        }
+
         /**
          * Android closes an app that starts this service and ends it before it is up. So when it is still on its way,
          * it ends itself on arrival. Call [start] and [stop] from the main thread.
          */
         fun stop(context: Context) {
             wanted = false
+            projectionWanted = false
             if (_running.value) context.stopService(Intent(context, TomoForegroundService::class.java))
         }
     }

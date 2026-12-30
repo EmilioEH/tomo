@@ -279,10 +279,10 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Files:** `data/audio/MicSampler.kt`, `FileSampleDecoder.kt`; tests.
 
 **Tests:**
-- [ ] `mic_is_mono_and_pauses_fm1_capture`, and the monitor is muted unless headphones are chosen.
-- [ ] `file_formats`: WAV, MP3, M4A and OGG at 44.1 and 48 kHz decode to 48 kHz.
-- [ ] `long_file_offers_the_first_30_seconds`; `broken_or_silent_file_says_so`.
-- [ ] `picking_nothing_changes_nothing`.
+- [x] `mic_is_mono_and_pauses_fm1_capture`, and the monitor is muted unless headphones are chosen.
+- [x] `file_formats`: WAV, MP3, M4A and OGG at 44.1 and 48 kHz decode to 48 kHz.
+- [x] `long_file_offers_the_first_30_seconds`; `broken_or_silent_file_says_so`.
+- [x] `picking_nothing_changes_nothing`.
 
 ### C17. `FX & Sample` page
 
@@ -357,10 +357,10 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Order, fixed by the spec:** consent, service type, register callback, `getMediaProjection()`. Capture media and game sound, exclude Tomo.
 
 **Tests:**
-- [ ] `asks_every_time`; `saying_no_returns_to_the_page`.
-- [ ] `screen_lock_keeps_what_was_recorded_and_returns_to_usb`.
-- [ ] `three_seconds_of_silence_says` "This app doesn't allow recording".
-- [ ] `tomo_never_records_itself`.
+- [x] `asks_every_time`; `saying_no_returns_to_the_page`.
+- [x] `screen_lock_keeps_what_was_recorded_and_returns_to_usb`.
+- [x] `three_seconds_of_silence_says` "This app doesn't allow recording".
+- [x] `tomo_never_records_itself`.
 - [ ] Try closing the Fold during capture, and note in `docs/hardware/` whether it locks.
 - [ ] **Real check (Emilio):** the Stage 5 list.
 

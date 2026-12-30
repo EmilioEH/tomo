@@ -15,6 +15,7 @@ internal interface AudioBackend {
     fun giveUpFocus()
     fun openOutput(wanted: OutputRoute): OutputPort?
     fun openInput(owner: CaptureOwner): OpenInput
+    fun setAppPlaybackFactory(factory: (() -> InputPort?)?) {}
 }
 
 internal sealed interface OpenInput {
