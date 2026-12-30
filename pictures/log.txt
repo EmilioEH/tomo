@@ -11,12 +11,13 @@ w: file:///home/runner/work/tomo/tomo/data/storage/src/main/kotlin/com/emilioeh/
 w: file:///home/runner/work/tomo/tomo/data/storage/src/main/kotlin/com/emilioeh/tomo/data/storage/RealWavExporter.kt:59:21 Unused return value of 'runCatching'.
 
 
-w: file:///home/runner/work/tomo/tomo/core/audio/src/main/kotlin/com/emilioeh/tomo/audio/sampler/KeyRouter.kt:30:9 Unused return value of 'invoke'.
-
 w: file:///home/runner/work/tomo/tomo/data/midi/src/main/kotlin/com/emilioeh/tomo/data/midi/UsbMidiTransport.kt:264:9 Unused return value of 'runCatching'.
 w: file:///home/runner/work/tomo/tomo/data/midi/src/main/kotlin/com/emilioeh/tomo/data/midi/UsbMidiTransport.kt:265:9 Unused return value of 'runCatching'.
 w: file:///home/runner/work/tomo/tomo/data/midi/src/main/kotlin/com/emilioeh/tomo/data/midi/UsbMidiTransport.kt:266:9 Unused return value of 'runCatching'.
 w: file:///home/runner/work/tomo/tomo/data/midi/src/main/kotlin/com/emilioeh/tomo/data/midi/UsbMidiTransport.kt:267:9 Unused return value of 'runCatching'.
+
+
+w: file:///home/runner/work/tomo/tomo/core/audio/src/main/kotlin/com/emilioeh/tomo/audio/sampler/KeyRouter.kt:30:9 Unused return value of 'invoke'.
 
 
 w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/MainActivityTest.kt:83:19 'fun <reified A : ComponentActivity> createAndroidComposeRule(effectContext: CoroutineContext = ...): AndroidComposeTestRule<ActivityScenarioRule<A>, A>' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createAndroidComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
@@ -29,33 +30,10 @@ w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/ui/P
 w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/ui/PicturesTest.kt:26:19 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
 w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/ui/TomoShellTest.kt:35:19 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
 
-
-TomoShellTest > every_button_is_big_enough_and_has_a_name_at_large_text FAILED
-    java.lang.AssertionError: 44.57143 by 48.0 dp: SemanticsConfiguration@6eaa66aa{ mergeDescendants=true, ContentDescription : [2 bars], OnClick : AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f8d68d09f88@563fb2e), Focused : false, GetTextLayoutResult : AccessibilityAction(label=null, action=com.emilioeh.tomo.ui.theme.WordsKt$$Lambda/0x00007f8d68d09950@2cf548e), Text : [2], Selected : false, Role : Button, RequestFocus : AccessibilityAction(label=null, action=function requestFocus (Kotlin reflection is not available)) }
-        at org.junit.Assert.fail(Assert.java:89)
-        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
-        at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
-        at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
-        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
-        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
-        at com.emilioeh.tomo.ui.OnScreen.everyButtonIsFine(OnScreen.kt:102)
-        at com.emilioeh.tomo.ui.TomoShellTest.everyPageIsFine(TomoShellTest.kt:152)
-        at com.emilioeh.tomo.ui.TomoShellTest.every_button_is_big_enough_and_has_a_name_at_large_text(TomoShellTest.kt:182)
-
-237 tests completed, 1 failed
-
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798616803241.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798617023893.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/tomo/tomo/build/reports/problems/problems-report.html
 
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:testDebugUnitTest'.
-> There were failing tests. See the report at: file:///home/runner/work/tomo/tomo/app/build/reports/tests/testDebugUnitTest/index.html
-
-* Try:
-> Run with --scan to get full insights from a Build Scan (powered by Develocity).
-
-BUILD FAILED in 1m 51s
+BUILD SUCCESSFUL in 2m 15s
 89 actionable tasks: 49 executed, 40 from cache
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.6.0/userguide/configuration_cache_enabling.html
