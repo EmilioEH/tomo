@@ -67,7 +67,7 @@ Every state has its own shape **and** its own word. Picture: [16](screens/16-wha
 | FM-1 link | Not there | Two shapes apart, mint one dim | No FM-1 |
 | | Connecting | They touch | Plugging in |
 | | Ready | They snap together, gold in the middle | The firmware's name, then "Plugged in" |
-| Loop | Empty | Dotted outline with a plus | Tap to record |
+| Part or loop | Empty | Dotted outline with a plus | Tap to start |
 | | Waiting for bar 1 | Dim halves pulled apart, a big count | Get ready |
 | | Recording | Halves close in as the loop fills | Recording |
 | | Playing | Together and upright, with the loop's sound wave across it | Playing |
@@ -101,18 +101,17 @@ The pictures are 2448 x 1848 (Unfolded) and 1248 x 1972 (Cover Screen), drawn at
 | Page | Unfolded | Cover Screen | Without an FM-1 |
 |---|---|---|---|
 | Play | [01](screens/01-play-open.webp), and [15](screens/15-play-open-melodee.webp) for Melodee | [02](screens/02-play-cover.webp) | [12](screens/12-play-open-no-fm1.webp), [13](screens/13-play-cover-no-fm1.webp) |
-| Tape | [03](screens/03-tape-open.webp) | [04](screens/04-tape-cover.webp) | Same page, coral in place of gold |
+| Groove | [1, 3, 6](screens/groove/) | [2, 4, 5, 7 to 9](screens/groove/) | Same page, coral in place of gold |
+| Tape, now part of Groove | [03](screens/03-tape-open.webp) | [04](screens/04-tape-cover.webp) | |
 | Sound | [05](screens/05-sound-open.webp) | [06](screens/06-sound-cover-effects.webp) effects, [07](screens/07-sound-cover-recording.webp) recording | Same page, coral in place of gold |
 | FM-1 | [08](screens/08-fm1-open.webp) | [09](screens/09-fm1-cover.webp) | [14](screens/14-fm1-open-no-fm1.webp) |
 | Kid Lock | [10](screens/10-kidlock-open.webp) | [11](screens/11-kidlock-cover.webp) | Same page |
 
-**Shell.** Unfolded has a slim left rail: Play, Tape, Sound, FM-1, and Kid Lock at the bottom. Cover Screen has the four pages at the bottom and Kid Lock at the top right. The chosen page sits on a filled shape: coral, gold, violet or mint, in that order.
+**Shell.** Unfolded has a slim left rail: Play, Groove, Sound, FM-1, and Kid Lock at the bottom. Cover Screen has the four pages at the bottom and Kid Lock at the top right. The chosen page sits on a filled shape: coral, gold, violet or mint, in that order.
 
-**Play.** Chords sit in two rows, `F C G Bb` over `Dm Am Em G7`, so each of the first three has its minor partner right below it. Under them: `Minor`, `+7th`, `Hold`, `Drums`. Then 16 strings. Unfolded adds four small loops and four of your sounds. Firmwares with piano-style keys get scale pads that always fit the key, plus four drum pads.
+**Play.** Chords sit in two rows, `F C G Bb` over `Dm Am Em G7`, so each of the first three has its minor partner right below it. Under them: `Minor`, `+7th`, `Hold`, `Drums`. Then 16 strings. Unfolded adds the four parts in small and four of your sounds. Firmwares with piano-style keys get scale pads that always fit the key, plus four drum pads.
 
-**Tape.** Four big loops, loop length on top, play or pause and Tape Stop at the bottom, one Warmth slider. Unfolded shows the chosen loop's settings in the side panel. Erase is press and hold.
-
-**Groove**, which replaces Tape after the first full test version. Pictures: [`screens/groove/`](screens/groove/); how it works: the [Groove plan](../plans/2026-12-30-groove.md). Same four big shapes. Dots, bars or chord names inside a shape are notes, a wave is a recording. The button under a shape opens the part. A note that sounds right now is gold.
+**Groove**, which took the place of Tape. Loop length on top, play or pause and Tape Stop at the bottom, one Warmth slider. Unfolded shows the chosen part in the side panel. Erase is press and hold. Pictures: [`screens/groove/`](screens/groove/); how it works: the [Groove plan](../plans/2026-12-30-groove.md). Four big shapes, one for each part. Dots, bars or chord names inside a shape are notes, a wave is a recording. The button under a shape opens the part. A note that sounds right now is gold.
 
 **Sound.** Effects on the left, your sounds on the right. Cover Screen switches between the two at the top. Recording fills the page with one big coral shape and two buttons, `Keep it` and `Throw away`.
 
