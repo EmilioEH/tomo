@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,13 +24,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.play.StringTouch
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.LocalLessMotion
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.drawWord
 import com.emilioeh.tomo.ui.theme.mix
+import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.string
+import com.emilioeh.tomo.ui.theme.words
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -39,6 +46,8 @@ import kotlinx.coroutines.launch
 data class HarpLook(val thin: Float, val fat: Float, val shortest: Float, val swing: Float)
 
 val PLAY_HARP = HarpLook(thin = .13f, fat = .62f, shortest = .62f, swing = .5f)
+/** The strings under the pads leave a corner free above the short ones. */
+val PART_HARP = HarpLook(thin = .13f, fat = .62f, shortest = .52f, swing = .5f)
 val KID_HARP = HarpLook(thin = .2f, fat = .76f, shortest = .66f, swing = .34f)
 
 /** Strings to slide over. Low notes are left and long. A plucked one swings out and settles. */
@@ -51,7 +60,10 @@ fun Harp(
     onUp: (finger: Long) -> Unit,
     modifier: Modifier = Modifier,
     look: HarpLook = PLAY_HARP,
+    /** A letter at the foot of each string, where the strings are notes and not a chord. */
+    letters: List<String>? = null,
 ) {
+    val measurer = rememberTextMeasurer()
     val count = colors.size
     val touch = remember(count) { StringTouch(count) }
     val pluckedAt = remember(count) { LongArray(count) { NEVER } }
@@ -104,6 +116,7 @@ fun Harp(
                 )
                 val still = List(count) { shape(it, 0f, Path()) }
                 val moving = Path()
+                val names = letters?.map { measurer.oneLine(it, words((room * .4f / density / fontScale).sp, 800, Tomo.Ink), room * .5f) }
                 onDrawBehind {
                     val time = now
                     fun age(i: Int) = when (pluckedAt[i]) {
@@ -126,6 +139,7 @@ fun Harp(
                         if (age > .03f && warm > .25f) drawPath(shape(i, -bend * .8f, moving), mix(color, Tomo.Night, .72f))
                         print(shape(i, bend, moving), color, grain)
                     }
+                    names?.forEachIndexed { i, name -> drawWord(name, room * (i + .5f), size.height - room * look.fat * .52f) }
                 }
             },
     ) {
@@ -133,7 +147,7 @@ fun Harp(
             for (i in 0 until count) Box(
                 Modifier.weight(1f).fillMaxHeight().semantics {
                     role = Role.Button
-                    contentDescription = "String ${i + 1}"
+                    contentDescription = letters?.get(i)?.let { "String ${i + 1}, $it" } ?: "String ${i + 1}"
                     onClick {
                         pluck(pretendFinger(i), i)
                         scope.launch {

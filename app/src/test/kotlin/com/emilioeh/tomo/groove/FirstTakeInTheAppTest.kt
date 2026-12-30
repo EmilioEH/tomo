@@ -213,7 +213,7 @@ class FirstTakeInTheAppTest {
         val zero = tomo.phone.nanos
         for (strum in 0 until 4) for (string in 0 until 5) {
             while (tomo.phone.nanos - zero < (strum * .6 + string * .04) * 1e9) tomo.phone.run(.002)
-            tomo.groove.strum(string + 4, tomo.phone.nanos)
+            tomo.groove.strum(1L, string + 4, tomo.phone.nanos)
         }
         while (tomo.phone.nanos - zero < 2.42e9) tomo.phone.run(.002)
         tomo.record()

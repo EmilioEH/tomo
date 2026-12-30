@@ -130,6 +130,25 @@ class JamTest {
     }
 
     @Test
+    fun each_part_has_its_own_effects_and_they_come_back() = test {
+        val tomo = tomo()
+        val sound = tomo.model.sound
+        tomo.recordLoop(0)
+        sound.setTrackFx(2, FxKnob.SPACE, .4f)
+        sound.setTrackFx(0, FxKnob.WARMTH, .6f)
+        sound.setFx(FxKnob.SPACE, .1f)
+        tomo.model.jams.save("Echoes")
+        tomo.model.jams.startNew()
+        sound.setTrackFx(2, FxKnob.SPACE, 0f)
+        sound.setTrackFx(1, FxKnob.WARMTH, .9f)
+        tomo.model.jams.open(tomo.sessions.sessions.first().single().id)
+        assertEquals(.4f, sound.state.value.trackFx(2, FxKnob.SPACE))
+        assertEquals(.6f, sound.state.value.trackFx(0, FxKnob.WARMTH))
+        assertEquals(0f, sound.state.value.trackFx(1, FxKnob.WARMTH))
+        assertEquals(.1f, sound.state.value.fx.getValue(FxKnob.SPACE))
+    }
+
+    @Test
     fun a_loop_comes_back_with_its_loudness_and_length() = test {
         val tomo = tomo()
         tomo.recordLoop(2)

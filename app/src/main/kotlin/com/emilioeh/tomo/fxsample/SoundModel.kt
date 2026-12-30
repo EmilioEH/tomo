@@ -5,6 +5,9 @@ import com.emilioeh.tomo.audio.fx.EchoTime
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
 import com.emilioeh.tomo.audio.fx.SetFx
+import com.emilioeh.tomo.audio.fx.SetTrackFx
+import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
+import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.audio.sampler.SLOTS
 import com.emilioeh.tomo.audio.sampler.SampleEdits
@@ -14,15 +17,16 @@ import com.emilioeh.tomo.audio.sampler.SetSample
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.sampler.findNote
 import com.emilioeh.tomo.audio.sampler.tuneFor
+import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
 import com.emilioeh.tomo.contracts.FirmwareProfile
 import com.emilioeh.tomo.contracts.KnobSpec
-import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.SampleMode
 import com.emilioeh.tomo.contracts.SettingsStore
 import com.emilioeh.tomo.contracts.XyPreset
 import com.emilioeh.tomo.data.audio.CaptureOwner
 import com.emilioeh.tomo.data.audio.FileSound
 import com.emilioeh.tomo.data.audio.SoundCatcher
+import com.emilioeh.tomo.ui.theme.Tomo
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +69,8 @@ data class XyTarget(val id: String, val name: String, val low: String, val high:
 
 data class SoundUi(
     val fx: Map<FxKnob, Float> = FxKnob.entries.associateWith { it.start },
+    /** What one part has for itself, from 0 to 3, and his own sounds as [com.emilioeh.tomo.audio.tape.HIS_SOUNDS]. Nothing where it is not here. */
+    val trackFx: Map<Pair<Int, FxKnob>, Float> = emptyMap(),
     val sounds: List<MySound?> = List(SLOTS) { null },
     val chosen: Int = 0,
     /** The chosen sound is laid out over piano keys instead of eight pads. */
@@ -82,6 +88,10 @@ data class SoundUi(
     val fm1Knobs: Map<String, Float> = emptyMap(),
 ) {
     val sound: MySound? get() = sounds[chosen]
+    fun trackFx(track: Int, knob: FxKnob): Float = trackFx[track to knob] ?: 0f
+
+    /** All effects as a jam keeps them. */
+    val savedFx: Map<String, Float> get() = fx.mapKeys { it.key.id } + trackFx.mapKeys { (of, _) -> of.second.idOn(of.first) }
     val vibe: FxPreset? get() = FxPreset.entries.firstOrNull { preset -> preset.knobs.all { (knob, value) -> knob == FxKnob.ECHO_TIME && fx.getValue(FxKnob.ECHO) == 0f || abs(fx.getValue(knob) - value) < .005f } }
     val echoTime: EchoTime get() = EchoTime.of(fx.getValue(FxKnob.ECHO_TIME))
 
@@ -138,6 +148,14 @@ class SoundModel(
         val inside = value.coerceIn(0f, 1f)
         _state.update { it.copy(fx = it.fx + (knob to inside)) }
         phone.post(SetFx(knob, inside))
+    }
+
+    /** Warmth, echo or space for one part alone. */
+    fun setTrackFx(track: Int, knob: FxKnob, value: Float) {
+        val inside = value.coerceIn(0f, 1f)
+        _state.update { it.copy(trackFx = it.trackFx + ((track to knob) to inside)) }
+        phone.post(SetTrackFx(track, knob, inside))
+        onKeep()
     }
 
     fun setVibe(preset: FxPreset) = preset.knobs.forEach { (knob, value) -> setFx(knob, value) }
@@ -270,10 +288,12 @@ class SoundModel(
     }
 
     /** Everything at once, from a saved jam or for a new one. */
-    fun load(fx: Map<FxKnob, Float>, sounds: List<MySound?>) {
+    fun load(saved: Map<String, Float>, sounds: List<MySound?>) {
         letGo()
-        FxKnob.entries.forEach { setFx(it, fx[it] ?: it.start) }
-        _state.update { it.copy(sounds = sounds, message = null) }
+        FxKnob.entries.forEach { setFx(it, saved[it.id] ?: it.start) }
+        val ownFx = (0..HIS_SOUNDS).flatMap { track -> TRACK_KNOBS.map { (track to it) to (saved[it.idOn(track)] ?: 0f).coerceIn(0f, 1f) } }
+        ownFx.forEach { (of, value) -> phone.post(SetTrackFx(of.first, of.second, value)) }
+        _state.update { it.copy(sounds = sounds, message = null, trackFx = ownFx.filter { (_, value) -> value > 0 }.toMap()) }
         sounds.forEachIndexed { slot, sound -> phone.post(SetSample(slot, sound?.edits)) }
     }
 

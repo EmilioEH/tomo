@@ -140,7 +140,7 @@ class PlayScreenTest {
     fun an_fm1_without_parts_has_its_own_pads_and_a_take_brings_the_jams() {
         val tomo = OnScreen(compose, OPEN, FirmwareId.FOMNI).show(lessMotion = true)
         compose.onNodeWithContentDescription("Kick").assertDoesNotExist()
-        compose.onNode(androidx.compose.ui.test.hasContentDescription("FoMni-1")).assertExists()
+        compose.onNodeWithContentDescription("The FM-1's own pads").assertExists()
         compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription("Record Drums").performClick()
         tomo.run(.1)
@@ -157,7 +157,7 @@ class PlayScreenTest {
         val tomo = OnScreen(compose, OPEN).show()
         compose.onNodeWithContentDescription("Lead").performClick()
         compose.waitForIdle()
-        val pads = listOf("C", "D", "E", "F", "G", "A", "B", "C, higher").map(::middleOf)
+        val pads = tomo.model.groove.pads().map { middleOf(it.spoken) }
         compose.onRoot().performTouchInput { pads.forEachIndexed { finger, at -> down(finger, at) } }
         compose.waitForIdle()
         assertEquals((0..7).toSet(), tomo.model.groove.state.value.down)

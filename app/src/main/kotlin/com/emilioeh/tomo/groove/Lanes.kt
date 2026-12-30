@@ -11,6 +11,7 @@ import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.JamKey
 import com.emilioeh.tomo.contracts.KeyPlace
+import com.emilioeh.tomo.contracts.PlayGesture.Rhythm
 import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.play.Key
 import com.emilioeh.tomo.play.Scale
@@ -20,7 +21,16 @@ import com.emilioeh.tomo.play.spokenNote
 import com.emilioeh.tomo.ui.theme.Tomo
 
 /** One thing a part can play: a drum, a note of the key, or a chord. A pad on Play live, a row on Tap steps. */
-class Lane(val label: String, val spoken: String, val drum: DrumVoice? = null, val place: KeyPlace? = null, val chord: ChordQuality? = null, val sound: Int? = null) {
+class Lane(
+    val label: String,
+    val spoken: String,
+    val drum: DrumVoice? = null,
+    val place: KeyPlace? = null,
+    val chord: ChordQuality? = null,
+    val sound: Int? = null,
+    /** What the strings under the pad play. On Bass the pad itself is only the lowest note of it. */
+    val strings: ChordQuality? = chord,
+) {
     fun note(beat: Double, beats: Double) = GrooveNote(beat, beats, drum = drum, place = place, chord = chord)
     infix fun plays(note: GrooveNote) = note.drum == drum && note.place == place && note.chord == chord
 
@@ -78,34 +88,59 @@ fun lanesOf(part: GroovePart, key: Key): List<Lane> = when (part) {
 /** How many of his own sounds lie under the drums. */
 const val PAD_SOUNDS = 4
 
-/** What lies under his fingers on Play: eight pads for every part. */
-fun padsOf(part: GroovePart, key: Key, seventh: Boolean, soundName: (Int) -> String?): List<Lane> = when {
-    part == GroovePart.DRUMS -> lanesOf(part, key) + List(PAD_SOUNDS) { slot -> (soundName(slot) ?: "").let { Lane(it, it.ifEmpty { "Empty sound ${slot + 1}" }, place = soundPlace(slot), sound = slot) } }
-    part == GroovePart.RHYTHM && seventh -> chordsOf(key).map { it.copy(quality = it.quality.withSeventh) }.map { chord ->
-        Lane(chord.name, chord.spoken, place = key.jam.place(60 + chord.root).copy(octave = 0), chord = chord.quality)
+/** What lies under his fingers on Play: drums and his own sounds, or eight chords for each of the others. */
+fun padsOf(part: GroovePart, key: Key, seventh: Boolean, soundName: (Int) -> String?): List<Lane> {
+    if (part == GroovePart.DRUMS) return lanesOf(part, key) + List(PAD_SOUNDS) { slot -> (soundName(slot) ?: "").let { Lane(it, it.ifEmpty { "Empty sound ${slot + 1}" }, place = soundPlace(slot), sound = slot) } }
+    return chordsOf(key).map { if (seventh) it.copy(quality = it.quality.withSeventh) else it }.map { chord ->
+        if (part == GroovePart.BASS) {
+            Lane(chord.name, "${chord.spoken}, lowest note", place = key.jam.place(LOWEST_BASS + (chord.root - LOWEST_BASS).mod(12)), strings = chord.quality)
+        } else {
+            Lane(chord.name, chord.spoken, place = key.jam.place(60 + chord.root).copy(octave = 0), chord = chord.quality)
+        }
     }
-    else -> lanesOf(part, key)
 }
+
+/** A phone's speaker plays hardly anything below this G. */
+private const val LOWEST_BASS = 31
+
+/** How many strings lie under the pads of a part. */
+val GroovePart.stringCount: Int get() = if (this == GroovePart.RHYTHM) 16 else 12
+
+private val GroovePart.lowestString: Int
+    get() = when (this) {
+        GroovePart.BASS -> LOWEST_BASS
+        GroovePart.LEAD -> 52
+        else -> 40
+    }
+
+/** One string of a part: the chord's notes upwards, as on Tomo's harp. */
+fun Chord.string(part: GroovePart, string: Int): Int {
+    val steps = quality.steps
+    val all = (part.lowestString..127).filter { (it - root).mod(12) in steps }
+    return all[string.coerceIn(0, all.lastIndex)]
+}
+
+/** One string when all notes of the key lie on them, for a melody. */
+fun Key.string(part: GroovePart, string: Int): Int {
+    val lowest = if (part == GroovePart.BASS) LOWEST_BASS else if (part == GroovePart.LEAD) 60 else 48
+    // The first one is the key's own note, so that he finds his way.
+    val first = lowest + (root - lowest).mod(12)
+    return first + scale.steps[string.coerceAtLeast(0) % 7] + 12 * (string.coerceAtLeast(0) / 7)
+}
+
+private val ChordQuality.steps: List<Int>
+    get() = when (this) {
+        ChordQuality.MAJOR -> listOf(0, 4, 7)
+        ChordQuality.MINOR -> listOf(0, 3, 7)
+        ChordQuality.SEVENTH -> listOf(0, 4, 7, 10)
+        ChordQuality.MINOR_SEVENTH -> listOf(0, 3, 7, 10)
+    }
 
 private val ChordQuality.withSeventh: ChordQuality
     get() = when (this) {
         ChordQuality.MAJOR, ChordQuality.SEVENTH -> ChordQuality.SEVENTH
         ChordQuality.MINOR, ChordQuality.MINOR_SEVENTH -> ChordQuality.MINOR_SEVENTH
     }
-
-/** One of 16 strings: the chord's notes from E2 upwards, as on Tomo's harp. */
-fun Chord.string(string: Int): Int {
-    val steps = when (quality) {
-        ChordQuality.MAJOR -> listOf(0, 4, 7)
-        ChordQuality.MINOR -> listOf(0, 3, 7)
-        ChordQuality.SEVENTH -> listOf(0, 4, 7, 10)
-        ChordQuality.MINOR_SEVENTH -> listOf(0, 3, 7, 10)
-    }
-    val all = (LOWEST_STRING..127).filter { (it - root).mod(12) in steps }
-    return all[string.coerceIn(0, all.lastIndex)]
-}
-
-private const val LOWEST_STRING = 40
 
 /** The name on a note: a chord's or a note's. */
 fun nameOf(note: GrooveNote, key: Key): String {
@@ -124,12 +159,7 @@ fun chordSpans(rhythm: List<HeardNote>, beats: Int, key: Key): List<ChordSpan> {
     if (chords.isEmpty()) return emptyList()
     fun span(chord: HeardNote, from: Double, until: Double): ChordSpan {
         val root = key.jam.note(chord.note.place!!).mod(12)
-        val steps = when (chord.note.chord!!) {
-            ChordQuality.MAJOR -> listOf(0, 4, 7)
-            ChordQuality.MINOR -> listOf(0, 3, 7)
-            ChordQuality.SEVENTH -> listOf(0, 4, 7, 10)
-            ChordQuality.MINOR_SEVENTH -> listOf(0, 3, 7, 10)
-        }
+        val steps = chord.note.chord!!.steps
         return ChordSpan(from, until, nameOf(chord.note, key), steps.map { (root + it) % 12 }.toSet())
     }
     val spans = ArrayList<ChordSpan>()

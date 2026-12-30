@@ -3,14 +3,13 @@ package com.emilioeh.tomo.tape
 import com.emilioeh.tomo.Levels
 import com.emilioeh.tomo.PhoneSound
 import com.emilioeh.tomo.audio.ExtraTrack
-import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.mixdown
 import com.emilioeh.tomo.audio.sampler.SLOTS
 import com.emilioeh.tomo.audio.sampler.SampleEdits
-import com.emilioeh.tomo.audio.sampler.findNote
 import com.emilioeh.tomo.audio.sampler.Sound
-import com.emilioeh.tomo.audio.tape.FrozenTracks
+import com.emilioeh.tomo.audio.sampler.findNote
 import com.emilioeh.tomo.audio.tape.EVERYTHING
+import com.emilioeh.tomo.audio.tape.FrozenTracks
 import com.emilioeh.tomo.audio.tape.SetLoopBars
 import com.emilioeh.tomo.audio.tape.SetOnly
 import com.emilioeh.tomo.audio.tape.StartJam
@@ -32,6 +31,7 @@ import com.emilioeh.tomo.groove.GrooveModel
 import com.emilioeh.tomo.groove.Moment
 import com.emilioeh.tomo.groove.shown
 import com.emilioeh.tomo.play.Key
+import com.emilioeh.tomo.ui.theme.Tomo
 import java.nio.ShortBuffer
 import java.time.Instant
 import java.time.ZoneId
@@ -261,7 +261,7 @@ class JamKeeper(
                 val startShare = if (extraTracks.isNotEmpty()) 0.7f else 0f
                 val span = 1f - startShare
                 withContext(work) { phone.freezeTracks() }.use { frozen ->
-                    val fx = sound.state.value.fx.mapKeys { it.key.id }
+                    val fx = sound.state.value.savedFx
                     val mix = mixdown(frozen, fx, bpm(), repeats, extraTracks)
                     exporter.export(
                         _state.value.open?.name ?: "Tomo ${dayAndTime(now())}",
@@ -338,7 +338,7 @@ class JamKeeper(
             SampleDoc(slot, mine.name, key, mine.edits.start, mine.edits.end, mine.edits.mode, mine.edits.reversed, mine.edits.normalized)
         }
         val tunes = ui.sounds.mapIndexedNotNull { slot, mine -> mine?.edits?.tuneCents?.takeIf { it != 0 }?.let { "sound.$slot.tune" to it.toFloat() } }
-        val fx = ui.fx.mapKeys { it.key.id } + more.mapKeys { "track.${it.key}" } + tunes +
+        val fx = ui.savedFx + more.mapKeys { "track.${it.key}" } + tunes +
             levels().let { mapOf("level.sounds" to it.sounds, "level.whole" to it.whole, "level.soundsMuted" to if (it.soundsMuted) 1f else 0f) }
         return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe()) to pcm
     }
@@ -372,7 +372,7 @@ class JamKeeper(
         groove.load(doc.groove)
         keeping?.cancel() // nothing of this is new
         tape.setHeard(List(TRACKS) { (doc.fx["track.$it.heard"] ?: 0f).toInt() })
-        sound.load(FxKnob.entries.mapNotNull { knob -> doc.fx[knob.id]?.let { knob to it } }.toMap(), sounds)
+        sound.load(doc.fx, sounds)
         phone.post(SetOnly(EVERYTHING))
         useLevels(Levels(doc.fx["level.sounds"] ?: Levels.LEVEL, doc.fx["level.whole"] ?: Levels.LEVEL, (doc.fx["level.soundsMuted"] ?: 0f) > 0))
         settling = scope.launch { delay(SETTLES_MS) }

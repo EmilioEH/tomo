@@ -1,11 +1,14 @@
 package com.emilioeh.tomo.ui.theme
 
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -14,11 +17,12 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
+import com.emilioeh.tomo.fxsample.SLIDERS
 
 /** Small symbols, drawn from the icon's own shapes (docs/design/source/parts.js). */
 enum class Glyph {
     PICK, PLAY, PAUSE, STOP, LOCK, SOUND, MUTE, NOTE, BACK, PLUS, MINUS, CLOSE, CHECK, MORE,
-    TAPE, FX, FM, MIC, FILE, PADS, KEYS, UNDO, LAYER, SAVE, SHARE, MIX, PEN, GROOVE, NEXT, IDEA, SLIDERS, PHONE,
+    TAPE, FX, FM, MIC, FILE, PADS, KEYS, UNDO, LAYER, SAVE, SHARE, MIX, PEN, GROOVE, NEXT, IDEA, SLIDERS, PHONE, MARKS,
 }
 
 private val GROOVE = listOf("x..x", ".xx.", "x.x.")
@@ -69,6 +73,7 @@ fun DrawScope.glyph(which: Glyph, x: Float, y: Float, tall: Float, color: Color,
             line(2.4f, 5f, -4f, 12f, 4f); line(2.4f, 12f, -4f, 5f, 4f)
         }
         Glyph.PAUSE -> { block(-8f, -9f, 6f, 18f, 2.6f); block(2f, -9f, 6f, 18f, 2.6f) }
+        Glyph.MARKS -> { dot(-7f, 6f, 4.4f); block(3f, 2f, 8f, 8f, 1.6f); drawPath(pick(x, y - 6 * u, 5.2f * u), color) }
         Glyph.MORE -> { dot(-7f, 0f, 2.5f); dot(0f, 0f, 2.5f); dot(7f, 0f, 2.5f) }
         Glyph.TAPE -> { dot(-6f, -1f, 6.2f); dot(6f, -1f, 6.2f); block(-6f, 3f, 12f, 2.4f, 0f); dot(-6f, -1f, 2.2f, cut); dot(6f, -1f, 2.2f, cut) }
         Glyph.FX -> floatArrayOf(5f, 11f, 18f, 9f, 14f).forEachIndexed { i, h -> block(-11 + i * 4.9f, -h / 2, 3.1f, h, 1.55f) }
