@@ -9,14 +9,18 @@ import com.emilioeh.tomo.check.CheckModel
 import com.emilioeh.tomo.check.PhoneFacts
 import com.emilioeh.tomo.contracts.Fm1Link
 import com.emilioeh.tomo.contracts.MidiCheck
+import com.emilioeh.tomo.contracts.SessionStore
 import com.emilioeh.tomo.contracts.SettingsStore
+import com.emilioeh.tomo.contracts.WavExporter
 import com.emilioeh.tomo.data.audio.AndroidAudioHost
 import com.emilioeh.tomo.data.audio.AudioHost
+import com.emilioeh.tomo.data.audio.CaptureSink
 import com.emilioeh.tomo.data.audio.PhoneCheck
 import com.emilioeh.tomo.data.audio.RenderCall
 import com.emilioeh.tomo.data.audio.TomoForegroundService
 import com.emilioeh.tomo.data.midi.createFm1Link
 import com.emilioeh.tomo.data.midi.createMidiCheck
+import com.emilioeh.tomo.data.storage.TomoStorage
 import com.emilioeh.tomo.data.storage.createStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,15 +36,43 @@ open class TomoApp : Application() {
 class TomoGraph(
     private val context: Context,
     private val audio: AudioHost = AndroidAudioHost(context),
-    settings: SettingsStore = createStorage(context).settings,
-    link: Fm1Link = createFm1Link(context, settings),
+    settings: SettingsStore? = null,
+    link: Fm1Link? = null,
     midiCheck: MidiCheck = createMidiCheck(context),
+    sessions: SessionStore? = null,
+    exporter: WavExporter? = null,
 ) {
+    private val storage: TomoStorage? = if (settings == null || sessions == null || exporter == null) createStorage(context) else null
+    private val actualSettings = settings ?: checkNotNull(storage).settings
+    private val actualSessions = sessions ?: checkNotNull(storage).sessions
+    private val actualExporter = exporter ?: checkNotNull(storage).exporter
+    private val actualLink = link ?: createFm1Link(context, actualSettings)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val engine = KotlinDspEngine()
     private val render = RenderCall(engine::renderBlock)
 
-    val model = TomoModel(link, EngineSound(engine), settings, audio.status, restartSound = { audio.start(render) }, scope)
+    private var openRate = 0
+    private var openChannels = 0
+    private val fm1Capture = CaptureSink { samples, frames, channels, sampleRate, soundedAtNanos ->
+        if (sampleRate != openRate || channels != openChannels) {
+            engine.fm1Input.open(sampleRate, channels)
+            openRate = sampleRate
+            openChannels = channels
+        }
+        engine.fm1Input.write(samples, frames, soundedAtNanos)
+    }
+
+    val model = TomoModel(
+        link = actualLink,
+        phone = EngineSound(engine),
+        settings = actualSettings,
+        audio = audio.status,
+        restartSound = { audio.start(render) },
+        scope = scope,
+        sessions = actualSessions,
+        exporter = actualExporter,
+    )
 
     val check = CheckModel(
         phoneSide = PhoneCheck(audio),
@@ -52,7 +84,21 @@ class TomoGraph(
         letGoOfFm1 = { withContext(Dispatchers.IO) { (midiCheck as? AutoCloseable)?.close() } },
     )
 
-    val life = TomoLife(scope, model, link, audio, render, ::keepAwake, endCheck = check::finish)
+    val life = TomoLife(
+        scope = scope,
+        model = model,
+        link = actualLink,
+        audio = audio,
+        render = render,
+        keepAwake = ::keepAwake,
+        endCheck = check::finish,
+        fm1Capture = fm1Capture,
+        onAudioStopped = {
+            openRate = 0
+            openChannels = 0
+            engine.fm1Input.close()
+        },
+    )
 
     init {
         TomoForegroundService.onSwipedAway = life::swipedAway

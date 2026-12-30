@@ -1,9 +1,13 @@
 package com.emilioeh.tomo
 
+import com.emilioeh.tomo.audio.EngineCommand
+import com.emilioeh.tomo.audio.EngineSnapshot
 import com.emilioeh.tomo.audio.SoundCharacter
+import com.emilioeh.tomo.audio.tape.FrozenTracks
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.Fm1Link
 import com.emilioeh.tomo.contracts.LinkState
+import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.PlayTarget
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -13,6 +17,7 @@ import kotlinx.coroutines.flow.map
 interface PhoneSound : PlayTarget {
     /** The newest beat clock. Any thread. */
     val clock: BeatClock
+    val snapshot: EngineSnapshot
     fun setTempo(bpm: Int)
     fun setRunning(running: Boolean)
     fun setMetronome(on: Boolean)
@@ -21,6 +26,19 @@ interface PhoneSound : PlayTarget {
 
     /** False fades out whatever the phone's synth still plays. The metronome is not part of it. */
     fun setAudible(audible: Boolean)
+    fun post(command: EngineCommand): Boolean
+    fun freezeTracks(): FrozenTracks
+    fun loadTrack(
+        index: Int,
+        source: PcmSource?,
+        bars: Int,
+        bpm: Double,
+        volume: Float,
+        muted: Boolean,
+        times: Float,
+        hasPhone: Boolean,
+        hasFm1: Boolean,
+    ): Boolean
 }
 
 /** Sends every touch to the FM-1 once it is ready, and to the phone's own sound in every other state. */

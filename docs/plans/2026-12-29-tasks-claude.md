@@ -216,7 +216,7 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 - [x] `inside_sounds_shift_by_output_only`; `both_sources_on_one_track_line_up`.
 - [x] `delay_changing_mid_recording_does_not_tear`: use the value from when recording started.
 - [x] `tap_along_ignores_two_wild_taps`; fewer than 5 usable taps changes nothing and says so.
-- [ ] `trim_is_kept_per_route`.
+- [x] `trim_is_kept_per_route`.
 
 ### C12. Tempo, loop length and Tape Stop
 
@@ -236,13 +236,13 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 **Files:** `app/tape/`: `TapeScreen.kt`, `LoopPad.kt`, `TapeHeader.kt`, `sessions/SessionSheet.kt`, `sessions/LastJam.kt`; tests. Joins A7 (`driveClock`) and A8.
 
 **Tests:**
-- [ ] `pad_words_follow_state`: Empty, Wait, Recording, Playing, Muted, Saving.
-- [ ] `tempo_change_with_loops_warns_first`, once per jam.
-- [ ] `clear_and_delete_need_a_second_step`; both are hidden in Kid Lock.
-- [ ] `clock_tip_shows_only_on_melodee`.
-- [ ] `last_jam`: after each finished recording Tomo saves it in the background. If the app is closed, the next start offers it. Saving a named jam clears the offer.
-- [ ] `save_failure_says_the_old_jam_is_safe`.
-- [ ] Mini tape strip beside `Play` when unfolded.
+- [x] `pad_words_follow_state`: Empty, Wait, Recording, Playing, Muted, Saving.
+- [x] `tempo_change_with_loops_warns_first`, once per jam.
+- [x] `clear_and_delete_need_a_second_step`; both are hidden in Kid Lock.
+- [x] `clock_tip_shows_only_on_melodee`.
+- [x] `last_jam`: after each finished recording Tomo saves it in the background. If the app is closed, the next start offers it. Saving a named jam clears the offer.
+- [x] `save_failure_says_the_old_jam_is_safe`.
+- [x] Mini tape strip beside `Play` when unfolded.
 - [ ] **Real check (Emilio):** the Stage 3 list.
 
 ---
