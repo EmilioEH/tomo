@@ -75,7 +75,7 @@ class TomoGraph(
         engine.fm1Input.write(samples, frames, soundedAtNanos)
     }
 
-    val model = TomoModel(
+    val model: TomoModel = TomoModel(
         link = actualLink,
         phone = EngineSound(engine),
         settings = actualSettings,
