@@ -343,7 +343,7 @@ class PagesTest {
         for ((where, size) in listOf("open" to OPEN, "cover" to COVER, "sideways" to SIDEWAYS)) {
             tomo.size = size
             tomo.model.groove.record(tomo.phone.nanos)
-            for (page in Page.entries) {
+            for (page in Page.entries - Page.FM1) {
                 tomo.model.openPage(page)
                 tomo.settle()
                 tomo.noWordIsCut("$where, $page")

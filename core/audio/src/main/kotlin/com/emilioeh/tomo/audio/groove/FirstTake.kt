@@ -115,7 +115,7 @@ class TakeLength {
         val off = (end - stop) / beat
         // Reaching for the button takes a moment, so late is more likely than early.
         var cost = 1.5 * unsteady(beat) + (off / if (off < 0) 1.2 else .6).let { it * it }
-        if (last > 0) cost += .5 * minOf(abs(end - last) / .02, 3.0)
+        if (last > 0) cost += .2 * minOf(abs(end - last) / .02, 3.0)
         val odd = log2(beat / USUAL)
         return cost + .25 * odd * odd
     }

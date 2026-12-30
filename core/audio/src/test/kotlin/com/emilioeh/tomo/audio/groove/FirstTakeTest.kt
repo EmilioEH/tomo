@@ -65,6 +65,24 @@ class FirstTakeTest {
         assertTrue(good >= 180, "$good of 200 loops are within 40 ms")
     }
 
+    /** The same drum every time, so that nothing tells the first beat from the last. */
+    @Test
+    fun one_drum_struck_evenly_is_a_loop_too() {
+        val dice = Random(5)
+        for ((name, shape) in listOf("four" to listOf(0.0, 1.0, 2.0, 3.0), "eight" to List(8) { it / 2.0 }, "two bars" to List(8) { it * 1.0 }, "a gap" to listOf(0.0, 1.0, 2.0, 2.5, 3.0))) for (lands in listOf(false, true)) {
+            var good = 0
+            repeat(100) {
+                val bpm = 75 + dice.nextDouble() * 70
+                val long = if (shape.last() > 4) 8.0 else 4.0
+                val beats = (shape + if (lands) listOf(long) else emptyList()).mapIndexed { i, b -> if (i == 0) 0.0 else b + dice.nextGaussian() * .012 * bpm / 60 }
+                val stop = long + if (lands) (.2 + .2 * dice.nextDouble()) * bpm / 60 else dice.nextGaussian() * .04 * bpm / 60
+                val loop = played(bpm, beats, stop, others = kick)
+                if (abs(loop.bars * 240 / loop.bpm - long * 60 / bpm) < .05) good++
+            }
+            assertTrue(good >= 95, "$name, ${if (lands) "with the one again" else "stopped on the one"}: $good of 100")
+        }
+    }
+
     @Test
     fun a_last_hit_on_the_one_is_the_first_one_again() {
         val loop = played(100.0, listOf(0.0, 1.0, 1.5, 2.0, 3.0, 4.0), 4.7)
