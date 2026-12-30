@@ -222,7 +222,7 @@ class EverythingJoinedTest {
         tomo.run(.1)
         assertFalse(tomo.tape.playing || tomo.phone.metronome || tomo.model.ui.value.monitor)
         assertEquals(OutputRoute.SPEAKER, tomo.model.ui.value.output)
-        assertTrue("stopped the loops" in tomo.model.ui.value.message.orEmpty())
+        assertTrue("stopped the music" in tomo.model.ui.value.message.orEmpty())
         assertEquals(LoopState.PLAYING, tomo.tape.loops[0].state, "nothing is lost")
     }
 

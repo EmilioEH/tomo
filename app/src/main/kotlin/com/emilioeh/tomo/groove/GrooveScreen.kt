@@ -89,7 +89,14 @@ fun GrooveScreen(page: TapePage, layout: Layout, modifier: Modifier = Modifier) 
         Layout.COVER_SIDEWAYS -> Row(modifier.fillMaxSize().padding(horizontal = 8.dp), Arrangement.spacedBy(16.dp)) {
             Parts(page, Modifier.weight(1.25f).fillMaxSize()) { page.parts.open(it, page.openedAs(it)) }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                TopRow(page)
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    KeyButton(page, Modifier.weight(1f))
+                    SaveButton(page)
+                }
+                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    LengthRow(page, Modifier.weight(1f))
+                    Line("bars", 15.sp, 600, color = Tomo.QuietText)
+                }
                 BarStrip(page.tape.now, page.time, page.hot, Modifier.fillMaxWidth().height(13.dp))
                 Row(Modifier.fillMaxWidth().height(82.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     PlayPebble(page, Modifier.size(82.dp, 80.dp))
@@ -111,12 +118,16 @@ private fun WarmthRow(page: TapePage) = Row(Modifier.fillMaxWidth(), Arrangement
 }
 
 @Composable
-private fun TopRow(page: TapePage) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-    KeyButton(page, Modifier.width(118.dp))
+private fun TopRow(page: TapePage) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    KeyButton(page, Modifier.width(108.dp))
     LengthRow(page, Modifier.weight(1f))
     Line("bars", 15.sp, 600, color = Tomo.QuietText)
-    SoftButton("", { page.model.open(Sheet.JAMS) }, Modifier.width(52.dp).height(48.dp), glyph = Glyph.SAVE, glyphSize = 19.dp, spoken = "Save or share")
+    SaveButton(page)
 }
+
+@Composable
+private fun SaveButton(page: TapePage) =
+    SoftButton("", { page.model.open(Sheet.JAMS) }, Modifier.width(52.dp).height(48.dp), glyph = Glyph.SAVE, glyphSize = 19.dp, spoken = "Save or share")
 
 @Composable
 fun KeyButton(page: TapePage, modifier: Modifier) {

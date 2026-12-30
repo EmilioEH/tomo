@@ -70,6 +70,9 @@ class StepBar(val part: GroovePart, val now: PartNow, val lanes: List<Lane>, val
 
     val squares: List<Int> = List(4) { now.timing.squares.getOrElse(bar * 4 + it) { 4 } }
 
+    /** Two rows can have the same letter. This is the upper one, and it gets a dot above it. */
+    fun isHigh(lane: Int) = lane > 0 && lanes[lane].label == lanes[0].label
+
     val notes: List<Note> = run {
         val long = now.timing.notes.soundingBeats(part, now.beats)
         now.timing.notes.mapNotNull { one ->
@@ -151,8 +154,8 @@ private class Places(val size: Size, val label: Float, val gap: Float, val beatG
 private class Drag(val at: NoteAt?, val lane: Int, val beat: Double, val beats: Double)
 
 /**
- * The squares of one bar. On the open screen there is a row for every lane. Folded, all of it is about one [lane], and
- * each row is a beat. Tap an empty square for a note, tap a note to take it out. Pull to the right for a long one.
+ * The squares of one bar. On the open screen there is a row for every lane. Folded, each row is a beat, and a tap puts in
+ * the chosen [lane]. The other notes are there with their names, the other drums as small letters. Tap an empty square for a note, tap a note to take it out. Pull to the right for a long one.
  * Hold a note to change it, and slide it anywhere.
  */
 @Composable
@@ -164,6 +167,8 @@ fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: Ta
     val lanes = if (folded) 1 else bar.lanes.size
     val shownLane by rememberUpdatedState(lane)
     val does by rememberUpdatedState(touch)
+    // Folded, all notes are in the squares, but drums can lie on top of each other.
+    val everything = folded && bar.part != GroovePart.DRUMS
     var drag by remember { mutableStateOf<Drag?>(null) }
 
     fun places(size: Size, density: Float) = if (folded) Places(size, 34 * density, 9 * density, 0f, 4, 1, true)
@@ -174,14 +179,14 @@ fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: Ta
         val size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         Box(
             Modifier.size(maxWidth, maxHeight)
-                .pointerInput(folded, lanes) {
+                .pointerInput(folded, lanes, everything) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
                         val places = places(Size(this.size.width.toFloat(), this.size.height.toFloat()), density)
                         val (onLane, onBeat) = places.at(down.position, shownLane)
                         fun squares(beat: Double) = now.squares[floor(beat).toInt().coerceIn(0, 3)]
-                        val hit = now.notes.lastOrNull { it.lane == onLane && places.note(it.lane, it.beat, it.beats, squares(maxOf(0.0, it.beat))).inflate(places.gap / 2).contains(down.position) }
+                        val hit = now.notes.lastOrNull { (it.lane == onLane || everything) && places.note(it.lane, it.beat, it.beats, squares(maxOf(0.0, it.beat))).inflate(places.gap / 2).contains(down.position) }
                         val of = squares(maxOf(0.0, onBeat))
                         val from = floor(maxOf(0.0, onBeat) * of + 1e-6) / of
                         var held = false
@@ -253,7 +258,7 @@ fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: Ta
                     else bar.lanes.map { measurer.oneLine(it.label, words(sizes.sp, 800, Tomo.QuietText), places.label - 8.dp.toPx()) }
                     val sounding = if (hot == Tomo.Coral) mix(Tomo.Coral, Color.White, .34f) else hot
                     val moving = drag
-                    val notes = bar.notes.filter { !folded || it.lane == lane }.map { note ->
+                    val notes = bar.notes.filter { !folded || everything || it.lane == lane }.map { note ->
                         if (moving?.at == note.at) StepBar.Note(note.at, note.lane, moving.beat, moving.beats, note.name) else note
                     } + listOfNotNull(moving?.takeIf { it.at == null }?.let { StepBar.Note(NoteAt(-1, -1), it.lane, it.beat, it.beats, bar.lanes[it.lane].label) })
                     val shapes = notes.map { note ->
@@ -264,6 +269,12 @@ fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: Ta
                         else pebble(if (seed % 2 == 0) Side.LEFT else Side.RIGHT, seed * 2.1f + 1, r.center.x, r.center.y, r.width * 1.03f, r.height * 1.04f)
                         Triple(note, r, path)
                     }
+                    // Folded, a note that is longer than its row goes on in the next one.
+                    val rest = if (!folded) emptyList() else shapes.flatMap { (note) ->
+                        val first = floor(note.beat + StepBar.EARLY).toInt().coerceIn(0, 3)
+                        (first + 1..3).filter { note.beat + note.beats > it + .06 }.map { note to places.note(note.lane, it.toDouble(), note.beat + note.beats - it, 16) }
+                    }
+                    val dot = 2.6.dp.toPx()
                     val names = if (folded && bar.part != GroovePart.DRUMS) shapes.map { (note, r, _) -> measurer.oneLine(note.name, words(22.sp, 800, Tomo.Ink), r.width * .8f) } else null
                     // Folded, the other drums on a square are there as small letters.
                     val others = if (folded && bar.part == GroovePart.DRUMS) bar.notes.filter { it.lane != lane }.groupBy { note ->
@@ -286,7 +297,7 @@ fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: Ta
                                 val r = places.square(one, beat, k, bar.squares[beat])
                                 bar(if (bar.fits(one, beat + k.toDouble() / bar.squares[beat])) light else dark, r.left, r.top, r.width, r.height, square)
                             }
-                            if (!folded) labels[one].let { drawWord(it, it.size.width / 2f + 4.dp.toPx(), places.square(one, 0, 0, 4).center.y) }
+                            if (!folded) labels[one].let { drawWord(it, it.size.width / 2f + 4.dp.toPx(), places.square(one, 0, 0, 4).center.y); if (bar.isHigh(one)) drawCircle(Tomo.QuietText, dot * .8f, Offset(it.size.width / 2f + 4.dp.toPx(), places.square(one, 0, 0, 4).center.y - it.size.height * .55f)) }
                         }
                         if (folded) for (beat in 0..3) {
                             val on = here && inPattern.toInt() == beat
@@ -302,12 +313,16 @@ fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: Ta
                             val edge = 3.dp.toPx()
                             bar(hot.copy(alpha = .26f), top.left - edge, minOf(top.top, foot.top) - edge, top.width + 2 * edge, maxOf(top.bottom, foot.bottom) - minOf(top.top, foot.top) + 2 * edge, square + edge)
                         }
+                        for ((note, r) in rest) bar(if (here && inPattern >= note.beat && inPattern < note.beat + note.beats) sounding.copy(alpha = .5f) else Tomo.Coral.copy(alpha = .42f), r.left, r.top, r.width, r.height, square)
                         shapes.forEachIndexed { i, (note, r, path) ->
                             val on = here && inPattern >= note.beat && inPattern < note.beat + maxOf(note.beats, .2)
                             val color = if (on) sounding else Tomo.Coral
                             print(path, color, grain, alpha = if (note.at.take < 0) .8f else 1f)
                             if (note.at == picked) drawPath(path, Tomo.Text, style = Stroke(3.dp.toPx()))
-                            names?.get(i)?.let { drawWord(it, r.center.x, r.center.y) }
+                            names?.get(i)?.let {
+                                drawWord(it, r.center.x, r.center.y)
+                                if (bar.isHigh(note.lane)) drawCircle(Tomo.Ink, dot, Offset(r.center.x, r.center.y - it.size.height * .52f))
+                            }
                         }
                         for ((letters, at) in others) drawWord(letters, at.x, at.y)
                     }
@@ -320,7 +335,7 @@ fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: Ta
             val of = bar.squares[beat]
             val r = where.square(one, beat, k, of).inflate(where.gap / 2)
             val start = beat + k.toDouble() / of
-            val note = bar.notes.firstOrNull { it.lane == one && it.beat >= start - .5 / of && it.beat < start + .5 / of }
+            val note = bar.notes.firstOrNull { (it.lane == one || everything) && it.beat >= start - .5 / of && it.beat < start + .5 / of }
             fun dp(px: Float): Dp = (px / density).dp
             Box(
                 Modifier.offset(dp(r.left), dp(r.top)).size(dp(r.width), dp(r.height)).semantics {

@@ -66,12 +66,12 @@ fun PartScreen(page: TapePage, layout: Layout, modifier: Modifier) {
     val steps = page.groove.page == PartPage.STEPS
     when (layout) {
         Layout.UNFOLDED -> Column(modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 PartTabs(page, Modifier.weight(1f))
                 if (steps) {
-                    WaysRow(page, Modifier.width(224.dp))
-                    KeyButton(page, Modifier.width(120.dp))
-                    UndoButton(page, "Undo", Modifier.width(98.dp))
+                    WaysRow(page, Modifier.width(204.dp))
+                    KeyButton(page, Modifier.width(112.dp))
+                    UndoButton(page, "Undo", Modifier.width(94.dp))
                 }
             }
             if (steps) Steps(page, layout, Modifier.weight(1f)) else Live(page, layout, Modifier.weight(1f))
@@ -123,13 +123,13 @@ private fun PartTabs(page: TapePage, modifier: Modifier) = Row(modifier, Arrange
             val on = part == page.part
             val full = page.groove.shown(part).hasNotes || page.tape.now.loops[part.ordinal].bars > 0
             Pressable({ if (!on) page.parts.open(part, page.groove.page ?: PartPage.STEPS) }, Modifier.weight(1f).fillMaxHeight().semantics { selected = on }, spoken = part.word, state = if (full) null else "Empty") {
-                Row(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                    Spacer(Modifier.size(15.dp, 20.dp).drawWithCache {
+                Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+                    Spacer(Modifier.size(13.dp, 18.dp).drawWithCache {
                         val shape = pebble(if (part.ordinal % 2 == 0) Side.LEFT else Side.RIGHT, part.ordinal * 3f + 1, size.width / 2, size.height / 2, size.width, size.height)
                         val dots = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(.6.dp.toPx(), 3.2.dp.toPx())))
                         onDrawBehind { if (full) print(shape, if (on) Tomo.Ink else Tomo.Coral, grain.takeIf { !on }) else drawPath(shape, if (on) Tomo.Ink else Tomo.QuietText, style = dots) }
                     })
-                    Line(part.word, 16.sp, 700, Modifier.weight(1f, fill = false), if (on) Tomo.Ink else Tomo.QuietText)
+                    Line(part.word, 15.sp, 700, Modifier.weight(1f, fill = false), if (on) Tomo.Ink else Tomo.QuietText)
                 }
             }
         }
@@ -177,7 +177,7 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                 HintRow(page, bar, withUndo = true, Modifier.fillMaxWidth())
                 LaneRow(page, bar.lanes, lane, 4, Modifier.fillMaxWidth().weight(1f))
-                TransportRow(page, 58.dp, Modifier.fillMaxWidth())
+                TransportRow(page, 58.dp, Modifier.fillMaxWidth(), withSound = false)
             }
         }
         return
@@ -243,6 +243,7 @@ private fun LaneRow(page: TapePage, lanes: List<Lane>, chosen: Int, columns: Int
                             print(shape, if (on) Tomo.Coral else Tomo.Control, grain.takeIf { on })
                             if (on) drawPath(shape, Tomo.Text, style = ring)
                             drawWord(name, size.width / 2, size.height / 2)
+                            if (i > 0 && lane.label == lanes[0].label) drawCircle(if (on) Tomo.Ink else Tomo.Text, 2.4.dp.toPx(), Offset(size.width / 2, size.height / 2 - name.size.height * .55f))
                         }
                     })
                 }
@@ -279,13 +280,14 @@ private fun ChordStrip(bar: StepBar, modifier: Modifier) {
 }
 
 @Composable
-private fun TransportRow(page: TapePage, tall: Dp, modifier: Modifier) = Row(modifier.height(tall), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+private fun TransportRow(page: TapePage, tall: Dp, modifier: Modifier, withSound: Boolean = true) = Row(modifier.height(tall), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
     val groove = page.groove
     val bars = groove.of(page.part).bars
     PlayPebble(page, Modifier.size(tall * 1.08f, tall))
     val more = bars < 4
     val names = (1..bars).map { Choice(if (bars > 2) "$it" else "Bar $it", spoken = "Bar $it") } + if (more) listOf(Choice("Add", Glyph.PLUS, "Add ${if (bars == 1) "a bar" else "2 bars"}")) else emptyList()
     Choices(names, groove.bar, { if (it == bars) page.parts.addBars() else page.parts.showBar(it) }, Modifier.weight(1.5f), color = page.hot, textSize = 15.sp)
+    if (!withSound) return@Row // it has a tab of its own right above
     val sound = groove.of(page.part).sound
     SoftButton(sound.title, { page.model.open(com.emilioeh.tomo.Sheet.PART) }, Modifier.weight(1f), glyph = Glyph.NOTE, textSize = 15.sp, glyphSize = 16.dp, spoken = "Sound: ${sound.title}")
 }
@@ -301,8 +303,8 @@ private fun Live(page: TapePage, layout: Layout, modifier: Modifier) {
             pads(Modifier.weight(1.25f).fillMaxHeight())
             Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                 LiveStrip(page, Modifier.fillMaxWidth().weight(1f))
-                RecordRow(page, 62.dp, Modifier.fillMaxWidth())
-                Feels(page, Modifier.fillMaxWidth())
+                RecordRow(page, 62.dp, Modifier.fillMaxWidth(), narrow = true)
+                Feels(page, Modifier.fillMaxWidth(), narrow = true)
             }
         }
         return
@@ -398,7 +400,7 @@ private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.translate(x:
 }
 
 @Composable
-private fun RecordRow(page: TapePage, tall: Dp, modifier: Modifier) = Row(modifier.height(tall), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+private fun RecordRow(page: TapePage, tall: Dp, modifier: Modifier, narrow: Boolean = false) = Row(modifier.height(tall), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
     val groove = page.groove
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
@@ -430,21 +432,30 @@ private fun RecordRow(page: TapePage, tall: Dp, modifier: Modifier) = Row(modifi
             has -> "Play more on top" to "What is there stays"
             else -> "Tap, then play" to "Loops exactly as you play it"
         }
-        Line(first, 20.sp, 800, Modifier.semantics { heading() })
-        Line(second, 15.sp, 500, color = Tomo.QuietText)
+        Line(first, if (narrow) 17.sp else 20.sp, 800, Modifier.semantics { heading() })
+        Line(second, if (narrow) 13.sp else 15.sp, 500, color = Tomo.QuietText)
     }
-    if (has || on) UndoButton(page, "Undo take", Modifier.width(128.dp))
+    if (has || on) UndoButton(page, if (narrow) "Undo" else "Undo take", Modifier.width(if (narrow) 94.dp else 128.dp))
 }
 
 private val FEELS = listOf(Feel.AS_PLAYED to "As I played it", Feel.A_LITTLE_TIGHTER to "A little tighter", Feel.TIGHT to "Tight", Feel.SWUNG to "Swung")
 
 /** Under a take that he played: pick by ear how it is heard. */
 @Composable
-private fun Feels(page: TapePage, modifier: Modifier) {
+private fun Feels(page: TapePage, modifier: Modifier, narrow: Boolean = false) {
     val take = page.groove.of(page.part).book.now.takes.lastOrNull() ?: return
     if (take.tapped || page.groove.recording) return
     Column(modifier) {
         Line("Pick by ear. Your own timing is always kept.", 15.sp, 700, Modifier.padding(start = 4.dp, bottom = 4.dp))
+        if (narrow) {
+            // Two and two, so that the words stay big enough to read.
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (two in FEELS.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for ((feel, word) in two) SoftButton(word, { page.parts.setFeel(feel) }, Modifier.weight(1f).height(48.dp), on = feel == take.feel, textSize = 15.sp)
+                }
+            }
+            return@Column
+        }
         Choices(FEELS.map { (_, word) -> Choice(word) }, FEELS.indexOfFirst { it.first == take.feel }, { page.parts.setFeel(FEELS[it].first) }, Modifier.fillMaxWidth(), textSize = 15.sp)
     }
 }

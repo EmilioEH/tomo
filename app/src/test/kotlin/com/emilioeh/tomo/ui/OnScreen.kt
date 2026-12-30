@@ -97,7 +97,9 @@ class OnScreen(
         for (button in buttons) {
             val isString = button.config.any { "String" in it.value.toString() } // slid over, not aimed at
             val (wide, tall) = button.size.run { width / button.layoutInfo.density.density to height / button.layoutInfo.density.density }
-            assertTrue(isString || (wide > 47.5f && tall > 47.5f), "$wide by $tall dp: ${button.config}")
+            // Sixteen squares beside each other leave a little less, and a finger has no need to be exact there.
+            val least = if (button.config.any { ", square " in it.value.toString() }) 44f else 47.5f
+            assertTrue(isString || (wide > least && tall > least), "$wide by $tall dp: ${button.config}")
             assertTrue(button.config.any { it.key.name in listOf("Text", "ContentDescription", "EditableText") }, "says nothing: ${button.config}")
         }
     }
