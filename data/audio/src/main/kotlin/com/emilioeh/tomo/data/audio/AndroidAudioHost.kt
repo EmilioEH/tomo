@@ -17,7 +17,8 @@ class AndroidAudioHost internal constructor(
     override val status: StateFlow<HostStatus> = _status
 
     private val capture = CaptureManager(backend, control, threads, onNews = ::refresh)
-    private val wanted = OutputRoute.SPEAKER // C22 lets him choose
+    private var wanted = OutputRoute.SPEAKER
+    private var routeDisappeared = false
     private var render: RenderCall? = null
     private var playing: Playing? = null
     private var stoppedReason: String? = null
@@ -51,6 +52,7 @@ class AndroidAudioHost internal constructor(
         closeOutput()
         earlierDropouts = 0
         stoppedReason = null
+        routeDisappeared = false
         if (backend.takeFocus { control.run(::onFocusLost) }) openOutput() else stoppedReason = SOUND_TAKEN
         refresh()
     }
@@ -59,6 +61,7 @@ class AndroidAudioHost internal constructor(
         closeOutput()
         backend.giveUpFocus()
         stoppedReason = null
+        routeDisappeared = false
         capture.stop()
         refresh()
     }
@@ -71,6 +74,21 @@ class AndroidAudioHost internal constructor(
     override fun permissionChanged() = control.run {
         capture.tryNow()
         refresh()
+    }
+
+    override fun setWantedRoute(route: OutputRoute) = control.run {
+        if (wanted == route && !routeDisappeared) return@run
+        wanted = route
+        routeDisappeared = false
+        if (playing != null) {
+            closeOutput()
+            openOutput()
+        }
+        refresh()
+    }
+
+    internal fun attachAppPlayback(factory: (() -> InputPort?)?) {
+        backend.setAppPlaybackFactory(factory)
     }
 
     private fun openOutput() {
@@ -111,6 +129,10 @@ class AndroidAudioHost internal constructor(
 
     private fun checkRoute(now: Playing) {
         val route = now.port.route ?: return
+        if (wanted != OutputRoute.SPEAKER && route == OutputRoute.SPEAKER) {
+            wanted = OutputRoute.SPEAKER
+            routeDisappeared = true
+        }
         val decision = decideRoute(wanted, route)
         now.muted = decision.mute
         now.mutedReason = decision.plainReason.takeIf { decision.mute }
@@ -134,6 +156,10 @@ class AndroidAudioHost internal constructor(
     private fun onOutputGone(now: Playing) {
         if (playing !== now) return
         closeOutput()
+        if (wanted != OutputRoute.SPEAKER) {
+            wanted = OutputRoute.SPEAKER
+            routeDisappeared = true
+        }
         if (++reopened <= 3) openOutput() else stoppedReason = OUTPUT_FAILED
         refresh()
     }
@@ -153,6 +179,8 @@ class AndroidAudioHost internal constructor(
         _status.value = HostStatus(
             running = now != null,
             route = now?.port?.route,
+            wantedRoute = wanted,
+            routeDisappeared = routeDisappeared,
             outputDelayMs = now?.port?.delayMs,
             outputDropouts = earlierDropouts + (now?.port?.dropouts ?: 0),
             mutedReason = now?.mutedReason,

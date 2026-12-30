@@ -31,6 +31,13 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
     private val devices = RouteWatcher(audio, main) { onChanged() }
     private var focus: AudioFocusRequest? = null
 
+    @Volatile
+    private var appPlaybackFactory: (() -> InputPort?)? = null
+
+    override fun setAppPlaybackFactory(factory: (() -> InputPort?)?) {
+        appPlaybackFactory = factory
+    }
+
     override fun mayRecord() =
         context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -93,7 +100,11 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
             record(mic, micSource(), CapturePlan(OUTPUT_RATE, 1, null), "Phone mic")
                 ?.let { OpenInput.Opened(it, null) } ?: OpenInput.Failed(BUSY)
         }
-        CaptureOwner.APP_PLAYBACK, CaptureOwner.IDLE -> OpenInput.Failed("Tomo can't record other apps yet.")
+        CaptureOwner.APP_PLAYBACK -> {
+            val port = appPlaybackFactory?.invoke()
+            if (port != null) OpenInput.Opened(port, null) else OpenInput.Failed("Could not record from another app right now.")
+        }
+        CaptureOwner.IDLE -> OpenInput.Failed("No capture source selected.")
     }
 
     private fun openFm1(device: AudioDeviceInfo): OpenInput {

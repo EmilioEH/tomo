@@ -33,12 +33,17 @@ interface AudioHost {
 
     /** Call after he answered Android's microphone question. */
     fun permissionChanged()
+
+    /** Changes the requested output route (`SPEAKER`, `FM1_RETURN`, `BLUETOOTH`, `OTHER`). */
+    fun setWantedRoute(route: OutputRoute) {}
 }
 
 data class HostStatus(
     val running: Boolean = false,
     /** Where Android really sends the sound. Null until it says. */
     val route: OutputRoute? = null,
+    val wantedRoute: OutputRoute = OutputRoute.SPEAKER,
+    val routeDisappeared: Boolean = false,
     val outputRate: Int = 48_000,
     /** From making a sound to hearing it, by Android's own estimate. */
     val outputDelayMs: Double? = null,
