@@ -185,18 +185,28 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     /** Some part has notes, so there is something to play and to stay in line with even without a recording. */
     var notesThere = false
 
+    fun volumeOf(index: Int): Float = tracks[index].volume.let { it * it * LOUDEST }
+
     /** How loud the notes of a part are now. A recording takes their place, from its first beat on. */
     fun partLoudness(index: Int): Float {
         val track = tracks[index]
         if (track.muted || track.sounding != null) return 0f
         for (recording in recordings) if (recording.track == index && recording.active && seenBeat >= recording.startBeat) return 0f
-        return track.volume * track.volume * LOUDEST
+        return volumeOf(index)
     }
 
     /** False when there is nothing to play. */
     fun play(transport: Transport): Boolean {
         if (playing) return false
         if (nothingThere) return false
+        playing = true
+        zeroBeat = if (transport.running) nextBar(transport.beatsIn) else 0.0
+        return true
+    }
+
+    /** Goes round although there may be nothing to play yet. False when it does already. */
+    fun begin(transport: Transport): Boolean {
+        if (playing) return false
         playing = true
         zeroBeat = if (transport.running) nextBar(transport.beatsIn) else 0.0
         return true

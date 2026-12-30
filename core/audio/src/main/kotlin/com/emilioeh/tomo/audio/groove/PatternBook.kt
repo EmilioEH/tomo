@@ -26,10 +26,11 @@ class PatternBook private constructor(val part: GroovePart, val now: GroovePatte
         else -> this
     }
 
-    /** Everything between starting and stopping, just as it was played. */
-    fun played(notes: List<GrooveNote>): PatternBook {
-        val there = notes.filter { it.beat in now }
-        return if (there.isEmpty()) this else to(now.copy(takes = now.takes + GrooveTake(there)))
+    /** Everything between starting and stopping, just as it was played. An empty part becomes as long as it was: [bars]. */
+    fun played(notes: List<GrooveNote>, bars: Int = now.bars): PatternBook {
+        val long = now.copy(bars = if (now.takes.isEmpty()) bars else now.bars)
+        val there = notes.filter { it.beat in long }
+        return if (there.isEmpty()) this else to(long.copy(takes = now.takes + GrooveTake(there)))
     }
 
     /**
@@ -76,6 +77,12 @@ class PatternBook private constructor(val part: GroovePart, val now: GroovePatte
     fun withFeel(take: Int, feel: Feel): PatternBook {
         fun GroovePattern.picked() = takes.getOrNull(take)?.let { old -> copy(takes = takes.toMutableList().also { it[take] = old.copy(feel = feel) }) } ?: this
         return PatternBook(part, now.picked(), before.map { it.picked() })
+    }
+
+    /** Every note changed the same way, also in what undo brings back. It is no step of its own. */
+    fun mapped(change: (GrooveNote) -> GrooveNote): PatternBook {
+        fun GroovePattern.changed() = copy(takes = takes.map { take -> take.copy(notes = take.notes.map(change)) })
+        return PatternBook(part, now.changed(), before.map { it.changed() })
     }
 
     private fun to(new: GroovePattern) = if (new == now) this else PatternBook(part, new, (before + now).takeLast(MOST_STEPS))

@@ -14,6 +14,9 @@ data class TapTrack(val track: Int) : EngineCommand
 /** Starts all loops at bar 1, or stops them. Stopping keeps a recording that had begun. */
 data class SetTapePlaying(val playing: Boolean) : EngineCommand
 
+/** Starts the jam even when it is still empty, so that he can tap or play along. [countIn] gives him a bar to get ready. */
+data class StartJam(val countIn: Boolean) : EngineCommand
+
 /** Adds what is played now on top of a loop, round after round, until it is turned off. */
 data class SetOverdub(val track: Int, val on: Boolean) : EngineCommand
 

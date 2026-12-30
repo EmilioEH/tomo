@@ -7,6 +7,7 @@ import com.emilioeh.tomo.audio.SAMPLE_RATE
 import com.emilioeh.tomo.audio.Transport
 import com.emilioeh.tomo.audio.tape.Looper
 import com.emilioeh.tomo.audio.tape.TRACKS
+import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GroovePart
 import kotlin.math.floor
@@ -33,6 +34,18 @@ internal class NotePlayer {
     }
 
     fun use(sound: PartSound) = lanes[sound.part.ordinal].use(sound)
+
+    /** Played by hand, so it sounds at once. */
+    fun touch(part: GroovePart, pitch: Int, chord: Chord?, velocity: Int) = lanes[part.ordinal].touch(pitch, chord, velocity)
+
+    /** Adds what is played by hand to both. */
+    fun renderHands(looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+        for (lane in lanes) lane.renderHand(looper.volumeOf(lane.index), toLeft, toRight, frames)
+    }
+
+    fun letGoOfHands() {
+        for (lane in lanes) lane.letGoOfHand()
+    }
 
     /** What the parts play now. Any thread. */
     fun scores(): List<PartScore?> = lanes.map { it.score }
@@ -81,6 +94,10 @@ internal class NotePlayer {
         private val drums = if (part == GroovePart.DRUMS) DrumVoices() else null
         private val synth = if (part == GroovePart.DRUMS) null else PreviewSynth(PartSound.first(part).keys!!, PartSound.first(part).keys!!)
 
+        // His own notes have voices of their own, so they never cut off the loop's.
+        private val handDrums = if (part == GroovePart.DRUMS) DrumVoices() else null
+        private val hand = if (part == GroovePart.DRUMS) null else PreviewSynth(PartSound.first(part).keys!!, PartSound.first(part).keys!!)
+
         /** Every note before this beat has had its turn. */
         private var from = 0.0
         private var next = 0
@@ -99,6 +116,7 @@ internal class NotePlayer {
             this.sound = sound
             val keys = sound.keys ?: return
             synth?.use(keys, keys)
+            hand?.use(keys, keys)
         }
 
         fun start(beat: Double, loudness: Float) {
@@ -185,6 +203,30 @@ internal class NotePlayer {
             for (i in k until held) {
                 keys[i] = keys[i + 1]
                 ends[i] = ends[i + 1]
+            }
+        }
+
+        fun touch(pitch: Int, chord: Chord?, velocity: Int) {
+            when {
+                handDrums != null -> if (velocity > 0) handDrums.hit(DRUMS[pitch], velocity)
+                part == GroovePart.RHYTHM && (chord != null || pitch < 0) -> hand?.chord(chord.takeIf { velocity > 0 }, velocity, audible = true)
+                velocity > 0 -> hand?.press(pitch, velocity)
+                else -> hand?.letGo(pitch)
+            }
+        }
+
+        fun letGoOfHand() {
+            hand?.letGoOfEverything()
+        }
+
+        fun renderHand(loudness: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+            left.fill(0f, 0, frames)
+            right.fill(0f, 0, frames)
+            handDrums?.render(left, right, frames)
+            hand?.render(left, right, frames)
+            for (i in 0 until frames) {
+                toLeft[i] += left[i] * loudness
+                toRight[i] += right[i] * loudness
             }
         }
 

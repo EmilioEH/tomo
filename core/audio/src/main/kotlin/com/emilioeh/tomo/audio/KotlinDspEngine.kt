@@ -4,6 +4,7 @@ import com.emilioeh.tomo.audio.fx.Glide
 import com.emilioeh.tomo.audio.fx.Rack
 import com.emilioeh.tomo.audio.fx.SetFx
 import com.emilioeh.tomo.audio.groove.NotePlayer
+import com.emilioeh.tomo.audio.groove.PlayPart
 import com.emilioeh.tomo.audio.groove.SetPartNotes
 import com.emilioeh.tomo.audio.groove.SetPartSound
 import com.emilioeh.tomo.audio.sampler.SampleOff
@@ -26,6 +27,7 @@ import com.emilioeh.tomo.audio.tape.SetTapePlaying
 import com.emilioeh.tomo.audio.tape.SetTapeStop
 import com.emilioeh.tomo.audio.tape.SetTrack
 import com.emilioeh.tomo.audio.tape.SetTrackLength
+import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.TapeMemory
 import com.emilioeh.tomo.audio.tape.Undo
@@ -159,6 +161,7 @@ class KotlinDspEngine internal constructor(
         synth.render(insideLeft, insideRight, frames)
         drums.render(insideLeft, insideRight, frames)
         samples.render(insideLeft, insideRight, frames)
+        notes.renderHands(looper, insideLeft, insideRight, frames)
         beatDrums.render(beatLeft, beatRight, frames)
         val fm1Here = fm1.render(fm1Left, fm1Right, frames)
 
@@ -352,6 +355,7 @@ class KotlinDspEngine internal constructor(
                     sound = command.sound
                     synth.use(sound.keys, sound.strings)
                 }
+                is PlayPart -> notes.touch(command.part, command.pitch, command.chord, command.velocity)
                 is SetPartSound -> notes.use(command.sound)
                 is SetSample -> samples.set(command.slot, command.sample)
                 SilenceSamples -> samples.silence()
@@ -373,6 +377,10 @@ class KotlinDspEngine internal constructor(
                     if (looper.play(transport) && !transport.running) startTheBeat()
                 } else {
                     stopTheTape()
+                }
+                is StartJam -> if (looper.begin(transport) && !transport.running) {
+                    transport.start(countIn = if (command.countIn) 4 else 0)
+                    beatLoop.restart()
                 }
                 is SetOverdub -> looper.setOverdub(command.track, command.on)
                 is Undo -> { looper.undo(command.track); keepRunningIfWanted() }
@@ -419,6 +427,7 @@ class KotlinDspEngine internal constructor(
             is PlayGesture.Drum -> if (audible) drums.hit(gesture.voice, gesture.velocity)
             PlayGesture.LetGoOfEverything -> {
                 synth.letGoOfEverything()
+                notes.letGoOfHands()
                 samples.silence()
             }
             is PlayGesture.Rhythm -> if (gesture.playing && audible) beatLoop.start(transport) else beatLoop.stop()
