@@ -234,7 +234,7 @@ class PartMidiSender(private val link: Fm1Link) {
                     val eventNanos = nanosAt(eventBeat).coerceAtLeast(nowNanos)
                     flushOffsUpTo(eventBeat, nowNanos, nanosAt)
                     val groupBeat = score.at[next]
-                    if (part != GroovePart.DRUMS && !(part == GroovePart.RHYTHM && score.chord[next] == null)) releasePartAt(part, eventNanos)
+                    if (part == GroovePart.BASS || score.chord[next] != null) releasePartAt(part, eventNanos)
                     while (next < count && score.at[next] == groupBeat) {
                         emitNote(part, score, next, eventBeat, eventNanos, drumGateBeats)
                         next++
@@ -261,7 +261,7 @@ class PartMidiSender(private val link: Fm1Link) {
             else -> intArrayOf(score.pitch[index])
         }
         for (note in notes) {
-            if (part == GroovePart.DRUMS || part == GroovePart.RHYTHM) releaseSingleAt(part, note, eventNanos)
+            if (part != GroovePart.BASS) releaseSingleAt(part, note, eventNanos)
             link.playPartNote(part, note, vel, eventNanos)
             pendingOffs += PendingOff(part, note, offBeat)
         }

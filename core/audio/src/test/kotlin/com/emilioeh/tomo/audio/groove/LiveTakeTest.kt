@@ -66,15 +66,15 @@ class LiveTakeTest {
     }
 
     @Test
-    fun a_note_is_as_long_as_he_held_it_and_the_next_one_ends_it() {
+    fun a_note_is_as_long_as_he_held_it_also_when_two_overlap() {
         val take = LiveTake(GroovePart.BASS, 4, true, 0.0)
         take.down(1, low(0), .1)
         take.down(2, low(2), 1.1)
-        take.up(1, 1.3) // it was over already
+        take.up(1, 1.3)
         take.up(2, 1.85)
         take.down(3, low(4), 3.0)
         val notes = take.finish(3.5).second
-        assertEquals(listOf(1.0, .75, .5), notes.map { Math.round(it.beats * 1e6) / 1e6 })
+        assertEquals(listOf(1.2, .75, .5), notes.map { Math.round(it.beats * 1e6) / 1e6 })
         assertEquals(listOf(0, 2, 4), notes.map { it.place!!.step })
     }
 

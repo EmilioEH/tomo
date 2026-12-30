@@ -34,7 +34,7 @@ class PatternBook private constructor(val part: GroovePart, val now: GroovePatte
     }
 
     /**
-     * Puts a note on a step. Bass and Lead have one note at a time and Rhythm one chord, so there it takes the place of
+     * Puts a note on a step. On Bass and Lead he taps one note at a time and on Rhythm one chord, so there it takes the place of
      * what is on that step already; on Drums only the same drum makes way.
      */
     fun tapped(note: GrooveNote): PatternBook {
