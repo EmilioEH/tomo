@@ -737,7 +737,7 @@ class Fm1LinkCore(
         clockSender.onDisconnected()
         heldNotes.clear()
         lastPartNoteNanos = 0L
-        partKeyEvents.channels = emptySet()
+        partKeyEvents.clearChannelsSilently()
         echoFilter.reset()
         echoFilter.fomniMode = false
         gate.screenReaderAllowed = false

@@ -51,5 +51,13 @@ class PartKeyEventsTest {
         // Unplug/lost message always releases.
         events.releaseAll()
         assertEquals(1, second.releaseAllCount)
+
+        // clearChannelsSilently clears channels and held notes without firing onReleaseAll.
+        events.onNote(3, 66, 100, 100L)
+        events.clearChannelsSilently()
+        assertEquals(1, second.releaseAllCount)
+        assertTrue(events.channels.isEmpty())
+        events.onNote(3, 67, 100, 110L)
+        assertEquals(0, second.notes.size)
     }
 }

@@ -12,12 +12,15 @@ class PartKeyEvents {
     private val down = Array(CHANNELS) { BooleanArray(NOTES) }
     private var downCount = 0
 
-    var channels: Set<Int> = emptySet()
+    private var allowedChannels: Set<Int> = emptySet()
+
+    var channels: Set<Int>
+        get() = synchronized(lock) { allowedChannels }
         set(value) {
             synchronized(lock) {
                 val filtered = value.filter { it in 1..CHANNELS }.toSet()
-                if (filtered == field) return
-                field = filtered
+                if (filtered == allowedChannels) return
+                allowedChannels = filtered
                 releaseIfHeld()
             }
         }
@@ -34,7 +37,7 @@ class PartKeyEvents {
     /** [velocity] 0 lets go. */
     fun onNote(fromChannel: Int, note: Int, velocity: Int, nanos: Long) {
         synchronized(lock) {
-            if (fromChannel !in channels || note !in 0 until NOTES) return
+            if (fromChannel !in allowedChannels || note !in 0 until NOTES) return
             val channelDown = down[fromChannel - 1]
             if (velocity > 0) {
                 if (!channelDown[note]) downCount++
@@ -45,6 +48,14 @@ class PartKeyEvents {
                 channelDown[note] = false
             }
             listener?.onNote(fromChannel, note, velocity, nanos)
+        }
+    }
+
+    /** Clears configured channels and held state without invoking [listener]; callers notify [releaseAll] once outside locks. */
+    fun clearChannelsSilently() {
+        synchronized(lock) {
+            allowedChannels = emptySet()
+            forget()
         }
     }
 
