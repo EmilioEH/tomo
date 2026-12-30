@@ -5,6 +5,7 @@ import com.emilioeh.tomo.audio.rmsDb
 import com.emilioeh.tomo.audio.tape.Desk
 import com.emilioeh.tomo.audio.tape.SetTapeStop
 import com.emilioeh.tomo.audio.tape.StartJam
+import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
@@ -75,6 +76,21 @@ class LiveTakeTest {
         val notes = take.finish(3.5).second
         assertEquals(listOf(1.0, .75, .5), notes.map { Math.round(it.beats * 1e6) / 1e6 })
         assertEquals(listOf(0, 2, 4), notes.map { it.place!!.step })
+    }
+
+    @Test
+    fun strings_ring_over_the_chords_without_ending_them() {
+        fun chord(step: Int) = GrooveNote(0.0, 0.0, place = KeyPlace(step), chord = ChordQuality.MAJOR)
+        val take = LiveTake(GroovePart.RHYTHM, 4, true, 0.0)
+        take.down(1, chord(0), 0.0)
+        take.down(-5, GrooveNote(0.0, 1.0, place = KeyPlace(4)), .5)
+        take.up(-5, .52)
+        take.down(1, chord(3), 2.0)
+        take.up(1, 3.0)
+        val notes = take.finish(3.9).second.sortedBy { it.beat }
+        assertEquals(listOf(0.0, .5, 2.0), notes.map { it.beat })
+        assertTrue(notes[0].beats > 1.9, "the first chord goes on until the second: ${notes[0].beats}")
+        assertEquals(null, notes[1].chord)
     }
 
     @Test

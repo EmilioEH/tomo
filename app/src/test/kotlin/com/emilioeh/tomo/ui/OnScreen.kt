@@ -25,6 +25,7 @@ import com.emilioeh.tomo.NoExporter
 import com.emilioeh.tomo.Rig
 import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.FirmwareId
+import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.SessionStore
 import com.emilioeh.tomo.contracts.WavExporter
 import com.emilioeh.tomo.fakes.InMemorySessionStore
@@ -60,7 +61,8 @@ class OnScreen(
     var pinned = 0
     var sent: ExportedWav? = null
 
-    val heard get() = if (model.ui.value.fm1Ready) link.performed else phone.performed
+    /** What he played. That everything goes quiet when an FM-1 comes or goes is not his doing. */
+    val heard get() = (if (model.ui.value.fm1Ready) link.performed else phone.performed).let { all -> all.drop(if (all.firstOrNull() == PlayGesture.LetGoOfEverything) 1 else 0) }
 
     fun show(fontScale: Float = 1f, bars: PaddingValues = PaddingValues(0.dp), lessMotion: Boolean = false) = apply {
         compose.setContent {

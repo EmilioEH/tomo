@@ -2,7 +2,6 @@ package com.emilioeh.tomo.fm1
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -48,6 +46,9 @@ import com.emilioeh.tomo.play.PlayState
 import com.emilioeh.tomo.play.name
 import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.play.spokenNote
+import com.emilioeh.tomo.groove.color
+import com.emilioeh.tomo.groove.word
+import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.parts.BeatDots
 import com.emilioeh.tomo.ui.parts.Choice
@@ -62,10 +63,7 @@ import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
-import com.emilioeh.tomo.ui.theme.iconPair
 import com.emilioeh.tomo.ui.theme.mix
-import com.emilioeh.tomo.ui.theme.print
-import com.emilioeh.tomo.ui.theme.toPaths
 import com.emilioeh.tomo.ui.theme.words
 
 /** The colors of the FM-1 itself. */
@@ -87,7 +85,25 @@ class Fm1Page(
     val time: SongTime,
     val onPlayWithout: () -> Unit,
     val onDevice: () -> Unit,
+    val jam: TapePage,
 )
+
+/** Which part its keys play now. Turning Track on the FM-1 picks another. */
+@Composable
+fun Fm1Head(page: Fm1Page, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    val part = page.jam.part
+    val track = page.jam.groove.fm1Channels[part]
+    if (page.ui.profile == null) return@Row
+    if (track == null) {
+        Line(page.ui.profile?.displayName.orEmpty(), 25.sp, 800, Modifier.semantics { heading() })
+        return@Row
+    }
+    Line(part.word, 25.sp, 800, Modifier.semantics { heading() }, part.color)
+    Column(Modifier.weight(1f)) {
+        Line("Track $track", 15.sp, 700)
+        Line(if (page.jam.recording) "Recording. Play its keys." else "Its keys play this part", 14.sp, 500, color = if (page.jam.recording) mix(Tomo.Record, Color.White, .35f) else Tomo.QuietText)
+    }
+}
 
 @Composable
 fun Fm1Screen(page: Fm1Page, layout: Layout, modifier: Modifier = Modifier) {
@@ -100,7 +116,7 @@ fun Fm1Screen(page: Fm1Page, layout: Layout, modifier: Modifier = Modifier) {
         when (layout) {
             Layout.UNFOLDED -> Open(look, modifier)
             Layout.COVER -> Folded(look, modifier)
-            Layout.COVER_SIDEWAYS -> Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Folded(look, Modifier.height(660.dp)) }
+            Layout.COVER_SIDEWAYS -> Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) { Folded(look, Modifier.height(480.dp)) }
         }
     }
 }
@@ -131,7 +147,7 @@ private val TOP_KNOBS = listOf("MASTER", "SELECT", "PRESETS", "ALGORITHM")
 private val BUTTON_ROWS = listOf(listOf("FX", "SEL", "ENV", "LFO", "EDIT", "GLO"), listOf("HOME", "SAVE", "ARP", "SEQ", "PLAY", "REC"))
 
 @Composable
-private fun Open(look: Look, modifier: Modifier) = Column(modifier.fillMaxSize().padding(end = 12.dp)) {
+private fun Open(look: Look, modifier: Modifier) = Column(modifier.fillMaxSize().padding(start = 30.dp, top = 6.dp)) {
     val grain = LocalGrain.current
     Column(
         Modifier.fillMaxWidth().weight(512f).drawWithCache {
@@ -140,7 +156,7 @@ private fun Open(look: Look, modifier: Modifier) = Column(modifier.fillMaxSize()
                 drawRoundRect(Face.Body, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r))
                 grain?.let { drawRoundRect(it, cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r), alpha = .08f, blendMode = androidx.compose.ui.graphics.BlendMode.Overlay) }
             }
-        }.padding(start = 40.dp, end = 40.dp, top = 22.dp, bottom = 30.dp),
+        }.padding(start = 30.dp, end = 30.dp, top = 22.dp, bottom = 26.dp),
     ) {
         Row(Modifier.fillMaxWidth().weight(280f), Arrangement.spacedBy(22.dp)) {
             Column(Modifier.weight(158f).fillMaxHeight(), Arrangement.SpaceBetween) {
@@ -280,7 +296,7 @@ private fun Look.keyUp(finger: Long) {
     page.play.chordUp(finger)
 }
 
-// ---- folded: four knobs, eight buttons, four pads
+// ---- folded: four knobs and eight buttons. Its keys are the pads on Play
 
 private val COVER_BUTTONS = listOf(listOf("ENV", "LFO", "ARP", "PLAY"), listOf("SELECT", "ALGORITHM", "PRESETS", "MASTER"))
 
@@ -306,78 +322,36 @@ private fun Folded(look: Look, modifier: Modifier) = Column(modifier.fillMaxSize
     Line(if (look.live) "Slide a knob to turn it. The buttons are on the FM-1:" else "Hold or press on the FM-1", 15.sp, 600, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 8.dp), Tomo.QuietText)
     COVER_BUTTONS.forEachIndexed { i, row ->
         Row(Modifier.fillMaxWidth().padding(bottom = 7.dp), Arrangement.spacedBy(7.dp)) {
-            row.forEach { FaceButton(it, look.jobOf(it), Modifier.weight(1f).height(56.dp), round = if (i == 0) 17 else 28) }
+            row.forEach { FaceButton(it, look.jobOf(it), Modifier.weight(1f).height(60.dp), round = if (i == 0) 17 else 28) }
         }
     }
-    QuickPads(look, Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp))
+    Spacer(Modifier.weight(1f))
     warning(look.profile)?.let { Line(it, 13.sp, 500, Modifier.padding(start = 4.dp, bottom = 4.dp), Tomo.QuietText) }
-}
-
-private val QUICK_CHORDS = listOf(0, 1, 2, 5) // F C G Am
-
-@Composable
-private fun QuickPads(look: Look, modifier: Modifier) {
-    val state = look.page.state
-    val play = look.page.play
-    if (look.profile.keyStyle == KeyStyle.STRUM) {
-        val chords = QUICK_CHORDS.map(CHORD_PADS::get)
-        PebbleGrid(
-            chords.mapIndexed { i, chord -> PadLook(chord.name, chord.spoken, if (i % 2 == 0) Side.LEFT else Side.RIGHT, i + 2f) },
-            4, chords.indices.filter { chords[it] == state.chord }.toSet(), Tomo.Coral, true,
-            { finger, i -> play.chordDown(finger, chords[i]) }, play::chordUp, modifier, labelSize = 30.sp, gapX = 12.dp,
-        )
-    } else {
-        val pads = listOf(0, 2, 4, 5) // four that sound well one after the other
-        PebbleGrid(
-            pads.mapIndexed { i, pad -> state.key.label(pad).let { PadLook(it, spokenNote(it), if (i % 2 == 0) Side.LEFT else Side.RIGHT, i + 2f) } },
-            4, pads.indices.filter { pads[it] in state.pads }.toSet(), Tomo.Coral, true,
-            { finger, i -> play.padDown(finger, pads[i]) }, play::padUp, modifier, labelSize = 30.sp, gapX = 12.dp,
-        )
-    }
 }
 
 // ---- nothing plugged in
 
+/** Tomo itself waits in the middle here, big. Only the words are the page's own. */
 @Composable
-private fun NoFm1(page: Fm1Page, layout: Layout, modifier: Modifier) = Column(
-    modifier.fillMaxSize().let { if (layout == Layout.COVER_SIDEWAYS) it.verticalScroll(rememberScrollState()) else it }.padding(16.dp),
-    Arrangement.Center,
-    Alignment.CenterHorizontally,
-) {
-    val grain = LocalGrain.current
+private fun NoFm1(page: Fm1Page, layout: Layout, modifier: Modifier) {
     val asking = page.ui.link is LinkState.AskWhichFirmware
-    BoxWithConstraints(if (layout == Layout.COVER_SIDEWAYS) Modifier.size(260.dp, 240.dp) else Modifier.weight(1f, fill = false).size(470.dp, 420.dp), Alignment.Center) {
-        Spacer(
-            Modifier.fillMaxSize().drawWithCache {
-                val z = minOf(size.width / 1.7f, size.height)
-                fun half(left: Boolean) = iconPair().into(size.width / 2 + (if (left) -.31f else .31f) * z, size.height / 2, z * .94f, z).toPaths().let { if (left) it.left else it.right }
-                val phone = half(true)
-                val fm1 = half(false)
-                onDrawBehind {
-                    print(phone, Tomo.Coral, grain)
-                    drawPath(fm1, Tomo.Mint, style = Stroke(4.dp.toPx()))
-                }
-            },
-        )
-        Row(Modifier.width(minOf(maxWidth / 1.7f, maxHeight) * 1.46f)) {
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Line("Your", 26.sp, 800, color = Tomo.Ink)
-                Line("phone", 26.sp, 800, color = Tomo.Ink)
-            }
-            Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
-                GlyphIcon(Glyph.FM, 60.dp, Tomo.Mint)
-                Line("FM-1", 26.sp, 800, color = Tomo.Mint)
-            }
-        }
-    }
     val (big, small) = when (val link = page.ui.link) {
         is LinkState.Connecting -> "One moment" to "Tomo is asking the FM-1 who it is."
         is LinkState.AskWhichFirmware -> "Which FM-1 is it?" to "Tomo can't tell which firmware this one has."
         is LinkState.Failed -> "Something is wrong" to link.plainReason
         else -> "Plug in your FM-1" to "Use the USB-C cable. Its real buttons show up here."
     }
-    Line(big, 34.sp, 800, Modifier.padding(top = 10.dp).semantics { heading() })
-    Text(small, Modifier.padding(top = 6.dp, bottom = 22.dp), style = words(18.sp, 500, Tomo.QuietText), textAlign = TextAlign.Center)
-    if (asking) SoftButton("Choose", page.onDevice, Modifier.width(230.dp).height(64.dp), fill = Tomo.Mint, textSize = 20.sp)
-    else SoftButton("Play without it", page.onPlayWithout, Modifier.width(230.dp).height(64.dp), fill = Tomo.Coral, textSize = 20.sp)
+    Row(modifier.fillMaxSize()) {
+        if (layout == Layout.COVER_SIDEWAYS) Spacer(Modifier.weight(1f))
+        Column(
+            Modifier.weight(1f).fillMaxHeight().padding(horizontal = 16.dp, vertical = 8.dp),
+            if (layout == Layout.COVER_SIDEWAYS) Arrangement.Center else Arrangement.Bottom,
+            Alignment.CenterHorizontally,
+        ) {
+            Line(big, 32.sp, 800, Modifier.semantics { heading() })
+            Text(small, Modifier.padding(top = 4.dp, bottom = 16.dp), style = words(17.sp, 500, Tomo.QuietText), textAlign = TextAlign.Center)
+            if (asking) SoftButton("Choose", page.onDevice, Modifier.width(230.dp).height(60.dp), fill = Tomo.Mint, textSize = 20.sp)
+            else SoftButton("Play without it", page.onPlayWithout, Modifier.width(230.dp).height(60.dp), textSize = 19.sp)
+        }
+    }
 }

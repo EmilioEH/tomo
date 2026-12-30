@@ -68,14 +68,14 @@ fun Pressable(
     )
 }
 
-/** A long soft button. [on] fills it with violet: a chosen setting. */
+/** A long soft button. [on] fills it with white: a chosen setting. */
 @Composable
 fun SoftButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     on: Boolean? = null,
-    fill: Color = if (on == true) Tomo.Violet else Tomo.Control,
+    fill: Color = if (on == true) Tomo.Chosen else Tomo.Control,
     glyph: Glyph? = null,
     textSize: TextUnit = 17.sp,
     glyphSize: Dp = 20.dp,

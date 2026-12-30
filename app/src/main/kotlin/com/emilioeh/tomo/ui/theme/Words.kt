@@ -35,9 +35,9 @@ fun TextMeasurer.oneLine(text: String, style: TextStyle, maxWidth: Float): TextL
 }
 
 /** Centered on ([cx], [cy]) by the height of its capitals, as in the approved pictures. */
-fun DrawScope.drawWord(measured: TextLayoutResult, cx: Float, cy: Float) {
+fun DrawScope.drawWord(measured: TextLayoutResult, cx: Float, cy: Float, color: Color = Color.Unspecified) {
     val size = measured.layoutInput.style.fontSize.toPx()
-    drawText(measured, topLeft = Offset(cx - measured.size.width / 2f, cy + size * .36f - measured.firstBaseline))
+    drawText(measured, color, topLeft = Offset(cx - measured.size.width / 2f, cy + size * .36f - measured.firstBaseline))
 }
 
 @Composable
@@ -51,7 +51,8 @@ fun Line(text: String, size: TextUnit, weight: Int, modifier: Modifier = Modifie
                 this.text = AnnotatedString(text)
                 getTextLayoutResult { all -> now[0]?.let(all::add) ?: false }
             }
-            .drawBehind { now[0]?.let { drawText(it) } }
+            // Names what it draws, so that another word or color of the same size is drawn at once.
+            .drawBehind { if (text.isNotEmpty()) now[0]?.let { drawText(it, color) } }
             .layout { measurable, constraints ->
                 val fit = measurer.oneLine(text, style, if (constraints.hasBoundedWidth) constraints.maxWidth.toFloat() else Float.MAX_VALUE)
                 now[0] = fit

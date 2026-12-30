@@ -29,8 +29,8 @@ class LiveTake(private val part: GroovePart, val bars: Int, private val empty: B
             return
         }
         up(finger, beat)
-        // Bass and Lead have one note at a time and Rhythm one chord, so a new one ends the last.
-        held.toList().forEach { up(it.finger, beat) }
+        // Bass and Lead have one note at a time and Rhythm one chord, so a new one ends the last. Strings ring on by themselves.
+        if (part != GroovePart.RHYTHM || note.chord != null) held.toList().forEach { if (part != GroovePart.RHYTHM || it.note.chord != null) up(it.finger, beat) }
         held += Held(finger, beat, note)
     }
 

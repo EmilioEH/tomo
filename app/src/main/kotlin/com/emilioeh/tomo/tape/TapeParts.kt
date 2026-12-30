@@ -1,5 +1,7 @@
 package com.emilioeh.tomo.tape
 
+import com.emilioeh.tomo.audio.tape.LoopState
+import com.emilioeh.tomo.groove.shown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,49 +51,40 @@ import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
 
-private val BARS = listOf(2, 4, 8, 16)
-
 /** Everything the Groove page shows. */
 class TapePage(val model: TomoModel, val ui: TomoUi, val tape: TapeUi, val groove: GrooveUi, val sound: SoundUi, val time: SongTime) {
     val loops get() = model.tape
     val parts get() = model.groove
-    val hot get() = Tomo.hot(ui.fm1Ready)
     val part get() = GroovePart.entries[tape.chosen]
+    private val loop get() = tape.loop
+
+    /** What he plays is being kept right now. */
+    val recording get() = groove.recording || tape.now.loops.any { it.state == LoopState.RECORDING || it.state == LoopState.WAITING }
+
+    /** The chosen part holds a recording, which has no notes to change. */
+    val holdsSound get() = loop.bars > 0
+
+    /** A part has notes or a recording. */
+    fun has(part: GroovePart) = tape.now.loops[part.ordinal].bars > 0 || groove.shown(part).hasNotes
+
+    val canUndo get() = if (holdsSound || !groove.of(part).book.canUndo) loop.canUndo else true
+    fun undo() = if (holdsSound || (!groove.of(part).book.canUndo && loop.canUndo)) loops.undo() else parts.undo()
+    fun erase() = if (holdsSound) loops.erase() else parts.erase()
+
+    /** There is something to play right now. */
+    val canPlay get() = GroovePart.entries.any(::has)
 
     /** There is something to hear, save or share. */
     val hasMusic get() = tape.now.hasLoops || groove.hasAnyNotes
 }
 
-@Composable
-fun LengthRow(page: TapePage, modifier: Modifier) =
-    Choices(BARS.map { Choice("$it", spoken = "$it bars") }, BARS.indexOf(page.tape.now.loopBars), { page.loops.setBars(BARS[it]) }, modifier, color = page.hot, textSize = 18.sp)
-
-@Composable
-fun PlayPebble(page: TapePage, modifier: Modifier) {
-    val grain = LocalGrain.current
-    val playing = page.tape.now.playing
-    Pressable(page.parts::playOrPause, modifier, spoken = if (playing) "Pause the jam" else "Play the jam") {
-        Spacer(
-            Modifier.matchParentSize().drawWithCache {
-                val shape = pebble(Side.LEFT, 3f, size.width / 2, size.height / 2, size.width, size.height)
-                onDrawBehind { print(shape, page.hot, grain) }
-            },
-        )
-        GlyphIcon(if (playing) Glyph.PAUSE else Glyph.PLAY, 29.dp, Tomo.Ink, page.hot)
-    }
-}
-
-@Composable
-fun Warmth(page: TapePage, modifier: Modifier) =
-    StringSlider(page.sound.fx.getValue(FxKnob.WARMTH), { page.model.sound.setFx(FxKnob.WARMTH, it) }, "Warmth", modifier)
-
 /** The loops slow down like a cassette under a thumb, for as long as he holds it. */
 @Composable
-fun TapeStopButton(page: TapePage, modifier: Modifier) {
+fun TapeStopButton(page: TapePage, modifier: Modifier, small: Boolean = false) {
     val held = page.tape.now.braking
     val down = remember { booleanArrayOf(false) }
     val grain = LocalGrain.current
-    val fill = if (held) Tomo.Violet else Tomo.Control
+    val fill = if (held) Tomo.Gold else Tomo.Control
     val ink = if (held) Tomo.Ink else Tomo.Text
     Box(
         modifier
@@ -113,17 +106,17 @@ fun TapeStopButton(page: TapePage, modifier: Modifier) {
     ) {
         Column(Modifier.padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                GlyphIcon(Glyph.TAPE, 29.dp, ink, fill)
-                Line("Tape Stop", 20.sp, 700, Modifier.weight(1f, fill = false), ink)
+                GlyphIcon(Glyph.TAPE, if (small) 24.dp else 29.dp, ink, fill)
+                Line("Tape Stop", if (small) 17.sp else 20.sp, 700, Modifier.weight(1f, fill = false), ink)
             }
-            Line("Hold to slow it down", 14.sp, 500, color = if (held) Tomo.Ink else Tomo.QuietText)
+            if (!small) Line("Hold to slow it down", 14.sp, 500, color = if (held) Tomo.Ink else Tomo.QuietText)
         }
     }
 }
 
 /** One stripe for each bar, filling up as the music goes. */
 @Composable
-fun BarStrip(now: TapeSnapshot, time: SongTime, hot: Color, modifier: Modifier = Modifier, gap: Dp = 6.dp) {
+fun BarStrip(now: TapeSnapshot, time: SongTime, hot: Color, modifier: Modifier = Modifier, gap: Dp = 6.dp, empty: Color = Tomo.Control) {
     val grain = LocalGrain.current
     Spacer(
         modifier.semantics { contentDescription = "${now.loopBars} bars" }.drawBehind {
@@ -133,7 +126,7 @@ fun BarStrip(now: TapeSnapshot, time: SongTime, hot: Color, modifier: Modifier =
             val at = now.beatsIn(time.beats.doubleValue)?.let { if (it < 0) null else (it / 4).mod(now.loopBars.toDouble()) }
             for (i in 0 until now.loopBars) {
                 val x = i * (w + between)
-                bar(Tomo.Control, x, 0f, w, size.height, r)
+                bar(empty, x, 0f, w, size.height, r)
                 val full = if (at == null) 0f else (at - i).toFloat().coerceIn(0f, 1f)
                 if (full > 0) {
                     bar(hot, x, 0f, maxOf(size.height, w * full), size.height, r)

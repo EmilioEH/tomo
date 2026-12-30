@@ -25,7 +25,7 @@ import com.emilioeh.tomo.ui.theme.print
 
 /** A string lying down: thin at the quiet end, fat at the loud end, with a pick to hold. */
 @Composable
-fun StringSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Violet, fat: Dp = 18.dp) {
+fun StringSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Chosen, fat: Dp = 18.dp) {
     val grain = LocalGrain.current
     val shape = remember { Path() }
     val thumb = remember { Path() }
@@ -43,7 +43,7 @@ fun StringSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifie
 
 /** The same string standing up. */
 @Composable
-fun TallSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Violet, fat: Dp = 42.dp) {
+fun TallSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Chosen, fat: Dp = 42.dp) {
     val grain = LocalGrain.current
     val shape = remember { Path() }
     val thumb = remember { Path() }

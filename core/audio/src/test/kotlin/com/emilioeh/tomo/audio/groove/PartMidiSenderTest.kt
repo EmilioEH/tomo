@@ -36,6 +36,7 @@ class PartMidiSenderTest {
         volumes: List<Float> = List(4) { 0.8f },
         muted: List<Boolean> = List(4) { false },
         recordedBars: List<Int> = List(4) { 0 },
+        only: Int = -1,
     ): EngineSnapshot = EngineSnapshot(
         clock = BeatClock(running, bpm, barOneNanos),
         metronomeOn = false,
@@ -67,6 +68,7 @@ class PartMidiSenderTest {
                 )
             },
             changes = 0,
+            only = only,
         ),
         beatOn = false,
         soundsPlaying = 0,
@@ -192,5 +194,24 @@ class PartMidiSenderTest {
         val barTwoNanos = barOneNanos + 4 * beatNanos
         sender.advance(barTwoNanos - 30_000_000L, snap())
         assertTrue(link.partNotes.any { it.note == 43 && it.velocity > 0 && it.atNanos == barTwoNanos })
+    }
+
+    @Test
+    fun his_own_sounds_and_what_only_one_part_leaves_out_stay_off_the_fm1() {
+        val melodee = standInProfile(FirmwareId.MELODEE)
+        fun sent(only: Int): List<Int> {
+            val link = FakeFm1Link().apply { start(); plugIn(melodee) }
+            val sender = PartMidiSender(link).apply {
+                setChannels(melodee.partChannels)
+                setFm1Part(GroovePart.DRUMS, true)
+                setScore(GroovePart.DRUMS, score(GroovePart.DRUMS, GrooveNote(1.0, .25, 110, drum = DrumVoice.KICK), GrooveNote(1.5, .25, 110, place = soundPlace(1))))
+            }
+            val now = snap(only = only)
+            for (ms in 0L..1_000L step 10) sender.advance(barOneNanos + ms * 1_000_000, now)
+            return link.partNotes.filter { it.velocity > 0 }.map { it.note }
+        }
+        assertEquals(1, sent(-1).size, "the kick, and not his sound")
+        assertEquals(1, sent(GroovePart.DRUMS.ordinal).size)
+        assertEquals(emptyList(), sent(GroovePart.BASS.ordinal))
     }
 }

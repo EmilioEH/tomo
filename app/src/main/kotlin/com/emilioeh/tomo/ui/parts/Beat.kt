@@ -70,7 +70,7 @@ fun squeeze(beat: Float): Float = if (beat < 0) 0f else exp(-(beat - floor(beat)
 
 /** Four picks, one for each beat. The one that sounds is bigger, colored, and lands with a squash. */
 @Composable
-fun BeatDots(beat: State<Float>, hot: Color, modifier: Modifier = Modifier) {
+fun BeatDots(beat: State<Float>, hot: Color, modifier: Modifier = Modifier, off: Color = Tomo.Control) {
     val grain = LocalGrain.current
     val less = LocalLessMotion.current
     Spacer(
@@ -88,31 +88,8 @@ fun BeatDots(beat: State<Float>, hot: Color, modifier: Modifier = Modifier) {
                         scale(1 + .3f * s, 1 - .28f * s, Offset(x, y + r)) { print(pick(x, y, r * 1.28f), hot, grain) }
                     }
                 } else {
-                    drawPath(pick(x, y, r), Tomo.Control)
+                    drawPath(pick(x, y, r), off)
                 }
-            }
-        },
-    )
-}
-
-enum class Closeness(val gap: Float) { APART(1.05f), TOUCHING(.55f), TOGETHER(0f) }
-
-/** The connection light: you in coral, the FM-1 in mint. They snap together when it is plugged in. */
-@Composable
-fun LinkLight(closeness: Closeness, beat: State<Float>, modifier: Modifier = Modifier) {
-    val less = LocalLessMotion.current
-    val gap by animateFloatAsState(closeness.gap, if (less) androidx.compose.animation.core.snap() else spring(dampingRatio = .35f, stiffness = 260f), label = "gap")
-    val grain = LocalGrain.current
-    val mint = if (closeness == Closeness.APART) mix(Tomo.Mint, Tomo.Night, .55f) else Tomo.Mint
-    // The shapes are worked out again only while they move.
-    val paths = remember(gap) { iconPair(gap = gap).toPaths() }
-    Spacer(
-        modifier.drawBehind {
-            // 256 units is the icon with its margins. Apart, the pair is wider, so it is drawn a little smaller.
-            val k = size.height / 256 * 1.22f * (1 - .3f * gap.coerceIn(0f, 1.1f))
-            val s = if (less) 0f else squeeze(beat.value) * .07f
-            translate(size.width / 2, size.height / 2) {
-                scale(k * (1 + s), k * (1 - s), Offset.Zero) { translate(-128f, -128f) { print(paths, Tomo.Coral, mint, Tomo.Gold, grain) } }
             }
         },
     )

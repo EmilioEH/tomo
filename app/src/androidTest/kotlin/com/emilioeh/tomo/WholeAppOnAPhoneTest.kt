@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
@@ -22,7 +23,7 @@ import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.SampleMode
 import com.emilioeh.tomo.data.audio.FileSound
-import com.emilioeh.tomo.groove.PartPage
+import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.ui.Page
 import java.io.File
@@ -88,6 +89,23 @@ class WholeAppOnAPhoneTest {
     fun plays_everything_at_once_saves_it_and_makes_a_mix() {
         page(Page.PLAY)
         shot("play")
+        assertTrue("the page is there, not only Tomo", brightShare() > .15)
+        shell("dumpsys gfxinfo ${context.packageName} reset")
+        SystemClock.sleep(6_000)
+        note("frames-play.txt", frames())
+        for (part in GroovePart.entries.drop(1)) {
+            press(part.word)
+            SystemClock.sleep(600)
+            shot("play-${part.name.lowercase()}")
+        }
+        press("Drums")
+        press("Open the mixer")
+        SystemClock.sleep(600)
+        shot("mixer")
+        press("Close the mixer")
+        page(Page.FM1)
+        SystemClock.sleep(1_500)
+        shot("fm1")
         page(Page.GROOVE)
         for (track in 0..3) {
             on { model.tape.tap(track) }
@@ -188,7 +206,7 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(3_000)
         on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
         page(Page.GROOVE)
-        on { model.groove.open(GroovePart.DRUMS, PartPage.STEPS) }
+        on { model.groove.openSteps(GroovePart.DRUMS) }
         SystemClock.sleep(700)
         press("Kick, beat 1, square 1")
         press("Kick, beat 3, square 1")
@@ -196,28 +214,33 @@ class WholeAppOnAPhoneTest {
         shot("steps")
         press("Play the jam")
         until("it plays") { tape.playing }
-        on { model.groove.turnTo(PartPage.LIVE) }
+        on { model.groove.close() }
+        page(Page.PLAY)
         SystemClock.sleep(700)
-        press("Record what you play")
+        press("Record Drums")
         until("it records") { on { model.groove.state.value.recording } }
 
         // One tap each time he would hear these beats. No tap is on a square, and Tomo must not put them there.
         val trim = on { model.ui.value.trims[model.ui.value.output] ?: TomoModel.startTrim(model.ui.value.output) }
         val round = on { (floor(beatNow(trim) / 4) + 1) * 4 }
         val wanted = listOf(.6, 1.37, 2.71, 3.4)
+        val sent = mutableListOf<Double>() // a slow pretend phone sends the next one late
         val at = where("Snare")
         for (beat in wanted) {
             while (beatNow(trim) < round + beat) Thread.sleep(1)
+            sent += beatNow(trim) - round
             touch(at)
         }
-        press("Stop recording")
+        press("Stop recording Drums")
         val got = on { model.groove.state.value.of(GroovePart.DRUMS).timing.notes.filter { it.note.drum == DrumVoice.SNARE }.map { it.beat }.sorted() }
-        val off = got.zip(wanted).map { (a, b) -> (a - b) * 60_000 / model.phone.clock.bpm }
-        note("groove.txt", "wanted $wanted, kept $got, off by ${off.map { "%.1f".format(it) }} ms\n")
+        val off = got.zip(sent).map { (a, b) -> (a - b) * 60_000 / model.phone.clock.bpm }
+        note("groove.txt", "wanted $wanted, sent $sent, kept $got, off by ${off.map { "%.1f".format(it) }} ms\n")
         shot("after-a-take")
         assertEquals(wanted.size, got.size)
         assertTrue("off by $off ms", off.all { abs(it) < 12 })
-        on { model.groove.turnTo(PartPage.STEPS) }
+        page(Page.GROOVE)
+        on { model.groove.openSteps() }
+        SystemClock.sleep(700)
         shot("steps-by-hand")
         SystemClock.sleep(4_000) // it is kept by itself
     }
@@ -229,6 +252,11 @@ class WholeAppOnAPhoneTest {
         until("the drums are back") { on { model.groove.state.value.of(GroovePart.DRUMS).count } == 6 }
         page(Page.GROOVE)
         shot("groove-again")
+        press("Play the jam")
+        shell("dumpsys gfxinfo ${context.packageName} reset")
+        SystemClock.sleep(6_000)
+        note("frames-groove.txt", frames())
+        press("Pause the jam")
         on { model.jams.mix(1) }
         until("a mix", 60) { on { model.jams.state.value.mixed } != null }
     }
@@ -287,6 +315,21 @@ class WholeAppOnAPhoneTest {
 
     private fun shell(command: String) = here.uiAutomation.executeShellCommand(command).close()
 
+    /** How long the app's own part of a picture takes, as Android counts it. */
+    private fun frames(): String = ParcelFileDescriptor.AutoCloseInputStream(here.uiAutomation.executeShellCommand("dumpsys gfxinfo ${context.packageName}")).bufferedReader().readLines()
+        .filter { line -> listOf("Total frames", "Janky frames:", "50th", "90th", "99th", "Slow UI").any { it in line } }.distinct().joinToString("\n") { it.trim() } + "\n"
+
+    /** How much of the screen is brighter than the night behind it. */
+    private fun brightShare(): Double {
+        val picture = here.uiAutomation.takeScreenshot().copy(Bitmap.Config.ARGB_8888, false)
+        var bright = 0
+        for (y in 0 until 60) for (x in 0 until 40) {
+            val color = picture.getPixel(x * picture.width / 40, y * picture.height / 60)
+            if (maxOf(color shr 16 and 255, color shr 8 and 255, color and 255) > 110) bright++
+        }
+        return bright / 2_400.0
+    }
+
     /** With a finger, where Android's own reading of the screen says the button is. */
     private fun press(spoken: String) = touch(where(spoken))
 
@@ -298,7 +341,10 @@ class WholeAppOnAPhoneTest {
             return null
         }
         val at = Rect()
-        until("a button that says $spoken") { find(here.uiAutomation.rootInActiveWindow)?.also { it.getBoundsInScreen(at) } != null }
+        until("a button that says $spoken", 40) { // the pretend phone draws without a graphics chip, so everything that moves makes it slow
+            here.uiAutomation.clearCache()
+            find(here.uiAutomation.rootInActiveWindow)?.also { it.getBoundsInScreen(at) } != null
+        }
         return at
     }
 

@@ -9,7 +9,15 @@ import com.emilioeh.tomo.audio.rmsDb
 import com.emilioeh.tomo.audio.strengthAt
 import com.emilioeh.tomo.audio.assertMakesNoObjects
 import com.emilioeh.tomo.audio.hzOf
+import com.emilioeh.tomo.audio.sampler.SampleEdits
+import com.emilioeh.tomo.audio.sampler.SetSample
+import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.tape.Desk
+import com.emilioeh.tomo.audio.tape.EVERYTHING
+import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
+import com.emilioeh.tomo.audio.tape.SetOnly
+import com.emilioeh.tomo.audio.tape.SetSoundsLevel
+import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.tape.SetLoopBars
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
@@ -289,5 +297,80 @@ class NotePlayerTest {
         desk.post(QueuePartsAt(4.0, listOf(barB, null, null, null)))
         desk.run(beat * 5)
         assertHits(listOf(0.0, 4.0, 5.0), desk.hits())
+    }
+
+    // ---- the mixer, and his own sounds among the drums
+
+    private fun blip(frames: Int = 2_400) = SampleEdits(Sound(ShortBuffer.wrap(ShortArray(frames) { 16_000 }), 1, frames))
+    private fun own(at: Double, slot: Int) = GrooveNote(at, .25, place = soundPlace(slot))
+
+    @Test
+    fun only_one_part_is_heard_and_the_others_are_back_after_it() {
+        val desk = Desk()
+        desk.post(hats(0.0, 1.0, 2.0, 3.0), notes(GroovePart.BASS, bass(0.0, 40, 4.0)), SetTapePlaying(true))
+        desk.run(beat * 4)
+        fun loud(from: Int, until: Int) = desk.left.copyOfRange(from, until).rmsDb()
+        desk.post(SetOnly(GroovePart.LEAD.ordinal))
+        val quiet = desk.frame.toInt() + desk.limiter + 4_800
+        desk.run(beat * 4)
+        assertTrue(desk.tape.playing && desk.tape.isQuiet(0) && desk.tape.isQuiet(1) && !desk.tape.isQuiet(3))
+        assertTrue(loud(quiet, desk.frame.toInt()) < -80, "only the empty Lead is left")
+        desk.post(SetOnly(GroovePart.DRUMS.ordinal))
+        val from = desk.frame.toInt()
+        desk.run(beat * 4)
+        assertEquals(4, desk.hits(from + 2_000).size)
+        desk.post(SetOnly(EVERYTHING))
+        desk.run(beat * 4)
+        assertTrue(loud(desk.frame.toInt() - beat, desk.frame.toInt()) > -50, "the bass is back")
+    }
+
+    @Test
+    fun the_whole_jam_has_a_loudness_of_its_own() {
+        fun loud(volume: Float?): Double {
+            val desk = Desk()
+            desk.post(notes(GroovePart.BASS, bass(0.0, 45, 4.0)), SetTapePlaying(true))
+            if (volume != null) desk.post(SetWholeLevel(volume))
+            desk.run(beat * 3)
+            return desk.left.copyOfRange(beat, beat * 3).rmsDb().toDouble()
+        }
+        assertEquals(loud(null), loud(.8f), .1, "there it stands at first")
+        assertTrue(loud(.4f) < loud(.8f) - 9)
+        assertTrue(loud(0f) < -80)
+    }
+
+    @Test
+    fun his_own_sounds_loop_with_the_drums_also_when_the_fm1_plays_those() {
+        val desk = Desk()
+        desk.post(SetSample(2, blip()), notes(GroovePart.DRUMS, own(.5, 2), own(2.25, 2)), SetPartPlayer(GroovePart.DRUMS, onPhone = false), SetTapePlaying(true))
+        desk.run(beat * 8)
+        assertHits(listOf(.5, 2.25, 4.5, 6.25), desk.hits())
+
+        desk.engine.freezeTracks().use { frozen ->
+            val mix = mixdown(frozen, emptyMap(), 120.0, 1)
+            val out = ShortBuffer.allocate(mix.frames * 2)
+            var at = 0
+            while (at < mix.frames) at += mix.read(at, out, 5_000)
+            val hit = (0 until mix.frames).first { abs(out.get(it * 2).toInt()) > 300 }
+            assertTrue(abs(hit - beat / 2) < 100, "the mix has them too: $hit")
+        }
+        fun loudest(): Float {
+            val from = desk.frame.toInt() + 4_800
+            desk.run(beat * 4)
+            return desk.left.peak(from, desk.frame.toInt())
+        }
+        desk.post(SetOnly(GroovePart.BASS.ordinal))
+        assertTrue(loudest() < 1e-3f, "not with the bass alone")
+        desk.post(SetOnly(HIS_SOUNDS))
+        assertTrue(loudest() > .1f, "alone")
+        desk.post(SetSoundsLevel(0f))
+        assertTrue(loudest() < 1e-3f, "and they follow the mixer")
+    }
+
+    @Test
+    fun his_own_sounds_make_no_garbage() {
+        val desk = Desk().apply { keepsSound = false }
+        desk.post(SetSample(0, blip(9_000)), SetSample(1, blip(9_000)), notes(GroovePart.DRUMS, *(0 until 16).map { own(it / 4.0, it % 2) }.toTypedArray()), SetTapePlaying(true))
+        val out = FloatArray(256)
+        assertMakesNoObjects(stretch = 1_500) { desk.engine.renderBlock(out, 128, desk.nanos) }
     }
 }
