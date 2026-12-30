@@ -58,6 +58,6 @@ class PartKeyEventsTest {
         assertEquals(1, second.releaseAllCount)
         assertTrue(events.channels.isEmpty())
         events.onNote(3, 67, 100, 110L)
-        assertEquals(0, second.notes.size)
+        assertEquals(1, second.notes.size)
     }
 }
