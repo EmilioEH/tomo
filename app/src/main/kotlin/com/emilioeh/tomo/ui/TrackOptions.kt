@@ -85,8 +85,17 @@ private fun ColumnScope.PartOptions(page: TapePage, low: Boolean) {
     val now = page.tape.now
     // A recording comes from the phone, whoever played it.
     val byFm1 = page.groove.isOnFm1(part) && !page.holdsSound
-    if (page.holdsSound) Line("A recording: it keeps the sound it was recorded with.", 15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 10.dp), Tomo.QuietText)
-    SoundChoice(page, Modifier.fillMaxWidth().then(if (low) Modifier.height(96.dp) else Modifier.weight(if (PartSound.of(part).size > ONE_ROW) 1.25f else .7f)))
+    val opening = page.groove.opening?.takeIf { it.part == part }
+    Line(
+        when {
+            page.holdsSound -> "A recording: it keeps the sound it was recorded with."
+            opening != null -> "Opening ${opening.title}. The jam plays on."
+            page.groove.of(part).sound == PartSound.WURLITZER -> CREDIT
+            else -> "Tap a sound. The jam plays on."
+        },
+        15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Tomo.QuietText,
+    )
+    SoundChoice(page, Modifier.fillMaxWidth().then(if (low) Modifier.height(96.dp) else Modifier.weight(if (PartSound.of(part).size > ONE_ROW) 1.6f else .7f)))
     PlayerRow(page, Modifier.fillMaxWidth().padding(top = 8.dp))
     Sliders(page, part.ordinal, loop.volume, { page.model.setPartVolume(part, it) }, part.color, part.word, byFm1, if (low) Modifier.height(190.dp) else Modifier.weight(1.4f))
     MuteAndOnly(loop.muted, { page.parts.setMuted(part, !loop.muted) }, now.only == part.ordinal, { page.model.setOnly(part.ordinal) }, part.word)
@@ -101,6 +110,9 @@ private fun ColumnScope.YourOptions(page: TapePage, low: Boolean) {
     MuteAndOnly(levels.soundsMuted, { model.setLevels(levels.copy(soundsMuted = !levels.soundsMuted)) }, page.tape.now.only == HIS_SOUNDS, { model.setOnly(HIS_SOUNDS) }, "your sounds")
 }
 
+/** The one source that asks for it. All of them are in assets/instruments-credits.txt. */
+private const val CREDIT = "Wurlitzer: Greg Sullivan, CC BY 3.0, changed"
+
 /** Up to this many sounds lie in one row. More take two, and all of them slide sideways. */
 private const val ONE_ROW = 4
 
@@ -109,7 +121,7 @@ private const val ONE_ROW = 4
 private fun SoundChoice(page: TapePage, modifier: Modifier) = BoxWithConstraints(modifier) {
     val part = page.part
     val sounds = PartSound.of(part)
-    val rows = if (sounds.size > ONE_ROW && maxHeight > 130.dp) 2 else 1
+    val rows = if (sounds.size > ONE_ROW && maxHeight > 112.dp) 2 else 1
     // The last one that fits is cut in half, so that he sees there are more.
     val wide = if (sounds.size <= 3) maxWidth / sounds.size.coerceAtLeast(2) else maxWidth / 3.5f
     val now = page.groove.of(part).sound

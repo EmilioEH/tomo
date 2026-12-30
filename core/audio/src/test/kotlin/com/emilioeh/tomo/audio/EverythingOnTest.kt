@@ -5,6 +5,8 @@ import com.emilioeh.tomo.audio.fx.SetFx
 import com.emilioeh.tomo.audio.fx.SetTrackFx
 import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
 import com.emilioeh.tomo.audio.groove.PartScore
+import com.emilioeh.tomo.audio.groove.PartSound
+import com.emilioeh.tomo.audio.groove.SetPartSound
 import com.emilioeh.tomo.audio.groove.QueuePartsAt
 import com.emilioeh.tomo.audio.groove.SetPartNotes
 import com.emilioeh.tomo.audio.groove.SetPartPlayer
@@ -35,6 +37,7 @@ import com.emilioeh.tomo.contracts.PlayGesture.PlayChord
 import com.emilioeh.tomo.contracts.PlayGesture.Strum
 import com.emilioeh.tomo.contracts.SampleMode
 import com.emilioeh.tomo.fakes.TonePcmSource
+import java.lang.management.ManagementFactory
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.test.Test
@@ -72,6 +75,8 @@ class EverythingOnTest {
         val chords = List(16) { GrooveNote(it / 4.0, .5, place = KeyPlace(it % 7), chord = ChordQuality.SEVENTH) }
         val hits = List(32) { GrooveNote(it / 8.0, .1, drum = DrumVoice.entries[it % 4]) }
         val partScores = GroovePart.entries.map { part -> PartScore.of(part, GroovePattern(1, listOf(GrooveTake(if (part == GroovePart.DRUMS) hits else chords))), JamKey()) }
+        // The ones that are most work.
+        for (sound in listOf(PartSound.REESE, PartSound.SYNTH_STRINGS, PartSound.SUPERSAW)) engine.post(SetPartSound(sound))
         for (part in GroovePart.entries) engine.post(SetPartNotes(part, partScores[part.ordinal]))
         engine.post(SetPartPlayer(GroovePart.BASS, onPhone = false))
         engine.post(QueuePartsAt(8.0, partScores))
@@ -118,9 +123,11 @@ class EverythingOnTest {
     @Test
     fun everything_on_leaves_plenty_of_time() {
         allOn()
-        fun seconds(blocks: Int): Double { val from = System.nanoTime(); repeat(blocks) { touch(it + 1); plugFm1(); step() }; return (System.nanoTime() - from) / 1e9 }
+        // Only this thread's own work, and the calmest of three, because the check builds the app beside it.
+        val watch = ManagementFactory.getThreadMXBean()
+        fun seconds(blocks: Int): Double { val from = watch.currentThreadCpuTime; repeat(blocks) { touch(it + 1); plugFm1(); step() }; return (watch.currentThreadCpuTime - from) / 1e9 }
         seconds(3_000)
-        val share = seconds(3_750) / 10
+        val share = List(3) { seconds(3_750) / 10 }.min()
         println("Everything on takes ${(share * 1_000).toInt() / 10.0}% of the time there is on this computer")
         assertTrue(share < .5, "$share")
     }

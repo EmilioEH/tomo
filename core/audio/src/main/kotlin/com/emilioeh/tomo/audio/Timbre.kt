@@ -35,8 +35,8 @@ internal class Timbre(
     /** How strong the slightly detuned copies are that make left and right differ. */
     width: Double = 0.25,
     /** How long a note takes to go after it is let go. */
-    val releaseFrames: Int = 19_200,
-) {
+    override val releaseFrames: Int = 19_200,
+) : NoteSource {
     val keys = Array(128) { Key(partials, it, level, evenness, width) }
 
     /** The numbers behind one note. Tones from [centre] on go to the left and, upside down, to the right. */

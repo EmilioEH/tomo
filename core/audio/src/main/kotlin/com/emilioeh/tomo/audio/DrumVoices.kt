@@ -1,5 +1,8 @@
 package com.emilioeh.tomo.audio
 
+import com.emilioeh.tomo.audio.recorded.Pack
+import com.emilioeh.tomo.audio.recorded.Strip
+import com.emilioeh.tomo.audio.recorded.Strips
 import com.emilioeh.tomo.contracts.DrumVoice
 import kotlin.math.PI
 import kotlin.math.cos
@@ -10,21 +13,45 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 import kotlin.random.Random
 
-/** Kick, snare, hat and clap. They are made once at the start, a few versions of each, so a hit costs next to nothing. */
+/** A drum kit from recordings, and how loud it is played. */
+internal class Kit(val pack: Pack, val level: Double)
+
+/**
+ * Kick, snare, hat and clap, or whatever a [Kit] has in their places. Tomo's own are made once at the start, a few
+ * versions of each, so a hit costs next to nothing. They also play while a kit is not in memory.
+ */
 internal class DrumVoices {
+    private var kit: Kit? = null
     private val sounds = SOUNDS
     private val nextVersion = IntArray(sounds.size)
     private val hits = Array(16) { Hit() }
 
     fun hit(voice: DrumVoice, velocity: Int) {
         val drum = voice.ordinal
+        val strips = kit?.pack?.strips
         var free: Hit? = null
         for (hit in hits) {
             if (hit.drum == drum) hit.stop(QUICK)
+            // Closing a hi-hat ends the open one.
+            if (hit.drum == OPEN && drum == CLOSED && strips?.chokes == true) hit.stop(CHOKE)
             if (hit.drum < 0) free = hit
         }
-        free?.start(drum, sounds[drum][nextVersion[drum]], (velocity.coerceIn(1, 127) / 100.0).pow(1.5).toFloat())
-        nextVersion[drum] = (nextVersion[drum] + 1) % VERSIONS
+        val turn = nextVersion[drum]
+        nextVersion[drum] = (turn + 1) % MOST_TURNS
+        val gain = (velocity.coerceIn(1, 127) / 100.0).pow(1.5)
+        val layers = strips?.pads?.getOrNull(drum)
+        if (layers == null || layers.isEmpty()) {
+            free?.start(drum, sounds[drum][turn % VERSIONS], gain.toFloat())
+            return
+        }
+        var layer = 0
+        while (layer < layers.size - 1 && layers[layer][0].hardest < velocity) layer++
+        free?.start(drum, strips, layers[layer][turn % layers[layer].size], (gain * kit!!.level).toFloat())
+    }
+
+    /** What the next hits sound like. Null is Tomo's own. */
+    fun use(kit: Kit?) {
+        this.kit = kit
     }
 
     fun stop(frames: Int) {
@@ -39,6 +66,8 @@ internal class DrumVoices {
         var drum = -1
             private set
         private var sound = NOTHING
+        private var strips: Strips? = null
+        private var strip: Strip? = null
         private var gain = 0f
         private var at = 0
         private var stopFrames = 0 // 0 while nobody stopped it
@@ -53,19 +82,37 @@ internal class DrumVoices {
             stopAt = 0
         }
 
+        fun start(drum: Int, strips: Strips, strip: Strip, gain: Float) {
+            start(drum, NOTHING, gain)
+            this.strips = strips
+            this.strip = strip
+        }
+
         fun stop(frames: Int) {
             if (stopFrames == 0) stopFrames = frames
         }
 
         fun render(left: FloatArray, right: FloatArray, frames: Int) {
+            val strips = strips
+            val strip = strip
+            val size = strip?.frames ?: sound.size
             for (i in 0 until frames) {
-                if (at >= sound.size || stopFrames > 0 && stopAt >= stopFrames) {
+                if (at >= size || stopFrames > 0 && stopAt >= stopFrames) {
                     drum = -1
+                    this.strips = null
+                    this.strip = null
                     return
                 }
-                val sample = sound[at++] * gain * if (stopFrames == 0) 1f else softEnd(stopAt++.toFloat() / stopFrames)
-                left[i] += sample
-                right[i] += sample
+                val loud = gain * if (stopFrames == 0) 1f else softEnd(stopAt++.toFloat() / stopFrames)
+                if (strips != null && strip != null) {
+                    left[i] += strips.at(strip, at, 0) * loud
+                    right[i] += strips.at(strip, at, 1) * loud
+                } else {
+                    val sample = sound[at] * loud
+                    left[i] += sample
+                    right[i] += sample
+                }
+                at++
             }
         }
     }
@@ -73,6 +120,10 @@ internal class DrumVoices {
     private companion object {
         const val VERSIONS = 4
         const val QUICK = 288
+        const val CHOKE = 1_440 // 30 ms
+        const val MOST_TURNS = 24 // so that 2, 3 and 4 versions all come round evenly
+        val CLOSED = DrumVoice.CLOSED_HAT.ordinal
+        val OPEN = DrumVoice.CLAP.ordinal
         val NOTHING = FloatArray(0)
 
         /** The same ones for everybody. */

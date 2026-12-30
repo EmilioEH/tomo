@@ -19,6 +19,7 @@ import com.emilioeh.tomo.data.audio.AppSound
 import com.emilioeh.tomo.data.audio.AppSoundBridge
 import com.emilioeh.tomo.data.audio.AudioHost
 import com.emilioeh.tomo.data.audio.FileSampleDecoder
+import com.emilioeh.tomo.data.audio.InstrumentShelf
 import com.emilioeh.tomo.data.audio.Fm1Listener
 import com.emilioeh.tomo.data.audio.PhoneCheck
 import com.emilioeh.tomo.data.audio.RenderCall
@@ -59,6 +60,7 @@ class TomoGraph(
 
     val model = TomoModel(
         link, EngineSound(engine), storage.settings, audio, restartSound = { audio.start(render) }, scope, storage.sessions, storage.exporter,
+        instruments = InstrumentShelf(context),
     )
 
     /** The opening plays once each time Tomo starts, not when he folds or comes back. */

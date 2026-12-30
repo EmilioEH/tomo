@@ -165,7 +165,8 @@ class TomoShellTest {
                 }
                 val nodes = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
                 assertTrue(nodes.size > 5)
-                nodes.forEach { assertTrue(it.inside(), "$what: ${it.config} at ${it.boundsInRoot}") }
+                // What is scrolled out of sight has no place at all.
+                nodes.filter { !it.boundsInRoot.isEmpty }.forEach { assertTrue(it.inside(), "$what: ${it.config} at ${it.boundsInRoot}") }
             }
         }
         for (page in Page.entries) { tomo.model.openPage(page); check(page.word) }
