@@ -139,4 +139,4 @@ function side(p){const sx=700,sw=250;p.T('Tape',sx+4,60,24,{w:800});p.T('4 bars'
 
 const ALL={'play-open':playOpen,'play-cover':playCover,'tape-open':tapeOpen,'tape-cover':tapeCover,'sound-open':soundOpen,'sound-cover-effects':fxCover,'sound-cover-recording':sampCover,'fm1-open':fmOpen,'fm1-cover':fmCover,'kidlock-open':kidOpen,'kidlock-cover':kidCover,'play-open-no-fm1':()=>playOpen({fm:false}),'play-cover-no-fm1':()=>playCover({fm:false}),'fm1-open-no-fm1':()=>fmOpen({on:false}),'play-open-melodee':melOpen};
 if(require.main===module)for(const[k,f]of Object.entries(ALL))if(!only||k.includes(only))f().save(`${OUT}/${k}.png`);
-module.exports={ALL};
+module.exports={ALL,openShell,cov,slab,tempo,bars,NAV};
