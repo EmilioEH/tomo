@@ -185,6 +185,8 @@ internal class NotePlayer(
 
         fun use(sound: PartSound) {
             this.sound = sound
+            drums?.use(sound.kit)
+            handDrums?.use(sound.kit)
             val keys = sound.keys ?: return
             synth?.use(keys, keys)
             hand?.use(keys, keys)

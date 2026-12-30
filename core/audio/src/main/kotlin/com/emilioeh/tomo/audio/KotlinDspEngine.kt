@@ -40,6 +40,7 @@ import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.TapeMemory
 import com.emilioeh.tomo.audio.tape.Undo
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.PlayGesture
@@ -459,7 +460,16 @@ class KotlinDspEngine internal constructor(
                     synth.use(sound.keys, sound.strings)
                 }
                 is PlayPart -> notes.touch(command.part, command.pitch, command.chord, command.velocity)
-                is SetPartSound -> notes.use(command.sound)
+                is SetPartSound -> {
+                    notes.use(command.sound)
+                    // Kid Lock and the old harp play with what the parts sound like.
+                    if (command.sound.part == GroovePart.DRUMS) {
+                        drums.use(command.sound.kit)
+                        beatDrums.use(command.sound.kit)
+                    } else if (command.sound.part == GroovePart.RHYTHM) {
+                        command.sound.keys?.let { synth.use(it, command.sound.strings ?: it) }
+                    }
+                }
                 is SetSample -> { samples.set(command.slot, command.sample); notes.setSample(command.slot, command.sample) }
                 is SetSoundsLevel -> { looper.soundsVolume = levelOf(command.volume); useSoundsLevel() }
                 is SetWholeLevel -> wholeLevel.target = levelOf(command.volume)
