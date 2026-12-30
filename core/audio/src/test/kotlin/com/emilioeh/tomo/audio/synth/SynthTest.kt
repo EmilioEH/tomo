@@ -93,10 +93,12 @@ class SynthTest {
 
     @Test
     fun a_gliding_one_slides_and_plays_one_note_at_a_time() {
-        val heard = PartSound.GLIDING_LEAD.plays(96_000, 0 to { press(60, 100) }, 48_000 to { press(72, 100) })
-        val low = 261.63
-        assertTrue(heard.tone(low * 2, 50_000, 51_500) < heard.tone(low * 2, 60_000, 61_500), "it is not there yet at first")
-        assertTrue(heard.tone(low, 70_000, 94_000) < heard.tone(low * 2, 70_000, 94_000) / 1.5, "the first note is gone")
+        // Not an octave: this sound has a layer an octave down, which would hide the first note.
+        val heard = PartSound.GLIDING_LEAD.plays(96_000, 0 to { press(60, 100) }, 48_000 to { press(67, 100) })
+        val first = 261.63
+        val second = 392.0
+        assertTrue(heard.tone(second, 48_500, 50_500) < heard.tone(second, 60_000, 62_000) * .7, "it is not there yet at first")
+        assertTrue(heard.tone(first, 24_000, 48_000) > heard.tone(first, 70_000, 94_000) * 20, "the first note is gone")
     }
 
     @Test
