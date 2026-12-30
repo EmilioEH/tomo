@@ -332,7 +332,8 @@ class JamKeeper(
         val ui = sound.state.value
         val samples = ui.sounds.mapIndexedNotNull { slot, mine ->
             if (mine == null) return@mapIndexedNotNull null
-            val key = "sound-${slot + 1}"
+            // Pieces of one recording share it, so it is written once.
+            val key = "sound-${ui.sounds.indexOfFirst { it?.edits?.sound === mine.edits.sound } + 1}"
             pcm[key] = mine.edits.sound
             SampleDoc(slot, mine.name, key, mine.edits.start, mine.edits.end, mine.edits.mode, mine.edits.reversed, mine.edits.normalized)
         }
@@ -356,9 +357,10 @@ class JamKeeper(
                     hasPhone = more("phone", 1f) > 0, hasFm1 = more("fm1", 0f) > 0,
                 )
             }
+            val opened = HashMap<String, Sound?>()
             List(SLOTS) { slot ->
                 val saved = doc.samples.firstOrNull { it.slot == slot } ?: return@List null
-                val pcm = jam.pcm[saved.pcm]?.let(Sound::of) ?: return@List null
+                val pcm = opened.getOrPut(saved.pcm) { jam.pcm[saved.pcm]?.let(Sound::of) } ?: return@List null
                 val end = saved.endFrame.coerceIn(1, pcm.frames)
                 val tune = doc.fx["sound.$slot.tune"]?.toInt() ?: 0
                 val edits = SampleEdits(pcm, saved.startFrame.coerceIn(0, end - 1), end, saved.mode, saved.reversed, saved.normalized, tune)

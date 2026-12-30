@@ -1,10 +1,13 @@
 package com.emilioeh.tomo.ui
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.audio.fx.FxPreset
+import com.emilioeh.tomo.open
+import com.emilioeh.tomo.recording
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.Fm1Readout
 import com.emilioeh.tomo.contracts.GroovePart
@@ -102,6 +105,28 @@ class PicturesTest {
             settle()
             picture("$name-$where")
         }
+    }
+
+    /** One recording cut into pieces, and the pads after that. */
+    @Test
+    fun split() {
+        val tomo = OnScreen(compose, OPEN)
+        tomo.rig.open(recording(5), "Mic 1")
+        tomo.model.openPage(Page.SOUND)
+        tomo.beatRuns()
+        tomo.show()
+        tomo.settle()
+        compose.onNodeWithContentDescription("Split it over several pads").performClick()
+        tomo.settle()
+        compose.onNodeWithContentDescription("Piece C", substring = true).performClick()
+        tomo.settle()
+        tomo.everywhere("split")
+        for (size in listOf(COVER, SIDEWAYS, OPEN)) { tomo.size = size; tomo.settle(); tomo.everyButtonIsFine(); tomo.noWordIsCut("split $size") }
+        tomo.model.sound.cutBy(8)
+        tomo.model.sound.sendPieces()
+        tomo.settle()
+        tomo.everywhere("split-sent")
+        for (size in listOf(COVER, SIDEWAYS, OPEN)) { tomo.size = size; tomo.settle(); tomo.everyButtonIsFine(); tomo.noWordIsCut("sent $size") }
     }
 
     @Test

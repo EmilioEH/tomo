@@ -10,7 +10,11 @@ import java.nio.ShortBuffer
 import kotlin.math.abs
 import kotlin.math.pow
 
-const val SLOTS = 8
+/** Notes in saved jams name a sound by its number, so more of them only ever come at the end. */
+const val SLOTS = 16
+
+/** One more for a piece he only wants to hear. It is never saved and no pad has it. */
+const val TRY_SLOT = SLOTS
 const val LONGEST_SOUND_SECONDS = 30
 
 /** The key in the middle. Without tuning, a sound plays there as it was recorded. */
@@ -34,10 +38,10 @@ class Sound internal constructor(internal val pcm: ShortBuffer, override val cha
     }
 
     /** [parts] values from 0 to 1, for a picture of it. */
-    fun wave(parts: Int): FloatArray = FloatArray(parts) { part ->
+    fun wave(parts: Int, first: Int = 0, end: Int = frames): FloatArray = FloatArray(parts) { part ->
         var most = 0
-        val from = (part.toLong() * frames / parts).toInt()
-        val until = ((part + 1L) * frames / parts).toInt()
+        val from = first + (part.toLong() * (end - first) / parts).toInt()
+        val until = first + ((part + 1L) * (end - first) / parts).toInt()
         for (i in from * channels until until * channels) most = maxOf(most, abs(pcm.get(i).toInt()))
         most / 32_768f
     }
@@ -108,7 +112,7 @@ data object SilenceSamples : EngineCommand
 
 /** Up to six of his sounds at once, each at its own pitch. Audio thread only. */
 internal class SamplePlayer {
-    private val slots = arrayOfNulls<SampleEdits>(SLOTS)
+    private val slots = arrayOfNulls<SampleEdits>(SLOTS + 1)
     private val voices = Array(VOICES + 6) { Voice() }
     private var starts = 0L
 
@@ -121,13 +125,13 @@ internal class SamplePlayer {
         }
 
     fun set(slot: Int, sample: SampleEdits?) {
-        if (slot !in 0 until SLOTS) return
+        if (slot !in slots.indices) return
         slots[slot] = sample
         for (voice in voices) if (voice.sample != null && voice.slot == slot) voice.end()
     }
 
     /** What is in the slots now. Any thread. */
-    fun sounds(): List<SampleEdits?> = slots.toList()
+    fun sounds(): List<SampleEdits?> = slots.asList().subList(0, SLOTS).toList()
 
     /** [once] plays it from start to end whatever its own way is, for a note in a pattern that nobody lets go of. */
     fun on(slot: Int, note: Int, velocity: Int, once: Boolean = false) {
