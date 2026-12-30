@@ -1083,7 +1083,7 @@ class GrooveModel(
         const val STRING_VELOCITY = 84
         const val STRING_FINGERS = -100_000L
         const val ONE_TRACK_NANOS = 1_500_000_000L
-        const val ODD_NANOS = 250_000_000L
+        const val ODD_NANOS = 3_000_000_000L
     }
 }
 
