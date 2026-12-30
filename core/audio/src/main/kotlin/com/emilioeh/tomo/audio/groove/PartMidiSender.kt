@@ -127,7 +127,7 @@ class PartMidiSender(private val link: Fm1Link) {
         val jumped = wasPlaying && (nowBeat < lastNowBeat - 0.5 || nowBeat > lastNowBeat + 4.0)
         if (!wasPlaying || jumped) {
             if (jumped && pendingOffs.isNotEmpty()) silence()
-            val start = if (nowBeat <= zero + 0.05) zero else nowBeat
+            val start = if (nowBeat <= zero + 0.25) zero else nowBeat
             for (i in 0 until PART_COUNT) fromBeat[i] = maxOf(start, zero)
             wasPlaying = true
         }

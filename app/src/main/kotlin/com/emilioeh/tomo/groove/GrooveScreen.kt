@@ -144,10 +144,8 @@ fun LettersRow(page: TapePage, modifier: Modifier = Modifier) {
             .drawWithCache {
                 val shape = lozenge(0f, 0f, size.width, size.height)
                 onDrawBehind { drawPath(shape, Tomo.Control) }
-            }
-            .padding(3.dp),
-        Arrangement.spacedBy(2.dp),
-        Alignment.CenterVertically,
+            },
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         PATTERN_LETTERS.forEachIndexed { index, letter ->
             val on = index == active
@@ -165,7 +163,8 @@ fun LettersRow(page: TapePage, modifier: Modifier = Modifier) {
             ) {
                 Spacer(
                     Modifier.matchParentSize().drawWithCache {
-                        val shape = lozenge(0f, 0f, size.width, size.height)
+                        val inset = 3.dp.toPx()
+                        val shape = lozenge(inset, inset, size.width - 2 * inset, size.height - 2 * inset)
                         val ring = Stroke(2.dp.toPx())
                         onDrawBehind {
                             when {

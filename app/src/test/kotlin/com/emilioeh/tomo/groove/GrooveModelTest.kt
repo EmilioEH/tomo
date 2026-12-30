@@ -341,8 +341,10 @@ class GrooveModelTest {
         tomo.groove.tapSquare(0, 0.0, .25) // kick on A beat 1
         tomo.groove.close()
         tomo.recordLoop(1) // recorded loop on Bass stays shared across A-D
+        tomo.groove.playOrPause()
+        tomo.run(.1)
 
-        // Tapping unvisited B copies A.
+        // Tapping unvisited B while stopped copies A immediately.
         tomo.groove.chooseLetter(1)
         assertEquals(1, tomo.groove.state.value.letter)
         assertEquals(listOf(0.0), tomo.beats(GroovePart.DRUMS))
@@ -431,23 +433,23 @@ class GrooveModelTest {
         // Case 2: FM-1 USB audio IS arriving -> engine bounces one pass into the mix.
         loudest = 0
         val engine = tomo.phone.engine
-        val tone = ShortArray(480 * 2) { (8_000 * kotlin.math.sin(2 * kotlin.math.PI * 440.0 * (it / 2) / 48_000.0)).toInt().toShort() }
+        fun sine(frames: Int) = ShortArray(frames * 2) { (8_000 * kotlin.math.sin(2 * kotlin.math.PI * 440.0 * (it / 2) / 48_000.0)).toInt().toShort() }
+        val prime = sine(512)
+        val step = sine(2_304)
         engine.fm1Input.open(48_000, 2)
-        repeat(4) {
-            engine.fm1Input.write(tone, 480, tomo.phone.nanos - 10_000_000L)
-            tomo.run(.01)
-        }
+        repeat(8) { engine.fm1Input.write(prime, 512, tomo.phone.nanos - 10_000_000L) }
+        tomo.run(.01)
         assertTrue(tomo.phone.now.fm1Heard, "FM-1 input is heard")
         tomo.model.tape.setBars(2)
         tomo.model.jams.mix(1)
-        // Drive the fake audio engine while the coroutine polls fm1BounceProgress().
+        // Drive the fake audio engine 1:1 with virtual time while the coroutine polls fm1BounceProgress().
         val totalSeconds = 2 * 4 * 60.0 / tomo.model.ui.value.bpm + 4.0
         var elapsed = 0.0
         while (tomo.model.jams.state.value.mixing != null && elapsed < totalSeconds) {
-            engine.fm1Input.write(tone, 480, tomo.phone.nanos - 10_000_000L)
-            tomo.run(.01)
-            testScheduler.advanceTimeBy(60)
-            elapsed += .008
+            engine.fm1Input.write(step, 2_304, tomo.phone.nanos - 10_000_000L)
+            tomo.run(.05)
+            testScheduler.advanceTimeBy(48)
+            elapsed += .048
         }
         testScheduler.advanceTimeBy(5_000)
         assertNotNull(tomo.model.jams.state.value.mixed, "mix succeeded: ${tomo.model.jams.state.value.message}")
