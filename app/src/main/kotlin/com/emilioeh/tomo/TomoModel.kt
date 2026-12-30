@@ -8,6 +8,14 @@ import com.emilioeh.tomo.audio.check.tapAlong
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
 import com.emilioeh.tomo.audio.fx.SetFx
+import com.emilioeh.tomo.audio.mixdown
+import com.emilioeh.tomo.audio.sampler.HOME_NOTE
+import com.emilioeh.tomo.audio.sampler.SLOTS
+import com.emilioeh.tomo.audio.sampler.SampleEdits
+import com.emilioeh.tomo.audio.sampler.SampleOff
+import com.emilioeh.tomo.audio.sampler.SampleOn
+import com.emilioeh.tomo.audio.sampler.SetSample
+import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.tape.ClearTrack
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.tape.RecordSource
@@ -24,6 +32,7 @@ import com.emilioeh.tomo.audio.tape.TapeSnapshot
 import com.emilioeh.tomo.audio.tape.Undo
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.ChipSource
+import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.Fm1Link
 import com.emilioeh.tomo.contracts.LinkState
@@ -33,6 +42,8 @@ import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.PlaySurface
 import com.emilioeh.tomo.contracts.PlayTarget
+import com.emilioeh.tomo.contracts.SampleDoc
+import com.emilioeh.tomo.contracts.SampleMode
 import com.emilioeh.tomo.contracts.SessionDoc
 import com.emilioeh.tomo.contracts.SessionStore
 import com.emilioeh.tomo.contracts.SessionSummary
@@ -40,10 +51,14 @@ import com.emilioeh.tomo.contracts.SettingsStore
 import com.emilioeh.tomo.contracts.TomoSettings
 import com.emilioeh.tomo.contracts.TrackDoc
 import com.emilioeh.tomo.contracts.WavExporter
+import com.emilioeh.tomo.contracts.XyPreset
+import com.emilioeh.tomo.data.audio.FileDecodeResult
 import com.emilioeh.tomo.data.audio.HostStatus
 import com.emilioeh.tomo.data.audio.OutputPolicyState
 import com.emilioeh.tomo.data.audio.initialOutputPolicy
+import com.emilioeh.tomo.fxsample.SampleSlotState
 import com.emilioeh.tomo.play.PlayModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -66,8 +81,25 @@ enum class AppPage { PLAY, TAPE, SOUND, FM1 }
 /** Who drives the musical clock. */
 enum class ClockMode { INT, FOLLOW }
 
+enum class SamplingSource { MIC, APP }
+
+data class SamplingState(
+    val active: Boolean = false,
+    val source: SamplingSource = SamplingSource.MIC,
+    val slot: Int = 0,
+    val seconds: Float = 0f,
+    val notice: String? = null,
+)
+
+data class ExportState(
+    val running: Boolean = false,
+    val repeats: Int = 2,
+    val exported: ExportedWav? = null,
+    val error: String? = null,
+)
+
 /** What can slide in over a page. */
-enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY, SOUND, SESSIONS, CALIBRATE }
+enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY, SOUND, SESSIONS, CALIBRATE, EXPORT }
 
 data class TomoUi(
     val link: LinkState = LinkState.Unplugged,
@@ -84,6 +116,17 @@ data class TomoUi(
     val selectedTrack: Int = 0,
     val fx: Map<FxKnob, Float> = defaultFx(),
     val activePreset: FxPreset? = FxPreset.CLEAN,
+    val sampleSlots: List<SampleSlotState> = List(SLOTS) { SampleSlotState(it) },
+    val selectedSampleSlot: Int = 0,
+    val soundsPlaying: Int = 0,
+    val soundTab: Int = 0,
+    val sampleNotice: String? = null,
+    val sampling: SamplingState = SamplingState(),
+    val export: ExportState = ExportState(),
+    val xyPresets: Map<String, List<XyPreset>> = emptyMap(),
+    val xyModeFm1: Boolean = false,
+    val xyX: Float = 0.5f,
+    val xyY: Float = 0.25f,
     val tempoWarnPendingBpm: Int? = null,
     val tempoWarnedThisJam: Boolean = false,
     val savedSessions: List<SessionSummary> = emptyList(),
@@ -166,6 +209,12 @@ private object EmptyWavExporter : WavExporter {
         Result.failure<com.emilioeh.tomo.contracts.ExportedWav>(UnsupportedOperationException("WAV export unavailable."))
 }
 
+data class CaptureHooks(
+    val onStartMic: ((OutputRoute?, (Sound?) -> Unit) -> Boolean)? = null,
+    val onStopMic: (() -> Sound?)? = null,
+    val onStopApp: (() -> Sound?)? = null,
+)
+
 /** Everything the screens show and do. It lives as long as the app, so folding never disturbs it. Main thread only. */
 class TomoModel(
     private val link: Fm1Link,
@@ -175,8 +224,9 @@ class TomoModel(
     private val restartSound: () -> Unit,
     private val scope: CoroutineScope,
     private val sessions: SessionStore = EmptySessionStore,
-    @Suppress("unused") private val exporter: WavExporter = EmptyWavExporter,
+    private val exporter: WavExporter = EmptyWavExporter,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val captureHooks: CaptureHooks = CaptureHooks(),
 ) {
     private val _ui = MutableStateFlow(TomoUi(tape = phone.snapshot.tape))
     val ui: StateFlow<TomoUi> = _ui
@@ -196,6 +246,7 @@ class TomoModel(
     private var taste: Job? = null
     private var pollJob: Job? = null
     private var autoSaveJob: Job? = null
+    private var exportJob: Job? = null
     private var audioRunning = false
     private var lastDrivenRunning = false
     private var lastDrivenBpm = -1.0
@@ -208,7 +259,7 @@ class TomoModel(
         fun follow(work: suspend () -> Unit) = scope.launch(start = CoroutineStart.UNDISPATCHED) { work() }
         follow {
             settings.settings.collect { saved ->
-                _ui.update { it.copy(chipInSettings = saved.flashChip, delayTrims = saved.delayTrimMs) }
+                _ui.update { it.copy(chipInSettings = saved.flashChip, delayTrims = saved.delayTrimMs, xyPresets = saved.xyPresets) }
                 if (!soundKnown) useSound(SoundCharacter.named(saved.previewSound))
                 applyDelayTrim()
             }
@@ -534,7 +585,217 @@ class TomoModel(
         _ui.update { it.copy(fx = map, activePreset = preset) }
     }
 
-    // ---- sessions & last-jam (A8, C13)
+    // ---- Sound page, sampler, X/Y pad (C15, C16, C17, C23)
+
+    fun selectSoundTab(tab: Int) = _ui.update { it.copy(soundTab = tab.coerceIn(0, 1)) }
+
+    fun selectSampleSlot(slot: Int) = _ui.update { it.copy(selectedSampleSlot = slot.coerceIn(0, SLOTS - 1)) }
+
+    fun dismissSampleNotice() = _ui.update { it.copy(sampleNotice = null) }
+
+    fun setSampleSound(slot: Int, name: String, sound: Sound, notice: String? = null) {
+        val idx = slot.coerceIn(0, SLOTS - 1)
+        val edits = SampleEdits(sound)
+        setSampleSlot(idx, name, edits, notice)
+    }
+
+    private fun setSampleSlot(slot: Int, name: String, edits: SampleEdits?, notice: String? = null) {
+        phone.post(SetSample(slot, edits))
+        _ui.update { ui ->
+            val next = ui.sampleSlots.toMutableList()
+            next[slot] = SampleSlotState(slot, name, edits)
+            ui.copy(sampleSlots = next, selectedSampleSlot = slot, sampleNotice = notice ?: ui.sampleNotice)
+        }
+        syncFromSnapshot()
+    }
+
+    fun trimSample(slot: Int, from: Float, to: Float) {
+        val idx = slot.coerceIn(0, SLOTS - 1)
+        val cur = _ui.value.sampleSlots[idx]
+        val edits = cur.edits?.trimmed(from, to) ?: return
+        setSampleSlot(idx, cur.name, edits)
+    }
+
+    fun setSampleMode(slot: Int, mode: SampleMode) {
+        val idx = slot.coerceIn(0, SLOTS - 1)
+        val cur = _ui.value.sampleSlots[idx]
+        val edits = cur.edits?.copy(mode = mode) ?: return
+        setSampleSlot(idx, cur.name, edits)
+    }
+
+    fun toggleSampleReverse(slot: Int) {
+        val idx = slot.coerceIn(0, SLOTS - 1)
+        val cur = _ui.value.sampleSlots[idx]
+        val edits = cur.edits?.copy(reversed = !cur.edits.reversed) ?: return
+        setSampleSlot(idx, cur.name, edits)
+    }
+
+    fun toggleSampleNormalize(slot: Int) {
+        val idx = slot.coerceIn(0, SLOTS - 1)
+        val cur = _ui.value.sampleSlots[idx]
+        val edits = cur.edits?.copy(normalized = !cur.edits.normalized) ?: return
+        setSampleSlot(idx, cur.name, edits)
+    }
+
+    fun clearSampleSlot(slot: Int) {
+        val idx = slot.coerceIn(0, SLOTS - 1)
+        setSampleSlot(idx, "Sound ${idx + 1}", null)
+    }
+
+    fun sampleOn(slot: Int, note: Int = HOME_NOTE, velocity: Int = 100) {
+        phone.post(SampleOn(slot.coerceIn(0, SLOTS - 1), note, velocity))
+        syncFromSnapshot()
+    }
+
+    fun sampleOff(slot: Int, note: Int = HOME_NOTE) {
+        phone.post(SampleOff(slot.coerceIn(0, SLOTS - 1), note))
+        syncFromSnapshot()
+    }
+
+    fun startMicSampling(slot: Int) {
+        val idx = slot.coerceIn(0, SLOTS - 1)
+        val muteMonitor = captureHooks.onStartMic?.invoke(_ui.value.route) { autoSound ->
+            scope.launch {
+                if (autoSound != null) setSampleSound(idx, "Mic ${idx + 1}", autoSound)
+                _ui.update { it.copy(sampling = SamplingState()) }
+            }
+        } ?: false
+        val note = if (muteMonitor) "Speaker muted while listening to the mic." else null
+        _ui.update {
+            it.copy(
+                selectedSampleSlot = idx,
+                sampling = SamplingState(active = true, source = SamplingSource.MIC, slot = idx, notice = note),
+            )
+        }
+    }
+
+    fun beginAppSampling(slot: Int) {
+        val idx = slot.coerceIn(0, SLOTS - 1)
+        _ui.update {
+            it.copy(
+                selectedSampleSlot = idx,
+                sampling = SamplingState(active = true, source = SamplingSource.APP, slot = idx),
+            )
+        }
+    }
+
+    fun updateAppSamplingState(seconds: Float, notice: String?) {
+        _ui.update { ui ->
+            if (!ui.sampling.active || ui.sampling.source != SamplingSource.APP) ui
+            else ui.copy(sampling = ui.sampling.copy(seconds = seconds, notice = notice))
+        }
+    }
+
+    fun onAppCaptureFinished(sound: Sound?, stoppedBySystem: Boolean) {
+        val slot = _ui.value.sampling.slot
+        val note = if (stoppedBySystem && sound != null) "Recording paused when the screen locked. Your sound was kept." else null
+        if (sound != null) {
+            setSampleSound(slot, "App ${slot + 1}", sound, notice = note)
+        } else if (note != null) {
+            _ui.update { it.copy(sampleNotice = note) }
+        }
+        _ui.update { it.copy(sampling = SamplingState()) }
+    }
+
+    fun stopSampling(keep: Boolean) {
+        val cur = _ui.value.sampling
+        val recorded = if (cur.source == SamplingSource.MIC) captureHooks.onStopMic?.invoke() else captureHooks.onStopApp?.invoke()
+        _ui.update { it.copy(sampling = SamplingState()) }
+        if (keep && recorded != null) {
+            val label = if (cur.source == SamplingSource.MIC) "Mic ${cur.slot + 1}" else "App ${cur.slot + 1}"
+            setSampleSound(cur.slot, label, recorded)
+        }
+    }
+
+    fun applyFileDecodeResult(slot: Int, result: FileDecodeResult, displayName: String = "File ${slot + 1}") {
+        when (result) {
+            is FileDecodeResult.Ready -> {
+                val note = result.truncatedFromSeconds?.let { "Kept the first 30 seconds of a ${it.toInt()}s file." }
+                setSampleSound(slot, displayName, result.sound, notice = note)
+            }
+            is FileDecodeResult.Failed -> _ui.update { it.copy(sampleNotice = result.plainReason) }
+            FileDecodeResult.Cancelled -> Unit
+        }
+    }
+
+    fun setXyModeFm1(fm1: Boolean) {
+        val hasLive = (_ui.value.link as? LinkState.Ready)?.profile?.knobs?.any { it.live } == true
+        _ui.update { it.copy(xyModeFm1 = fm1 && hasLive) }
+    }
+
+    fun moveXy(x: Float, y: Float) {
+        val cx = x.coerceIn(0f, 1f)
+        val cy = y.coerceIn(0f, 1f)
+        val ui = _ui.value
+        val liveKnobs = (ui.link as? LinkState.Ready)?.profile?.knobs?.filter { it.live }.orEmpty()
+        _ui.update { it.copy(xyX = cx, xyY = cy) }
+        if (ui.xyModeFm1 && liveKnobs.isNotEmpty()) {
+            val kX = liveKnobs.first()
+            val kY = liveKnobs.getOrElse(1) { kX }
+            link.perform(PlayGesture.Knob(kX.id, cx))
+            if (kY.id != kX.id) link.perform(PlayGesture.Knob(kY.id, cy))
+        } else {
+            setFx(FxKnob.FILTER, cx)
+            setFx(FxKnob.SPACE, cy)
+        }
+    }
+
+    fun saveXyPreset() {
+        val ui = _ui.value
+        val ready = ui.link as? LinkState.Ready
+        val fwKey = ready?.profile?.id?.name ?: "PHONE"
+        val liveKnobs = ready?.profile?.knobs?.filter { it.live }.orEmpty()
+        val xId = if (ui.xyModeFm1 && liveKnobs.isNotEmpty()) liveKnobs.first().id else FxKnob.FILTER.id
+        val yId = if (ui.xyModeFm1 && liveKnobs.isNotEmpty()) liveKnobs.getOrElse(1) { liveKnobs.first() }.id else FxKnob.SPACE.id
+        val existing = ui.xyPresets[fwKey].orEmpty()
+        val preset = XyPreset("Set ${existing.size + 1}", xId, yId)
+        val updatedMap = ui.xyPresets + (fwKey to (existing + preset))
+        _ui.update { it.copy(xyPresets = updatedMap) }
+        scope.launch { settings.update { it.copy(xyPresets = updatedMap) } }
+    }
+
+    fun applyXyPreset(preset: XyPreset) {
+        val isFx = FxKnob.entries.any { it.id == preset.xKnobId || it.id == preset.yKnobId }
+        _ui.update { it.copy(xyModeFm1 = !isFx) }
+    }
+
+    // ---- WAV export (C18)
+
+    fun setExportRepeats(repeats: Int) {
+        _ui.update { it.copy(export = it.export.copy(repeats = repeats.coerceIn(1, 8), error = null)) }
+    }
+
+    fun exportWav(title: String) {
+        if (exportJob?.isActive == true) return
+        val cleanTitle = title.trim().ifEmpty { "Tomo jam" }
+        val ui = _ui.value
+        val fxDoc = ui.fx.mapKeys { (knob, _) -> knob.id }
+        _ui.update { it.copy(export = it.export.copy(running = true, error = null, exported = null)) }
+        exportJob = scope.launch {
+            try {
+                val result = withContext(ioDispatcher) {
+                    phone.freezeTracks().use { frozen ->
+                        val mix = mixdown(frozen, fxDoc, ui.bpm.toDouble(), ui.export.repeats)
+                        exporter.export(cleanTitle, mix)
+                    }
+                }
+                result.fold(
+                    onSuccess = { wav -> _ui.update { it.copy(export = it.export.copy(running = false, exported = wav, error = null)) } },
+                    onFailure = { err -> _ui.update { it.copy(export = it.export.copy(running = false, error = err.message ?: "Could not export WAV.")) } },
+                )
+            } catch (_: CancellationException) {
+                _ui.update { it.copy(export = it.export.copy(running = false, exported = null, error = null)) }
+            }
+        }
+    }
+
+    fun cancelExport() {
+        exportJob?.cancel()
+        exportJob = null
+        _ui.update { it.copy(export = it.export.copy(running = false, exported = null)) }
+    }
+
+    // ---- sessions & last-jam (A8, C13, C18)
 
     fun saveSession(name: String) {
         val clean = name.trim().ifEmpty { "Untitled jam" }
@@ -586,6 +847,12 @@ class TomoModel(
                     pcm[key] = track.source
                     TrackDoc(track.index, key, track.bars, track.bpm, track.volume, track.muted)
                 }
+                val samples = ui.sampleSlots.mapNotNull { slot ->
+                    val edits = slot.edits ?: return@mapNotNull null
+                    val key = "sample-${slot.slot}"
+                    pcm[key] = edits.sound
+                    SampleDoc(slot.slot, slot.name, key, edits.start, edits.end, edits.mode, edits.reversed, edits.normalized)
+                }
                 val doc = SessionDoc(
                     schemaVersion = 1,
                     id = id,
@@ -594,7 +861,7 @@ class TomoModel(
                     bpm = ui.bpm.toDouble(),
                     loopBars = snap.tape.loopBars,
                     tracks = tracks,
-                    samples = emptyList(),
+                    samples = samples,
                     fx = fxDoc,
                 )
                 sessions.save(doc, pcm)
@@ -625,6 +892,7 @@ class TomoModel(
         setBpm(doc.bpm.toInt())
 
         val byIndex = doc.tracks.associateBy { it.index }
+        val restoredSlots = MutableList(SLOTS) { SampleSlotState(it) }
         withContext(ioDispatcher) {
             for (i in 0 until TRACKS) {
                 val track = byIndex[i]
@@ -641,6 +909,19 @@ class TomoModel(
                     hasFm1 = false,
                 )
             }
+            for (slot in 0 until SLOTS) {
+                val sampleDoc = doc.samples.firstOrNull { it.slot == slot }
+                val sound = sampleDoc?.let { loaded.pcm[it.pcm] }?.let(Sound::of)
+                if (sampleDoc != null && sound != null) {
+                    val start = sampleDoc.startFrame.coerceIn(0, (sound.frames - 1).coerceAtLeast(0))
+                    val end = sampleDoc.endFrame.coerceIn(start + 1, sound.frames.coerceAtLeast(start + 1))
+                    val edits = SampleEdits(sound, start, end, sampleDoc.mode, sampleDoc.reversed, sampleDoc.normalized)
+                    phone.post(SetSample(slot, edits))
+                    restoredSlots[slot] = SampleSlotState(slot, sampleDoc.name, edits)
+                } else {
+                    phone.post(SetSample(slot, null))
+                }
+            }
         }
         val restoredFx = FxKnob.entries.associateWith { knob ->
             (doc.fx[knob.id] ?: knob.start).coerceIn(0f, 1f)
@@ -649,6 +930,7 @@ class TomoModel(
         _ui.update {
             it.copy(
                 fx = restoredFx,
+                sampleSlots = restoredSlots,
                 activePreset = null,
                 tempoWarnedThisJam = false,
                 tempoWarnPendingBpm = null,
@@ -672,6 +954,7 @@ class TomoModel(
         _ui.update { current ->
             current.copy(
                 tape = snap.tape,
+                soundsPlaying = snap.soundsPlaying,
                 tempoWarnedThisJam = if (!snap.tape.hasLoops) false else current.tempoWarnedThisJam,
                 tempoWarnPendingBpm = if (!snap.tape.hasLoops) null else current.tempoWarnPendingBpm,
             )

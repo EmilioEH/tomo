@@ -201,6 +201,47 @@ fun DrumsPanel(page: PlayPage, columns: Int, modifier: Modifier = Modifier) = Co
     DrumPads(page, columns, Modifier.weight(1f))
 }
 
+/** Quick sampler strip (`S1`–`S4`, expandable to `S1`–`S8`) shown beside Play when Unfolded. */
+@Composable
+fun QuickSampleStrip(
+    loadedMask: Int,
+    playingMask: Int,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onTrigger: (Int) -> Unit,
+    onOpenSound: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val count = if (expanded) 8 else 4
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Line("Sounds", 18.sp, 800, Modifier.weight(1f).semantics { heading() })
+            SoftButton(if (expanded) "Less" else "More", onToggleExpand, textSize = 13.sp, spoken = if (expanded) "Show 4 sounds" else "Show all 8 sounds")
+            SoftButton("Open", onOpenSound, textSize = 13.sp, spoken = "Open Sound page")
+        }
+        (0 until count).chunked(4).forEach { row ->
+            ButtonRow(Modifier.fillMaxWidth()) {
+                row.forEach { slot ->
+                    val loaded = (loadedMask and (1 shl slot)) != 0
+                    val playing = (playingMask and (1 shl slot)) != 0
+                    SoftButton(
+                        label = if (loaded) "S${slot + 1} •" else "S${slot + 1}",
+                        onClick = { onTrigger(slot) },
+                        modifier = Modifier.weight(1f),
+                        fill = when {
+                            playing -> Tomo.Gold
+                            loaded -> Tomo.Coral
+                            else -> Tomo.Control
+                        },
+                        textSize = 14.sp,
+                        spoken = "Play sound ${slot + 1}" + if (loaded) "" else ", empty",
+                    )
+                }
+            }
+        }
+    }
+}
+
 // ---- LOOM-8
 
 @Composable

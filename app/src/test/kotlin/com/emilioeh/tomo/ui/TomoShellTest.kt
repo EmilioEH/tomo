@@ -69,10 +69,9 @@ class TomoShellTest {
         OnScreen(compose, OPEN).show()
         compose.onNodeWithContentDescription("Play").assertExists()
         compose.onNodeWithContentDescription("Tape").assertExists()
-        for (page in listOf("Sound", "FM-1")) {
-            compose.onNodeWithContentDescription(page).assertDoesNotExist()
-            compose.onNodeWithText(page).assertDoesNotExist()
-        }
+        compose.onNodeWithContentDescription("Sound").assertExists()
+        compose.onNodeWithContentDescription("FM-1").assertDoesNotExist()
+        compose.onNodeWithText("FM-1").assertDoesNotExist()
     }
 
     @Test

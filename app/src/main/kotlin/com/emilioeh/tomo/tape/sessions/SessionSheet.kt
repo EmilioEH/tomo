@@ -41,6 +41,7 @@ fun SessionSheet(
     onCalibrate: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onExport: (() -> Unit)? = null,
 ) {
     var jamName by remember { mutableStateOf("") }
     SheetFrame("Jams", onClose, modifier) {
@@ -115,6 +116,9 @@ fun SessionSheet(
         }
 
         ButtonRow(Modifier.fillMaxWidth()) {
+            if (onExport != null) {
+                SoftButton("Share WAV", onExport, Modifier.weight(1f), glyph = Glyph.SHARE)
+            }
             SoftButton("Calibrate delay", onCalibrate, Modifier.weight(1f))
         }
     }
