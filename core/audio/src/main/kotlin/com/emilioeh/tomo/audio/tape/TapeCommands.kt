@@ -17,6 +17,21 @@ data class SetTapePlaying(val playing: Boolean) : EngineCommand
 /** Starts the jam even when it is still empty, so that he can tap or play along. [countIn] gives him a bar to get ready. */
 data class StartJam(val countIn: Boolean) : EngineCommand
 
+/**
+ * For an empty jam that stands still: the recording waits for the first sound, and [TapTrack] ends it. How long he played
+ * makes the loop's bars and the tempo, and it goes round at once.
+ */
+data class RecordFirst(val track: Int) : EngineCommand
+
+/** The jam goes round with this tempo and length as if bar 1 had been at [barOneNanos], the time on the phone's clock when he touched it. */
+data class GoRound(val bpm: Double, val bars: Int, val barOneNanos: Long, val oneIsPlayed: Boolean) : EngineCommand
+
+/** His finger is on the tape and has pulled it [beats] further since it came down, or back when below zero. */
+data class PullTape(val beats: Double) : EngineCommand
+
+/** The loops jump back in on the beat. */
+data object LetGoOfTape : EngineCommand
+
 /** Adds what is played now on top of a loop, round after round, until it is turned off. */
 data class SetOverdub(val track: Int, val on: Boolean) : EngineCommand
 
@@ -57,6 +72,8 @@ class LoopSnapshot(
     /** While waiting or recording: where it begins and ends, in the clock's beats. */
     val fromBeat: Double,
     val untilBeat: Double,
+    /** How long a first recording is already. It has no bars yet, so [fromBeat] and [untilBeat] say nothing. */
+    val firstSeconds: Float? = null,
 )
 
 class TapeSnapshot(
@@ -70,6 +87,10 @@ class TapeSnapshot(
     val loops: List<LoopSnapshot>,
     /** Goes up whenever a recording is finished, undone or erased. */
     val changes: Int,
+    /** His finger is on the tape. */
+    val pulled: Boolean = false,
+    /** How far the tape is behind the beat while it is held or pulled, below zero when it is ahead. */
+    val beatsBehind: Double = 0.0,
 ) {
     val hasLoops: Boolean get() = loops.any { it.bars > 0 }
 }

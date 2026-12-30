@@ -48,6 +48,9 @@ internal class Transport {
     /** Starts [countIn] beats before bar 1. */
     fun start(countIn: Int = 0) = place(-countIn.toDouble())
 
+    /** Starts in the middle of things, or a little before bar 1 when [beat] is below zero. */
+    fun startAt(beat: Double) = place(beat)
+
     fun stop() {
         if (!running) return
         place(0.0)
