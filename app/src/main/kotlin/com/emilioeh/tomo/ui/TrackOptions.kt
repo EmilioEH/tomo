@@ -128,7 +128,7 @@ private fun ColumnScope.PartOptions(page: TapePage, low: Boolean) {
         15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Tomo.QuietText,
     )
     if (his) ToSounds(page, Modifier.fillMaxWidth().padding(top = 10.dp).height(64.dp))
-    else SoundChoice(page, Modifier.fillMaxWidth().then(if (low) Modifier.height(96.dp) else Modifier.weight(if (PartSound.of(page.kind).size > ONE_ROW) 1.25f else .7f)))
+    else SoundChoice(page, Modifier.fillMaxWidth().then(if (low) Modifier.height(96.dp) else Modifier.weight(if (PartSound.of(page.kind).size > ONE_ROW) 1.6f else .7f)))
     // The FM-1 has four tracks, for the first four.
     if (part.ordinal < GroovePart.SAMPLES.ordinal) PlayerRow(page, Modifier.fillMaxWidth().padding(top = 8.dp))
     Sliders(page, part.ordinal, loop.volume, { page.model.setPartVolume(part, it) }, page.color, page.name, byFm1, if (low) Modifier.height(190.dp) else Modifier.weight(1.4f))
@@ -148,7 +148,7 @@ private const val ONE_ROW = 4
 private fun SoundChoice(page: TapePage, modifier: Modifier) = BoxWithConstraints(modifier) {
     val part = page.part
     val sounds = PartSound.of(page.kind)
-    val rows = if (sounds.size > ONE_ROW && maxHeight > 130.dp) 2 else 1
+    val rows = if (sounds.size > ONE_ROW && maxHeight > 112.dp) 2 else 1
     // The last one that fits is cut in half, so that he sees there are more.
     val wide = if (sounds.size <= 3) maxWidth / sounds.size.coerceAtLeast(2) else maxWidth / 3.5f
     val now = page.groove.of(part).sound

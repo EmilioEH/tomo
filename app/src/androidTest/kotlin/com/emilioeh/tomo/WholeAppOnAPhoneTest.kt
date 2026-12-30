@@ -32,6 +32,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.sin
 import kotlinx.coroutines.runBlocking
@@ -101,7 +102,7 @@ class WholeAppOnAPhoneTest {
             assertNull("$sound", on { model.ui.value.message })
         }
         page(Page.PLAY)
-        for (part in GroovePart.entries) {
+        for (part in GroovePart.entries.take(5)) {
             on { model.openTrack(part) }
             SystemClock.sleep(900)
             shot("sounds-${part.word.lowercase()}")
@@ -121,7 +122,7 @@ class WholeAppOnAPhoneTest {
         shell("dumpsys gfxinfo ${context.packageName} reset")
         SystemClock.sleep(6_000)
         note("frames-play.txt", frames())
-        for (part in GroovePart.entries.drop(1)) {
+        for (part in GroovePart.entries.slice(1..4)) {
             press(part.word)
             SystemClock.sleep(600)
             shot("play-${part.name.lowercase()}")
@@ -206,7 +207,7 @@ class WholeAppOnAPhoneTest {
         assertNull("it was saved, so nothing is left over", on { model.jams.state.value.lastJam })
         assertEquals(LoopState.EMPTY, tape.loops[0].state)
         on { model.jams.open(model.jams.state.value.saved.first { it.name == "Kitchen" }.id) }
-        until("the loops are back") { tape.loops.none { it.state == LoopState.EMPTY } }
+        until("the loops are back") { tape.loops.take(4).none { it.state == LoopState.EMPTY } }
         until("the sounds are back") { on { model.sound.state.value.sounds.count { it != null } } == 6 }
         assertEquals(.5f, on { model.sound.state.value.fx.getValue(FxKnob.WARMTH) }, .001f)
         arrange()
@@ -343,6 +344,71 @@ class WholeAppOnAPhoneTest {
         shot("in-tune")
     }
 
+    /** Folded, with a finger: his sound cut into pieces, played into the jam on the Samples track, and a second bass. */
+    @Test
+    fun his_sounds_have_a_track_and_there_can_be_more() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(3_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
+        free()
+        press("Samples")
+        SystemClock.sleep(600)
+        press("Open your sounds")
+        until("the sounds' page") { on { model.ui.value.page } == Page.SOUND }
+        val file = File(context.cacheDir, "beats.wav").apply { writeBytes(wav(48_000, beats = 4)) }
+        on { graph.openFile(Uri.fromFile(file)) }
+        until("the recording") { on { model.sound.state.value.sound } != null }
+        press("Split it over several pads")
+        until("the cuts") { on { model.sound.state.value.split?.cuts?.size } == 3 }
+        shot("split")
+        on { model.sound.sendPieces() }
+        until("five sounds") { on { model.sound.state.value.sounds.count { it != null } } == 5 }
+        shot("split-done")
+        press("Back to Play")
+        SystemClock.sleep(700)
+        val pad = where("beats B")
+        press("Record Samples")
+        until("it waits for him") { on { model.groove.state.value.waiting } }
+        val stop = where("Stop recording Samples")
+        repeat(4) { touch(pad); SystemClock.sleep(420) }
+        touch(stop)
+        until("it goes round") { tape.playing }
+        val taps = on { model.groove.state.value.of(GroovePart.SAMPLES).timing.notes }
+        assertTrue("$taps", taps.isNotEmpty() && taps.all { it.note.sound == 2 })
+        shot("play-samples")
+        press("One sound as a tune")
+        SystemClock.sleep(700)
+        shot("play-samples-tune")
+
+        press("Add a track")
+        SystemClock.sleep(900)
+        shot("add-a-track")
+        press("Add Bass: another low line")
+        until("a second bass") { on { model.groove.state.value.tracks.size } == 6 && on { model.groove.part } == GroovePart.SIXTH }
+        on { model.addTrack(GroovePart.LEAD); model.addTrack(GroovePart.SAMPLES) }
+        SystemClock.sleep(700)
+        shot("eight-tracks")
+        arrange()
+        shot("arrange-eight")
+        on { model.showMixer(true) }
+        SystemClock.sleep(700)
+        shot("mixer-eight")
+        on { model.closeOver() }
+        press("Setup: C major, ${on { model.ui.value.bpm }} beats a minute")
+        SystemClock.sleep(900)
+        shot("setup")
+        on { model.closeSheet(); model.jams.save("Eight") }
+        until("saved") { on { model.jams.state.value.open?.name } == "Eight" }
+        on { model.jams.startNew() }
+        until("five again") { on { model.groove.state.value.tracks.size } == 5 }
+        on { model.jams.open(model.jams.state.value.saved.first { it.name == "Eight" }.id) }
+        until("all eight are back") { on { model.groove.state.value.tracks.size } == 8 && on { model.groove.state.value.of(GroovePart.SAMPLES).count } == taps.size }
+        // The tests after this one begin with nothing left over.
+        on { model.jams.delete(model.jams.state.value.saved.first { it.name == "Eight" }.id); model.jams.startNew() }
+        until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Eight" } } }
+        SystemClock.sleep(3_000)
+    }
+
     @Test
     fun the_groove_is_still_there_the_next_time() {
         until("your last jam") { on { model.jams.state.value.lastJam } != null }
@@ -474,12 +540,13 @@ class WholeAppOnAPhoneTest {
         File(out, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 90, it) }
     }
 
-    private fun wav(rate: Int): ByteArray {
+    /** One long tone, or so many short ones after each other. */
+    private fun wav(rate: Int, beats: Int = 0): ByteArray {
         val frames = rate * 3 / 2
         val bytes = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
         bytes.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
         bytes.putInt(rate).putInt(rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(frames * 2)
-        for (i in 0 until frames) bytes.putShort((sin(2 * PI * 440 * i / rate) * 12_000).toInt().toShort())
+        for (i in 0 until frames) bytes.putShort((sin(2 * PI * 440 * i / rate) * 12_000 * if (beats == 0) 1.0 else exp(-(i % (frames / beats)) / (rate * .05))).toInt().toShort())
         return bytes.array()
     }
 }
