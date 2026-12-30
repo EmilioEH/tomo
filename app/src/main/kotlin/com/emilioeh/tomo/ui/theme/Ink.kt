@@ -76,10 +76,6 @@ fun Outline.toPath(into: Path = Path()): Path = into.apply {
 
 fun pebble(side: Side, moment: Float, cx: Float, cy: Float, w: Float, h: Float): Path = iconOutline(side, moment).into(cx, cy, w, h).toPath()
 
-/** A pebble lying on its side, for something much wider than high. */
-fun widePebble(side: Side, cx: Float, cy: Float, w: Float, h: Float): Path =
-    iconOutline(side, STILL).moved { x, y -> -y to x }.into(cx, cy, w, h).toPath()
-
 /** Two shapes and the part they share. */
 class PairPaths(val left: Path, val right: Path, val both: Path)
 

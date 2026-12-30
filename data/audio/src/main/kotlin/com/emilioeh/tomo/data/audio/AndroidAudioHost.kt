@@ -18,7 +18,7 @@ class AndroidAudioHost internal constructor(
 
     private val capture = CaptureManager(backend, control, threads, onNews = ::refresh)
     private var wanted = OutputRoute.SPEAKER
-    private var lostOutput: OutputRoute? = null
+    private var routeDisappeared = false
     private var render: RenderCall? = null
     private var playing: Playing? = null
     private var stoppedReason: String? = null
@@ -52,18 +52,8 @@ class AndroidAudioHost internal constructor(
         closeOutput()
         earlierDropouts = 0
         stoppedReason = null
+        routeDisappeared = false
         if (backend.takeFocus { control.run(::onFocusLost) }) openOutput() else stoppedReason = SOUND_TAKEN
-        refresh()
-    }
-
-    override fun useOutput(route: OutputRoute) = control.run {
-        val same = route == wanted && lostOutput == null
-        wanted = route
-        lostOutput = null
-        if (!same && playing != null) {
-            closeOutput()
-            openOutput()
-        }
         refresh()
     }
 
@@ -71,6 +61,7 @@ class AndroidAudioHost internal constructor(
         closeOutput()
         backend.giveUpFocus()
         stoppedReason = null
+        routeDisappeared = false
         capture.stop()
         refresh()
     }
@@ -83,6 +74,21 @@ class AndroidAudioHost internal constructor(
     override fun permissionChanged() = control.run {
         capture.tryNow()
         refresh()
+    }
+
+    override fun setWantedRoute(route: OutputRoute) = control.run {
+        if (wanted == route && !routeDisappeared) return@run
+        wanted = route
+        routeDisappeared = false
+        if (playing != null) {
+            closeOutput()
+            openOutput()
+        }
+        refresh()
+    }
+
+    internal fun attachAppPlayback(factory: (() -> InputPort?)?) {
+        backend.setAppPlaybackFactory(factory)
     }
 
     private fun openOutput() {
@@ -122,13 +128,11 @@ class AndroidAudioHost internal constructor(
     }
 
     private fun checkRoute(now: Playing) {
-        if (wanted != OutputRoute.SPEAKER && lostOutput == null && wanted !in backend.outputs()) lostOutput = wanted
-        if (lostOutput != null) {
-            now.muted = true
-            now.mutedReason = OUTPUT_LOST
-            return
-        }
         val route = now.port.route ?: return
+        if (wanted != OutputRoute.SPEAKER && route == OutputRoute.SPEAKER) {
+            wanted = OutputRoute.SPEAKER
+            routeDisappeared = true
+        }
         val decision = decideRoute(wanted, route)
         now.muted = decision.mute
         now.mutedReason = decision.plainReason.takeIf { decision.mute }
@@ -152,6 +156,10 @@ class AndroidAudioHost internal constructor(
     private fun onOutputGone(now: Playing) {
         if (playing !== now) return
         closeOutput()
+        if (wanted != OutputRoute.SPEAKER) {
+            wanted = OutputRoute.SPEAKER
+            routeDisappeared = true
+        }
         if (++reopened <= 3) openOutput() else stoppedReason = OUTPUT_FAILED
         refresh()
     }
@@ -170,10 +178,9 @@ class AndroidAudioHost internal constructor(
         if (now != null) checkRoute(now)
         _status.value = HostStatus(
             running = now != null,
-            wanted = wanted,
-            outputs = backend.outputs(),
-            lostOutput = lostOutput,
             route = now?.port?.route,
+            wantedRoute = wanted,
+            routeDisappeared = routeDisappeared,
             outputDelayMs = now?.port?.delayMs,
             outputDropouts = earlierDropouts + (now?.port?.dropouts ?: 0),
             mutedReason = now?.mutedReason,
@@ -183,7 +190,6 @@ class AndroidAudioHost internal constructor(
     }
 
     private companion object {
-        const val OUTPUT_LOST = "What played Tomo's sound is gone, so Tomo went quiet."
         const val SOUND_TAKEN = "A call or another app is using the sound. Tap to start Tomo again."
         const val RENDER_FAILED = "Something went wrong while making sound, so Tomo stopped. Tap to start it again."
         const val OUTPUT_FAILED = "Android would not play Tomo's sound. Tap to try again."

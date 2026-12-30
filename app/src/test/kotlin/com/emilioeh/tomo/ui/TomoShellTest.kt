@@ -68,10 +68,10 @@ class TomoShellTest {
     fun a_page_that_is_not_built_yet_does_not_show() {
         OnScreen(compose, OPEN).show()
         compose.onNodeWithContentDescription("Play").assertExists()
-        for (page in listOf("Tape", "Sound", "FM-1")) {
-            compose.onNodeWithContentDescription(page).assertDoesNotExist()
-            compose.onNodeWithText(page).assertDoesNotExist()
-        }
+        compose.onNodeWithContentDescription("Tape").assertExists()
+        compose.onNodeWithContentDescription("Sound").assertExists()
+        compose.onNodeWithContentDescription("FM-1").assertDoesNotExist()
+        compose.onNodeWithText("FM-1").assertDoesNotExist()
     }
 
     @Test

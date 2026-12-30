@@ -95,7 +95,7 @@ fun Notice(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = words(16.sp, 500), lineHeight = 22.sp)
 
 @Composable
-fun Quiet(text: String, modifier: Modifier = Modifier) =
+private fun Quiet(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = words(15.sp, 500, Tomo.QuietText), lineHeight = 21.sp)
 
 @Composable
@@ -107,6 +107,8 @@ fun TempoSheet(
     onMetronome: (Boolean) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onConfirmBpm: () -> Unit = {},
+    onCancelBpm: () -> Unit = {},
 ) = SheetFrame("Tempo", onClose, modifier) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         StepButton(Glyph.MINUS, "Slower") { onBpm(ui.bpm - 1) }
@@ -115,6 +117,13 @@ fun TempoSheet(
             Line("beats a minute", 14.sp, 500, color = Tomo.QuietText)
         }
         StepButton(Glyph.PLUS, "Faster") { onBpm(ui.bpm + 1) }
+    }
+    ui.tempoWarnPendingBpm?.let { nextBpm ->
+        Notice("Changing tempo from ${ui.bpm} to $nextBpm will pitch your loops like tape.")
+        ButtonRow(Modifier.fillMaxWidth()) {
+            SoftButton("Change tempo", onConfirmBpm, Modifier.weight(1f), fill = Tomo.Gold)
+            SoftButton("Keep ${ui.bpm}", onCancelBpm, Modifier.weight(1f))
+        }
     }
     BeatDots(beat, Tomo.hot(ui.fm1Ready), Modifier.align(Alignment.CenterHorizontally).width(176.dp).height(44.dp))
     ButtonRow(Modifier.fillMaxWidth()) {
@@ -154,7 +163,14 @@ private fun BpmField(bpm: Int, onBpm: (Int) -> Unit) {
 }
 
 @Composable
-fun DeviceSheet(ui: TomoUi, onFirmware: () -> Unit, onCheck: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun DeviceSheet(
+    ui: TomoUi,
+    onFirmware: () -> Unit,
+    onCheck: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    onCalibrate: (() -> Unit)? = null,
+) {
     val link = ui.link
     SheetFrame(link.inWords(narrow = false).first, onClose, modifier) {
         when (link) {
@@ -170,6 +186,7 @@ fun DeviceSheet(ui: TomoUi, onFirmware: () -> Unit, onCheck: () -> Unit, onClose
             }
         }
         if (link !is LinkState.Ready) Fact("Memory chip", ui.badge)
+        if (onCalibrate != null) SoftButton("Calibrate delay", onCalibrate, Modifier.fillMaxWidth())
         SoftButton("Check my setup", onCheck, Modifier.fillMaxWidth())
     }
 }

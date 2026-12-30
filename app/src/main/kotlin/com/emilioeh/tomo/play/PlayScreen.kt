@@ -26,8 +26,6 @@ import com.emilioeh.tomo.contracts.PlaySurface
 import com.emilioeh.tomo.TomoUi
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.parts.ButtonRow
-import com.emilioeh.tomo.ui.parts.Choice
-import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.Harp
 import com.emilioeh.tomo.ui.parts.PadLook
 import com.emilioeh.tomo.ui.parts.PebbleGrid
@@ -51,37 +49,30 @@ private fun side(i: Int) = if (i % 2 == 0) Side.LEFT else Side.RIGHT
 
 /** The page for whatever is plugged in, or for the phone alone. */
 @Composable
-fun PlayScreen(page: PlayPage, layout: Layout, modifier: Modifier = Modifier, under: Under = Under.STRINGS, onUnder: ((Under) -> Unit)? = null, other: @Composable (Modifier) -> Unit = {}) = when (page.ui.surface) {
-    PlaySurface.CHORDS_AND_RIBBON -> ChordsPage(page, layout, modifier, under, onUnder, other)
-    PlaySurface.SCALE_AND_DRUMS -> ScalePage(page, layout, modifier, under, onUnder, other)
+fun PlayScreen(page: PlayPage, layout: Layout, modifier: Modifier = Modifier) = when (page.ui.surface) {
+    PlaySurface.CHORDS_AND_RIBBON -> ChordsPage(page, layout, modifier)
+    PlaySurface.SCALE_AND_DRUMS -> ScalePage(page, layout, modifier)
     PlaySurface.THROWS_AND_SCENES -> ThrowsPage(page, layout, modifier)
 }
 
 // ---- chords and strings
 
 @Composable
-private fun ChordsPage(page: PlayPage, layout: Layout, modifier: Modifier, under: Under, onUnder: ((Under) -> Unit)?, other: @Composable (Modifier) -> Unit) {
-    val choices = if (page.fm1) listOf(Under.STRINGS, Under.LOOPS, Under.SOUNDS) else Under.entries
-    val now = under.takeIf { it in choices } ?: Under.STRINGS
-    val below: @Composable (Modifier) -> Unit = { m -> if (now == Under.STRINGS) StringRibbon(page, m) else other(m) }
+private fun ChordsPage(page: PlayPage, layout: Layout, modifier: Modifier) {
     if (layout == Layout.COVER_SIDEWAYS) {
         Row(modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1.1f)) {
                 ChordPads(page, Modifier.weight(1f), 12.dp)
                 ChordButtons(page, wide = false, Modifier.padding(top = 6.dp))
             }
-            Column(Modifier.weight(1f)) {
-                UnderRow(choices, now, onUnder)
-                below(Modifier.weight(1f).padding(vertical = 6.dp))
-            }
+            StringRibbon(page, Modifier.weight(1f).padding(top = 6.dp, bottom = 6.dp))
         }
     } else {
         val open = layout == Layout.UNFOLDED
         Column(modifier.fillMaxSize()) {
             ChordPads(page, Modifier.weight(if (open) 304f else 284f), if (open) 22.dp else 14.dp)
             ChordButtons(page, wide = open, Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
-            UnderRow(choices, now, onUnder)
-            below(Modifier.weight(if (open) 236f else 214f).padding(top = 8.dp))
+            StringRibbon(page, Modifier.weight(if (open) 236f else 252f).padding(top = 8.dp))
         }
     }
 }
@@ -134,38 +125,23 @@ private fun RhythmButton(page: PlayPage, modifier: Modifier) = SoftButton(
 private fun StringRibbon(page: PlayPage, modifier: Modifier) =
     Harp(List(16) { Tomo.Violet }, Tomo.hot(page.fm1), page.model::strum, page.model::stringUp, modifier.fillMaxWidth())
 
-/** Folded there is no room beside the chords, so he picks what lies under them. */
-@Composable
-private fun UnderRow(choices: List<Under>, now: Under, onUnder: ((Under) -> Unit)?) {
-    if (onUnder == null) return
-    Choices(choices.map { Choice(it.word) }, choices.indexOf(now), { onUnder(choices[it]) }, Modifier.fillMaxWidth(), tall = 40.dp, textSize = 15.sp)
-}
-
 // ---- scale pads and drums
 
 @Composable
-private fun ScalePage(page: PlayPage, layout: Layout, modifier: Modifier, under: Under, onUnder: ((Under) -> Unit)?, other: @Composable (Modifier) -> Unit) {
-    val choices = listOf(Under.DRUMS, Under.LOOPS, Under.SOUNDS)
-    val now = under.takeIf { it in choices } ?: Under.DRUMS
-    val below: @Composable (Modifier, Int) -> Unit = { m, columns -> if (now == Under.DRUMS) DrumPads(page, columns, m) else other(m) }
+private fun ScalePage(page: PlayPage, layout: Layout, modifier: Modifier) {
     if (layout == Layout.COVER_SIDEWAYS) {
         Column(modifier.fillMaxSize()) {
             KeyRow(page)
             Row(Modifier.weight(1f), Arrangement.spacedBy(16.dp)) {
                 ScalePads(page, Modifier.weight(2f), 12.dp)
-                Column(Modifier.weight(1.2f)) {
-                    UnderRow(choices, now, onUnder)
-                    below(Modifier.weight(1f).padding(top = 6.dp), 2)
-                }
+                DrumPads(page, 2, Modifier.weight(1f))
             }
         }
     } else {
         Column(modifier.fillMaxSize()) {
             KeyRow(page)
             ScalePads(page, Modifier.weight(312f).padding(top = 6.dp), if (layout == Layout.UNFOLDED) 22.dp else 14.dp)
-            if (onUnder != null) Spacer(Modifier.height(8.dp))
-            UnderRow(choices, now, onUnder)
-            below(Modifier.weight(206f).padding(top = if (onUnder == null) 14.dp else 8.dp), 4)
+            DrumPads(page, 4, Modifier.weight(206f).padding(top = 14.dp))
         }
     }
 }
@@ -216,6 +192,55 @@ fun DrumPads(page: PlayPage, columns: Int, modifier: Modifier) = PebbleGrid(
     labelSize = 25.sp,
     gapX = 17.dp,
 )
+
+/** The side panel while the tape is not built yet: the phone's own drums, next to its chords and strings. */
+@Composable
+fun DrumsPanel(page: PlayPage, columns: Int, modifier: Modifier = Modifier) = Column(modifier) {
+    Line("Drums", 23.sp, 800, Modifier.padding(start = 4.dp).semantics { heading() })
+    Spacer(Modifier.height(10.dp))
+    DrumPads(page, columns, Modifier.weight(1f))
+}
+
+/** Quick sampler strip (`S1`–`S4`, expandable to `S1`–`S8`) shown beside Play when Unfolded. */
+@Composable
+fun QuickSampleStrip(
+    loadedMask: Int,
+    playingMask: Int,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onTrigger: (Int) -> Unit,
+    onOpenSound: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val count = if (expanded) 8 else 4
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Line("Sounds", 18.sp, 800, Modifier.weight(1f).semantics { heading() })
+            SoftButton(if (expanded) "Less" else "More", onToggleExpand, textSize = 13.sp, spoken = if (expanded) "Show 4 sounds" else "Show all 8 sounds")
+            SoftButton("Open", onOpenSound, textSize = 13.sp, spoken = "Open Sound page")
+        }
+        (0 until count).chunked(4).forEach { row ->
+            ButtonRow(Modifier.fillMaxWidth()) {
+                row.forEach { slot ->
+                    val loaded = (loadedMask and (1 shl slot)) != 0
+                    val playing = (playingMask and (1 shl slot)) != 0
+                    SoftButton(
+                        label = if (loaded) "S${slot + 1} •" else "S${slot + 1}",
+                        onClick = { onTrigger(slot) },
+                        modifier = Modifier.weight(1f),
+                        fill = when {
+                            playing -> Tomo.Gold
+                            loaded -> Tomo.Coral
+                            else -> Tomo.Control
+                        },
+                        textSize = 14.sp,
+                        spoken = "Play sound ${slot + 1}" + if (loaded) "" else ", empty",
+                    )
+                }
+            }
+        }
+    }
+}
 
 // ---- LOOM-8
 

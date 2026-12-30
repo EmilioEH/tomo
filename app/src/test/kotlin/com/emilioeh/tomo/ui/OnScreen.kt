@@ -42,11 +42,23 @@ val COVER = DpSize(475.dp, 751.dp)
 val SIDEWAYS = DpSize(751.dp, 475.dp)
 
 /** All of Tomo's screens with a pretend FM-1 and a silent phone. */
-class OnScreen(private val compose: ComposeContentTestRule, size: DpSize, firmware: FirmwareId? = null) {
+class OnScreen(
+    private val compose: ComposeContentTestRule,
+    size: DpSize,
+    firmware: FirmwareId? = null,
+    val sessions: com.emilioeh.tomo.contracts.SessionStore = com.emilioeh.tomo.fakes.InMemorySessionStore(),
+    val settings: InMemorySettingsStore = InMemorySettingsStore(),
+    val exporter: com.emilioeh.tomo.contracts.WavExporter = NoOpExporter,
+    val captureHooks: com.emilioeh.tomo.CaptureHooks = com.emilioeh.tomo.CaptureHooks(),
+    val onShareWav: (String) -> Unit = {},
+) {
     val link = FakeFm1Link().apply { start() }
     val phone = FakePhoneSound()
     val audio = MutableStateFlow(HostStatus(running = true))
-    val model = TomoModel(link, phone, InMemorySettingsStore(), audio, {}, CoroutineScope(Dispatchers.Unconfined))
+    val model = TomoModel(
+        link, phone, settings, audio, {}, CoroutineScope(Dispatchers.Unconfined),
+        sessions = sessions, exporter = exporter, ioDispatcher = Dispatchers.Unconfined, captureHooks = captureHooks,
+    )
     var size by mutableStateOf(size)
     var pinned = 0
 
@@ -61,7 +73,9 @@ class OnScreen(private val compose: ComposeContentTestRule, size: DpSize, firmwa
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 TomoTheme(lessMotion) {
-                    Box(Modifier.requiredSize(size)) { TomoShell(model, ShellActions(onPin = { pinned++ }), bars = bars) }
+                    Box(Modifier.requiredSize(size)) {
+                        TomoShell(model, ShellActions(onPin = { pinned++ }, onShareWav = onShareWav), bars = bars)
+                    }
                 }
             }
         }
@@ -80,4 +94,9 @@ class OnScreen(private val compose: ComposeContentTestRule, size: DpSize, firmwa
             buttons[i].assert(SemanticsMatcher("has words") { node -> node.config.any { it.key.name == "Text" || it.key.name == "ContentDescription" || it.key.name == "EditableText" } })
         }
     }
+}
+
+private object NoOpExporter : com.emilioeh.tomo.contracts.WavExporter {
+    override suspend fun export(title: String, mix: com.emilioeh.tomo.contracts.PcmSource) =
+        Result.failure<com.emilioeh.tomo.contracts.ExportedWav>(UnsupportedOperationException("No exporter in test"))
 }
