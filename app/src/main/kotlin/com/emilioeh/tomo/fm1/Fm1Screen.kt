@@ -370,10 +370,10 @@ private fun NoFm1(page: Fm1Page, layout: Layout, modifier: Modifier) = Column(
             }
         }
     }
-    val (big, small) = when (page.ui.link) {
+    val (big, small) = when (val link = page.ui.link) {
         is LinkState.Connecting -> "One moment" to "Tomo is asking the FM-1 who it is."
         is LinkState.AskWhichFirmware -> "Which FM-1 is it?" to "Tomo can't tell which firmware this one has."
-        is LinkState.Failed -> "Something is wrong" to (page.ui.link as LinkState.Failed).plainReason
+        is LinkState.Failed -> "Something is wrong" to link.plainReason
         else -> "Plug in your FM-1" to "Use the USB-C cable. Its real buttons show up here."
     }
     Line(big, 34.sp, 800, Modifier.padding(top = 10.dp).semantics { heading() })

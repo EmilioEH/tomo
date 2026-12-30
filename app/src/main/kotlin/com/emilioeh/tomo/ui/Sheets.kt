@@ -182,7 +182,7 @@ fun DeviceSheet(ui: TomoUi, onFirmware: () -> Unit, onOutput: () -> Unit, onChec
             is LinkState.Ready -> {
                 link.version?.let { Fact("Version", it) }
                 Fact("Memory chip", ui.badge)
-                link.profile.tips["ROUT"]?.let { Quiet("If the pads play another track than you expect: $it") }
+                listOf("Drums", "ROUT").forEach { about -> link.profile.tips[about]?.let { Quiet(it) } }
                 SoftButton("It's another firmware", onFirmware, Modifier.fillMaxWidth())
             }
         }

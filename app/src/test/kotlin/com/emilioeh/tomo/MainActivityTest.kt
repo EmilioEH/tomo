@@ -57,7 +57,7 @@ class TestApp : TomoApp() {
     }
 
     /** Another app, as if Android had asked him. */
-    val otherApp = object : AppSound {
+    class OtherApp : AppSound {
         var ended: (() -> Unit)? = null
         override fun question() = Intent("ask")
         override fun begin(resultCode: Int, data: Intent?, onEnded: () -> Unit, then: (Boolean) -> Unit) {
@@ -66,6 +66,7 @@ class TestApp : TomoApp() {
         }
         override fun end() { ended = null }
     }
+    val otherApp = OtherApp()
     val audio = FakeAudioHost(log = { sound += it })
 
     override fun makeGraph() = TomoGraph(

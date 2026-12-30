@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.emilioeh.tomo.check.CheckScreen
 import com.emilioeh.tomo.check.reportText
 import com.emilioeh.tomo.contracts.ExportedWav
+import com.emilioeh.tomo.ui.Opening
 import com.emilioeh.tomo.ui.ShellActions
 import com.emilioeh.tomo.ui.TomoShell
 import com.emilioeh.tomo.ui.theme.TomoTheme
@@ -103,6 +104,7 @@ class MainActivity : ComponentActivity() {
         StayLit(ui.kidLock || ui.beatRuns || ui.metronome || play.rhythm || sound.catching != null)
 
         val pinned = remember(ui.kidLock) { isPinned() }
+        val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
         TomoShell(
             model,
             ShellActions(
@@ -113,8 +115,9 @@ class MainActivity : ComponentActivity() {
                 onPickFile = { askForFile.launch(arrayOf("audio/*")) },
                 onSend = ::send,
             ),
-            bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues(),
+            bars = bars,
         )
+        if (!graph.opened) Opening(bars) { graph.opened = true }
     }
 
     @Composable

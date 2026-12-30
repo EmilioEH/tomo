@@ -75,6 +75,7 @@ import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.toPaths
+import com.emilioeh.tomo.ui.theme.turned
 import com.emilioeh.tomo.ui.theme.words
 import kotlin.math.sin
 import kotlinx.coroutines.delay
@@ -315,18 +316,4 @@ private fun PinOffer(onPin: (() -> Unit)?, modifier: Modifier) {
         )
         if (onPin != null) SoftButton("Pin", { shown = false; onPin() }, Modifier.padding(start = 10.dp), fill = Tomo.Violet)
     }
-}
-
-/** The same color, a few degrees further around the wheel. */
-internal fun Color.turned(degrees: Float): Color {
-    val max = maxOf(red, green, blue)
-    val min = minOf(red, green, blue)
-    val d = max - min
-    if (d == 0f) return this
-    val hue = 60 * when (max) {
-        red -> ((green - blue) / d).mod(6f)
-        green -> (blue - red) / d + 2
-        else -> (red - green) / d + 4
-    }
-    return Color.hsv((hue + degrees).mod(360f), d / max, max)
 }

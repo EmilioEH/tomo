@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,6 +103,7 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasLoops: Boolean, seconds: (Int) ->
     var rounds by remember { mutableStateOf(2) }
     val mixed = ui.mixed
     val mixing = ui.mixing
+    LaunchedEffect(Unit) { if (mixed == null && mixing == null) jams.quietMessage() } // what was said about saving is old by now
     when {
         !hasLoops -> Notice("Record a loop first. Then Tomo can turn your loops and effects into one file.")
         mixing != null -> {
