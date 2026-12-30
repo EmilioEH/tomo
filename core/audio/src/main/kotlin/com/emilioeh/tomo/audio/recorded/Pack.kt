@@ -66,19 +66,28 @@ class Pack internal constructor(val file: String) {
             return (whole.getOrNull(1)?.toIntOrNull() ?: return null) to (whole.getOrNull(2)?.toIntOrNull() ?: return null)
         }
 
+        /**
+         * Where each file of the instrument begins, in frames. Long ones come in several, so that a phone can open
+         * them side by side.
+         */
+        fun parts(index: String): List<Int> =
+            index.lineSequence().filter { it.startsWith("part ") }.mapNotNull { it.trim().split(" ").getOrNull(1)?.toIntOrNull() }.toList().ifEmpty { listOf(0) }
+
         internal fun read(index: String, pcm: ShortBuffer): Strips? {
             val lines = index.lines().filter { it.isNotBlank() }.map { it.trim().split(" ") }
             val (channels, frames) = shape(index) ?: return null
             if (channels !in 1..2 || pcm.capacity() < channels * 4_800) return null
-            // Some decoders add a few frames at the start or drop some. The click at the start tells how many.
+            // Some decoders add a few frames at the start or drop some. The click at the start of each file tells how many.
             val mark = lines.first { it[0] == "whole" }[3].toInt()
-            val moved = (firstLoud(pcm, channels) ?: return null) - mark
-            if (abs(moved) > 2_400) return null
+            val parts = parts(index)
+            val moves = parts.map { (firstLoud(pcm, channels, it) ?: return null) - it - mark }
+            if (moves.any { abs(it) > 2_400 }) return null
             val there = pcm.capacity() / channels
             val strips = lines.mapNotNull { line ->
                 if (line[0] != "zone" && line[0] != "hit") return@mapNotNull null
                 val from = line[line.size - 2].toInt()
                 val long = line[line.size - 1].toInt()
+                val moved = moves[parts.indexOfLast { it <= from }.coerceAtLeast(0)]
                 when (line[0]) {
                     "zone" -> Strip(line[1].toInt(), line[2].toInt(), line[3].toInt(), line[4].toInt(), line[5].toDouble(), from + moved, long)
                     else -> Strip(line[1].toInt(), line[1].toInt(), 0, line[2].toInt(), 0.0, from + moved, long)
@@ -88,7 +97,8 @@ class Pack internal constructor(val file: String) {
             return Strips(pcm, channels, strips.toTypedArray(), chokes = "chokes" in lines[0])
         }
 
-        private fun firstLoud(pcm: ShortBuffer, channels: Int): Int? = (0 until 4_000).firstOrNull { abs(pcm.get(it * channels).toInt()) > 10_000 }
+        private fun firstLoud(pcm: ShortBuffer, channels: Int, from: Int): Int? =
+            (from until minOf(from + 4_000, pcm.capacity() / channels)).firstOrNull { abs(pcm.get(it * channels).toInt()) > 10_000 }
     }
 }
 

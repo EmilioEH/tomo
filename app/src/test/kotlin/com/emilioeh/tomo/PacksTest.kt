@@ -9,6 +9,7 @@ import com.emilioeh.tomo.groove.Lane
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,7 +34,9 @@ class PacksTest {
         assertEquals(PartSound.UPRIGHT_PIANO, rig.model.groove.state.value.of(GroovePart.RHYTHM).sound, "his pick shows at once")
         assertEquals(listOf("upright-piano"), asked)
         assertFalse(rig.phone.posted.any { it == SetPartSound(PartSound.UPRIGHT_PIANO) })
+        assertEquals(PartSound.UPRIGHT_PIANO, rig.model.groove.state.value.opening, "the page says why it is not heard yet")
         answer.complete(true)
+        assertNull(rig.model.groove.state.value.opening)
         assertTrue(rig.phone.posted.any { it == SetPartSound(PartSound.UPRIGHT_PIANO) })
         assertEquals("UPRIGHT_PIANO", rig.settings.settings.first().previewSound)
     }

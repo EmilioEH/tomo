@@ -101,6 +101,8 @@ data class GrooveUi(
     val down: Set<Int> = emptySet(),
     /** Record keeps the sound itself, not notes that can be changed. */
     val keepsSound: Boolean = false,
+    /** The recordings that are on their way into memory. The sound before them plays on. */
+    val opening: PartSound? = null,
     /** The Rhythm pads play their chord with a seventh. */
     val seventh: Boolean = false,
     /** A chord on the Rhythm pads goes on after the finger is gone, until the next one. */
@@ -771,7 +773,9 @@ class GrooveModel(
     fun setSound(sound: PartSound) {
         put(sound.part) { PartNow(it.book, sound, it.timing, it.player) }
         onKeep()
+        _state.value = _state.value.copy(opening = sound.takeIf { it.pack?.ready == false })
         fetch(sound) {
+            if (_state.value.opening == sound) _state.value = _state.value.copy(opening = null)
             if (_state.value.of(sound.part).sound != sound) return@fetch // he is one further already
             phone.post(SetPartSound(sound))
             val lanes = lanesOf(sound.part, _state.value.key)

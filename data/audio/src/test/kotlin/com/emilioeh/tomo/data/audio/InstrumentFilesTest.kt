@@ -16,7 +16,10 @@ class InstrumentFilesTest {
     @Test
     fun every_recorded_sound_has_its_files_and_no_file_is_left_over() {
         assertEquals(16, packs.toSet().size)
-        assertEquals(packs.flatMap { listOf("$it.ogg", "$it.txt") }.toSortedSet(), folder.list()!!.toSortedSet())
+        assertEquals(packs.flatMap { name ->
+            val parts = Pack.parts(File(folder, "$name.txt").readText()).size
+            (1..parts).map { if (it == 1) "$name.ogg" else "$name-$it.ogg" } + "$name.txt"
+        }.toSortedSet(), folder.list()!!.toSortedSet())
     }
 
     @Test
@@ -24,7 +27,7 @@ class InstrumentFilesTest {
         for (name in packs) {
             val lines = File(folder, "$name.txt").readLines().filter { it.isNotBlank() }.map { it.split(" ") }
             val (_, frames) = Pack.shape(File(folder, "$name.txt").readText()).also { assertNotNull(name, it) }!!
-            assertTrue(name, lines.drop(2).all { it[it.size - 2].toInt() >= 4_800 && it[it.size - 2].toInt() + it.last().toInt() <= frames })
+            assertTrue(name, lines.filter { it[0] == "zone" || it[0] == "hit" }.all { it[it.size - 2].toInt() >= 4_800 && it[it.size - 2].toInt() + it.last().toInt() <= frames })
             if (lines[0][0] == "kit") {
                 for (pad in 0..3) assertTrue("$name $pad", lines.any { it[0] == "hit" && it[1] == "$pad" && it[2] == "127" })
             } else {

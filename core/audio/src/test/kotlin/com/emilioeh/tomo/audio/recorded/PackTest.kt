@@ -76,6 +76,17 @@ class PackTest {
     }
 
     @Test
+    fun an_instrument_in_several_files_is_put_right_file_by_file() {
+        val both = ByteBuffer.allocateDirect(222_400 * 2).order(ByteOrder.nativeOrder()).asShortBuffer()
+        both.put(0, pcm(late = 300), 0, 110_000).put(110_000, pcm(late = -200), 0, 110_000)
+        assertTrue(pack.fill("keys\nwhole 1 220000 480\npart 0\npart 110000\nzone 0 60 1 127 69.000 4800 48000\nzone 61 127 1 127 69.000 114800 48000\n", both))
+        for (note in listOf(57, 69)) {
+            val heard = PreviewSynth(keys, keys).apply { press(note, 80) }.heard(4_800)
+            assertTrue(heard.indexOfFirst { abs(it) > .01f } < 10, "$note")
+        }
+    }
+
+    @Test
     fun until_it_is_there_and_after_it_is_gone_the_spare_plays() {
         assertFalse(pack.ready)
         val spare = PreviewSynth(SoundCharacter.SOFT_PIANO.keys, SoundCharacter.SOFT_PIANO.keys).apply { press(69, 80) }.heard(4_800)

@@ -10,6 +10,9 @@ RATE = 48_000
 MARK_AT = 480  # a click near the start, so that the app can tell where the sound really begins after decoding
 LEAD = 4_800
 GAP = 960
+TAIL = 2_400  # at the end of a file that has another behind it, if a decoder is late
+PART_SECONDS = 30  # a phone opens the files of one instrument side by side
+MOST_PARTS = 6
 
 
 def read(path, channels=1, rate=RATE):
@@ -79,21 +82,36 @@ def pitch(x, midi):
 
 
 def save(folder, name, head, pieces, channels):
-    """pieces: (index line without place, samples). Writes name.ogg and name.txt."""
+    """pieces: (index line without place, samples). Writes name.txt and name.ogg, and name-2.ogg and so on for long ones."""
     peak = max(np.abs(p).max() for _, p in pieces)
+    seconds = sum(len(p) + GAP for _, p in pieces) / RATE
+    parts = min(MOST_PARTS, math.ceil(seconds / PART_SECONDS))
     lead = np.zeros((LEAD, channels))
     lead[MARK_AT: MARK_AT + 24] = 0.8
     lead[MARK_AT + 24: MARK_AT + 48] = -0.8
-    out, lines, at = [lead], [head], LEAD
+    files, lines, starts, at = [[lead]], [head], [0], LEAD
     rate = 72 if channels == 1 else 128
     for line, p in pieces:
-        out += [p / peak * 0.89, np.zeros((GAP, channels))]
+        if at - starts[-1] > seconds * RATE / parts and len(files) < parts:
+            files[-1].append(np.zeros((TAIL, channels)))
+            starts.append(at + TAIL)
+            files.append([lead])
+            at = starts[-1] + LEAD
+        files[-1] += [p / peak * 0.89, np.zeros((GAP, channels))]
         lines.append(f"{line} {at} {len(p)}")
         at += len(p) + GAP
-    pcm = np.concatenate(out).astype(np.float32)
-    ogg = Path(folder) / f"{name}.ogg"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", str(channels), "-i", "-", "-map_metadata", "-1", "-fflags", "+bitexact", # Opus with the longest packets there are: a phone needs as long for a short one, and then a piano takes ages to open.
-                    "-c:a", "libopus", "-b:a", f"{rate}k", "-vbr", "on", "-frame_duration", "120", "-application", "audio", str(ogg)], input=pcm.tobytes(), check=True)
-    lines.insert(1, f"whole {channels} {len(pcm)} {MARK_AT}")
+    for old in Path(folder).glob(f"{name}*.ogg"):
+        if old.stem == name or old.stem[len(name) + 1:].isdigit():
+            old.unlink()
+    size = frames = 0
+    for i, pcm in enumerate(files):
+        ogg = Path(folder) / (f"{name}.ogg" if i == 0 else f"{name}-{i + 1}.ogg")
+        pcm = np.concatenate(pcm).astype(np.float32)
+        # Opus with the longest packets there are: a phone needs as long for a short one, and then a piano takes ages to open.
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", str(channels), "-i", "-", "-map_metadata", "-1", "-fflags", "+bitexact",
+                        "-c:a", "libopus", "-b:a", f"{rate}k", "-vbr", "on", "-frame_duration", "120", "-application", "audio", str(ogg)], input=pcm.tobytes(), check=True)
+        size += ogg.stat().st_size
+        frames += len(pcm)
+    lines[1:1] = [f"whole {channels} {frames} {MARK_AT}"] + ([f"part {at}" for at in starts] if len(starts) > 1 else [])
     (Path(folder) / f"{name}.txt").write_text("\n".join(lines) + "\n")
-    print(f"{name:16} {ogg.stat().st_size / 1e6:5.2f} MB packed, {len(pcm) * channels * 2 / 1e6:5.1f} MB in memory, {len(pieces)} recordings")
+    print(f"{name:16} {size / 1e6:5.2f} MB packed in {len(files)}, {frames * channels * 2 / 1e6:5.1f} MB in memory, {len(pieces)} recordings")

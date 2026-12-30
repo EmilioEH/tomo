@@ -114,6 +114,7 @@ private fun PartSoundPane(jam: TapePage, modifier: Modifier) = Column(modifier) 
     Line(
         when {
             jam.groove.isOnFm1(part) -> "Track ${jam.groove.fm1Channels[part]} on the FM-1, whatever sound is on it."
+            jam.groove.opening?.part == part -> "Opening ${jam.groove.opening?.title}. The jam plays on."
             else -> "Tap one. The jam plays on."
         },
         15.sp, 500, Modifier.padding(start = 6.dp, top = 6.dp, bottom = 8.dp), Tomo.QuietText,

@@ -9,6 +9,9 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.ShortBuffer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
@@ -18,13 +21,13 @@ fun interface Instruments {
     suspend fun fetch(pack: Pack): Boolean
 }
 
-/** The recordings that come with the app: one OGG file and one index for each instrument, in assets/instruments. */
+/** The recordings that come with the app: an index and one or more OGG files for each instrument, in assets/instruments. */
 class InstrumentShelf(private val context: Context) : Instruments {
     override suspend fun fetch(pack: Pack): Boolean = withContext(Dispatchers.IO) {
         if (pack.ready) return@withContext true
         try {
             val index = context.assets.open("instruments/${pack.file}.txt").use { it.readBytes().decodeToString() }
-            val pcm = decode(pack.file, index) { ensureActive() }
+            val pcm = decode(pack.file, index)
             pcm != null && pack.fill(index, pcm)
         } catch (_: java.io.IOException) {
             false
@@ -37,17 +40,29 @@ class InstrumentShelf(private val context: Context) : Instruments {
         }
     }
 
-    private fun decode(file: String, index: String, stillWanted: () -> Unit): ShortBuffer? {
-        val (channels, frames) = Pack.shape(index) ?: return null
+    /** All files of the instrument at the same time, each into its own stretch of one piece of memory. */
+    private suspend fun decode(file: String, index: String): ShortBuffer? = coroutineScope {
+        val (channels, frames) = Pack.shape(index) ?: return@coroutineScope null
         val pcm = ByteBuffer.allocateDirect((frames + SPARE) * channels * 2).order(ByteOrder.nativeOrder()).asShortBuffer()
+        val starts = Pack.parts(index)
+        val whole = starts.mapIndexed { i, from ->
+            val end = starts.getOrNull(i + 1)
+            val room = (pcm.duplicate().position(from * channels).limit((end ?: (frames + SPARE)) * channels) as ShortBuffer).slice()
+            async { decode(if (i == 0) file else "$file-${i + 1}", channels, room) { ensureActive() } && room.position() >= ((end ?: frames) - from - SPARE) * channels }
+        }.awaitAll().all { it }
+        // Cut short, it would play silence where notes should be.
+        pcm.takeIf { whole }
+    }
+
+    private fun decode(file: String, channels: Int, pcm: ShortBuffer, stillWanted: () -> Unit): Boolean {
         val extractor = MediaExtractor()
         try {
             context.assets.openFd("instruments/$file.ogg").use { extractor.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
-            if (extractor.trackCount == 0) return null
+            if (extractor.trackCount == 0) return false
             val format = extractor.getTrackFormat(0)
-            if (format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) != channels) return null
+            if (format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) != channels) return false
             extractor.selectTrack(0)
-            val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME) ?: return null)
+            val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME) ?: return false)
             try {
                 codec.configure(format, null, null, 0)
                 codec.start()
@@ -83,8 +98,7 @@ class InstrumentShelf(private val context: Context) : Instruments {
         } finally {
             extractor.release()
         }
-        // Cut short, it would play silence where notes should be.
-        return pcm.takeIf { it.position() >= (frames - SPARE) * channels }?.clear() as ShortBuffer?
+        return true
     }
 
     private companion object {

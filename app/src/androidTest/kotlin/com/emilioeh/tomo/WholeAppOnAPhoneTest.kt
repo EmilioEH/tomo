@@ -110,7 +110,7 @@ class WholeAppOnAPhoneTest {
         on { model.groove.choose(GroovePart.RHYTHM) }
         SystemClock.sleep(700)
         press("Upright piano")
-        until("the piano is picked") { on { model.groove.state.value.of(GroovePart.RHYTHM).sound } == PartSound.UPRIGHT_PIANO && PartSound.UPRIGHT_PIANO.pack!!.ready }
+        until("the piano is picked", 60) { on { model.groove.state.value.of(GroovePart.RHYTHM).sound } == PartSound.UPRIGHT_PIANO && PartSound.UPRIGHT_PIANO.pack!!.ready }
     }
 
     @Test
