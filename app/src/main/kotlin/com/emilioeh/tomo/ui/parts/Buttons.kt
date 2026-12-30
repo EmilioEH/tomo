@@ -53,7 +53,6 @@ import com.emilioeh.tomo.ui.theme.LocalLessMotion
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.print
-import kotlin.math.min
 import kotlinx.coroutines.delay
 
 /**

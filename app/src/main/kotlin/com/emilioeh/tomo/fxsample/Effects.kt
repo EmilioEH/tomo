@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.emilioeh.tomo.audio.fx.Echo
 import com.emilioeh.tomo.audio.fx.EchoTime
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
@@ -44,7 +43,6 @@ import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.widePebble
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 val FxPreset.words: String

@@ -102,7 +102,6 @@ import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
-import kotlin.math.max
 
 /** The three pages, in the order of the rail. */
 enum class Page(val word: String, val glyph: Glyph) {

@@ -18,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -37,7 +36,6 @@ import com.emilioeh.tomo.audio.groove.timing
 import com.emilioeh.tomo.audio.tape.LoopSnapshot
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.GroovePart
-import com.emilioeh.tomo.play.Key
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.beatsIn
 import com.emilioeh.tomo.tape.progressOf
@@ -59,8 +57,6 @@ import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.words
-import kotlin.math.max
-import kotlin.math.min
 
 /** What a part is doing, in one state for both kinds of it. */
 fun stateOf(loop: LoopSnapshot, part: PartNow): LoopState = when {

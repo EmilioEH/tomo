@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.sampler.HOME_NOTE
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.sampler.noteWord
-import com.emilioeh.tomo.contracts.PlayGesture.Strum
 import com.emilioeh.tomo.contracts.SampleMode
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices

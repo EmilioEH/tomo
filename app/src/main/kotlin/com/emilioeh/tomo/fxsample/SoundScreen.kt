@@ -25,11 +25,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.emilioeh.tomo.contracts.PlayGesture.Throw
 import com.emilioeh.tomo.groove.color
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.TapeStopButton
-import com.emilioeh.tomo.ui.COVER
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.Tip
 import com.emilioeh.tomo.ui.parts.SoftButton

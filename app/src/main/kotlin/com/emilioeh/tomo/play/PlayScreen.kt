@@ -20,7 +20,6 @@ import com.emilioeh.tomo.TomoUi
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
-import com.emilioeh.tomo.contracts.PlayGesture.Scene
 import com.emilioeh.tomo.contracts.PlaySurface
 import com.emilioeh.tomo.groove.color
 import com.emilioeh.tomo.groove.word

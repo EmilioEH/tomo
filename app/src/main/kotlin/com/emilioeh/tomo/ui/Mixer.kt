@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
 import com.emilioeh.tomo.contracts.GroovePart
-import com.emilioeh.tomo.fxsample.Effects
 import com.emilioeh.tomo.fxsample.EffectsPane
 import com.emilioeh.tomo.fxsample.SoundPage
 import com.emilioeh.tomo.groove.color

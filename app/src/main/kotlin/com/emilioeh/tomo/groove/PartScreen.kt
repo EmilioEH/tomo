@@ -26,8 +26,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.tape.LoopState
-import com.emilioeh.tomo.audio.tape.Take
-import com.emilioeh.tomo.audio.tape.Undo
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.play.soundWord
 import com.emilioeh.tomo.play.tryIdea

@@ -33,13 +33,13 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.emilioeh.tomo.check.CheckScreen
+import com.emilioeh.tomo.check.reportText
 import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.ShellActions
 import com.emilioeh.tomo.ui.TomoShell
 import com.emilioeh.tomo.ui.theme.TomoTheme
-import com.emilioeh.tomo.ui.theme.mix
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val graph get() = (application as TomoApp).graph

@@ -26,7 +26,6 @@ import com.emilioeh.tomo.contracts.XyPreset
 import com.emilioeh.tomo.data.audio.CaptureOwner
 import com.emilioeh.tomo.data.audio.FileSound
 import com.emilioeh.tomo.data.audio.SoundCatcher
-import com.emilioeh.tomo.ui.theme.Tomo
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope

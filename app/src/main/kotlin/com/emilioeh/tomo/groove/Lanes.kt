@@ -11,7 +11,6 @@ import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.JamKey
 import com.emilioeh.tomo.contracts.KeyPlace
-import com.emilioeh.tomo.contracts.PlayGesture.Rhythm
 import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.play.Key
 import com.emilioeh.tomo.play.Scale
