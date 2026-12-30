@@ -45,8 +45,10 @@ jobs:
           adb shell wm density 420
           adb shell settings put global window_animation_scale 0
 
+      - run: which convert || (sudo apt-get update -q && sudo apt-get install -yq imagemagick) > /dev/null
+
       - name: Use Tomo
-        run: bash scripts/on-a-phone.sh
+        run: SHOW=1 bash scripts/on-a-phone.sh
 
       - name: Keep the pictures
         if: always()

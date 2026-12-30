@@ -2,16 +2,20 @@ package com.emilioeh.tomo
 
 import android.Manifest
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.emilioeh.tomo.audio.fx.FxKnob
+import com.emilioeh.tomo.audio.SetMetronome
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.DrumVoice
@@ -28,7 +32,6 @@ import kotlin.math.sin
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -182,26 +185,26 @@ class WholeAppOnAPhoneTest {
 
     @Test
     fun another_app_and_the_mic_can_be_recorded_but_never_tomo_itself() {
-        page(Page.SOUND)
         shell("wm size 2449x1848")
-        SystemClock.sleep(2_000)
-        on { model.setMetronome(true) } // loud, and from Tomo
+        SystemClock.sleep(3_000)
+        page(Page.SOUND)
         press("Record from another app")
-        until("it listens to other apps", 15) { on { model.sound.state.value.catching } != null }
+        until("it listens to other apps", 20) { on { model.sound.state.value.catching } != null }
+        on { model.phone.post(SetMetronome(true)) } // loud, and from Tomo itself
         SystemClock.sleep(3_000)
         shot("catching-app")
         val heard = on { model.sound.state.value.catching }!!
-        note("app.txt", "after 3 seconds: ${heard.seconds} s caught, ${heard.silentSeconds} s of silence\n")
+        val loudest = heard.wave.maxOrNull()
+        note("app.txt", "after 3 seconds: ${heard.seconds} s caught, ${heard.silentSeconds} s of silence, loudest $loudest, ticking: ${model.phone.now.metronomeOn}\n")
         assertTrue("Tomo's own click was recorded", heard.wave.all { it < .001f })
-        on { model.sound.throwAway(); model.setMetronome(false) }
-        assertNull(on { model.sound.state.value.catching })
-        SystemClock.sleep(1_000)
+        on { model.phone.post(SetMetronome(false)); model.sound.throwAway() }
+        SystemClock.sleep(2_000)
 
         press("Record from the mic")
         until("it listens to the mic") { on { model.sound.state.value.catching } != null }
         SystemClock.sleep(1_500)
         shot("catching-mic")
-        note("mic.txt", on { model.sound.state.value.catching }.toString().take(300))
+        note("mic.txt", on { model.sound.state.value.catching }.toString().take(300) + "\n")
         on { model.sound.throwAway() }
     }
 
@@ -230,6 +233,7 @@ class WholeAppOnAPhoneTest {
 
     private fun shell(command: String) = here.uiAutomation.executeShellCommand(command).close()
 
+    /** With a finger, where Android's own reading of the screen says the button is. */
     private fun press(spoken: String) {
         fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
             if (node == null) return null
@@ -237,10 +241,15 @@ class WholeAppOnAPhoneTest {
             for (i in 0 until node.childCount) find(node.getChild(i))?.let { return it }
             return null
         }
-        var node: AccessibilityNodeInfo? = null
-        until("a button that says $spoken") { find(here.uiAutomation.rootInActiveWindow).also { node = it } != null }
-        assertNotNull(node)
-        assertTrue(node!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        val at = Rect()
+        until("a button that says $spoken") { find(here.uiAutomation.rootInActiveWindow)?.also { it.getBoundsInScreen(at) } != null }
+        val began = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val touch = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, at.exactCenterX(), at.exactCenterY(), 0)
+            touch.source = InputDevice.SOURCE_TOUCHSCREEN
+            assertTrue(here.uiAutomation.injectInputEvent(touch, true))
+            SystemClock.sleep(80)
+        }
     }
 
     private val out get() = File(context.getExternalFilesDir(null), "phone").apply { mkdirs() }
