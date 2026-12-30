@@ -57,6 +57,12 @@ internal class SynthNote {
     private val depthKeeps = DoubleArray(MOST_SHAKEN)
     private val depthStays = DoubleArray(MOST_SHAKEN)
 
+    private val mixLeft = DoubleArray(STEP)
+    private val mixRight = DoubleArray(STEP)
+
+    /** Both sides are the same, so the work is only done once. */
+    private var centred = false
+
     private val filterLeft = Ladder()
     private val filterRight = Ladder()
     private val loud = Envelope()
@@ -102,6 +108,7 @@ internal class SynthNote {
                 phase[i] = if (oscillator.copies <= 3) c * 0.17 else (i * 0.618034) % 1.0
             }
         }
+        centred = patch.shaken.isEmpty() && (0 until copies).all { abs(gainLeft[it] - gainRight[it]) < 1e-9 }
         val rings = (261.63 / hz).pow(0.35) // low ones ring longer
         for (s in patch.shaken.indices) {
             val tone = patch.shaken[s]
@@ -155,41 +162,13 @@ internal class SynthNote {
                 filterRight.set(edge, filter.peak)
             }
             val sway = sin(2 * PI * 0.7 * t + key)
-            for (i in at until at + count) {
-                var l = 0.0
-                var r = 0.0
-                for (c in 0 until copies) {
-                    val oscillator = patch.oscillators[owner[c]]
-                    val step = turn * pace[c]
-                    val wave = if (step < 0.45) wave(oscillator, phase[c], step, sway) else 0.0
-                    phase[c] += step
-                    if (phase[c] >= 1) phase[c] -= floor(phase[c])
-                    l += wave * gainLeft[c]
-                    r += wave * gainRight[c]
-                }
-                for (s in patch.shaken.indices) {
-                    val tone = patch.shaken[s]
-                    val shake = depth[s] + depthStays[s] * force
-                    for (side in 0..1) {
-                        val k = s * 2 + side
-                        val off = 1 + (if (side == 0) tone.detune else -tone.detune) * 0.000578
-                        val value = turned(carrier[k] + shake * turned(shaker[k]) / (2 * PI)) * ring[s]
-                        if (side == 0) l += value else r += value
-                        carrier[k] = (carrier[k] + turn * tone.ratio * off) % 1.0
-                        shaker[k] = (shaker[k] + turn * tone.byRatio * off) % 1.0
-                    }
-                    ring[s] *= ringKeeps[s]
-                    depth[s] *= depthKeeps[s]
-                }
-                if (patch.hiss > 0) {
-                    seed = seed * 1_103_515_245 + 12_345
-                    val hiss = patch.hiss * (seed shr 16) / 32_768.0
-                    l += hiss
-                    r += hiss
-                }
+            sources(patch, count, turn, sway)
+            for (i in 0 until count) {
+                var l = mixLeft[i]
+                var r = if (centred) l else mixRight[i]
                 if (filter != null) {
                     l = filterLeft.next(l)
-                    r = filterRight.next(r)
+                    r = if (centred) l else filterRight.next(r)
                     bright.next()
                 }
                 var volume = loud.next()
@@ -199,25 +178,84 @@ internal class SynthNote {
                 if (patch.drive > 0) {
                     // A little lopsided, so that even overtones come too, as from a tube.
                     l = push(l, patch.drive)
-                    r = push(r, patch.drive)
+                    r = if (centred) l else push(r, patch.drive)
                 }
                 if (copies > 0) {
                     // What is off centre nobody hears, but it takes room away.
-                    val pushedLeft = l
-                    val pushedRight = r
-                    centredLeft = pushedLeft - beforeLeft + CENTRES * centredLeft
-                    centredRight = pushedRight - beforeRight + CENTRES * centredRight
-                    beforeLeft = pushedLeft
-                    beforeRight = pushedRight
+                    centredLeft = l - beforeLeft + CENTRES * centredLeft
+                    centredRight = r - beforeRight + CENTRES * centredRight
+                    beforeLeft = l
+                    beforeRight = r
                     l = centredLeft
                     r = centredRight
                 }
-                left[i] += (l * gain).toFloat()
-                right[i] += (r * gain).toFloat()
+                left[at + i] += (l * gain).toFloat()
+                right[at + i] += (r * gain).toFloat()
             }
             at += count
             age += count
             if (loud.over) on = false
+        }
+    }
+
+    /** What comes before the filter, [count] frames of it. One source after the other, which a phone does much faster than frame by frame. */
+    private fun sources(patch: Patch, count: Int, turn: Double, sway: Double) {
+        mixLeft.fill(0.0)
+        mixRight.fill(0.0)
+        for (c in 0 until copies) {
+            val oscillator = patch.oscillators[owner[c]]
+            val step = turn * pace[c]
+            val toLeft = gainLeft[c]
+            val toRight = gainRight[c]
+            var now = phase[c]
+            // Too high to be heard, it only turns on.
+            val silent = step >= 0.45
+            for (i in 0 until count) {
+                if (!silent) {
+                    val wave = wave(oscillator, now, step, sway)
+                    mixLeft[i] += wave * toLeft
+                    mixRight[i] += wave * toRight
+                }
+                now += step
+                if (now >= 1) now -= floor(now)
+            }
+            phase[c] = now
+        }
+        for (s in patch.shaken.indices) {
+            val tone = patch.shaken[s]
+            val stays = depthStays[s] * force
+            var loudness = ring[s]
+            var shake = depth[s]
+            for (side in 0..1) {
+                val k = s * 2 + side
+                val mix = if (side == 0) mixLeft else mixRight
+                val off = turn * (1 + (if (side == 0) tone.detune else -tone.detune) * 0.000578)
+                val step = off * tone.ratio
+                val byStep = off * tone.byRatio
+                var now = carrier[k]
+                var by = shaker[k]
+                loudness = ring[s]
+                shake = depth[s]
+                for (i in 0 until count) {
+                    mix[i] += turned(now + (shake + stays) * turned(by) * (1 / (2 * PI))) * loudness
+                    now += step
+                    if (now >= 1) now -= floor(now)
+                    by += byStep
+                    if (by >= 1) by -= floor(by)
+                    loudness *= ringKeeps[s]
+                    shake *= depthKeeps[s]
+                }
+                carrier[k] = now
+                shaker[k] = by
+            }
+            ring[s] = loudness
+            depth[s] = shake
+        }
+        if (patch.hiss > 0) for (i in 0 until count) {
+            seed = seed * 1_103_515_245 + 12_345
+            val hiss = patch.hiss * (seed shr 16) / 32_768.0
+            mixLeft[i] += hiss
+            mixRight[i] += hiss
         }
     }
 
@@ -354,7 +392,7 @@ internal class Chorus {
             ring[at and MASK] = (left[i] + right[i]) / 2
             turns += 0.6 / SAMPLE_RATE
             if (turns >= 1) turns -= 1
-            val sway = sin(2 * PI * turns)
+            val sway = turned(turns)
             val l = late(560 + 150 * sway)
             val r = late(680 - 150 * sway)
             val dry = 1 - 0.25 * amount
