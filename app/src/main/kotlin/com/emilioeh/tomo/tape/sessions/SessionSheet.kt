@@ -56,15 +56,22 @@ fun SessionSheet(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 52.dp)
-                    .background(Tomo.Control, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 14.dp, vertical = 14.dp)
                     .semantics { contentDescription = "Jam name" },
                 textStyle = words(16.sp, 600),
                 singleLine = true,
                 cursorBrush = SolidColor(Tomo.Gold),
                 decorationBox = { inner ->
-                    if (jamName.isEmpty()) Line("Name your jam", 16.sp, 500, color = Tomo.QuietText)
-                    inner()
+                    androidx.compose.foundation.layout.Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .background(Tomo.Control, RoundedCornerShape(18.dp))
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (jamName.isEmpty()) Line("Name your jam", 16.sp, 500, color = Tomo.QuietText)
+                        inner()
+                    }
                 },
             )
             SoftButton(

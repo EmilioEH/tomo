@@ -98,19 +98,26 @@ class TapeScreenTest {
         compose.onNodeWithText("Saving").assertExists()
     }
 
+    private fun settle() {
+        compose.mainClock.advanceTimeBy(100)
+        compose.waitForIdle()
+    }
+
     @Test
     fun tempo_change_with_loops_warns_first() {
         val tomo = OnScreen(compose, OPEN).show()
+        compose.mainClock.autoAdvance = false
         tomo.model.selectPage(AppPage.TAPE)
         tomo.model.tapTrack(0)
-        compose.waitForIdle()
+        settle()
 
         tomo.model.requestBpmChange(120)
-        compose.waitForIdle()
+        settle()
         assertEquals(96, tomo.model.ui.value.bpm, "should wait for confirmation")
         compose.onNodeWithText("pitch your loops like tape", substring = true).assertIsDisplayed()
 
         compose.onNodeWithText("Change tempo").performClick()
+        settle()
         assertEquals(120, tomo.model.ui.value.bpm)
         assertTrue(tomo.model.ui.value.tempoWarnedThisJam)
 
@@ -128,25 +135,30 @@ class TapeScreenTest {
             emptyMap(),
         )
         val tomo = OnScreen(compose, OPEN, sessions = store).show()
+        compose.mainClock.autoAdvance = false
         tomo.model.selectPage(AppPage.TAPE)
         tomo.model.tapTrack(0)
-        compose.waitForIdle()
+        settle()
 
         compose.onNodeWithText("Hold to erase").performClick()
+        settle()
         assertTrue(tomo.phone.posted.none { it is ClearTrack }, "first tap only arms")
         compose.onNodeWithText("Tap again to erase").performClick()
+        settle()
         assertTrue(tomo.phone.posted.any { it is ClearTrack })
 
         tomo.model.open(Sheet.SESSIONS)
-        compose.waitForIdle()
+        settle()
         compose.onNodeWithText("Delete").performClick()
+        settle()
         assertEquals(1, store.sessions.first().size, "first tap only arms delete")
         compose.onNodeWithText("Tap again to delete").performClick()
+        settle()
         assertTrue(store.sessions.first().isEmpty())
 
         // Both are hidden in Kid Lock.
         tomo.model.lock()
-        compose.waitForIdle()
+        settle()
         compose.onNodeWithText("Hold to erase").assertDoesNotExist()
         compose.onNodeWithText("Delete").assertDoesNotExist()
     }
