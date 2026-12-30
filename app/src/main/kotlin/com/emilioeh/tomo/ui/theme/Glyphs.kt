@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.Dp
 /** Small symbols, drawn from the icon's own shapes (docs/design/source/parts.js). */
 enum class Glyph {
     PICK, PLAY, PAUSE, STOP, LOCK, SOUND, MUTE, NOTE, BACK, PLUS, MINUS, CLOSE, CHECK, MORE,
-    TAPE, FX, FM, MIC, FILE, PADS, KEYS, UNDO, LAYER, SAVE, SHARE, MIX, PEN, GROOVE, NEXT, IDEA,
+    TAPE, FX, FM, MIC, FILE, PADS, KEYS, UNDO, LAYER, SAVE, SHARE, MIX, PEN, GROOVE, NEXT, IDEA, SLIDERS, PHONE,
 }
 
 private val GROOVE = listOf("x..x", ".xx.", "x.x.")
@@ -96,6 +96,8 @@ fun DrawScope.glyph(which: Glyph, x: Float, y: Float, tall: Float, color: Color,
         Glyph.MINUS -> block(-9f, -1.7f, 18f, 3.4f, 1.7f)
         Glyph.CLOSE -> { line(3.2f, -6f, -6f, 6f, 6f); line(3.2f, 6f, -6f, -6f, 6f) }
         Glyph.CHECK -> line(3.4f, -7f, 0f, -2f, 6f, 8f, -6f)
+        Glyph.SLIDERS -> for ((a, b) in listOf(-8f to 3f, 0f to -4f, 8f to 5f)) { line(2.6f, a, -10f, a, 10f); block(a - 4, b - 3, 8f, 6f, 3f) }
+        Glyph.PHONE -> { block(-7f, -11f, 14f, 22f, 3.5f); bar(cut, x - 4.6f * u, y - 8 * u, 9.2f * u, 14 * u, u) }
         Glyph.IDEA -> {
             dot(0f, -2f, 6.2f)
             block(-3.2f, 3.2f, 6.4f, 5f, 1.8f)

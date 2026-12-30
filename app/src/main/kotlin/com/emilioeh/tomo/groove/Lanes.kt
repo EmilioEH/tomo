@@ -1,6 +1,9 @@
 package com.emilioeh.tomo.groove
 
+import androidx.compose.ui.graphics.Color
 import com.emilioeh.tomo.audio.groove.HeardNote
+import com.emilioeh.tomo.audio.groove.soundPlace
+import com.emilioeh.tomo.audio.groove.soundSlot
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.DrumVoice
@@ -14,14 +17,15 @@ import com.emilioeh.tomo.play.Scale
 import com.emilioeh.tomo.play.name
 import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.play.spokenNote
+import com.emilioeh.tomo.ui.theme.Tomo
 
 /** One thing a part can play: a drum, a note of the key, or a chord. A pad on Play live, a row on Tap steps. */
-class Lane(val label: String, val spoken: String, val drum: DrumVoice? = null, val place: KeyPlace? = null, val chord: ChordQuality? = null) {
+class Lane(val label: String, val spoken: String, val drum: DrumVoice? = null, val place: KeyPlace? = null, val chord: ChordQuality? = null, val sound: Int? = null) {
     fun note(beat: Double, beats: Double) = GrooveNote(beat, beats, drum = drum, place = place, chord = chord)
     infix fun plays(note: GrooveNote) = note.drum == drum && note.place == place && note.chord == chord
 
     /** As the engine wants it when it is played by hand. */
-    fun pitch(key: JamKey): Int = drum?.ordinal ?: key.note(place!!)
+    fun pitch(key: JamKey): Int = drum?.ordinal ?: sound?.let { DrumVoice.entries.size + it } ?: key.note(place!!)
 }
 
 val GroovePart.word: String
@@ -49,6 +53,15 @@ fun chordsOf(key: Key): List<Chord> {
     return CHORD_PADS.map { it.copy(root = (it.root + up) % 12) }
 }
 
+/** Every part has one color, on every page. */
+val GroovePart.color: Color
+    get() = when (this) {
+        GroovePart.DRUMS -> Tomo.Drums
+        GroovePart.BASS -> Tomo.Bass
+        GroovePart.RHYTHM -> Tomo.Rhythm
+        GroovePart.LEAD -> Tomo.Lead
+    }
+
 /** What a part offers in this key, from low to high. */
 fun lanesOf(part: GroovePart, key: Key): List<Lane> = when (part) {
     GroovePart.DRUMS -> DrumVoice.entries.map { Lane(it.word, it.word, drum = it) }
@@ -62,9 +75,42 @@ fun lanesOf(part: GroovePart, key: Key): List<Lane> = when (part) {
     }
 }
 
+/** How many of his own sounds lie under the drums. */
+const val PAD_SOUNDS = 4
+
+/** What lies under his fingers on Play: eight pads for every part. */
+fun padsOf(part: GroovePart, key: Key, seventh: Boolean, soundName: (Int) -> String?): List<Lane> = when {
+    part == GroovePart.DRUMS -> lanesOf(part, key) + List(PAD_SOUNDS) { slot -> (soundName(slot) ?: "").let { Lane(it, it.ifEmpty { "Empty sound ${slot + 1}" }, place = soundPlace(slot), sound = slot) } }
+    part == GroovePart.RHYTHM && seventh -> chordsOf(key).map { it.copy(quality = it.quality.withSeventh) }.map { chord ->
+        Lane(chord.name, chord.spoken, place = key.jam.place(60 + chord.root).copy(octave = 0), chord = chord.quality)
+    }
+    else -> lanesOf(part, key)
+}
+
+private val ChordQuality.withSeventh: ChordQuality
+    get() = when (this) {
+        ChordQuality.MAJOR, ChordQuality.SEVENTH -> ChordQuality.SEVENTH
+        ChordQuality.MINOR, ChordQuality.MINOR_SEVENTH -> ChordQuality.MINOR_SEVENTH
+    }
+
+/** One of 16 strings: the chord's notes from E2 upwards, as on Tomo's harp. */
+fun Chord.string(string: Int): Int {
+    val steps = when (quality) {
+        ChordQuality.MAJOR -> listOf(0, 4, 7)
+        ChordQuality.MINOR -> listOf(0, 3, 7)
+        ChordQuality.SEVENTH -> listOf(0, 4, 7, 10)
+        ChordQuality.MINOR_SEVENTH -> listOf(0, 3, 7, 10)
+    }
+    val all = (LOWEST_STRING..127).filter { (it - root).mod(12) in steps }
+    return all[string.coerceIn(0, all.lastIndex)]
+}
+
+private const val LOWEST_STRING = 40
+
 /** The name on a note: a chord's or a note's. */
 fun nameOf(note: GrooveNote, key: Key): String {
     val place = note.place ?: return note.drum?.word.orEmpty()
+    place.soundSlot?.let { return "Sound ${it + 1}" }
     val pitch = key.jam.note(place)
     return note.chord?.let { Chord(pitch.mod(12), it).name } ?: key.nameOf(pitch)
 }

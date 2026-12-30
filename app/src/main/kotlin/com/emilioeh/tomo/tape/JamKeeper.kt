@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.tape
 
+import com.emilioeh.tomo.Levels
 import com.emilioeh.tomo.PhoneSound
 import com.emilioeh.tomo.audio.ExtraTrack
 import com.emilioeh.tomo.audio.fx.FxKnob
@@ -8,7 +9,9 @@ import com.emilioeh.tomo.audio.sampler.SLOTS
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.tape.FrozenTracks
+import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.SetLoopBars
+import com.emilioeh.tomo.audio.tape.SetOnly
 import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.contracts.ExportedWav
@@ -25,6 +28,7 @@ import com.emilioeh.tomo.contracts.WavExporter
 import com.emilioeh.tomo.fxsample.MySound
 import com.emilioeh.tomo.fxsample.SoundModel
 import com.emilioeh.tomo.groove.GrooveModel
+import com.emilioeh.tomo.groove.Moment
 import com.emilioeh.tomo.groove.shown
 import com.emilioeh.tomo.play.Key
 import java.nio.ShortBuffer
@@ -81,6 +85,10 @@ class JamKeeper(
     private val useKey: (Key) -> Unit,
     private val isMetronomeOn: () -> Boolean = { false },
     private val setMetronome: (Boolean) -> Unit = {},
+    /** The mixer's two sliders that belong to no part. */
+    private val levels: () -> Levels = { Levels() },
+    private val useLevels: (Levels) -> Unit = {},
+    private val onMoment: (Moment) -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** Copying sound takes a while, so it happens here. */
@@ -150,6 +158,7 @@ class JamKeeper(
                 keeping?.cancel()
                 store.delete(LAST_JAM)
                 _state.update { it.copy(open = OpenJam(id, clean), lastJam = null) }
+                onMoment(Moment.SAVED)
                 "Saved as $clean."
             } else {
                 problem
@@ -173,7 +182,10 @@ class JamKeeper(
         tape.pause()
         withContext(work) { for (track in 0 until TRACKS) phone.loadTrack(track, null, 0, 120.0, .8f, false, 1f, hasPhone = false, hasFm1 = false) }
         groove.load(null)
+        phone.post(SetOnly(EVERYTHING))
+        useLevels(Levels())
         keeping?.cancel()
+        onMoment(Moment.CLEARED)
         _state.update { it.copy(open = null) }
         null
     }
@@ -324,7 +336,8 @@ class JamKeeper(
             pcm[key] = mine.edits.sound
             SampleDoc(slot, mine.name, key, mine.edits.start, mine.edits.end, mine.edits.mode, mine.edits.reversed, mine.edits.normalized)
         }
-        val fx = ui.fx.mapKeys { it.key.id } + more.mapKeys { "track.${it.key}" }
+        val fx = ui.fx.mapKeys { it.key.id } + more.mapKeys { "track.${it.key}" } +
+            levels().let { mapOf("level.sounds" to it.sounds, "level.whole" to it.whole, "level.soundsMuted" to if (it.soundsMuted) 1f else 0f) }
         return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm().toDouble(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe()) to pcm
     }
 
@@ -356,6 +369,8 @@ class JamKeeper(
         keeping?.cancel() // nothing of this is new
         tape.setHeard(List(TRACKS) { (doc.fx["track.$it.heard"] ?: 0f).toInt() })
         sound.load(FxKnob.entries.mapNotNull { knob -> doc.fx[knob.id]?.let { knob to it } }.toMap(), sounds)
+        phone.post(SetOnly(EVERYTHING))
+        useLevels(Levels(doc.fx["level.sounds"] ?: Levels.LEVEL, doc.fx["level.whole"] ?: Levels.LEVEL, (doc.fx["level.soundsMuted"] ?: 0f) > 0))
         settling = scope.launch { delay(SETTLES_MS) }
     }
 

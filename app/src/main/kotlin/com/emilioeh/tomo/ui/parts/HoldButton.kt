@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 
 /** For what cannot be taken back: it fills up under the finger, and only a full one counts. */
 @Composable
-fun HoldButton(label: String, onHeld: () -> Unit, modifier: Modifier = Modifier, line: Color = mix(Tomo.Coral, Tomo.Panel, .35f), textSize: TextUnit = 17.sp) {
+fun HoldButton(label: String, onHeld: () -> Unit, modifier: Modifier = Modifier, line: Color = mix(Tomo.QuietText, Tomo.Panel, .35f), textSize: TextUnit = 17.sp) {
     val full = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val held by rememberUpdatedState(onHeld)

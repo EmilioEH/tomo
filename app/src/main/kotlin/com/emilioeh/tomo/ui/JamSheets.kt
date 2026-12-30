@@ -56,7 +56,7 @@ fun NameField(name: String, onName: (String) -> Unit, spoken: String, onDone: ()
     singleLine = true,
     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
     keyboardActions = KeyboardActions(onDone = { onDone() }),
-    cursorBrush = SolidColor(Tomo.Coral),
+    cursorBrush = SolidColor(Tomo.Gold),
     decorationBox = { words -> Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) { words() } }, // the whole field takes a tap
 )
 
@@ -67,7 +67,7 @@ fun JamsSheet(jams: JamKeeper, ui: JamsUi, somethingToSave: Boolean, onShare: ()
     if (somethingToSave) {
         NameField(name, { name = it }, "Name of this jam", { jams.save(name) })
         ButtonRow(Modifier.fillMaxWidth()) {
-            SoftButton(if (ui.busy == "Saving") "Saving" else "Save", { if (ui.busy == null) jams.save(name) }, Modifier.weight(1f), fill = Tomo.Coral, glyph = Glyph.SAVE)
+            SoftButton(if (ui.busy == "Saving") "Saving" else "Save", { if (ui.busy == null) jams.save(name) }, Modifier.weight(1f), fill = Tomo.Gold, glyph = Glyph.SAVE)
             if (ui.open != null) SoftButton("Save as new", { if (ui.busy == null) jams.save(name, asNew = true) }, Modifier.weight(1f))
             SoftButton("Share", onShare, Modifier.weight(.8f), glyph = Glyph.SHARE)
         }
@@ -83,7 +83,7 @@ fun JamsSheet(jams: JamKeeper, ui: JamsUi, somethingToSave: Boolean, onShare: ()
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 Pressable({ if (ui.busy == null) jams.open(jam.id) }, Modifier.weight(1f), spoken = "Open ${jam.name}") {
                     Column(Modifier.fillMaxWidth()) {
-                        Line(jam.name, 17.sp, 700, color = if (jam.id == ui.open?.id) Tomo.Coral else Tomo.Text)
+                        Line(jam.name, 17.sp, 700, color = if (jam.id == ui.open?.id) Tomo.Gold else Tomo.Text)
                         Line(if (jam.id == ui.open?.id) "Open now" else dayOf(jam.savedAtEpochMs), 14.sp, 500, color = Tomo.QuietText)
                     }
                 }
@@ -110,14 +110,14 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, seconds: (Int) ->
         mixing != null -> {
             Notice(ui.mixingNote ?: "Making your mix")
             Box(Modifier.fillMaxWidth().height(16.dp).background(Tomo.Control, RoundedCornerShape(8.dp))) {
-                Box(Modifier.fillMaxWidth(mixing.coerceIn(.04f, 1f)).height(16.dp).background(Tomo.Violet, RoundedCornerShape(8.dp)))
+                Box(Modifier.fillMaxWidth(mixing.coerceIn(.04f, 1f)).height(16.dp).background(Tomo.Gold, RoundedCornerShape(8.dp)))
             }
             SoftButton("Stop", jams::cancelMix, Modifier.fillMaxWidth())
         }
         mixed != null -> {
             Line(mixed.fileName, 18.sp, 700)
             ui.message?.let { Notice(it) }
-            SoftButton("Send it", { onSend(mixed) }, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Coral, glyph = Glyph.SHARE, textSize = 20.sp)
+            SoftButton("Send it", { onSend(mixed) }, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Gold, glyph = Glyph.SHARE, textSize = 20.sp)
             SoftButton("Make another", jams::forgetMix, Modifier.fillMaxWidth())
         }
         else -> {
@@ -126,7 +126,7 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, seconds: (Int) ->
             val long = seconds(rounds)
             Notice("That makes ${if (long >= 60) "${long / 60} min ${long % 60} s" else "$long seconds"} of music, with your effects.")
             ui.message?.let { Notice(it) }
-            SoftButton("Make the mix", { jams.mix(rounds) }, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Coral, textSize = 20.sp)
+            SoftButton("Make the mix", { jams.mix(rounds) }, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Gold, textSize = 20.sp)
         }
     }
 }

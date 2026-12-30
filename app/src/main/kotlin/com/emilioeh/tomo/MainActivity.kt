@@ -36,7 +36,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.emilioeh.tomo.check.CheckScreen
 import com.emilioeh.tomo.check.reportText
 import com.emilioeh.tomo.contracts.ExportedWav
-import com.emilioeh.tomo.ui.Opening
 import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.ShellActions
 import com.emilioeh.tomo.ui.TomoShell
@@ -100,7 +99,8 @@ class MainActivity : ComponentActivity() {
 
         val groove by model.groove.state.collectAsStateWithLifecycle()
 
-        BackHandler(ui.page == Page.GROOVE && groove.page != null) { model.groove.close() }
+        BackHandler(ui.page == Page.GROOVE && groove.steps) { model.groove.close() }
+        BackHandler(ui.mixer) { model.showMixer(false) }
         BackHandler(ui.sheet != null) { model.closeSheet() }
         BackHandler(sound.catching != null, model.sound::throwAway)
         BackHandler(ui.kidLock) { } // the lock is the only way out
@@ -120,8 +120,9 @@ class MainActivity : ComponentActivity() {
                 onSend = ::send,
             ),
             bars = bars,
+            opening = !graph.opened,
+            onOpened = { graph.opened = true },
         )
-        if (!graph.opened) Opening(bars) { graph.opened = true }
     }
 
     @Composable

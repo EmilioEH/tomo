@@ -121,7 +121,11 @@ internal class SamplePlayer {
         for (voice in voices) if (voice.sample != null && voice.slot == slot) voice.end()
     }
 
-    fun on(slot: Int, note: Int, velocity: Int) {
+    /** What is in the slots now. Any thread. */
+    fun sounds(): List<SampleEdits?> = slots.toList()
+
+    /** [once] plays it from start to end whatever its own way is, for a note in a pattern that nobody lets go of. */
+    fun on(slot: Int, note: Int, velocity: Int, once: Boolean = false) {
         val sample = slots.getOrNull(slot) ?: return
         if (velocity <= 0) return off(slot, note)
         var same: Voice? = null
@@ -135,14 +139,14 @@ internal class SamplePlayer {
         }
         if (same != null) {
             same.end()
-            if (sample.mode == SampleMode.LOOP && note == HOME_NOTE) return // the second tap stops it
+            if (!once && sample.mode == SampleMode.LOOP && note == HOME_NOTE) return // the second tap stops it
         } else if (count >= VOICES) {
             oldest?.end()
         }
         var free: Voice? = null
         for (voice in voices) if (voice.sample == null) free = voice
         if (free == null) for (voice in voices) if (voice.ending) free = voice
-        free?.start(sample, slot, note, velocity.coerceIn(1, 127), starts++)
+        free?.start(sample, slot, note, velocity.coerceIn(1, 127), starts++, once)
     }
 
     fun off(slot: Int, note: Int) {
@@ -174,8 +178,10 @@ internal class SamplePlayer {
         private var step = 1.0
         private var loud = 0f
         private var leaving = 1f
+        private var once = false
 
-        fun start(sample: SampleEdits, slot: Int, note: Int, velocity: Int, order: Long) {
+        fun start(sample: SampleEdits, slot: Int, note: Int, velocity: Int, order: Long, once: Boolean) {
+            this.once = once
             this.sample = sample
             this.slot = slot
             this.note = note
@@ -200,7 +206,7 @@ internal class SamplePlayer {
             val edge = minOf(EDGE, length / 2)
             for (i in 0 until frames) {
                 if (position >= length) {
-                    if (sample.mode == SampleMode.LOOP) position -= length else return stop()
+                    if (sample.mode == SampleMode.LOOP && !once) position -= length else return stop()
                 }
                 if (ending) {
                     leaving -= 1f / LEAVE

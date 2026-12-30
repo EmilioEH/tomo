@@ -91,7 +91,6 @@ class TapeModel(private val phone: PhoneSound) {
 
     fun choose(track: Int) = _state.update { it.copy(chosen = track.coerceIn(0, TRACKS - 1)) }
 
-    fun playOrPause() { phone.post(SetTapePlaying(!phone.now.tape.playing)) }
     fun pause() { phone.post(SetTapePlaying(false)) }
     fun tapeStop(held: Boolean) { phone.post(SetTapeStop(held)) }
     fun setBars(bars: Int) { phone.post(SetLoopBars(bars)) }

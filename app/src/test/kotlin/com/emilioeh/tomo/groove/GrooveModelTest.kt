@@ -54,8 +54,9 @@ class GrooveModelTest {
     @Test
     fun steps_sound_and_come_out_again() = test {
         val tomo = tomo()
-        tomo.groove.tapPart(GroovePart.DRUMS)
-        assertEquals(PartPage.STEPS, tomo.groove.state.value.page)
+        assertFalse(tomo.groove.tapPart(GroovePart.DRUMS), "there is nothing to mute yet")
+        tomo.groove.openSteps(GroovePart.DRUMS)
+        assertTrue(tomo.groove.state.value.steps)
         tomo.groove.tapSquare(0, 0.0, .25)
         tomo.groove.tapSquare(1, 1.0, .25)
         assertEquals(listOf(0.0, 1.0), tomo.beats(GroovePart.DRUMS))
@@ -76,7 +77,7 @@ class GrooveModelTest {
     @Test
     fun a_take_loops_exactly_as_he_played_it() = test {
         val tomo = tomo()
-        tomo.groove.open(GroovePart.DRUMS, PartPage.LIVE)
+        tomo.groove.choose(GroovePart.DRUMS)
         tomo.groove.record(tomo.phone.nanos)
         tomo.run(.1)
         assertTrue(tomo.model.ui.value.metronome, "there is nothing else to play to")
@@ -103,9 +104,9 @@ class GrooveModelTest {
     @Test
     fun a_second_take_lies_on_top_and_undo_takes_only_that_one() = test {
         val tomo = tomo()
-        tomo.groove.open(GroovePart.DRUMS, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.DRUMS)
         tomo.groove.tapSquare(0, 0.0, .25)
-        tomo.groove.turnTo(PartPage.LIVE)
+        tomo.groove.close()
         tomo.groove.record(tomo.phone.nanos)
         tomo.playAt(1.3, 1, .1)
         assertEquals(1, tomo.now(GroovePart.DRUMS).count, "not final yet")
@@ -118,9 +119,9 @@ class GrooveModelTest {
 
     @Test
     fun whatever_stops_the_jam_the_take_is_kept() = test {
-        for ((i, stop) in listOf<(Rig) -> Unit>({ it.groove.playOrPause() }, { it.groove.close() }, { it.model.openPage(Page.PLAY) }, { it.model.lock() }, { it.model.allQuiet() }, { it.audio.lose() }).withIndex()) {
+        for ((i, stop) in listOf<(Rig) -> Unit>({ it.groove.playOrPause() }, { it.groove.choose(GroovePart.LEAD) }, { it.model.lock() }, { it.model.allQuiet() }, { it.audio.lose() }).withIndex()) {
             val tomo = tomo()
-            tomo.groove.open(GroovePart.BASS, PartPage.LIVE)
+            tomo.groove.choose(GroovePart.BASS)
             tomo.groove.record(tomo.phone.nanos)
             tomo.playAt(.5, 2)
             tomo.groove.padDown(3, 1, tomo.phone.nanos)
@@ -137,9 +138,9 @@ class GrooveModelTest {
     @Test
     fun a_new_key_moves_every_note() = test {
         val tomo = tomo()
-        tomo.groove.open(GroovePart.BASS, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.BASS)
         tomo.groove.tapSquare(0, 0.0, .5)
-        tomo.groove.open(GroovePart.RHYTHM, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.RHYTHM)
         tomo.groove.tapSquare(1, 0.0, .5)
         fun names(part: GroovePart) = tomo.now(part).timing.notes.map { nameOf(it.note, tomo.groove.state.value.key) }
         assertEquals(listOf("C") to listOf("C"), names(GroovePart.BASS) to names(GroovePart.RHYTHM))
@@ -150,13 +151,13 @@ class GrooveModelTest {
     @Test
     fun a_recording_hides_the_notes_and_they_come_back() = test {
         val tomo = tomo()
-        tomo.groove.open(GroovePart.DRUMS, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.DRUMS)
         tomo.groove.tapSquare(0, 0.0, .25)
         tomo.groove.close()
         tomo.recordLoop(0)
         assertEquals(LoopState.PLAYING, tomo.tape.loops[0].state)
         assertTrue(tomo.now(GroovePart.DRUMS).hasNotes)
-        tomo.groove.open(GroovePart.DRUMS, PartPage.LIVE)
+        tomo.groove.choose(GroovePart.DRUMS)
         tomo.groove.record(tomo.phone.nanos)
         assertFalse(tomo.groove.state.value.recording, "a recording has the part")
         tomo.model.tape.erase()
@@ -170,7 +171,7 @@ class GrooveModelTest {
         val store = InMemorySessionStore()
         val tomo = tomo(store)
         tomo.model.play.setKey(Key(7, Scale.MINOR))
-        tomo.groove.open(GroovePart.LEAD, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.LEAD)
         tomo.groove.addBars()
         tomo.groove.tapSquare(3, 5.5, .5)
         tomo.groove.setSound(PartSound.THUMB_PIANO)
@@ -221,7 +222,7 @@ class GrooveModelTest {
             }
         }
         val tomo = tomo(exporter = exporter)
-        tomo.groove.open(GroovePart.DRUMS, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.DRUMS)
         tomo.groove.tapSquare(0, 0.0, .25)
         tomo.model.jams.mix(1)
         testScheduler.advanceTimeBy(5_000)
@@ -231,7 +232,7 @@ class GrooveModelTest {
     @Test
     fun a_faster_tempo_needs_no_question_when_there_are_only_notes() = test {
         val tomo = tomo()
-        tomo.groove.open(GroovePart.DRUMS, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.DRUMS)
         tomo.groove.tapSquare(0, 0.0, .25)
         tomo.model.setBpm(120)
         assertEquals(120, tomo.model.ui.value.bpm)
@@ -240,7 +241,7 @@ class GrooveModelTest {
     @Test
     fun notes_can_be_changed_by_hand() = test {
         val tomo = tomo()
-        tomo.groove.open(GroovePart.BASS, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.BASS)
         tomo.groove.drawNote(4, 1.0, .75)
         val at = tomo.now(GroovePart.BASS).timing.notes.single().at
         tomo.groove.pick(at)
@@ -268,7 +269,7 @@ class GrooveModelTest {
     fun fm1_part_routes_to_melodee_falls_back_unplugged_and_stays_phone_on_fomni() = test {
         val tomo = tomo()
         tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))
-        tomo.groove.open(GroovePart.BASS, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.BASS)
         tomo.groove.tapSquare(0, 0.0, .5)
         tomo.groove.setPlayer(GroovePart.BASS, com.emilioeh.tomo.contracts.PartPlayer.FM1)
         assertTrue(tomo.groove.isOnFm1(GroovePart.BASS))
@@ -303,7 +304,7 @@ class GrooveModelTest {
     fun a_note_that_still_sounds_ends_when_the_fm1_takes_over() = test {
         val tomo = tomo()
         tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))
-        tomo.groove.open(GroovePart.LEAD, PartPage.LIVE)
+        tomo.groove.choose(GroovePart.LEAD)
         tomo.groove.padDown(1, 0, tomo.phone.nanos)
         tomo.run(.3)
         assertTrue(tomo.loudest() > .02f, "the whistle sounds: ${tomo.loudest()}")
@@ -322,7 +323,7 @@ class GrooveModelTest {
     fun melodee_four_channel_keys_record_live_including_off_scale_notes() = test {
         val tomo = tomo()
         tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))
-        tomo.groove.open(GroovePart.BASS, PartPage.LIVE)
+        tomo.groove.choose(GroovePart.BASS)
         tomo.groove.record(tomo.phone.nanos)
         while (tomo.hears < 0.5) tomo.run(.02)
         // Channel 2 is Melodee Bass; MIDI 37 is C#2 (half-step above C2 in C major).
@@ -340,7 +341,7 @@ class GrooveModelTest {
     fun try_an_idea_cycles_in_key_and_one_undo_restores() = test {
         val tomo = tomo()
         tomo.model.play.setKey(Key(9, Scale.MINOR))
-        tomo.groove.open(GroovePart.RHYTHM, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.RHYTHM)
         tomo.groove.tryIdea()
         val first = tomo.now(GroovePart.RHYTHM).book.now
         assertTrue(first.takes.single().tapped)
@@ -356,7 +357,7 @@ class GrooveModelTest {
     fun letters_copy_swap_at_bar_one_share_loops_and_save() = test {
         val store = InMemorySessionStore()
         val tomo = tomo(store)
-        tomo.groove.open(GroovePart.DRUMS, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.DRUMS)
         tomo.groove.tapSquare(0, 0.0, .25) // kick on A beat 1
         tomo.groove.close()
         tomo.recordLoop(1) // recorded loop on Bass stays shared across A-D
@@ -367,7 +368,7 @@ class GrooveModelTest {
         tomo.groove.chooseLetter(1)
         assertEquals(1, tomo.groove.state.value.letter)
         assertEquals(listOf(0.0), tomo.beats(GroovePart.DRUMS))
-        tomo.groove.open(GroovePart.DRUMS, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.DRUMS)
         tomo.groove.tapSquare(1, 2.0, .25) // snare on B beat 3
         tomo.groove.close()
         assertEquals(listOf(0.0, 2.0), tomo.beats(GroovePart.DRUMS))
@@ -439,7 +440,7 @@ class GrooveModelTest {
         }
         val tomo = tomo(exporter = exporter)
         tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))
-        tomo.groove.open(GroovePart.DRUMS, PartPage.STEPS)
+        tomo.groove.openSteps(GroovePart.DRUMS)
         tomo.groove.tapSquare(0, 0.0, .25)
         tomo.groove.setPlayer(GroovePart.DRUMS, com.emilioeh.tomo.contracts.PartPlayer.FM1)
 

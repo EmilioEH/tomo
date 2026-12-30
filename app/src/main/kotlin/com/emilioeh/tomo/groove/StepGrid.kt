@@ -51,6 +51,7 @@ import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.words
+import com.emilioeh.tomo.audio.groove.soundSlot
 import kotlin.math.floor
 
 /** What a finger on the squares asks for. Beats count from the start of the pattern. */
@@ -110,7 +111,7 @@ class StepBar(val part: GroovePart, val now: PartNow, val lanes: List<Lane>, val
             val offered = lanesOf(part, groove.key)
             // Whatever else is in the part gets a row too, so that nothing sounds that cannot be seen.
             val more = now.timing.notes.map { it.note }.filter { note -> offered.none { it plays note } }.distinctBy { it.place to it.chord }
-                .map { Lane(nameOf(it, groove.key), nameOf(it, groove.key), it.drum, it.place, it.chord) }
+                .map { Lane(nameOf(it, groove.key), nameOf(it, groove.key), it.drum, it.place, it.chord, it.place?.soundSlot) }
             val lanes = offered + more
             return StepBar(part, now, lanes, groove.bar.coerceAtMost(now.bars - 1), chordSpans(rhythm.timing.notes, rhythm.beats, groove.key), lanes.map { it.pitch(groove.key.jam) }, groove.key)
         }
@@ -170,7 +171,7 @@ fun StepGrid(
     hot: Color,
     touch: StepTouch,
     modifier: Modifier = Modifier,
-    partColor: Color = Tomo.Coral,
+    partColor: Color = Tomo.Gold,
 ) {
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
@@ -267,7 +268,7 @@ fun StepGrid(
                 .drawWithCache {
                     val places = places(this.size, density)
                     val square = 10.dp.toPx()
-                    val light = mix(Tomo.Control, Tomo.Violet, .28f)
+                    val light = mix(Tomo.Control, partColor, .26f)
                     val dark = mix(Tomo.Night, Tomo.Control, if (folded) .8f else .62f)
                     val rows = if (folded) listOf(lane) else bar.lanes.indices.toList()
                     val sizes = if (folded) 20 else if (bar.part == GroovePart.DRUMS) 16 else 17
@@ -300,10 +301,10 @@ fun StepGrid(
                         whole to ((beat - whole) * bar.squares[whole] + .5).toInt().coerceIn(0, bar.squares[whole] - 1)
                     }.map { (where, those) ->
                         val r = places.square(lane, where.first, where.second, bar.squares[where.first])
-                        val letters = those.map { it.lane }.distinct().sorted().joinToString(" ") { LETTERS.getValue(DrumVoice.entries[it]) }
+                        val letters = those.map { it.lane }.distinct().sorted().joinToString(" ") { LETTERS[DrumVoice.entries.getOrNull(it)] ?: "*" }
                         val covered = shapes.any { (_, note, _) -> note.contains(r.center) }
                         val y = if (covered) r.bottom - r.height * .2f else r.center.y
-                        measurer.oneLine(letters, words(14.sp, 800, if (covered) Tomo.Ink else Tomo.Violet), r.width) to Offset(r.center.x, y)
+                        measurer.oneLine(letters, words(14.sp, 800, if (covered) Tomo.Ink else partColor), r.width) to Offset(r.center.x, y)
                     } else emptyList()
                     onDrawBehind {
                         val since = tape.now.beatsIn(time.beats.doubleValue)

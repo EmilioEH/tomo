@@ -39,11 +39,9 @@ import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
-import com.emilioeh.tomo.ui.theme.iconPair
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
-import com.emilioeh.tomo.ui.theme.toPaths
 import com.emilioeh.tomo.ui.theme.widePebble
 import kotlin.math.roundToInt
 
@@ -68,36 +66,40 @@ val EchoTime.words: String
 /** The knobs that have a slider of their own. The rest is one tap further away. */
 val SLIDERS = listOf(FxKnob.FILTER, FxKnob.WARMTH, FxKnob.PUNCH, FxKnob.ECHO, FxKnob.SPACE)
 
-/** Five sounds to start from, the X/Y pad and five sliders. */
+/** Five sounds to start from, the X/Y pad and five sliders. [beside] stands next to the heading on the open screen, where there is one. */
 @Composable
-fun Effects(model: SoundModel, ui: SoundUi, fm1Ready: Boolean, onXy: () -> Unit, onMore: () -> Unit, heading: Boolean, modifier: Modifier = Modifier) = Column(modifier) {
-    if (heading) Row(Modifier.padding(start = 4.dp, bottom = 8.dp), Arrangement.spacedBy(12.dp), Alignment.Bottom) {
-        Line("Effects", 23.sp, 800, Modifier.semantics { heading() })
-        Line("On everything you hear", 14.sp, 500, Modifier.weight(1f, fill = false).padding(bottom = 3.dp), Tomo.QuietText)
-    }
-    Vibes(ui.vibe, model::setVibe, Modifier.fillMaxWidth().weight(84f).heightIn(min = 56.dp))
-    XyPad(model, ui, fm1Ready, Modifier.fillMaxWidth().padding(top = 14.dp).weight(222f))
-    Pressable(onXy, Modifier.fillMaxWidth(), spoken = "The pad moves ${ui.x.name} and ${ui.y.name}. Change") {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Line("The pad moves", 14.sp, 500, color = Tomo.QuietText)
-            Line("${ui.x.name} and ${ui.y.name}", 14.sp, 700, Modifier.weight(1f, fill = false))
-            GlyphIcon(Glyph.MORE, 15.dp, Tomo.QuietText)
+fun Effects(model: SoundModel, ui: SoundUi, onXy: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, beside: (@Composable () -> Unit)? = null) = Column(modifier) {
+    if (beside != null) Row(Modifier.padding(start = 4.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Line("Effects", 21.sp, 800, Modifier.semantics { heading() })
+            Line("On all the phone plays", 14.sp, 500, color = Tomo.QuietText)
         }
+        beside()
     }
-    Row(Modifier.fillMaxWidth().weight(186f)) {
+    Vibes(ui.vibe, model::setVibe, Modifier.fillMaxWidth().weight(70f).heightIn(min = 56.dp))
+    XyPad(model, ui, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).weight(200f))
+    Row(Modifier.fillMaxWidth().weight(166f)) {
         SLIDERS.forEach { knob ->
             Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                TallSlider(ui.fx.getValue(knob), { model.setFx(knob, it) }, knob.word, Modifier.width(56.dp).weight(1f))
+                TallSlider(ui.fx.getValue(knob), { model.setFx(knob, it) }, knob.word, Modifier.width(56.dp).weight(1f), Tomo.Gold)
                 Line(knob.word, 15.sp, 700, Modifier.padding(top = 4.dp))
             }
         }
     }
-    Pressable(onMore, Modifier.fillMaxWidth(), spoken = "Echo repeats every ${ui.echoTime.words}. Change") {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Line("Echo repeats every", 14.sp, 500, color = Tomo.QuietText)
-            Line(ui.echoTime.words, 14.sp, 700, Modifier.weight(1f, fill = false))
-            GlyphIcon(Glyph.MORE, 15.dp, Tomo.QuietText)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+        More("The pad moves", "${ui.x.name}, ${ui.y.name}", "The pad moves ${ui.x.name} and ${ui.y.name}. Change", onXy, Modifier.weight(1f))
+        More("Echo repeats every", ui.echoTime.words, "Echo repeats every ${ui.echoTime.words}. Change", onMore, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun More(what: String, now: String, spoken: String, onClick: () -> Unit, modifier: Modifier) = Pressable(onClick, modifier, spoken = spoken) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Line(what, 14.sp, 500, color = Tomo.QuietText)
+            Line(now, 14.sp, 700)
         }
+        GlyphIcon(Glyph.MORE, 15.dp, Tomo.QuietText)
     }
 }
 
@@ -110,7 +112,7 @@ private fun Vibes(chosen: FxPreset?, onChoose: (FxPreset) -> Unit, modifier: Mod
             Spacer(
                 Modifier.matchParentSize().drawWithCache {
                     val shape = pebble(if (i % 2 == 0) Side.LEFT else Side.RIGHT, i * 5f + 1, this.size.width / 2, this.size.height / 2, this.size.width - 6.dp.toPx(), this.size.height)
-                    onDrawBehind { print(shape, if (on) Tomo.Violet else Tomo.DimViolet, grain, much = if (on) .17f else .08f) }
+                    onDrawBehind { print(shape, if (on) Tomo.Gold else Tomo.DimGold, grain, much = if (on) .17f else .08f) }
                 },
             )
             Column(Modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -120,9 +122,9 @@ private fun Vibes(chosen: FxPreset?, onChoose: (FxPreset) -> Unit, modifier: Mod
     }
 }
 
-/** One finger moves two things. The pair is where the finger is. */
+/** One finger moves two things. The pebble is where the finger is. */
 @Composable
-private fun XyPad(model: SoundModel, ui: SoundUi, fm1Ready: Boolean, modifier: Modifier) {
+private fun XyPad(model: SoundModel, ui: SoundUi, modifier: Modifier) {
     val grain = LocalGrain.current
     val px = ui.positionOf(ui.x)
     val py = 1 - ui.positionOf(ui.y)
@@ -145,15 +147,15 @@ private fun XyPad(model: SoundModel, ui: SoundUi, fm1Ready: Boolean, modifier: M
             .drawWithCache {
                 val shape = widePebble(Side.RIGHT, size.width / 2, size.height / 2, size.width, size.height)
                 val z = 70.dp.toPx()
-                val pair = iconPair().into(0f, 0f, z * .66f, z * .7f).toPaths()
-                val rings = List(7) { mix(Tomo.Violet, Tomo.DimViolet, .3f + it * .11f) }
+                val here = pebble(Side.LEFT, 4f, 0f, 0f, z * .8f, z * .86f)
+                val rings = List(7) { mix(Tomo.Gold, Tomo.DimGold, .3f + it * .11f) }
                 onDrawBehind {
-                    print(shape, Tomo.DimViolet, grain, much = .08f)
+                    print(shape, Tomo.DimGold, grain, much = .08f)
                     if (known) {
                         val x = size.width * (.1f + .8f * px)
                         val y = size.height * (.1f + .8f * py)
                         clipPath(shape) { rings.forEachIndexed { i, color -> drawCircle(color, (27 + i * 29).dp.toPx(), Offset(x, y), style = Stroke(2.5.dp.toPx())) } }
-                        translate(x, y) { print(pair, Tomo.Coral, if (fm1Ready) Tomo.Mint else Tomo.Violet, if (fm1Ready) Tomo.Gold else mix(Tomo.Coral, Tomo.Violet, .5f), grain) }
+                        translate(x, y) { print(here, Tomo.Gold, grain) }
                     }
                 }
             },

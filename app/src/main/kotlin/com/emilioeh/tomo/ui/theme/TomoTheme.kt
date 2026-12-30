@@ -24,11 +24,11 @@ fun TomoTheme(lessMotion: Boolean = false, content: @Composable () -> Unit) {
 }
 
 private val Colors = darkColorScheme(
-    primary = Tomo.Coral,
+    primary = Tomo.Gold,
     onPrimary = Tomo.Ink,
     secondary = Tomo.Mint,
     onSecondary = Tomo.Ink,
-    tertiary = Tomo.Gold,
+    tertiary = Tomo.Sounds,
     onTertiary = Tomo.Ink,
     background = Tomo.Night,
     onBackground = Tomo.Text,

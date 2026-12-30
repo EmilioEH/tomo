@@ -82,10 +82,14 @@ private class Mixdown(
             setLoopBars(tracks.loopBars)
             tracks.parts.forEachIndexed { index, part ->
                 val includeOnPhone = part.onPhone || !useBounce
-                notes.set(GroovePart.entries[index], if (includeOnPhone) part.notes else null)
+                notes.set(GroovePart.entries[index], part.notes)
+                notes.setOnPhone(GroovePart.entries[index], includeOnPhone)
                 notes.use(part.sound)
                 set(index, part.volume, part.muted)
             }
+            tracks.samples.forEachIndexed(notes::setSample)
+            only = tracks.only
+            soundsVolume = tracks.soundsVolume
             notesThere = notes.hasNotes
             for (track in tracks.tracks) put(PutTake(track.index, track.take, track.volume, track.muted, track.times))
             startAtZero()

@@ -1,6 +1,8 @@
 # Tomo's look
 
-Emilio approved this look on 2026-12-29. It covers every page at both screen sizes, the app icon, and how things move.
+Emilio approved this look on 2026-12-29, and its change to one jam with a living Tomo on 2026-12-30 ("Build it"). It covers every page at both screen sizes, the app icon, and how things move.
+
+**The older pictures show the older look.** Where a picture and the words here differ, the words win. The [one jam plan](../plans/2026-12-30-one-jam.md) has the reasons.
 
 **What wins when sources differ**
 
@@ -20,39 +22,64 @@ Emilio approved this look on 2026-12-29. It covers every page at both screen siz
 
 ## The idea in one line
 
-Coral is you and the phone. Mint is the FM-1. Where they overlap, you get gold.
+Pick a part once, and every page is about that part. Tomo is alive in the corner of all of them.
+
+## Tomo
+
+Tomo is the character from the icon: two soft forms that melt into one, with a bright overlap and small triangles. The left form is him or the FM-1, the right form is Tomo. No face, no drops, triangles and never circles.
+
+- **Tomo is the only thing with two forms, and the only thing whose colors wander.** Everything else is one form with one fixed color.
+- It stands at the top left of every page, 112 dp on the cover and 122 dp unfolded. A tap bounces it, a swipe stirs it. The words beside it name the FM-1 and open its details.
+- It never delays a touch or a sound, and it is never the only sign of anything: a word always stands beside it.
+
+| What happens | What Tomo does |
+|---|---|
+| Tomo starts | Unfolds in the middle, then glides to its corner |
+| Quiet | Melts like a lava lamp, with now and then a catch, a see-saw or a peek |
+| No FM-1 | The two wait apart and look out for each other |
+| FM-1 plugged in | Snap |
+| Play | One bounce, then a slow see-saw, one rock in 8 beats |
+| Recording | The left stands tall, the right lies low and listens |
+| A take lands | Catch |
+| Another letter, A to D | They change places on the new bar |
+| Saved, erased | High five, shake |
+| Tape Stop | Both melt and slow down with the music |
+
+The code is in `app/.../ui/being/`: `Being` (springs), `Melter` (the soft outline), `Moods`, `Hues`.
 
 ## Colors
 
+One color for one idea, the same on every page.
+
 | Name | Value | Use it for |
 |---|---|---|
-| Coral | `#F26A63` | You and the phone: chord pads, your sounds, recording |
-| Mint | `#36D3A3` | The FM-1: its knobs and keys, and its half of anything shared |
-| Gold | `#FFD15C` | Both together. Also the beat, progress and the plucked string **while an FM-1 is plugged in** |
-| Violet | `#9B90F5` | Tools: strings, sliders, effects, drum pads, a chosen setting |
-| Dim violet | `#3E3768` | Effects that are not chosen, and the X/Y pad |
-| Night | `#161324` | Page background |
+| Orange | `#FF9A45` | Drums |
+| Blue | `#3C8BFF` | Bass |
+| Violet | `#C6A8FF` | Rhythm |
+| Pink | `#FF7DB4` | Lead |
+| Light blue | `#8FE6F2` | His own sounds |
+| Mint | `#36D3A3` | The FM-1: its page, and the small `FM-1` tag on a part it plays |
+| Gold | `#FFD15C` | The whole jam: play, beat, A to D, effects, `All` |
+| Red | `#FF4D4D` | Recording, and nothing else |
+| White | `#F6F2FB` | A chosen setting, and main text |
+| Night | `#161324` | Page background, with 6% of the chosen part's color in it |
 | Panel | `#211C35` | Side panel |
 | Control | `#2D2747` | Resting buttons and slider tracks |
 | Line | `#443C66` | Rings and a switch that is off |
-| Text | `#F6F2FB` | Main text |
 | Quiet text | `#B9B1D0` | Second lines and resting labels |
-| Ink | `#1B1020` | Text and symbols on coral, mint, gold or violet |
-| FM-1 body | `#1B2B3A` | The faceplate only |
-| FM-1 button | `#263C49` | The faceplate only |
-| FM-1 print | `#9FC4BF` | The small printed names on the faceplate |
+| Ink | `#1B1020` | Text and symbols on any bright color |
+| FM-1 body, button, print | `#1B2B3A`, `#263C49`, `#9FC4BF` | The faceplate only |
 
 Rules:
 
-- **No FM-1, no gold.** The beat, progress, plucked strings and the main play button turn coral. Kid Lock is the exception: it keeps its own colors.
-- **Colors stay steady while playing.** They drift only in Kid Lock and in the opening animation.
-- **Never white text on coral, mint, gold or violet.** Use ink.
-- Measured contrast: text, quiet text and the four bright colors are all 4.7:1 or better on night, panel and control. Ink is 6.1:1 or better on the four bright colors. Dimmed colors were not measured, so check any text that sits on one.
+- **The page button and the page take the chosen part's color.** The FM-1 page is mint.
+- **Never white text on a bright color.** Use ink.
+- Calculated contrast: each bright color is 5.5:1 or better on night, and ink is 5.5:1 or better on each. For red/green-weak eyes mint and pink, and orange and gold come close, so a word is always there too.
 
 ## Shapes
 
 - **Pebbles.** Pads, loops and round buttons use the icon's own two outlines, caught at different moments. Neighbors should not look identical. The code is `contour()` in [`source/lib.js`](source/lib.js). Work the outlines out once and keep them; do not recompute them for every frame.
-- **Picks.** The small rounded triangles from the icon are the four beat dots and every slider thumb.
+- **Picks.** The small rounded triangles from the icon are the beat dots and every slider thumb.
 - **Strings.** Drops that are thin at the top and fat at the foot. Low notes are left and long, high notes are right and short.
 - **Sliders.** A string on its side or standing up: thin at the quiet end, fat at the loud end.
 - **Side panel.** On the open screen it is one huge pebble that runs off the edge, never a straight line.
@@ -64,21 +91,18 @@ Every state has its own shape **and** its own word. Picture: [16](screens/16-wha
 
 | Thing | State | Shape | Word |
 |---|---|---|---|
-| FM-1 link | Not there | Two shapes apart, mint one dim | No FM-1 |
-| | Connecting | They touch | Plugging in |
-| | Ready | They snap together, gold in the middle | The firmware's name, then "Plugged in" |
+| FM-1 link | Not there | Tomo's two forms wait apart | No FM-1 |
+| | Connecting | Still apart | Plugging in |
+| | Ready | They snap together | The firmware's name |
 | Part or loop | Empty | Dotted outline with a plus | Tap to start |
-| | Waiting for bar 1 | Dim halves pulled apart, a big count | Get ready |
-| | Recording | Halves close in as the loop fills | Recording |
-| | Playing | Together and upright, with the loop's sound wave across it | Playing |
+| | Waiting for bar 1 | Dim, a big count | Get ready |
+| | Recording | Fills round as the loop fills | Recording |
+| | Playing | Moves in its own small time, with its notes or its sound wave on it | Playing |
 | | Muted | Melted flat and dim | Muted |
-| Pad | Resting | One coral pebble | Its chord or note |
-| | Pressed, phone only | Swells, gets lighter, soft ring around it | Same |
-| | Pressed, FM-1 plugged in | Becomes the icon: coral, mint and gold | Same |
+| Pad | Resting | One pebble in the part's color, slowly alive | Its drum, note or chord |
+| | Pressed | Swells, gets lighter, soft ring around it | Same |
 
-A loop's color says who made it: coral for you, mint for the FM-1, both when it was both.
-
-The small pair of shapes at the top left is the connection light on every page. Tapping it opens the device details.
+A part's color says which part it is. A small mint `FM-1` tag says that the FM-1 plays it.
 
 ## Type
 
@@ -98,24 +122,30 @@ Sentence case everywhere, no all-caps labels. The FM-1's own printed names keep 
 
 The pictures are 2448 x 1848 (Unfolded) and 1248 x 1972 (Cover Screen), drawn at 2.5 pixels per dp. That density is an assumption. Stage 1 of the [build plan](../plans/2026-12-29-tomo-build-plan.md) measures the real window sizes, so treat positions as proportions, not fixed numbers.
 
+These are from before the change to one jam, so colors and the bar differ.
+
 | Page | Unfolded | Cover Screen | Without an FM-1 |
 |---|---|---|---|
 | Play | [01](screens/01-play-open.webp), and [15](screens/15-play-open-melodee.webp) for Melodee | [02](screens/02-play-cover.webp) | [12](screens/12-play-open-no-fm1.webp), [13](screens/13-play-cover-no-fm1.webp) |
-| Groove | [1, 3, 6](screens/groove/) | [2, 4, 5, 7 to 9](screens/groove/) | Same page, coral in place of gold |
+| Groove | [1, 3, 6](screens/groove/) | [2, 4, 5, 7 to 9](screens/groove/) | Same page |
 | Tape, now part of Groove | [03](screens/03-tape-open.webp) | [04](screens/04-tape-cover.webp) | |
-| Sound | [05](screens/05-sound-open.webp) | [06](screens/06-sound-cover-effects.webp) effects, [07](screens/07-sound-cover-recording.webp) recording | Same page, coral in place of gold |
+| Sound | [05](screens/05-sound-open.webp) | [06](screens/06-sound-cover-effects.webp) effects, [07](screens/07-sound-cover-recording.webp) recording | Same page |
 | FM-1 | [08](screens/08-fm1-open.webp) | [09](screens/09-fm1-cover.webp) | [14](screens/14-fm1-open-no-fm1.webp) |
 | Kid Lock | [10](screens/10-kidlock-open.webp) | [11](screens/11-kidlock-cover.webp) | Same page |
 
-**Shell.** Unfolded has a slim left rail: Play, Groove, Sound, FM-1, and Kid Lock at the bottom. Cover Screen has the four pages at the bottom and Kid Lock at the top right. The chosen page sits on a filled shape: coral, gold, violet or mint, in that order.
+**The bar.** The same on every page: play or pause, record, the four parts, the mixer. Record goes into the chosen part, and a take goes on when he changes page. Choosing another part ends the take and keeps it. On the cover the bar sits right above the page buttons, 80 dp high. Unfolded it is at the bottom, with key and tempo in it.
 
-**Play.** Chords sit in two rows, `F C G Bb` over `Dm Am Em G7`, so each of the first three has its minor partner right below it. Under them: `Minor`, `+7th`, `Hold`, `Drums`. Then 16 strings. Unfolded adds the four parts in small and four of your sounds. Firmwares with piano-style keys get scale pads that always fit the key, plus four drum pads.
+**The mixer.** Opens from the bar over any page, and the bar stays. Drums, Bass, Rhythm, Lead, Your sounds, All. Each has a loudness, `Mute` and `Only`.
 
-**Groove**, which took the place of Tape. Loop length on top, play or pause and Tape Stop at the bottom, one Warmth slider. Unfolded shows the chosen part in the side panel. Erase is press and hold. Pictures: [`screens/groove/`](screens/groove/); how it works: the [Groove plan](../plans/2026-12-30-groove.md). Four big shapes, one for each part. Dots, bars or chord names inside a shape are notes, a wave is a recording. The button under a shape opens the part. A note that sounds right now is gold.
+**Shell.** Unfolded has a slim left rail: Play, Groove, Sound, FM-1, and Kid Lock at the bottom. Cover Screen has the four pages at the bottom and Kid Lock at the top right. Folded sideways, the rail is on the left.
 
-**Sound.** Effects on the left, your sounds on the right. Cover Screen switches between the two at the top. Recording fills the page with one big coral shape and two buttons, `Keep it` and `Throw away`.
+**Play: play it.** The pads of the chosen part: drums and his sounds, notes, or chords with strings. Chords sit in two rows, `F C G Bb` over `Dm Am Em G7`, so each of the first three has its minor partner right below it. Firmwares without a channel for each part keep their own pads behind a switch.
 
-**FM-1.** Follows the real front panel. What a control does now is bold; its printed name is small underneath. On FoMni-1 the knobs only show what the FM-1 does and cannot be dragged. Cover Screen shows four knobs, eight buttons and four pads instead of 27 tiny keys.
+**Groove: see and build it.** Four big living shapes, one for each part, the letters A to D, the length. Unfolded shows the chosen part in the side panel. Dots, bars or chord names inside a shape are notes, a wave is a recording. How it works: the [Groove plan](../plans/2026-12-30-groove.md).
+
+**Sound: shape it.** The chosen part's sound and who plays it, then the effects with Tape Stop, then his own sounds. Recording a sound fills the page with one big shape and two buttons, `Keep it` and `Throw away`.
+
+**FM-1: the real thing.** Follows the real front panel. What a control does now is bold; its printed name is small underneath. On FoMni-1 the knobs only show what the FM-1 does and cannot be dragged. With nothing plugged in, Tomo waits there, big.
 
 **Kid Lock.** Big overlapping pairs that share notes, so the middle can play both:
 
@@ -151,7 +181,9 @@ Open the [motion lab](motion-lab/index.html) to see it.
 - **A tap answers at once.** The shape leans back a little right away, then lands on the next beat. The sound never waits for the animation.
 - **One clock.** In the app, beat movement follows the audio engine's clock (`EngineSnapshot` in the build plan). The lab has its own clock only because it has no engine.
 - **Less motion.** When Android's "remove animations" is on, shapes hold still and colors stay steady. State must still be readable, because it is shape and word.
-- **Color drift** (Kid Lock and opening only). The left color wanders freely. The right one stays 112 to 148 degrees of hue away from it. The middle is always the midpoint between them, and lightness is adjusted to stand out from the background. This keeps the two sides from turning into the same color.
+- **Parts have a small life of their own.** Drums hop with kick and snare, Bass sways, Rhythm swells on each chord, Lead hops, a muted part melts low, a new take blooms. The big moves are Tomo's alone.
+- **Color drift** (Tomo and Kid Lock only). The left color wanders freely. The right one stays 72 to 138 degrees of hue away from it, so the overlap is always the true middle and nothing ever has to jump. Lightness is adjusted to stand out from the background.
+- **Frames.** 60 a second, 30 when nothing is going on, none when the app is not on the screen.
 
 The lab's color and timing code was checked by simulation, not in a real browser: the two sides never came within 40 degrees of hue in about 27 simulated minutes, and hits landed within 25 ms of the beat at 60, 96, 133 and 200 beats a minute.
 
@@ -210,4 +242,4 @@ All of these are built now (2026-12-30), by the rules above. Emilio has not seen
 | Filter resonance | Whistle |
 | Delay calibration | Line up my recordings |
 
-**The opening.** One second, once each time Tomo starts. The icon's two shapes pull apart, clap on their way back, and hop to their place at the top left while the page appears. It never takes a touch, and with less motion it is not there.
+**The opening.** Once each time Tomo starts: Tomo unfolds in the middle and glides to its corner while the page appears. It never takes a touch, and with less motion it is not there.

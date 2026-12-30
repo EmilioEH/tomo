@@ -340,6 +340,6 @@ private fun PinOffer(onPin: (() -> Unit)?, modifier: Modifier) {
             if (onPin == null) "To leave, hold the little lock for 2 seconds." else "To leave, hold the little lock for 2 seconds. Android's Home still works, unless you pin Tomo.",
             Modifier.weight(1f, fill = false),
         )
-        if (onPin != null) SoftButton("Pin", { shown = false; onPin() }, Modifier.padding(start = 10.dp), fill = Tomo.Violet)
+        if (onPin != null) SoftButton("Pin", { shown = false; onPin() }, Modifier.padding(start = 10.dp), fill = Tomo.Chosen)
     }
 }

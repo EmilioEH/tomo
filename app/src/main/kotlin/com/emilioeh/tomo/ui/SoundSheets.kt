@@ -83,16 +83,16 @@ fun LineUpSheet(model: TomoModel, ui: TomoUi, onClose: () -> Unit, modifier: Mod
         now == null -> {
             Notice("Only needed when your loops land early or late. You tap along with a click, and Tomo learns how late the sound is.")
             ui.trims[ui.output]?.let { Quiet("Lined up already, by $it thousandths of a second.") }
-            SoftButton("Start", model::startLineUp, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Coral, textSize = 20.sp)
+            SoftButton("Start", model::startLineUp, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Gold, textSize = 20.sp)
             if (ui.output in ui.trims) SoftButton("Back to how it was", { model.setTrim(null) }, Modifier.fillMaxWidth())
         }
         now.trimMs != null -> {
             Notice("Done. New loops will land where you hear them.")
-            SoftButton("Good", onClose, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Coral, textSize = 20.sp)
+            SoftButton("Good", onClose, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Gold, textSize = 20.sp)
         }
         now.failed -> {
             Notice("Those taps were too far apart to go by, so nothing changed.")
-            SoftButton("Try again", model::startLineUp, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Coral, textSize = 20.sp)
+            SoftButton("Try again", model::startLineUp, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Gold, textSize = 20.sp)
         }
         else -> {
             Notice("Listen to the click and tap right on it.")
@@ -103,7 +103,7 @@ fun LineUpSheet(model: TomoModel, ui: TomoUi, onClose: () -> Unit, modifier: Mod
                         while (true) for (change in awaitPointerEvent().changes) if (change.pressed && !change.previousPressed) model.tapAlongNow(change.uptimeMillis * 1_000_000)
                     }
                 },
-            ) { SoftButton("Tap", {}, Modifier.matchParentSize(), fill = Tomo.Coral, textSize = 30.sp) }
+            ) { SoftButton("Tap", {}, Modifier.matchParentSize(), fill = Tomo.Gold, textSize = 30.sp) }
             Quiet(if (now.taps == 0) "Go on for eight taps." else "${LineUp.TAPS - now.taps} more")
         }
     }
@@ -134,7 +134,7 @@ fun XySheet(model: SoundModel, ui: SoundUi, firmware: String?, onClose: () -> Un
         Line(title, 16.sp, 700, color = Tomo.QuietText)
         (PHONE_TARGETS + fm1).chunked(3).forEach { three ->
             ButtonRow(Modifier.fillMaxWidth()) {
-                three.forEach { target -> SoftButton(target.name, { onPick(target) }, Modifier.weight(1f), on = target.id == now.id, fill = if (target.id != now.id) Tomo.Control else if (target.onFm1) Tomo.Mint else Tomo.Violet, textSize = 15.sp) }
+                three.forEach { target -> SoftButton(target.name, { onPick(target) }, Modifier.weight(1f), on = target.id == now.id, fill = if (target.id != now.id) Tomo.Control else if (target.onFm1) Tomo.Mint else Tomo.Gold, textSize = 15.sp) }
                 repeat(3 - three.size) { Box(Modifier.weight(1f)) }
             }
         }
@@ -150,5 +150,5 @@ fun RenameSheet(model: SoundModel, ui: SoundUi, onClose: () -> Unit, modifier: M
     var name by remember(ui.chosen) { mutableStateOf(ui.sound?.name.orEmpty()) }
     val done = { model.rename(name); onClose() }
     NameField(name, { name = it.take(18) }, "Name of the sound", done)
-    SoftButton("Save", done, Modifier.fillMaxWidth(), fill = Tomo.Coral)
+    SoftButton("Save", done, Modifier.fillMaxWidth(), fill = Tomo.Gold)
 }

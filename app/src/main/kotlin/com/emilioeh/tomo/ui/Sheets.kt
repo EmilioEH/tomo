@@ -107,7 +107,7 @@ fun TempoSheet(model: TomoModel, ui: TomoUi, beat: State<Float>, modifier: Modif
     if (asked != null) {
         Notice("Your loops are like a tape: faster also makes them higher, slower makes them lower. Go to $asked?")
         ButtonRow(Modifier.fillMaxWidth()) {
-            SoftButton("Go to $asked", { model.answerNewBpm(true) }, Modifier.weight(1f).height(64.dp), fill = Tomo.Coral, textSize = 19.sp)
+            SoftButton("Go to $asked", { model.answerNewBpm(true) }, Modifier.weight(1f).height(64.dp), fill = Tomo.Gold, textSize = 19.sp)
             SoftButton("Stay at ${ui.bpm}", { model.answerNewBpm(false) }, Modifier.weight(1f).height(64.dp), textSize = 19.sp)
         }
         return@SheetFrame
@@ -120,14 +120,14 @@ fun TempoSheet(model: TomoModel, ui: TomoUi, beat: State<Float>, modifier: Modif
         }
         if (!ui.follow) StepButton(Glyph.PLUS, "Faster") { model.setBpm(ui.bpm + 1) }
     }
-    BeatDots(beat, Tomo.hot(ui.fm1Ready), Modifier.align(Alignment.CenterHorizontally).width(176.dp).height(44.dp))
+    BeatDots(beat, Tomo.Gold, Modifier.align(Alignment.CenterHorizontally).width(176.dp).height(44.dp))
     ButtonRow(Modifier.fillMaxWidth()) {
-        if (!ui.follow) SoftButton("Tap the beat", { model.tapTempo(System.nanoTime()) }, Modifier.weight(1f).height(72.dp), fill = Tomo.Coral, textSize = 20.sp)
+        if (!ui.follow) SoftButton("Tap the beat", { model.tapTempo(System.nanoTime()) }, Modifier.weight(1f).height(72.dp), fill = Tomo.Gold, textSize = 20.sp)
         SoftButton("Click", { model.setMetronome(!ui.metronome) }, Modifier.weight(.7f).height(72.dp), on = ui.metronome, textSize = 20.sp, spoken = "Metronome click")
     }
     if (ui.fm1Ready) {
         Line("Who keeps time", 16.sp, 700, color = Tomo.QuietText)
-        Choices(listOf(Choice("Tomo"), Choice("FM-1")), if (ui.follow) 1 else 0, { model.setFollow(it == 1) }, Modifier.fillMaxWidth(), color = if (ui.follow) Tomo.Mint else Tomo.Coral)
+        Choices(listOf(Choice("Tomo"), Choice("FM-1")), if (ui.follow) 1 else 0, { model.setFollow(it == 1) }, Modifier.fillMaxWidth(), color = if (ui.follow) Tomo.Mint else Tomo.Chosen)
         when {
             !ui.follow -> Quiet("The FM-1 starts, stops and stays on the beat with your loops.")
             ui.fm1Beat == null -> Quiet("Waiting for the FM-1's beat. Start it there.")
@@ -166,7 +166,7 @@ private fun BpmField(bpm: Int, onBpm: (Int) -> Unit) {
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-        cursorBrush = SolidColor(Tomo.Coral),
+        cursorBrush = SolidColor(Tomo.Gold),
     )
 }
 

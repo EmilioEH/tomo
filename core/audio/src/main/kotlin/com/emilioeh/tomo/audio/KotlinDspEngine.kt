@@ -23,12 +23,15 @@ import com.emilioeh.tomo.audio.tape.PutTake
 import com.emilioeh.tomo.audio.tape.RecordBus
 import com.emilioeh.tomo.audio.tape.RecordSource
 import com.emilioeh.tomo.audio.tape.SetLoopBars
+import com.emilioeh.tomo.audio.tape.SetOnly
 import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetRecordSource
+import com.emilioeh.tomo.audio.tape.SetSoundsLevel
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
 import com.emilioeh.tomo.audio.tape.SetTapeStop
 import com.emilioeh.tomo.audio.tape.SetTrack
 import com.emilioeh.tomo.audio.tape.SetTrackLength
+import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.TapeMemory
@@ -80,12 +83,16 @@ class KotlinDspEngine internal constructor(
     private val notes = NotePlayer()
     private val rack = Rack()
     private val monitor = Glide(0f, .01)
+    private val soundsLevel = Glide(1f, .01)
+    private val wholeLevel = Glide(1f, .01)
     private val limiter = Limiter()
 
     private val left = FloatArray(PIECE)
     private val right = FloatArray(PIECE)
     private val insideLeft = FloatArray(PIECE)
     private val insideRight = FloatArray(PIECE)
+    private val sampleLeft = FloatArray(PIECE)
+    private val sampleRight = FloatArray(PIECE)
     private val beatLeft = FloatArray(PIECE)
     private val beatRight = FloatArray(PIECE)
     private val fm1Left = FloatArray(PIECE)
@@ -113,7 +120,7 @@ class KotlinDspEngine internal constructor(
         return queue.offer(command)
     }
 
-    override fun freezeTracks(): FrozenTracks = looper.freeze(notes.scores(), notes.sounds(), notes.onPhone())
+    override fun freezeTracks(): FrozenTracks = looper.freeze(notes.scores(), notes.sounds(), notes.onPhone(), notes.samples())
 
     override fun startFm1Bounce(bars: Int, bpm: Double): Boolean {
         if (bars !in 1..16 || !bpm.isFinite() || bpm <= 0.0) return false
@@ -208,7 +215,7 @@ class KotlinDspEngine internal constructor(
         beatRight.fill(0f)
         synth.render(insideLeft, insideRight, frames)
         drums.render(insideLeft, insideRight, frames)
-        samples.render(insideLeft, insideRight, frames)
+        renderSamples(frames)
         notes.renderHands(looper, insideLeft, insideRight, frames)
         beatDrums.render(beatLeft, beatRight, frames)
         val fm1Here = fm1.render(fm1Left, fm1Right, frames)
@@ -283,7 +290,24 @@ class KotlinDspEngine internal constructor(
         }
         transport.advance(frames)
         metronome.render(left, right, frames)
+        for (i in 0 until frames) {
+            val loud = wholeLevel.next()
+            left[i] *= loud
+            right[i] *= loud
+        }
         limiter.process(left, right, frames)
+    }
+
+    /** His own sounds, with their loudness from the mixer. */
+    private fun renderSamples(frames: Int) {
+        sampleLeft.fill(0f, 0, frames)
+        sampleRight.fill(0f, 0, frames)
+        samples.render(sampleLeft, sampleRight, frames)
+        for (i in 0 until frames) {
+            val loud = soundsLevel.next()
+            insideLeft[i] += sampleLeft[i] * loud
+            insideRight[i] += sampleRight[i] * loud
+        }
     }
 
     private fun isLoud(sound: FloatArray, frames: Int): Boolean {
@@ -430,7 +454,10 @@ class KotlinDspEngine internal constructor(
                 }
                 is PlayPart -> notes.touch(command.part, command.pitch, command.chord, command.velocity)
                 is SetPartSound -> notes.use(command.sound)
-                is SetSample -> samples.set(command.slot, command.sample)
+                is SetSample -> { samples.set(command.slot, command.sample); notes.setSample(command.slot, command.sample) }
+                is SetSoundsLevel -> { looper.soundsVolume = levelOf(command.volume); useSoundsLevel() }
+                is SetWholeLevel -> wholeLevel.target = levelOf(command.volume)
+                is SetOnly -> { looper.only = command.what; useSoundsLevel() }
                 SilenceSamples -> samples.silence()
                 is SetMonitor -> monitor.target = if (command.on) 1f else 0f
                 is SetDelays -> {
@@ -490,6 +517,13 @@ class KotlinDspEngine internal constructor(
         }
         if (letGoLost.get() && letGoLost.getAndSet(false)) synth.letGoOfEverything()
     }
+
+    private fun useSoundsLevel() {
+        soundsLevel.target = if (looper.soundsAreIn) looper.soundsVolume else 0f
+    }
+
+    /** Like a track's: .8 is as it was made, and the ear hears equal steps. */
+    private fun levelOf(volume: Float) = (volume.coerceIn(0f, 1f) / .8f).let { it * it }
 
     private fun startTheBeat() {
         if (transport.running) return
