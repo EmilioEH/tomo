@@ -78,7 +78,7 @@ class PagesTest {
         tomo.run(.2)
         assertEquals(LoopState.MUTED, tomo.rig.tape.loops[0].state)
         compose.onNodeWithText("Hold to erase it").performTouchInput { down(center); advanceEventTime(1_500) }
-        compose.mainClock.advanceTimeBy(1_500)
+        repeat(6) { compose.mainClock.advanceTimeBy(250); compose.waitForIdle() }
         compose.onNodeWithText("Hold to erase it").performTouchInput { up() }
         tomo.run(.2)
         assertEquals(LoopState.EMPTY, tomo.rig.tape.loops[0].state)
