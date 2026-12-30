@@ -1,1 +1,1 @@
-after 3 seconds: 0.0 s caught, 4.33 s of silence, loudest 0.0, ticking: true
+after 3 seconds: 0.0 s caught, 4.43 s of silence, loudest 0.0, ticking: true
