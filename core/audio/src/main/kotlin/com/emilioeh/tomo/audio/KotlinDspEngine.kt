@@ -5,6 +5,7 @@ import com.emilioeh.tomo.audio.fx.Rack
 import com.emilioeh.tomo.audio.fx.SetFx
 import com.emilioeh.tomo.audio.groove.NotePlayer
 import com.emilioeh.tomo.audio.groove.SetPartNotes
+import com.emilioeh.tomo.audio.groove.SetPartSound
 import com.emilioeh.tomo.audio.sampler.SampleOff
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.sampler.SamplePlayer
@@ -63,6 +64,7 @@ class KotlinDspEngine internal constructor(
     private var beatWanted = false
     private val metronome = Metronome()
     private var metronomeOn = false
+    private var sound = sound
     private val synth = PreviewSynth(sound)
     private val drums = DrumVoices()
     private val beatDrums = DrumVoices()
@@ -97,7 +99,7 @@ class KotlinDspEngine internal constructor(
         return queue.offer(command)
     }
 
-    override fun freezeTracks(): FrozenTracks = looper.freeze(notes.scores())
+    override fun freezeTracks(): FrozenTracks = looper.freeze(notes.scores(), notes.sounds())
 
     override fun loadTrack(index: Int, source: PcmSource?, bars: Int, bpm: Double, volume: Float, muted: Boolean, times: Float, hasPhone: Boolean, hasFm1: Boolean): Boolean {
         val take = source?.let { looper.takeFrom(it, bars, bpm, hasPhone, hasFm1) ?: return false }
@@ -346,7 +348,11 @@ class KotlinDspEngine internal constructor(
                         beatLoop.stop()
                     }
                 }
-                is SetSound -> synth.sound = command.sound
+                is SetSound -> {
+                    sound = command.sound
+                    synth.use(sound.keys, sound.strings)
+                }
+                is SetPartSound -> notes.use(command.sound)
                 is SetSample -> samples.set(command.slot, command.sample)
                 SilenceSamples -> samples.silence()
                 is SetMonitor -> monitor.target = if (command.on) 1f else 0f
@@ -444,7 +450,7 @@ class KotlinDspEngine internal constructor(
         seenBpm = transport.bpm
         seenBarOne = barOneNanos
         seenMetronome = metronomeOn
-        seenSound = synth.sound
+        seenSound = sound
         seenBeat = transport.beat
         seenLeft = levelLeft
         seenRight = levelRight

@@ -4,7 +4,6 @@ import com.emilioeh.tomo.audio.DrumVoices
 import com.emilioeh.tomo.audio.PIECE
 import com.emilioeh.tomo.audio.PreviewSynth
 import com.emilioeh.tomo.audio.SAMPLE_RATE
-import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.audio.Transport
 import com.emilioeh.tomo.audio.tape.Looper
 import com.emilioeh.tomo.audio.tape.TRACKS
@@ -33,8 +32,11 @@ internal class NotePlayer {
         lanes[part.ordinal].score = score
     }
 
+    fun use(sound: PartSound) = lanes[sound.part.ordinal].use(sound)
+
     /** What the parts play now. Any thread. */
     fun scores(): List<PartScore?> = lanes.map { it.score }
+    fun sounds(): List<PartSound> = lanes.map { it.sound }
 
     /** Plays what is due now and says how many frames there are until the next note starts or ends. */
     fun play(transport: Transport, looper: Looper): Int {
@@ -73,8 +75,11 @@ internal class NotePlayer {
         val index = part.ordinal
         @Volatile var score: PartScore? = null
 
+        @Volatile var sound = PartSound.first(part)
+            private set
+
         private val drums = if (part == GroovePart.DRUMS) DrumVoices() else null
-        private val synth = if (part == GroovePart.DRUMS) null else PreviewSynth(SoundCharacter.SOFT_PIANO)
+        private val synth = if (part == GroovePart.DRUMS) null else PreviewSynth(PartSound.first(part).keys!!, PartSound.first(part).keys!!)
 
         /** Every note before this beat has had its turn. */
         private var from = 0.0
@@ -89,6 +94,12 @@ internal class NotePlayer {
 
         private val left = FloatArray(PIECE)
         private val right = FloatArray(PIECE)
+
+        fun use(sound: PartSound) {
+            this.sound = sound
+            val keys = sound.keys ?: return
+            synth?.use(keys, keys)
+        }
 
         fun start(beat: Double, loudness: Float) {
             from = beat

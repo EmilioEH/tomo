@@ -50,6 +50,7 @@ private class Mixdown(private val tracks: FrozenTracks, private val fx: Map<Stri
             setLoopBars(tracks.loopBars)
             tracks.parts.forEachIndexed { index, part ->
                 notes.set(GroovePart.entries[index], part.notes)
+                notes.use(part.sound)
                 set(index, part.volume, part.muted)
             }
             notesThere = notes.hasNotes
