@@ -65,13 +65,12 @@ class TomoShellTest {
     }
 
     @Test
-    fun a_page_that_is_not_built_yet_does_not_show() {
-        OnScreen(compose, OPEN).show()
-        compose.onNodeWithContentDescription("Play").assertExists()
-        compose.onNodeWithContentDescription("Tape").assertExists()
-        compose.onNodeWithContentDescription("Sound").assertExists()
-        compose.onNodeWithContentDescription("FM-1").assertDoesNotExist()
-        compose.onNodeWithText("FM-1").assertDoesNotExist()
+    fun the_rail_opens_every_page() {
+        val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
+        for (page in Page.entries) {
+            compose.onNodeWithContentDescription(page.word).performClick()
+            assertEquals(page, tomo.model.ui.value.page)
+        }
     }
 
     @Test
@@ -146,6 +145,16 @@ class TomoShellTest {
     @Config(qualifiers = COVER_SCREEN)
     fun nothing_hides_under_system_bars_cover() = nothingHides(COVER)
 
+    private fun OnScreen.everyPageIsFine() {
+        for (page in Page.entries) {
+            model.openPage(page)
+            compose.waitForIdle()
+            everyButtonIsFine()
+        }
+        model.openPage(Page.PLAY)
+        compose.waitForIdle()
+    }
+
     private fun nothingHides(size: androidx.compose.ui.unit.DpSize) {
         val tomo = OnScreen(compose, size).show(bars = PaddingValues(start = 12.dp, top = 40.dp, end = 12.dp, bottom = 24.dp), lessMotion = true)
         fun check(what: String) {
@@ -159,7 +168,7 @@ class TomoShellTest {
                 nodes.forEach { assertTrue(it.inside(), "$what: ${it.config} at ${it.boundsInRoot}") }
             }
         }
-        check("play")
+        for (page in Page.entries) { tomo.model.openPage(page); check(page.word) }
         tomo.model.open(Sheet.KEY)
         check("sheet")
         tomo.model.lock()
@@ -170,7 +179,7 @@ class TomoShellTest {
     @Test
     fun every_button_is_big_enough_and_has_a_name_at_large_text() {
         val tomo = OnScreen(compose, OPEN).show(fontScale = 1.5f)
-        tomo.everyButtonIsFine()
+        tomo.everyPageIsFine()
         for (sheet in Sheet.entries) {
             tomo.model.open(sheet)
             compose.waitForIdle()
@@ -182,7 +191,7 @@ class TomoShellTest {
     @Config(qualifiers = COVER_SCREEN)
     fun every_button_is_big_enough_and_has_a_name_at_large_text_on_the_cover() {
         val tomo = OnScreen(compose, COVER, FirmwareId.MELODEE).show(fontScale = 1.5f)
-        tomo.everyButtonIsFine()
+        tomo.everyPageIsFine()
         for (sheet in Sheet.entries) {
             tomo.model.open(sheet)
             compose.waitForIdle()

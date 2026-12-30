@@ -3,10 +3,12 @@ package com.emilioeh.tomo
 import android.Manifest
 import android.animation.ValueAnimator
 import android.app.ActivityManager
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -33,6 +35,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.emilioeh.tomo.check.CheckScreen
 import com.emilioeh.tomo.check.reportText
+import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.ui.ShellActions
 import com.emilioeh.tomo.ui.TomoShell
 import com.emilioeh.tomo.ui.theme.TomoTheme
@@ -44,12 +47,19 @@ class MainActivity : ComponentActivity() {
     /** He pressed a check before Android asked about the microphone. It survives folding in between. */
     private var waiting: String? = null
 
-    private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+    /** What needs the microphone on the pages. When he folds while Android asks, he taps once more. */
+    private var afterYes: (() -> Unit)? = null
+
+    private val askForMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         graph.permissionChanged()
         // Yes or no, the check runs. Without the microphone it says what it could not measure.
-        waiting?.let(::runCheck)
+        waiting?.let(::runCheck) ?: if (allowed) afterYes?.invoke() else graph.model.tell(NO_MICROPHONE)
         waiting = null
+        afterYes = null
     }
+
+    private val askForApp = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { graph.recordApp(it.resultCode, it.data) }
+    private val askForFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(graph::openFile) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,16 +94,25 @@ class MainActivity : ComponentActivity() {
         val model = graph.model
         val ui by model.ui.collectAsStateWithLifecycle()
         val play by model.play.state.collectAsStateWithLifecycle()
+        val sound by model.sound.state.collectAsStateWithLifecycle()
 
         BackHandler(ui.sheet != null) { model.closeSheet() }
+        BackHandler(sound.catching != null, model.sound::throwAway)
         BackHandler(ui.kidLock) { } // the lock is the only way out
         KidProof(ui.kidLock)
-        StayLit(ui.kidLock || ui.metronome || play.rhythm)
+        StayLit(ui.kidLock || ui.beatRuns || ui.metronome || play.rhythm || sound.catching != null)
 
         val pinned = remember(ui.kidLock) { isPinned() }
         TomoShell(
             model,
-            ShellActions(onCheckSetup = graph.life::openCheck, onPin = if (pinned) null else ::startLockTask),
+            ShellActions(
+                onCheckSetup = graph.life::openCheck,
+                onPin = if (pinned) null else ::startLockTask,
+                withMicrophone = ::withMicrophone,
+                onRecordApp = { askForApp.launch(graph.appSound.question()) },
+                onPickFile = { askForFile.launch(arrayOf("audio/*")) },
+                onSend = ::send,
+            ),
             bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues(),
         )
     }
@@ -143,8 +162,16 @@ class MainActivity : ComponentActivity() {
 
     private fun runCheck(which: String) = if (which == PHONE) graph.check.checkPhoneSound() else graph.check.checkFm1()
 
+    private fun mayListen() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun withMicrophone(then: () -> Unit) {
+        if (mayListen()) return then()
+        afterYes = then
+        askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+    }
+
     private fun startCheck(which: String) {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+        if (mayListen()) {
             runCheck(which)
         } else {
             waiting = which
@@ -157,7 +184,16 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent.createChooser(send, null))
     }
 
+    /** The mix he just made, to whichever app he picks. */
+    internal fun send(mix: ExportedWav) {
+        val sound = Uri.parse(mix.contentUri)
+        val send = Intent(Intent.ACTION_SEND).setType("audio/x-wav").putExtra(Intent.EXTRA_STREAM, sound).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(mix.fileName, sound) // so that the picker may look at it too
+        startActivity(Intent.createChooser(send, null))
+    }
+
     private companion object {
+        const val NO_MICROPHONE = "Tomo needs your permission to listen. If Android doesn't ask, turn on Microphone for Tomo in your phone's settings."
         const val WAITING = "waiting"
         const val PHONE = "phone"
         const val FM1 = "fm1"

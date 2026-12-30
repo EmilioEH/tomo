@@ -58,11 +58,12 @@ class Rig(
     fun recordLoop(track: Int, play: () -> Unit = { chord() }) {
         model.tape.tap(track)
         var waited = 0.0
-        while (tape.loops[track].state != LoopState.RECORDING && waited < 3 * barSeconds) { run(.05); waited += .05 }
+        while (tape.loops[track].state != LoopState.RECORDING && waited < 9 * barSeconds) { run(.05); waited += .05 }
         play()
         run(.3)
         model.tape.tap(track) // ends at the next bar
-        while (tape.loops[track].state == LoopState.RECORDING && waited < 6 * barSeconds) { run(.05); waited += .05 }
+        while (tape.loops[track].state == LoopState.RECORDING && waited < 12 * barSeconds) { run(.05); waited += .05 }
+        run(.5) // what was played last is still on its way in
     }
 
     fun chord() {

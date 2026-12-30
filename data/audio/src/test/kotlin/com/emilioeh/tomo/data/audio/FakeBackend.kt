@@ -21,9 +21,10 @@ internal class FakeBackend : AudioBackend {
     override fun takeFocus(onLost: () -> Unit) = focusFree.also { this.onLost = onLost }
     override fun giveUpFocus() = Unit
     override fun openOutput(wanted: OutputRoute): FakeOutput? {
+        val chosen = asked != null && asked != wanted
         asked = wanted
         if (!outputWorks) return null
-        if (wanted in there) route = wanted
+        if (chosen && wanted in there) route = wanted
         return FakeOutput(this).also { outputs += it }
     }
     override fun outputs() = there

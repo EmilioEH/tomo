@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -28,6 +30,7 @@ import com.emilioeh.tomo.contracts.WavExporter
 import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.ui.theme.TomoTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -97,5 +100,17 @@ class OnScreen(
             if (!isString) buttons[i].assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(47.9.dp)
             buttons[i].assert(SemanticsMatcher("has words") { node -> node.config.any { it.key.name == "Text" || it.key.name == "ContentDescription" || it.key.name == "EditableText" } })
         }
+    }
+
+    /** Every word fits where it is. */
+    fun noWordIsCut(where: String) {
+        val nodes = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue(nodes.isNotEmpty())
+        val cut = nodes.mapNotNull { node ->
+            val result = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(result)
+            result.firstOrNull()?.takeIf { it.hasVisualOverflow || (0 until it.lineCount).any(it::isLineEllipsized) }?.layoutInput?.text?.text
+        }
+        assertEquals(emptyList(), cut, where)
     }
 }

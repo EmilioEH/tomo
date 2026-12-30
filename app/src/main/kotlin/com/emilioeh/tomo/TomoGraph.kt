@@ -3,6 +3,8 @@ package com.emilioeh.tomo
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import com.emilioeh.tomo.audio.KotlinDspEngine
 import com.emilioeh.tomo.check.CheckModel
@@ -23,9 +25,13 @@ import com.emilioeh.tomo.data.midi.createFm1Link
 import com.emilioeh.tomo.data.midi.createMidiCheck
 import com.emilioeh.tomo.data.storage.TomoStorage
 import com.emilioeh.tomo.data.storage.createStorage
+import com.emilioeh.tomo.fxsample.SoundFrom
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 open class TomoApp : Application() {
@@ -40,6 +46,9 @@ class TomoGraph(
     storage: TomoStorage = createStorage(context),
     link: Fm1Link = createFm1Link(context, storage.settings),
     midiCheck: MidiCheck = createMidiCheck(context),
+    /** For a sound of his own from a file, or from another app. */
+    val files: SoundFiles = FileSampleDecoder(context),
+    val appSound: AppSound = AppSoundBridge(context),
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val engine = KotlinDspEngine()
@@ -48,10 +57,6 @@ class TomoGraph(
     val model = TomoModel(
         link, EngineSound(engine), storage.settings, audio, restartSound = { audio.start(render) }, scope, storage.sessions, storage.exporter,
     )
-
-    /** For a sound of his own from a file, or from another app. */
-    val files: SoundFiles = FileSampleDecoder(context)
-    val appSound: AppSound = AppSoundBridge(context)
 
     val check = CheckModel(
         phoneSide = PhoneCheck(audio),
@@ -67,9 +72,23 @@ class TomoGraph(
 
     init {
         TomoForegroundService.onSwipedAway = life::swipedAway
+        // However it ended, Tomo stops listening to the other app right away.
+        scope.launch { model.sound.state.map { it.catching?.from == SoundFrom.APP }.distinctUntilChanged().collect { if (!it) appSound.end() } }
     }
 
-    fun permissionChanged() = audio.permissionChanged()
+    /** Android wants to hear again what the notification is for, now that Tomo may listen. */
+    fun permissionChanged() {
+        if (TomoForegroundService.running.value) TomoForegroundService.start(context)
+        audio.permissionChanged()
+    }
+
+    /** With his answer to Android's question about the other app. */
+    fun recordApp(resultCode: Int, data: Intent?) = appSound.begin(resultCode, data, onEnded = model.sound::keep) { allowed ->
+        if (allowed) model.sound.record(SoundFrom.APP)
+        if (model.sound.state.value.catching == null) appSound.end()
+    }
+
+    fun openFile(uri: Uri) = model.sound.openFile { files.open(uri) }
 
     private fun keepAwake(on: Boolean) {
         if (on) TomoForegroundService.start(context) else TomoForegroundService.stop(context)
