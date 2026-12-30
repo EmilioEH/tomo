@@ -11,123 +11,40 @@ w: file:///home/runner/work/tomo/tomo/data/storage/src/main/kotlin/com/emilioeh/
 w: file:///home/runner/work/tomo/tomo/data/storage/src/main/kotlin/com/emilioeh/tomo/data/storage/RealWavExporter.kt:59:21 Unused return value of 'runCatching'.
 
 
+w: file:///home/runner/work/tomo/tomo/core/audio/src/main/kotlin/com/emilioeh/tomo/audio/sampler/KeyRouter.kt:30:9 Unused return value of 'invoke'.
+
 w: file:///home/runner/work/tomo/tomo/data/midi/src/main/kotlin/com/emilioeh/tomo/data/midi/UsbMidiTransport.kt:264:9 Unused return value of 'runCatching'.
 w: file:///home/runner/work/tomo/tomo/data/midi/src/main/kotlin/com/emilioeh/tomo/data/midi/UsbMidiTransport.kt:265:9 Unused return value of 'runCatching'.
 w: file:///home/runner/work/tomo/tomo/data/midi/src/main/kotlin/com/emilioeh/tomo/data/midi/UsbMidiTransport.kt:266:9 Unused return value of 'runCatching'.
 w: file:///home/runner/work/tomo/tomo/data/midi/src/main/kotlin/com/emilioeh/tomo/data/midi/UsbMidiTransport.kt:267:9 Unused return value of 'runCatching'.
 
 
-w: file:///home/runner/work/tomo/tomo/core/audio/src/main/kotlin/com/emilioeh/tomo/audio/sampler/KeyRouter.kt:30:9 Unused return value of 'invoke'.
-
-
 w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/MainActivityTest.kt:83:19 'fun <reified A : ComponentActivity> createAndroidComposeRule(effectContext: CoroutineContext = ...): AndroidComposeTestRule<ActivityScenarioRule<A>, A>' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createAndroidComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
 w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/check/CheckScreenTest.kt:43:19 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
 w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/kidlock/KidLockScreenTest.kt:43:19 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
-w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/play/PlayScreenTest.kt:42:19 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
-w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/ui/OnScreen.kt:111:71 Unused return value of 'invoke'.
+w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/play/PlayScreenTest.kt:43:19 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/ui/OnScreen.kt:113:71 Unused return value of 'invoke'.
 w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/ui/OpeningTest.kt:32:19 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
 w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/ui/PagesTest.kt:44:19 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
 w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/ui/PicturesTest.kt:26:19 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
 w: file:///home/runner/work/tomo/tomo/app/src/test/kotlin/com/emilioeh/tomo/ui/TomoShellTest.kt:35:19 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
 
 
-
-EverythingJoinedTest > losing_the_output_never_goes_loud FAILED
-    java.lang.AssertionError: Expected value to be true.
-        at org.junit.Assert.fail(Assert.java:89)
-        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
-        at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
-        at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
-        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
-        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
-        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue$default(Assertions.kt:42)
-        at kotlin.test.AssertionsKt.assertTrue$default(Unknown Source)
-        at com.emilioeh.tomo.EverythingJoinedTest$losing_the_output_never_goes_loud$1.invokeSuspend(EverythingJoinedTest.kt:225)
-        at com.emilioeh.tomo.EverythingJoinedTest$losing_the_output_never_goes_loud$1.invoke(EverythingJoinedTest.kt)
-        at com.emilioeh.tomo.EverythingJoinedTest$losing_the_output_never_goes_loud$1.invoke(EverythingJoinedTest.kt)
-        at com.emilioeh.tomo.EverythingJoinedTest$test$1.invokeSuspend(EverythingJoinedTest.kt:40)
-        at com.emilioeh.tomo.EverythingJoinedTest$test$1.invoke(EverythingJoinedTest.kt)
-        at com.emilioeh.tomo.EverythingJoinedTest$test$1.invoke(EverythingJoinedTest.kt)
-        at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$1.invokeSuspend(TestBuilders.kt:317)
-        at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$1.invoke(TestBuilders.kt)
-        at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1$1.invoke(TestBuilders.kt)
-        at kotlinx.coroutines.intrinsics.UndispatchedKt.startCoroutineUndispatched(Undispatched.kt:20)
-        at kotlinx.coroutines.CoroutineStart.invoke(CoroutineStart.kt:360)
-        at kotlinx.coroutines.AbstractCoroutine.start(AbstractCoroutine.kt:134)
-        at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1.invokeSuspend(TestBuilders.kt:312)
-        at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1.invoke(TestBuilders.kt)
-        at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt$runTest$2$1.invoke(TestBuilders.kt)
-        at kotlinx.coroutines.test.TestBuildersJvmKt$createTestResult$1.invokeSuspend(TestBuildersJvm.kt:11)
-        at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
-        at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
-        at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:256)
-        at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:54)
-        at kotlinx.coroutines.BuildersKt__BuildersKt.runBlockingImpl(Builders.kt:30)
-        at kotlinx.coroutines.BuildersKt.runBlockingImpl(Unknown Source)
-        at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK(Builders.concurrent.kt:172)
-        at kotlinx.coroutines.BuildersKt.runBlockingK(Unknown Source)
-        at kotlinx.coroutines.BuildersKt__Builders_concurrentKt.runBlockingK$default(Builders.concurrent.kt:157)
-        at kotlinx.coroutines.BuildersKt.runBlockingK$default(Unknown Source)
-        at kotlinx.coroutines.test.TestBuildersJvmKt.createTestResult(TestBuildersJvm.kt:10)
-        at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:309)
-        at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:1)
-        at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:167)
-        at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0(TestBuilders.kt:1)
-        at kotlinx.coroutines.test.TestBuildersKt__TestBuildersKt.runTest-8Mi8wO0$default(TestBuilders.kt:159)
-        at kotlinx.coroutines.test.TestBuildersKt.runTest-8Mi8wO0$default(TestBuilders.kt:1)
-        at com.emilioeh.tomo.EverythingJoinedTest.test(EverythingJoinedTest.kt:39)
-        at com.emilioeh.tomo.EverythingJoinedTest.losing_the_output_never_goes_loud(EverythingJoinedTest.kt:215)
-
-PlayScreenTest > fomni_rhythm_button_shows_only_on_fomni_and_without_an_fm1 FAILED
-    java.lang.AssertionError: Failed: assertDoesNotExist.
-    Reason: Did not expect any node but found '1' node that satisfies: (Text + InputText + EditableText contains 'Drums' (ignoreCase: false))
-    Node found:
-    Node #5361 at (l=1927.0, t=623.0, r=2030.0, b=668.0)px
-    Text = '[Drums]'
-    Actions = [GetTextLayoutResult]
-    Has 38 siblings
-        at androidx.compose.ui.test.SemanticsNodeInteraction.assertDoesNotExist(SemanticsNodeInteraction.kt:101)
-        at com.emilioeh.tomo.play.PlayScreenTest.fomni_rhythm_button_shows_only_on_fomni_and_without_an_fm1(PlayScreenTest.kt:137)
-
-PagesTest > groove_draws_without_cut_text_sideways FAILED
-    java.lang.AssertionError: all four sideways expected:<[]> but was:<[16 at 9.845583.sp]>
-        at org.junit.Assert.fail(Assert.java:89)
-        at org.junit.Assert.failNotEquals(Assert.java:835)
-        at org.junit.Assert.assertEquals(Assert.java:120)
-        at kotlin.test.junit.JUnitAsserter.assertEquals(JUnitSupport.kt:32)
-        at kotlin.test.AssertionsKt__AssertionsKt.assertEquals(Assertions.kt:83)
-        at kotlin.test.AssertionsKt.assertEquals(Unknown Source)
-        at com.emilioeh.tomo.ui.OnScreen.noWordIsCut(OnScreen.kt:115)
-        at com.emilioeh.tomo.ui.PagesTest.grooveFits-itqla9I(PagesTest.kt:173)
-        at com.emilioeh.tomo.ui.PagesTest.groove_draws_without_cut_text_sideways(PagesTest.kt:167)
-
-PagesTest > groove_draws_without_cut_text FAILED
-    java.lang.AssertionError: 45.714287 by 107.04762 dp: SemanticsConfiguration@6f1963dd{ ContentDescription : [Kick, beat 1, square 1], StateDescription : Off, Role : Button, OnClick : AccessibilityAction(label=null, action=com.emilioeh.tomo.groove.StepGridKt$$Lambda/0x00007fea4d133b60@1748b6c2) }
-        at org.junit.Assert.fail(Assert.java:89)
-        at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
-        at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
-        at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
-        at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
-        at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
-        at com.emilioeh.tomo.ui.OnScreen.everyButtonIsFine(OnScreen.kt:100)
-        at com.emilioeh.tomo.ui.PagesTest.grooveFits-itqla9I(PagesTest.kt:178)
-        at com.emilioeh.tomo.ui.PagesTest.groove_draws_without_cut_text(PagesTest.kt:159)
-
 TomoShellTest > every_button_is_big_enough_and_has_a_name_at_large_text FAILED
-    java.lang.AssertionError: 44.57143 by 48.0 dp: SemanticsConfiguration@cfb6c44{ mergeDescendants=true, ContentDescription : [2 bars], Focused : false, Selected : false, OnClick : AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007fea4ccefbd0@4ffff14), Text : [2], RequestFocus : AccessibilityAction(label=null, action=function requestFocus (Kotlin reflection is not available)), GetTextLayoutResult : AccessibilityAction(label=null, action=com.emilioeh.tomo.ui.theme.WordsKt$$Lambda/0x00007fea4ccef598@4447764a), Role : Button }
+    java.lang.AssertionError: 44.57143 by 48.0 dp: SemanticsConfiguration@6eaa66aa{ mergeDescendants=true, ContentDescription : [2 bars], OnClick : AccessibilityAction(label=null, action=androidx.compose.foundation.AbstractClickableNode$$Lambda/0x00007f8d68d09f88@563fb2e), Focused : false, GetTextLayoutResult : AccessibilityAction(label=null, action=com.emilioeh.tomo.ui.theme.WordsKt$$Lambda/0x00007f8d68d09950@2cf548e), Text : [2], Selected : false, Role : Button, RequestFocus : AccessibilityAction(label=null, action=function requestFocus (Kotlin reflection is not available)) }
         at org.junit.Assert.fail(Assert.java:89)
         at kotlin.test.junit.JUnitAsserter.fail(JUnitSupport.kt:56)
         at kotlin.test.Asserter.assertTrue(Assertions.kt:1558)
         at kotlin.test.Asserter.assertTrue(Assertions.kt:1568)
         at kotlin.test.AssertionsKt__AssertionsKt.assertTrue(Assertions.kt:44)
         at kotlin.test.AssertionsKt.assertTrue(Unknown Source)
-        at com.emilioeh.tomo.ui.OnScreen.everyButtonIsFine(OnScreen.kt:100)
+        at com.emilioeh.tomo.ui.OnScreen.everyButtonIsFine(OnScreen.kt:102)
         at com.emilioeh.tomo.ui.TomoShellTest.everyPageIsFine(TomoShellTest.kt:152)
         at com.emilioeh.tomo.ui.TomoShellTest.every_button_is_big_enough_and_has_a_name_at_large_text(TomoShellTest.kt:182)
 
-236 tests completed, 5 failed
+237 tests completed, 1 failed
 
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798616499621.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798616803241.json
 
 [Incubating] Problems report is available at: file:///home/runner/work/tomo/tomo/build/reports/problems/problems-report.html
 
@@ -140,5 +57,5 @@ Execution failed for task ':app:testDebugUnitTest'.
 * Try:
 > Run with --scan to get full insights from a Build Scan (powered by Develocity).
 
-BUILD FAILED in 2m 11s
+BUILD FAILED in 1m 51s
 89 actionable tasks: 49 executed, 40 from cache
