@@ -7,10 +7,12 @@ import com.emilioeh.tomo.contracts.FirmwareProfile
 import com.emilioeh.tomo.contracts.Fm1KeyListener
 import com.emilioeh.tomo.contracts.Fm1Link
 import com.emilioeh.tomo.contracts.Fm1Readout
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.PlaySurface
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -19,6 +21,8 @@ import kotlinx.coroutines.flow.StateFlow
  * and turns down what the firmware cannot do.
  */
 class FakeFm1Link : Fm1Link {
+    data class ScheduledPartNote(val part: GroovePart, val note: Int, val velocity: Int, val atNanos: Long)
+
     private sealed interface Cable {
         data class Known(val profile: FirmwareProfile) : Cable
         data class Unknown(val choices: List<FirmwareId>) : Cable
@@ -40,10 +44,25 @@ class FakeFm1Link : Fm1Link {
     @Volatile
     override var keyListener: Fm1KeyListener? = null
 
+    @Volatile
+    override var partKeyListener: Fm1KeyListener? = null
+
     private val accepted = CopyOnWriteArrayList<PlayGesture>()
+    private val acceptedPartNotes = CopyOnWriteArrayList<ScheduledPartNote>()
+    private val acceptedPartVolumes = CopyOnWriteArrayList<Pair<GroovePart, Float>>()
+    private val silenceCount = AtomicInteger(0)
 
     /** Every gesture that was played, oldest first. Refused ones are left out. */
     val performed: List<PlayGesture> get() = accepted.toList()
+
+    /** Every Groove part note accepted while Ready on a firmware with [FirmwareProfile.partChannels]. */
+    val partNotes: List<ScheduledPartNote> get() = acceptedPartNotes.toList()
+
+    /** Every Groove part CC 7 volume update accepted. */
+    val partVolumes: List<Pair<GroovePart, Float>> get() = acceptedPartVolumes.toList()
+
+    /** Number of times [silenceParts] was called while Ready on a multi-part firmware. */
+    val partSilences: Int get() = silenceCount.get()
 
     /** The last clock Tomo asked the FM-1 to follow. */
     @Volatile
@@ -84,13 +103,38 @@ class FakeFm1Link : Fm1Link {
         return true
     }
 
+    override fun playPartNote(part: GroovePart, note: Int, velocity: Int, atNanos: Long): Boolean {
+        val profile = (_state.value as? LinkState.Ready)?.profile ?: return false
+        if (part !in profile.partChannels || note !in 0..127) return false
+        val safeVel = if (velocity > 0) velocity.coerceIn(1, 127) else 0
+        acceptedPartNotes += ScheduledPartNote(part, note, safeVel, atNanos)
+        return true
+    }
+
+    override fun setPartVolume(part: GroovePart, volume: Float): Boolean {
+        val profile = (_state.value as? LinkState.Ready)?.profile ?: return false
+        if (part !in profile.partChannels || volume.isNaN()) return false
+        acceptedPartVolumes += part to volume.coerceIn(0f, 1f)
+        return true
+    }
+
+    override fun silenceParts() {
+        val profile = (_state.value as? LinkState.Ready)?.profile ?: return
+        if (profile.partChannels.isEmpty()) return
+        silenceCount.incrementAndGet()
+    }
+
     override fun driveClock(clock: BeatClock?) {
         drivenClock = clock
     }
 
     /** Someone plays a key on the FM-1. Velocity 0 lets go. */
     fun pressKey(channel: Int, note: Int, velocity: Int, nanos: Long) {
-        if (_state.value is LinkState.Ready) keyListener?.onNote(channel, note, velocity, nanos)
+        val profile = (_state.value as? LinkState.Ready)?.profile ?: return
+        keyListener?.onNote(channel, note, velocity, nanos)
+        if (channel in profile.partChannels.values) {
+            partKeyListener?.onNote(channel, note, velocity, nanos)
+        }
     }
 
     /** What the FM-1 shows and plays. */
@@ -125,6 +169,7 @@ class FakeFm1Link : Fm1Link {
         _readout.value = Fm1Readout()
         _externalClock.value = null
         keyListener?.onReleaseAll()
+        partKeyListener?.onReleaseAll()
     }
 
     private fun ready(profile: FirmwareProfile) =

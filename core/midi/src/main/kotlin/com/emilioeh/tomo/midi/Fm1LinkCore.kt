@@ -7,6 +7,7 @@ import com.emilioeh.tomo.contracts.FirmwareProfile
 import com.emilioeh.tomo.contracts.Fm1KeyListener
 import com.emilioeh.tomo.contracts.Fm1Link
 import com.emilioeh.tomo.contracts.Fm1Readout
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.SettingsStore
@@ -19,6 +20,7 @@ import com.emilioeh.tomo.profiles.Profiles
 import com.emilioeh.tomo.profiles.findFirmware
 import com.emilioeh.tomo.profiles.gestureMidiFor
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.round
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -87,6 +89,15 @@ class Fm1LinkCore(
             keyEvents.listener = value
         }
 
+    private val partKeyEvents = PartKeyEvents()
+    override var partKeyListener: Fm1KeyListener?
+        get() = partKeyEvents.listener
+        set(value) {
+            partKeyEvents.listener = value
+        }
+
+    private var lastPartNoteNanos: Long = 0L
+
     @Volatile
     var drivenClock: BeatClock? = null
         private set
@@ -149,8 +160,10 @@ class Fm1LinkCore(
             val channel = (status and 0x0F) + 1
             if (type == 0x90 && data2 > 0) {
                 keyEvents.onNote(channel, data1, data2, nanos)
+                partKeyEvents.onNote(channel, data1, data2, nanos)
             } else if (type == 0x80 || (type == 0x90 && data2 == 0)) {
                 keyEvents.onNote(channel, data1, 0, nanos)
+                partKeyEvents.onNote(channel, data1, 0, nanos)
             }
         }
 
@@ -187,6 +200,7 @@ class Fm1LinkCore(
             }
             if (shouldRelease) {
                 keyEvents.releaseAll()
+                partKeyEvents.releaseAll()
             }
         }
     }
@@ -242,6 +256,7 @@ class Fm1LinkCore(
         jobs.forEach { it?.cancel() }
         if (shouldNotify) {
             keyEvents.releaseAll()
+            partKeyEvents.releaseAll()
         }
         transport.sink = null
         stopTransport()
@@ -277,15 +292,24 @@ class Fm1LinkCore(
         synchronized(stateLock) {
             val session = activeSession ?: return false
             if (gesture === PlayGesture.LetGoOfEverything) {
+                val includeCc123 = session.profile.id != FirmwareId.FOMNI
                 val releaseBytes = heldNotes.releaseAllBytes(
-                    includeAllNotesOffCc = session.profile.id != FirmwareId.FOMNI,
+                    includeAllNotesOffCc = includeCc123,
                     keep = { channel, note -> session.isKeyLight(channel, note) },
                 )
                 // Reset GestureMidi's internal chord memory without double-sending note-offs.
                 session.gestureMidi.write(PlayGesture.PlayChord(null), NOOP_WRITES)
+                val now = clock()
                 if (releaseBytes.isNotEmpty()) {
-                    sendGatedLocked(releaseBytes, clock())
+                    sendGatedLocked(releaseBytes, now)
                 }
+                scheduleSafetyPartReleaseIfQueuedLocked(
+                    session = session,
+                    baseReleaseBytes = releaseBytes,
+                    channels = session.profile.partChannels.values.toSet(),
+                    includeCc123 = includeCc123,
+                    now = now,
+                )
                 return true
             }
 
@@ -301,6 +325,63 @@ class Fm1LinkCore(
                 }
             }
             return session.gestureMidi.write(gesture, writes)
+        }
+    }
+
+    override fun playPartNote(part: GroovePart, note: Int, velocity: Int, atNanos: Long): Boolean {
+        synchronized(stateLock) {
+            val session = activeSession ?: return false
+            val channel = session.profile.partChannels[part] ?: return false
+            if (channel !in 1..16 || note !in 0..127) return false
+            val status = if (velocity > 0) 0x90 + (channel - 1) else 0x80 + (channel - 1)
+            val vel = if (velocity > 0) velocity.coerceIn(1, 127) else 0
+            val bytes = byteArrayOf(status.toByte(), note.toByte(), vel.toByte())
+            val gated = gate.admit(bytes) ?: return false
+            val now = clock()
+            val sendAt = if (atNanos > 0L) atNanos else 0L
+            val echoStamp = if (sendAt > now) sendAt else now
+            heldNotes.recordBytes(bytes)
+            echoFilter.recordOutgoing(bytes, echoStamp)
+            val sent = transport.send(gated, sendAt)
+            if (sent && velocity > 0 && sendAt > lastPartNoteNanos) {
+                lastPartNoteNanos = sendAt
+            }
+            val words = session.words.of(bytes)
+            updateReadoutLocked(session) { if (words == null) it else it.copy(lastOut = words) }
+            return sent
+        }
+    }
+
+    override fun setPartVolume(part: GroovePart, volume: Float): Boolean {
+        synchronized(stateLock) {
+            val session = activeSession ?: return false
+            val channel = session.profile.partChannels[part] ?: return false
+            if (channel !in 1..16 || volume.isNaN()) return false
+            val value = round(volume.coerceIn(0f, 1f) * 127f).toInt().coerceIn(0, 127)
+            val bytes = byteArrayOf((0xB0 + (channel - 1)).toByte(), 7, value.toByte())
+            session.knobs.move(bytes, clock())
+            return true
+        }
+    }
+
+    override fun silenceParts() {
+        synchronized(stateLock) {
+            val session = activeSession ?: return
+            val channels = session.profile.partChannels.values.toSet()
+            if (channels.isEmpty()) return
+            val includeCc123 = session.profile.id != FirmwareId.FOMNI
+            val releaseBytes = heldNotes.releaseChannelsBytes(channels, includeAllNotesOffCc = includeCc123)
+            val now = clock()
+            if (releaseBytes.isNotEmpty()) {
+                sendGatedLocked(releaseBytes, now)
+            }
+            scheduleSafetyPartReleaseIfQueuedLocked(
+                session = session,
+                baseReleaseBytes = releaseBytes,
+                channels = channels,
+                includeCc123 = includeCc123,
+                now = now,
+            )
         }
     }
 
@@ -378,6 +459,7 @@ class Fm1LinkCore(
         oldProbe?.cancel()
         if (shouldNotify) {
             keyEvents.releaseAll()
+            partKeyEvents.releaseAll()
         }
 
         val job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -453,6 +535,7 @@ class Fm1LinkCore(
         val profile = Profiles.of(firmwareId)
         val gen = ++generationCounter
         heldNotes.clear()
+        lastPartNoteNanos = 0L
         echoFilter.reset()
         echoFilter.fomniMode = firmwareId == FirmwareId.FOMNI
         gate.screenReaderAllowed = profile.hasScreenReader
@@ -475,6 +558,7 @@ class Fm1LinkCore(
         )
         _readout.value = Fm1Readout()
         pickSampleKeysChannelLocked()
+        partKeyEvents.channels = profile.partChannels.values.toSet()
         pendingAskUsbName = null
         pendingAskVersion = null
         pendingAskChip = null
@@ -582,18 +666,62 @@ class Fm1LinkCore(
         }
         if (shouldNotify) {
             keyEvents.releaseAll()
+            partKeyEvents.releaseAll()
         }
     }
 
     private fun releaseHeldNotesIfAnyLocked(session: Session) {
-        if (heldNotes.count() == 0) return
-        val releaseBytes = heldNotes.releaseAllBytes(
-            includeAllNotesOffCc = session.profile.id != FirmwareId.FOMNI,
-        )
+        val now = clock()
+        val includeCc123 = session.profile.id != FirmwareId.FOMNI
+        val releaseBytes = if (heldNotes.count() > 0) {
+            heldNotes.releaseAllBytes(includeAllNotesOffCc = includeCc123)
+        } else {
+            ByteArray(0)
+        }
         session.gestureMidi.write(PlayGesture.PlayChord(null), NOOP_WRITES)
         if (releaseBytes.isNotEmpty()) {
-            sendGatedLocked(releaseBytes, clock())
+            sendGatedLocked(releaseBytes, now)
         }
+        scheduleSafetyPartReleaseIfQueuedLocked(
+            session = session,
+            baseReleaseBytes = releaseBytes,
+            channels = session.profile.partChannels.values.toSet(),
+            includeCc123 = includeCc123,
+            now = now,
+        )
+    }
+
+    private fun scheduleSafetyPartReleaseIfQueuedLocked(
+        session: Session,
+        baseReleaseBytes: ByteArray,
+        channels: Set<Int>,
+        includeCc123: Boolean,
+        now: Long,
+    ) {
+        val pendingUntil = lastPartNoteNanos
+        lastPartNoteNanos = 0L
+        if (pendingUntil <= now || channels.isEmpty()) return
+        val out = ArrayList<Byte>(baseReleaseBytes.size + channels.size * 3)
+        forEachChannelMessage(baseReleaseBytes) { status, d1, d2 ->
+            if ((status and 0xF0) == 0x80 && ((status and 0x0F) + 1) in channels) {
+                out.add(status.toByte())
+                out.add(d1.toByte())
+                out.add(d2.toByte())
+            }
+        }
+        if (includeCc123) {
+            for (ch in channels.filter { it in 1..16 }.sorted()) {
+                out.add((0xB0 + (ch - 1)).toByte())
+                out.add(123)
+                out.add(0)
+            }
+        }
+        if (out.isEmpty()) return
+        val futureBytes = out.toByteArray()
+        val gated = gate.admit(futureBytes) ?: return
+        val sendAt = pendingUntil + SAFETY_RELEASE_DELAY_NANOS
+        echoFilter.recordOutgoing(futureBytes, sendAt)
+        transport.send(gated, sendAt)
     }
 
     private fun releaseSessionLocked(notifyListener: Boolean): Boolean {
@@ -608,6 +736,8 @@ class Fm1LinkCore(
         clockJob = null
         clockSender.onDisconnected()
         heldNotes.clear()
+        lastPartNoteNanos = 0L
+        partKeyEvents.channels = emptySet()
         echoFilter.reset()
         echoFilter.fomniMode = false
         gate.screenReaderAllowed = false
@@ -618,12 +748,14 @@ class Fm1LinkCore(
         tickWatchJob = null
         if (notifyListener && wasActive) {
             keyEvents.releaseAll()
+            partKeyEvents.releaseAll()
         }
         return wasActive
     }
 
     private companion object {
         const val TICK_WATCH_MS = 250L
+        const val SAFETY_RELEASE_DELAY_NANOS = 1_000_000L
 
         val NOOP_WRITES = object : MidiWrites {
             override fun now(bytes: ByteArray) = Unit

@@ -70,6 +70,37 @@ class HeldNotes {
         return out.toByteArray()
     }
 
+    /**
+     * Releases only held notes on the given 1-based MIDI [channels], leaving other channels,
+     * pedals, and KeyLights untouched. Emits CC 123 only on channels in [channels] that held notes.
+     */
+    fun releaseChannelsBytes(
+        channels: Set<Int>,
+        includeAllNotesOffCc: Boolean,
+    ): ByteArray {
+        val targetIndices = channels.filter { it in 1..16 }.map { it - 1 }.toSortedSet()
+        if (targetIndices.isEmpty()) return ByteArray(0)
+        val releasedChannels = sortedSetOf<Int>()
+        val toRelease = held.filter { it.channelIndex in targetIndices }
+        if (toRelease.isEmpty()) return ByteArray(0)
+        val out = ArrayList<Byte>(toRelease.size * 3 + releasedChannels.size * 3)
+        for (key in toRelease) {
+            held.remove(key)
+            out.add((0x80 + key.channelIndex).toByte())
+            out.add(key.note.toByte())
+            out.add(0)
+            releasedChannels.add(key.channelIndex)
+        }
+        if (includeAllNotesOffCc) {
+            for (ch in releasedChannels) {
+                out.add((0xB0 + ch).toByte())
+                out.add(123)
+                out.add(0)
+            }
+        }
+        return out.toByteArray()
+    }
+
     fun clear() {
         held.clear()
         pedals.clear()

@@ -55,4 +55,21 @@ class EchoFilterTest {
             assertFalse(filter.shouldAcceptIncoming(0x80, 60, 0, 3_000_000L))
         }
     }
+
+    @Test
+    fun lookahead_outgoing_echo_is_suppressed_across_schedule_window() {
+        val filter = EchoFilter()
+        val now = 1_000_000_000L
+        val scheduledAt = now + 50_000_000L // 50 ms ahead
+        filter.recordOutgoing(hex("91 24 64"), nanos = scheduledAt)
+
+        // Too early (outside 100 ms look-ahead tolerance) is accepted as distinct input.
+        assertTrue(filter.shouldAcceptIncoming(0x91, 0x24, 0x64, nanos = scheduledAt - 101_000_000L))
+        // Inside [-100 ms, +200 ms] around scheduledAt is suppressed.
+        assertFalse(filter.shouldAcceptIncoming(0x91, 0x24, 0x64, nanos = now))
+        assertFalse(filter.shouldAcceptIncoming(0x91, 0x24, 0x64, nanos = scheduledAt))
+        assertFalse(filter.shouldAcceptIncoming(0x91, 0x24, 0x64, nanos = scheduledAt + 200_000_000L))
+        // Past 200 ms after scheduledAt is accepted again.
+        assertTrue(filter.shouldAcceptIncoming(0x91, 0x24, 0x64, nanos = scheduledAt + 201_000_000L))
+    }
 }
