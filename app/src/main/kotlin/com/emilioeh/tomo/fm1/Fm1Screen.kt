@@ -212,7 +212,7 @@ private fun FaceButton(printed: String, job: String, modifier: Modifier, on: Boo
     Alignment.CenterHorizontally,
 ) {
     val ink = if (on) Tomo.Ink else Tomo.Text
-    val parts = job.split(" ").takeIf { it.size == 2 && job.length > 7 } ?: listOf(job)
+    val parts = if (job.length > 7 && ' ' in job) listOf(job.substringBeforeLast(' '), job.substringAfterLast(' ')) else listOf(job)
     if (job.isNotEmpty()) parts.forEach { Line(it, if (parts.size > 1) 13.sp else 15.sp, 700, color = ink) }
     Line(printed, 11.sp, 500, color = if (on) Tomo.Ink else if (job.isEmpty()) mix(Face.Print, Face.Button, .2f) else Face.Print)
 }

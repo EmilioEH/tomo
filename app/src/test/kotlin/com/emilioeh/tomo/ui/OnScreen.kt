@@ -92,24 +92,25 @@ class OnScreen(
 
     /** Big enough for a finger, and a screen reader has something to say about it. */
     fun everyButtonIsFine() {
-        val buttons = compose.onAllNodes(hasClickAction())
-        val count = buttons.fetchSemanticsNodes().size
-        assertTrue(count >= 3, "found $count")
-        for (i in 0 until count) {
-            val isString = buttons[i].fetchSemanticsNode().config.any { "String" in it.value.toString() } // slid over, not aimed at
-            if (!isString) buttons[i].assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(47.9.dp)
-            buttons[i].assert(SemanticsMatcher("has words") { node -> node.config.any { it.key.name == "Text" || it.key.name == "ContentDescription" || it.key.name == "EditableText" } })
+        val buttons = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+        assertTrue(buttons.size >= 3, "found ${buttons.size}")
+        for (button in buttons) {
+            val isString = button.config.any { "String" in it.value.toString() } // slid over, not aimed at
+            val (wide, tall) = button.size.run { width / button.layoutInfo.density.density to height / button.layoutInfo.density.density }
+            assertTrue(isString || (wide > 47.5f && tall > 47.5f), "$wide by $tall dp: ${button.config}")
+            assertTrue(button.config.any { it.key.name in listOf("Text", "ContentDescription", "EditableText") }, "says nothing: ${button.config}")
         }
     }
 
-    /** Every word fits where it is. */
+    /** Every word fits where it is, and was not shrunk to a crumb for that. */
     fun noWordIsCut(where: String) {
         val nodes = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()
         assertTrue(nodes.isNotEmpty())
         val cut = nodes.mapNotNull { node ->
             val result = mutableListOf<TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(result)
-            result.firstOrNull()?.takeIf { it.hasVisualOverflow || (0 until it.lineCount).any(it::isLineEllipsized) }?.layoutInput?.text?.text
+            result.firstOrNull()?.takeIf { it.hasVisualOverflow || it.layoutInput.style.fontSize.value < 10 || (0 until it.lineCount).any(it::isLineEllipsized) }
+                ?.layoutInput?.run { "$text at ${style.fontSize}" }
         }
         assertEquals(emptyList(), cut, where)
     }

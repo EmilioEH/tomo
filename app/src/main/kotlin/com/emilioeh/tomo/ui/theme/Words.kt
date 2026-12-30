@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.getTextLayoutResult
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -46,7 +47,10 @@ fun Line(text: String, size: TextUnit, weight: Int, modifier: Modifier = Modifie
     val now = remember { arrayOfNulls<TextLayoutResult>(1) }
     Spacer(
         modifier
-            .semantics { this.text = AnnotatedString(text) }
+            .semantics {
+                this.text = AnnotatedString(text)
+                getTextLayoutResult { all -> now[0]?.let(all::add) ?: false }
+            }
             .drawBehind { now[0]?.let { drawText(it) } }
             .layout { measurable, constraints ->
                 val fit = measurer.oneLine(text, style, if (constraints.hasBoundedWidth) constraints.maxWidth.toFloat() else Float.MAX_VALUE)

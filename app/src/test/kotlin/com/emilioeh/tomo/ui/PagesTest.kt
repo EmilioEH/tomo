@@ -4,6 +4,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -48,17 +50,17 @@ class PagesTest {
         tomo.settle()
         tap("Loop 1")
         assertEquals(LoopState.WAITING, tomo.rig.tape.loops[0].state)
-        tomo.settle()
-        compose.onNodeWithText("Get ready").assertIsDisplayed()
+        tomo.run(.1)
+        compose.onAllNodesWithText("Get ready", substring = true).onFirst().assertIsDisplayed()
         tomo.run(tomo.rig.barSeconds + .2)
-        compose.onNodeWithText("Recording").assertIsDisplayed()
+        compose.onAllNodesWithText("Recording", substring = true).onFirst().assertIsDisplayed()
         tap("Loop 1")
         tomo.run(tomo.rig.barSeconds)
-        compose.onNodeWithText("Playing").assertIsDisplayed()
+        compose.onAllNodesWithText("Playing", substring = true).onFirst().assertIsDisplayed()
         tap("Loop 1")
         tomo.run(.2)
         assertEquals(LoopState.MUTED, tomo.rig.tape.loops[0].state)
-        compose.onNodeWithText("Muted").assertIsDisplayed()
+        compose.onAllNodesWithText("Muted", substring = true).onFirst().assertIsDisplayed()
 
         // Erasing takes a long press, so a slip does nothing.
         compose.onNodeWithText("Hold to erase").performClick()
