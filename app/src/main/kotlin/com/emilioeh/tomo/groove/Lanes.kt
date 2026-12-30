@@ -6,6 +6,7 @@ import com.emilioeh.tomo.audio.groove.soundPlace
 import com.emilioeh.tomo.audio.groove.soundSlot
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
+import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
@@ -45,13 +46,8 @@ val GroovePart.word: String
         GroovePart.LEAD -> "Lead"
     }
 
-val DrumVoice.word: String
-    get() = when (this) {
-        DrumVoice.KICK -> "Kick"
-        DrumVoice.SNARE -> "Snare"
-        DrumVoice.CLOSED_HAT -> "Hat"
-        DrumVoice.CLAP -> "Clap"
-    }
+/** In Tomo's own kit. Others have their own words, see [PartSound.pads]. */
+val DrumVoice.word: String get() = PartSound.DRUM_KIT.pads[ordinal]
 
 val Key.jam: JamKey get() = JamKey(root, minor = scale == Scale.MINOR)
 val JamKey.shown: Key get() = Key(root, if (minor) Scale.MINOR else Scale.MAJOR)
@@ -72,8 +68,8 @@ val GroovePart.color: Color
     }
 
 /** What a part offers in this key, from low to high. */
-fun lanesOf(part: GroovePart, key: Key): List<Lane> = when (part) {
-    GroovePart.DRUMS -> DrumVoice.entries.map { Lane(it.word, it.word, drum = it) }
+fun lanesOf(part: GroovePart, key: Key, drumPads: List<String> = PartSound.DRUM_KIT.pads): List<Lane> = when (part) {
+    GroovePart.DRUMS -> DrumVoice.entries.map { Lane(drumPads[it.ordinal], drumPads[it.ordinal], drum = it) }
     GroovePart.RHYTHM -> chordsOf(key).map { chord ->
         // Only which note it is matters: the synth finds the best octave for a chord by itself.
         Lane(chord.name, chord.spoken, place = key.jam.place(60 + chord.root).copy(octave = 0), chord = chord.quality)
@@ -88,8 +84,8 @@ fun lanesOf(part: GroovePart, key: Key): List<Lane> = when (part) {
 const val PAD_SOUNDS = 4
 
 /** What lies under his fingers on Play: drums and his own sounds, or eight chords for each of the others. */
-fun padsOf(part: GroovePart, key: Key, seventh: Boolean, soundName: (Int) -> String?): List<Lane> {
-    if (part == GroovePart.DRUMS) return lanesOf(part, key) + List(PAD_SOUNDS) { slot -> (soundName(slot) ?: "").let { Lane(it, it.ifEmpty { "Empty sound ${slot + 1}" }, place = soundPlace(slot), sound = slot) } }
+fun padsOf(part: GroovePart, key: Key, seventh: Boolean, drumPads: List<String> = PartSound.DRUM_KIT.pads, soundName: (Int) -> String?): List<Lane> {
+    if (part == GroovePart.DRUMS) return lanesOf(part, key, drumPads) + List(PAD_SOUNDS) { slot -> (soundName(slot) ?: "").let { Lane(it, it.ifEmpty { "Empty sound ${slot + 1}" }, place = soundPlace(slot), sound = slot) } }
     return chordsOf(key).map { if (seventh) it.copy(quality = it.quality.withSeventh) else it }.map { chord ->
         if (part == GroovePart.BASS) {
             Lane(chord.name, "${chord.spoken}, lowest note", place = key.jam.place(LOWEST_BASS + (chord.root - LOWEST_BASS).mod(12)), strings = chord.quality)

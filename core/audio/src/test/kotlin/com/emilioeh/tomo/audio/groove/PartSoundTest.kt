@@ -19,7 +19,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class PartSoundTest {
-    private val own = PartSound.entries.filter { it.part == GroovePart.BASS || it.part == GroovePart.LEAD }
+    /** Tomo's first ones. The synthesizers and recordings that came later have [com.emilioeh.tomo.audio.synth.SynthTest] and PackTest. */
+    private val own = PartSound.entries.filter { it.family == SoundFamily.TOMO && (it.part == GroovePart.BASS || it.part == GroovePart.LEAD) }
 
     /** One note of [beats] at 120, in a bar of its own. */
     private fun PartSound.plays(note: Int, beats: Double = 1.0, velocity: Int = 100): FloatArray {
@@ -37,7 +38,7 @@ class PartSoundTest {
     fun the_sounds_of_a_part_are_equally_loud_on_a_phone_speaker() {
         // The louder of two sounds nearly always seems the better one.
         for (part in listOf(GroovePart.BASS, GroovePart.LEAD)) {
-            val loud = PartSound.of(part).associateWith { sound -> sound.range.step(4).map { sound.plays(it).throughPhoneSpeaker().rmsDb(0, 19_200) }.average() }
+            val loud = own.filter { it.part == part }.associateWith { sound -> sound.range.step(4).map { sound.plays(it).throughPhoneSpeaker().rmsDb(0, 19_200) }.average() }
             assertTrue(loud.values.max() - loud.values.min() < 1.0, "$loud")
         }
     }
@@ -84,6 +85,7 @@ class PartSoundTest {
         for (sound in PartSound.entries) assertEquals(sound, PartSound.named(sound.part, sound.name))
         assertEquals(PartSound.ROUND_BASS, PartSound.named(GroovePart.BASS, null))
         assertEquals(PartSound.WHISTLE, PartSound.named(GroovePart.LEAD, "ROUND_BASS"))
-        assertEquals(setOf(3), listOf(GroovePart.BASS, GroovePart.RHYTHM, GroovePart.LEAD).map { PartSound.of(it).size }.toSet())
+        assertEquals(listOf(9, 11, 10, 11), GroovePart.entries.map { PartSound.of(it).size })
+        assertTrue(PartSound.entries.all { (it.part == GroovePart.DRUMS) == (it.keys == null) && it.pads.size == 4 })
     }
 }

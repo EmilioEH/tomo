@@ -1,5 +1,6 @@
 package com.emilioeh.tomo
 
+import com.emilioeh.tomo.data.audio.Instruments
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.FirmwareId
@@ -29,12 +30,13 @@ class Rig(
     val settings: InMemorySettingsStore = InMemorySettingsStore(),
     exporter: WavExporter = NoExporter,
     firmware: FirmwareId? = null,
+    instruments: Instruments = Instruments { true },
 ) {
     val link = FakeFm1Link().apply { start() }
     val phone = FakePhoneSound()
     val audio = FakeAudioHost(running = true)
     var restarts = 0
-    val model = TomoModel(link, phone, settings, audio, { restarts++ }, scope, sessions, exporter, nanos = { phone.nanos }, work = work)
+    val model = TomoModel(link, phone, settings, audio, { restarts++ }, scope, sessions, exporter, nanos = { phone.nanos }, work = work, instruments = instruments)
     val tape get() = phone.now.tape
 
     init {

@@ -89,9 +89,6 @@ class FileSampleDecoder(private val context: Context) : SoundFiles {
         }
     }
 
-    private fun isFloat(format: MediaFormat) =
-        format.containsKey(MediaFormat.KEY_PCM_ENCODING) && format.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
-
     private fun nameOf(uri: Uri): String {
         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
         return soundName(name ?: uri.lastPathSegment)
@@ -101,6 +98,9 @@ class FileSampleDecoder(private val context: Context) : SoundFiles {
         const val WAIT_US = 5_000L
     }
 }
+
+internal fun isFloat(format: MediaFormat) =
+    format.containsKey(MediaFormat.KEY_PCM_ENCODING) && format.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
 
 internal val NOT_SOUND = FileSound.Problem("Tomo can't read this file. WAV, MP3, M4A and OGG files work.")
 internal val SILENT = FileSound.Problem("This file is silent, so there is nothing to play.")

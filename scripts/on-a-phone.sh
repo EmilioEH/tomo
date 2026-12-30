@@ -12,7 +12,7 @@ put app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell appops set $APP PROJECT_MEDIA allow
 adb logcat -c
 failed=0
-for step in ${STEPS:-reads_every_kind_of_sound_file plays_everything_at_once_saves_it_and_makes_a_mix a_saved_jam_is_still_there_the_next_time \
+for step in ${STEPS:-reads_every_kind_of_sound_file every_instrument_opens_and_sounds plays_everything_at_once_saves_it_and_makes_a_mix a_saved_jam_is_still_there_the_next_time \
   the_jam_he_did_not_save_is_offered what_he_taps_loops_exactly_as_he_tapped_it the_groove_is_still_there_the_next_time \
   his_first_take_leads_and_the_loop_can_be_dragged \
   another_app_and_the_mic_can_be_recorded_but_never_tomo_itself}; do

@@ -1,0 +1,28 @@
+Tomo's recorded instruments
+All of them were shortened, tuned, evened out in loudness and packed for Tomo. How: scripts/instruments in Tomo's repository.
+
+Wurlitzer
+  "Wurlitzer EP200 Electric Piano" by Greg Sullivan, https://github.com/sfzinstruments/GregSullivan.E-Pianos
+  Creative Commons Attribution 3.0 Unported, https://creativecommons.org/licenses/by/3.0/
+
+Upright piano, nylon guitar, steel guitar, jazz bass
+  Meta Open Sound, https://github.com/facebookincubator/Meta-open-sound
+  CC0 1.0 (public domain)
+
+Vibraphone, harp
+  Versilian Community Sample Library, https://github.com/sgossner/VCSL
+  CC0 1.0 (public domain)
+
+Double bass
+  Meatbass by Karoryfer Lecolds, played by Drogomir Smolken, https://github.com/sfzinstruments/karoryfer.meatbass
+  CC0 1.0 (public domain)
+
+Jazz kit, percussion, and parts of the hip hop, lo-fi and drum and bass kits
+  Virtuosity Drums by Versilian Studios, played by Austin McMahon, https://github.com/sfzinstruments/virtuosity_drums
+  CC0 1.0 (public domain)
+
+Acoustic kit, and parts of the hip hop, drum and bass and house kits
+  Big Rusty Drums by Karoryfer Samples, https://github.com/sfzinstruments/karoryfer.big-rusty-drums
+  CC0 1.0 (public domain)
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
