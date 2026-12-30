@@ -99,8 +99,8 @@ class MainActivity : ComponentActivity() {
 
         val groove by model.groove.state.collectAsStateWithLifecycle()
 
-        BackHandler(ui.page == Page.GROOVE && groove.steps) { model.groove.close() }
-        BackHandler(ui.mixer) { model.showMixer(false) }
+        BackHandler(ui.page == Page.PLAY && groove.steps) { model.groove.close() }
+        BackHandler(ui.over != null) { model.closeOver() }
         BackHandler(ui.sheet != null) { model.closeSheet() }
         BackHandler(sound.catching != null, model.sound::throwAway)
         BackHandler(ui.kidLock) { } // the lock is the only way out

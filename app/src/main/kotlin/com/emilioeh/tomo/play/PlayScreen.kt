@@ -1,38 +1,30 @@
 package com.emilioeh.tomo.play
 
-import androidx.compose.ui.graphics.Color
-import com.emilioeh.tomo.groove.color
-import com.emilioeh.tomo.groove.word
-import com.emilioeh.tomo.tape.TapePage
-import com.emilioeh.tomo.ui.theme.mix
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.TomoUi
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.PlaySurface
-import com.emilioeh.tomo.TomoUi
+import com.emilioeh.tomo.groove.color
+import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.parts.ButtonRow
-import com.emilioeh.tomo.ui.parts.Choice
-import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.Harp
 import com.emilioeh.tomo.ui.parts.PadLook
 import com.emilioeh.tomo.ui.parts.PebbleGrid
@@ -41,6 +33,7 @@ import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.mix
 
 /** What the page needs to know beyond [PlayState]. */
 class PlayPage(val ui: TomoUi, val state: PlayState, val model: PlayModel) {
@@ -52,11 +45,6 @@ class PlayPage(val ui: TomoUi, val state: PlayState, val model: PlayModel) {
 }
 
 private fun side(i: Int) = if (i % 2 == 0) Side.LEFT else Side.RIGHT
-
-/** Beside Tomo while an FM-1 without parts is plugged in: its own pads, or those of the jam. */
-@Composable
-fun OwnPadsHead(page: TapePage, name: String, own: Boolean, onOwn: (Boolean) -> Unit, modifier: Modifier = Modifier) =
-    Choices(listOf(Choice(name), Choice(page.part.word)), if (own) 0 else 1, { onOwn(it == 0) }, modifier, color = if (own) Tomo.Mint else page.part.color, tall = 50.dp)
 
 /** Pads for an FM-1 that has no parts of its own to follow. What they play sounds on the FM-1 and is not kept in the jam. */
 @Composable

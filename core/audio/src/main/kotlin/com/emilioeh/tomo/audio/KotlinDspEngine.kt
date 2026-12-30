@@ -1,8 +1,11 @@
 package com.emilioeh.tomo.audio
 
+import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.Glide
 import com.emilioeh.tomo.audio.fx.Rack
 import com.emilioeh.tomo.audio.fx.SetFx
+import com.emilioeh.tomo.audio.fx.SetTrackFx
+import com.emilioeh.tomo.audio.fx.TrackFx
 import com.emilioeh.tomo.audio.groove.NotePlayer
 import com.emilioeh.tomo.audio.groove.PlayPart
 import com.emilioeh.tomo.audio.groove.QueuePartsAt
@@ -17,6 +20,7 @@ import com.emilioeh.tomo.audio.sampler.SilenceSamples
 import com.emilioeh.tomo.audio.tape.ClearTrack
 import com.emilioeh.tomo.audio.tape.FrozenTracks
 import com.emilioeh.tomo.audio.tape.GoRound
+import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
 import com.emilioeh.tomo.audio.tape.Helper
 import com.emilioeh.tomo.audio.tape.HelperThread
 import com.emilioeh.tomo.audio.tape.LetGoOfTape
@@ -87,6 +91,7 @@ class KotlinDspEngine internal constructor(
     private val looper = Looper(memory, helper)
     private val notes = NotePlayer()
     private val rack = Rack()
+    private val trackFx = TrackFx()
     private val monitor = Glide(0f, .01)
     private val soundsLevel = Glide(1f, .01)
     private val wholeLevel = Glide(1f, .01)
@@ -219,10 +224,11 @@ class KotlinDspEngine internal constructor(
         insideRight.fill(0f)
         beatLeft.fill(0f)
         beatRight.fill(0f)
+        trackFx.begin(frames, steady = !looper.held && !looper.pulled && looper.speed == 1.0)
         synth.render(insideLeft, insideRight, frames)
         drums.render(insideLeft, insideRight, frames)
         renderSamples(frames)
-        notes.renderHands(looper, insideLeft, insideRight, frames)
+        notes.renderHands(looper, insideLeft, insideRight, frames, trackFx)
         beatDrums.render(beatLeft, beatRight, frames)
         val fm1Here = fm1.render(fm1Left, fm1Right, frames)
 
@@ -283,8 +289,9 @@ class KotlinDspEngine internal constructor(
             left[i] += fm1Left[i] * loud
             right[i] += fm1Right[i] * loud
         }
-        notes.render(transport, looper, left, right, frames)
-        looper.render(transport, left, right, frames)
+        notes.render(transport, looper, left, right, frames, trackFx)
+        looper.render(transport, left, right, frames, trackFx)
+        trackFx.finish(left, right, frames, transport.framesPerBeat)
         rack.process(left, right, frames, transport.framesPerBeat)
 
         while (true) {
@@ -311,9 +318,12 @@ class KotlinDspEngine internal constructor(
         samples.render(sampleLeft, sampleRight, frames)
         for (i in 0 until frames) {
             val loud = soundsLevel.next()
-            insideLeft[i] += sampleLeft[i] * loud
-            insideRight[i] += sampleRight[i] * loud
+            sampleLeft[i] *= loud
+            sampleRight[i] *= loud
+            insideLeft[i] += sampleLeft[i]
+            insideRight[i] += sampleRight[i]
         }
+        if (trackFx.isActive(HIS_SOUNDS)) trackFx.colorHand(HIS_SOUNDS, sampleLeft, sampleRight, frames)
     }
 
     private fun isLoud(sound: FloatArray, frames: Int): Boolean {
@@ -436,7 +446,11 @@ class KotlinDspEngine internal constructor(
                 is Perform -> play(command.gesture)
                 is SampleOn -> samples.on(command.slot, command.note, command.velocity)
                 is SampleOff -> samples.off(command.slot, command.note)
-                is SetFx -> rack.set(command.knob, command.value)
+                is SetFx -> {
+                    rack.set(command.knob, command.value)
+                    if (command.knob == FxKnob.ECHO_TIME) trackFx.setEchoTime(command.value)
+                }
+                is SetTrackFx -> trackFx.set(command.track, command.knob, command.value)
                 is SetTempo -> if (!command.bpm.isNaN()) {
                     ownBpm = command.bpm
                     if (following == null) transport.setTempo(command.bpm)

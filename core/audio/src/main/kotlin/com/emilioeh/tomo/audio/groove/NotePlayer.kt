@@ -5,9 +5,11 @@ import com.emilioeh.tomo.audio.PIECE
 import com.emilioeh.tomo.audio.PreviewSynth
 import com.emilioeh.tomo.audio.SAMPLE_RATE
 import com.emilioeh.tomo.audio.Transport
+import com.emilioeh.tomo.audio.fx.TrackFx
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.SamplePlayer
+import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
 import com.emilioeh.tomo.audio.tape.Looper
 import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.contracts.Chord
@@ -81,8 +83,8 @@ internal class NotePlayer(
     fun touch(part: GroovePart, pitch: Int, chord: Chord?, velocity: Int) = lanes[part.ordinal].touch(pitch, chord, velocity)
 
     /** Adds what is played by hand to both. */
-    fun renderHands(looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
-        for (lane in lanes) lane.renderHand(looper.volumeOf(lane.index), toLeft, toRight, frames)
+    fun renderHands(looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
+        for (lane in lanes) lane.renderHand(looper.volumeOf(lane.index), toLeft, toRight, frames, fx)
     }
 
     fun letGoOfHands() {
@@ -134,10 +136,10 @@ internal class NotePlayer(
     }
 
     /** Adds the parts to both. Call before the looper's own render, because Tape Stop moves on there. */
-    fun render(transport: Transport, looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+    fun render(transport: Transport, looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
         left.fill(0f, 0, frames)
         right.fill(0f, 0, frames)
-        for (lane in lanes) lane.render(if (lane.sounds) looper.partLoudness(lane.index) else 0f, looper.soundsLoudness(), left, right, frames)
+        for (lane in lanes) lane.render(if (lane.sounds) looper.partLoudness(lane.index) else 0f, looper.soundsLoudness(), left, right, frames, fx)
         val pace = transport.framesPerBeat
         val speed = looper.speed
         val faster = looper.faster(frames, pace)
@@ -270,8 +272,8 @@ internal class NotePlayer(
             val synth = synth ?: return
             val chord = score.chord[i]
             val key = if (chord != null) CHORD else score.pitch[i]
-            // Bass and lead play one note at a time. Elsewhere only the same key makes way.
-            for (k in held - 1 downTo 0) if (keys[k] == key) forget(k) else if (part != GroovePart.RHYTHM) end(k)
+            // Only the same key makes way, and a chord for a chord.
+            for (k in held - 1 downTo 0) if (keys[k] == key) forget(k)
             if (held == MOST_HELD) end(0)
             if (chord != null) synth.chord(chord, score.velocity[i], audible = true) else synth.press(key, score.velocity[i])
             keys[held] = key
@@ -295,7 +297,7 @@ internal class NotePlayer(
         fun touch(pitch: Int, chord: Chord?, velocity: Int) {
             when {
                 handDrums != null -> if (velocity > 0) handDrums.hit(DRUMS[pitch], velocity)
-                part == GroovePart.RHYTHM && (chord != null || pitch < 0) -> hand?.chord(chord.takeIf { velocity > 0 }, velocity, audible = true)
+                chord != null || pitch < 0 -> hand?.chord(chord.takeIf { velocity > 0 }, velocity, audible = true)
                 velocity > 0 -> hand?.press(pitch, velocity)
                 else -> hand?.letGo(pitch)
             }
@@ -305,35 +307,48 @@ internal class NotePlayer(
             hand?.letGoOfEverything()
         }
 
-        fun renderHand(loudness: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+        fun renderHand(loudness: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
             left.fill(0f, 0, frames)
             right.fill(0f, 0, frames)
             handDrums?.render(left, right, frames)
             hand?.render(left, right, frames)
             for (i in 0 until frames) {
-                toLeft[i] += left[i] * loudness
-                toRight[i] += right[i] * loudness
+                left[i] *= loudness
+                right[i] *= loudness
+                toLeft[i] += left[i]
+                toRight[i] += right[i]
             }
+            if (fx.isActive(index)) fx.colorHand(index, left, right, frames)
         }
 
-        fun render(loudness: Float, sounds: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+        fun render(loudness: Float, sounds: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
             left.fill(0f, 0, frames)
             right.fill(0f, 0, frames)
             drums?.render(left, right, frames)
             synth?.render(left, right, frames)
             for (i in 0 until frames) {
                 loud += (loudness - loud) * GLIDE
-                toLeft[i] += left[i] * loud
-                toRight[i] += right[i] * loud
+                left[i] *= loud
+                right[i] *= loud
             }
+            add(index, toLeft, toRight, frames, fx)
             if (samples == null) return
             left.fill(0f, 0, frames)
             right.fill(0f, 0, frames)
             samples.render(left, right, frames)
             for (i in 0 until frames) {
                 soundsLoud += (sounds - soundsLoud) * GLIDE
-                toLeft[i] += left[i] * soundsLoud
-                toRight[i] += right[i] * soundsLoud
+                left[i] *= soundsLoud
+                right[i] *= soundsLoud
+            }
+            add(HIS_SOUNDS, toLeft, toRight, frames, fx)
+        }
+
+        private fun add(track: Int, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
+            if (fx.isActive(track)) fx.color(track, TrackFx.AS_NOTES, left, right, frames)
+            for (i in 0 until frames) {
+                toLeft[i] += left[i]
+                toRight[i] += right[i]
             }
         }
     }

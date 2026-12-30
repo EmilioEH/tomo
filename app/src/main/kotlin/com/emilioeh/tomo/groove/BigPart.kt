@@ -4,9 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -17,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -28,6 +32,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.groove.soundSlot
+import com.emilioeh.tomo.audio.groove.timing
 import com.emilioeh.tomo.audio.tape.LoopSnapshot
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.GroovePart
@@ -61,44 +66,55 @@ fun stateOf(loop: LoopSnapshot, part: PartNow): LoopState = when {
 }
 
 /** In one or two words. A jam that stands still plays nothing. */
-fun wordOf(state: LoopState, loop: LoopSnapshot, running: Boolean, onFm1: Boolean): String = when (state) {
+fun wordOf(state: LoopState, loop: LoopSnapshot, running: Boolean): String = when (state) {
     LoopState.EMPTY -> "Tap to start"
-    LoopState.PLAYING -> if (!running) "Ready" else if (onFm1) "The FM-1 plays it" else "Playing"
+    LoopState.PLAYING -> if (running) "Playing" else "Ready"
     else -> loop.word()
 }
 
-/** One of the four parts: a living pebble to tap, and its name in words under it. */
+/** One of the four parts: a living pebble to tap, and its name in words under it. Holding either opens the part's options. */
 @Composable
-fun BigPart(part: GroovePart, page: TapePage, forms: PartForms, frame: State<Long>, onTap: () -> Unit, onName: () -> Unit, arrow: Boolean, modifier: Modifier = Modifier) {
+fun BigPart(part: GroovePart, page: TapePage, forms: PartForms, frame: State<Long>, onTap: () -> Unit, onName: () -> Unit, onOptions: () -> Unit, onSteps: () -> Unit, modifier: Modifier = Modifier) {
     val loop = page.tape.now.loops[part.ordinal]
     val now = page.groove.shown(part)
     val onFm1 = page.groove.isOnFm1(part) && loop.bars == 0
     val chosen = part == page.part
     val takes = chosen && page.groove.recording
     val state = if (takes) LoopState.RECORDING else stateOf(loop, now)
-    val word = if (takes) "Recording" else if (state != LoopState.MUTED && page.tape.now.isQuiet(part.ordinal) && page.has(part)) "Left out" else wordOf(state, loop, page.tape.now.playing, onFm1)
+    val word = if (takes) "Recording" else if (state != LoopState.MUTED && page.tape.now.isQuiet(part.ordinal) && page.has(part)) "Left out" else wordOf(state, loop, page.tape.now.playing)
     val under by remember(loop) { derivedStateOf { if (loop.state == LoopState.WAITING || loop.state == LoopState.RECORDING) loop.under("", page.time.beats.doubleValue) else "" } }
     val said = if (loop.state == LoopState.RECORDING && under.isNotEmpty()) under else word
+    val options = "Options for ${part.word}"
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Pressable(onTap, Modifier.weight(1f).fillMaxWidth(), spoken = "${if (!page.has(part)) "Start" else if (loop.muted) "Unmute" else "Mute"} ${part.word}", state = listOf(word, under).filter { it.isNotEmpty() }.joinToString(", ")) {
+        Pressable(
+            onTap, Modifier.weight(1f).fillMaxWidth(), spoken = "${if (!page.has(part)) "Start" else if (loop.muted) "Unmute" else "Mute"} ${part.word}", state = listOf(word, under).filter { it.isNotEmpty() }.joinToString(", "),
+            onHold = onOptions, holdWord = options,
+        ) {
             Shape(part, page, forms, frame, page.has(part) || takes || loop.state == LoopState.WAITING || loop.state == LoopState.RECORDING, Modifier.matchParentSize())
         }
         val grain = LocalGrain.current
         val fill = if (chosen) part.color else Tomo.Control
         val ink = if (chosen) Tomo.Ink else Tomo.Text
         val quiet = if (chosen) Tomo.Ink else Tomo.QuietText
-        Pressable(onName, Modifier.padding(horizontal = 5.dp).widthIn(max = 216.dp).fillMaxWidth().height(52.dp).semantics { selected = chosen }, spoken = if (chosen && arrow) "More about ${part.word}" else "Pick ${part.word}") {
-            Spacer(Modifier.matchParentSize().drawWithCache {
+        Row(
+            Modifier.padding(horizontal = 4.dp).widthIn(max = 232.dp).fillMaxWidth().height(52.dp).drawWithCache {
                 val shape = lozenge(0f, 0f, size.width, size.height)
                 onDrawBehind { print(shape, fill, grain.takeIf { chosen }) }
-            })
-            Row(Modifier.fillMaxWidth().padding(start = 21.dp, end = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Line(part.word, 18.sp, 800, color = ink)
-                    Line(said, 14.sp, 600, color = quiet)
+            },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Pressable(onName, Modifier.weight(1f).fillMaxHeight().semantics { selected = chosen }, spoken = if (chosen) options else "Pick ${part.word}", onHold = onOptions, holdWord = options) {
+                Row(Modifier.fillMaxWidth().padding(start = 18.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Line(part.word, 17.sp, 800, color = ink)
+                        Line(said, 14.sp, 600, color = quiet)
+                    }
+                    if (onFm1) Fm1Tag()
                 }
-                if (onFm1) Fm1Tag()
-                if (chosen && arrow) GlyphIcon(Glyph.NEXT, 15.dp, quiet, fill)
+            }
+            Pressable(onSteps, Modifier.width(56.dp).fillMaxHeight(), spoken = "${part.word} steps") {
+                Spacer(Modifier.size(44.dp, 36.dp).drawBehind { drawRoundRect(if (chosen) Tomo.Ink.copy(alpha = .16f) else Tomo.Line, cornerRadius = CornerRadius(14.dp.toPx())) })
+                GlyphIcon(Glyph.GROOVE, 20.dp, ink, fill)
             }
         }
     }

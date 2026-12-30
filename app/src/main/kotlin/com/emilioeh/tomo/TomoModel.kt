@@ -64,7 +64,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY, OUTPUT, LINE_UP, JAMS, SHARE, PART, EFFECTS, XY, RENAME }
+enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY, OUTPUT, LINE_UP, JAMS, SHARE, EFFECTS, XY, RENAME }
+
+/** What lies over a page, or beside it on the open screen. The bar stays. */
+enum class Over { MIXER, TRACK, YOURS }
 
 /** How far lining up recordings has come. */
 data class LineUp(val taps: Int = 0, val trimMs: Int? = null, val failed: Boolean = false) {
@@ -90,8 +93,9 @@ data class TomoUi(
     val sound: SoundCharacter = SoundCharacter.SOFT_PIANO,
     val kidLock: Boolean = false,
     val sheet: Sheet? = null,
-    /** The mixer lies over the page. The bar stays. */
-    val mixer: Boolean = false,
+    /** Folded, Play shows the four parts and their steps instead of the pads. The open screen shows both. */
+    val arrange: Boolean = false,
+    val over: Over? = null,
     val levels: Levels = Levels(),
     val route: OutputRoute? = null,
     /** Where he wants the sound, and what is there. */
@@ -120,6 +124,10 @@ data class TomoUi(
 ) {
     val profile: FirmwareProfile? get() = (link as? LinkState.Ready)?.profile
     val fm1Ready: Boolean get() = link is LinkState.Ready
+    val mixer: Boolean get() = over == Over.MIXER
+
+    /** The options of the chosen part, or of his own sounds. */
+    val track: Boolean get() = over == Over.TRACK || over == Over.YOURS
 
     /** With an FM-1 the phone may have nothing to play, so he can play along with music from another app. */
     private val phoneMatters get() = !fm1Ready || metronome || beatRuns || monitor
@@ -405,12 +413,44 @@ class TomoModel(
         if (_ui.value.kidLock) return
         sound.letGo()
         groove.letGo() // a take goes on
-        _ui.update { it.copy(page = page, sheet = null, mixer = false) }
+        _ui.update { it.copy(page = page, sheet = null, over = null) }
     }
 
     // ---- the bar and the mixer, the same on every page
 
-    fun showMixer(on: Boolean) = _ui.update { it.copy(mixer = on) }
+    fun showMixer(on: Boolean) = _ui.update { it.copy(over = Over.MIXER.takeIf { on }) }
+
+    /** What a part sounds like, its effects and its place in the mix. */
+    fun openTrack(part: GroovePart) {
+        groove.choose(part)
+        _ui.update { it.copy(over = Over.TRACK) }
+    }
+
+    /** The same for his own sounds. */
+    fun openYours() = _ui.update { it.copy(over = Over.YOURS) }
+    fun closeOver() = _ui.update { it.copy(over = null) }
+
+    /** Taps on the bar: the first picks a part, and one on the picked part opens its options, or closes them. */
+    fun tapPart(part: GroovePart) = when {
+        part != groove.part -> {
+            groove.choose(part)
+            if (_ui.value.over == Over.YOURS) _ui.update { it.copy(over = Over.TRACK) } else Unit
+        }
+        _ui.value.over == Over.TRACK -> closeOver()
+        else -> openTrack(part)
+    }
+
+    /** Folded: the pads, or the four parts. */
+    fun showArrange(on: Boolean) {
+        groove.letGo()
+        _ui.update { it.copy(arrange = on, over = null) }
+    }
+
+    /** The squares of a part, wherever they are shown. */
+    fun openSteps(part: GroovePart) {
+        groove.openSteps(part)
+        _ui.update { it.copy(page = Page.PLAY, arrange = true, over = null) }
+    }
 
     /** The chosen part's loudness, or any other part's. */
     fun setPartVolume(part: GroovePart, volume: Float) {
@@ -522,6 +562,9 @@ class TomoModel(
         _ui.update { it.copy(monitor = on) }
         phone.post(SetMonitor(on))
     }
+
+    /** [trimNow] in beats. */
+    val lateBeats: Double get() = trimNow() * _ui.value.tempo / 60_000
 
     /** How much later he hears the phone than Android says, in ms. */
     private fun trimNow(): Int = _ui.value.run { trims[output] ?: startTrim(output) }
@@ -695,7 +738,7 @@ class TomoModel(
         play.setHold(false)
         play.setMinor(false)
         play.setSeventh(false)
-        _ui.update { it.copy(kidLock = true, sheet = null, mixer = false) }
+        _ui.update { it.copy(kidLock = true, sheet = null, over = null) }
     }
 
     fun unlock() {

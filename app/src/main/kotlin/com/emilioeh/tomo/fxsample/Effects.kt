@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -20,7 +21,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -66,16 +66,9 @@ val EchoTime.words: String
 /** The knobs that have a slider of their own. The rest is one tap further away. */
 val SLIDERS = listOf(FxKnob.FILTER, FxKnob.WARMTH, FxKnob.PUNCH, FxKnob.ECHO, FxKnob.SPACE)
 
-/** Five sounds to start from, the X/Y pad and five sliders. [beside] stands next to the heading on the open screen, where there is one. */
+/** Five sounds to start from, the X/Y pad and five sliders. */
 @Composable
-fun Effects(model: SoundModel, ui: SoundUi, onXy: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, beside: (@Composable () -> Unit)? = null) = Column(modifier) {
-    if (beside != null) Row(Modifier.padding(start = 4.dp, bottom = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Line("Effects", 21.sp, 800, Modifier.semantics { heading() })
-            Line("On all the phone plays", 14.sp, 500, color = Tomo.QuietText)
-        }
-        beside()
-    }
+fun Effects(model: SoundModel, ui: SoundUi, onXy: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
     Vibes(ui.vibe, model::setVibe, Modifier.fillMaxWidth().weight(70f).heightIn(min = 56.dp))
     XyPad(model, ui, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).weight(200f))
     Row(Modifier.fillMaxWidth().weight(166f)) {

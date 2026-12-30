@@ -2,8 +2,12 @@ package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.Rack
+import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
+import com.emilioeh.tomo.audio.fx.TrackFx
+import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.groove.NotePlayer
 import com.emilioeh.tomo.audio.tape.FrozenTracks
+import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
 import com.emilioeh.tomo.audio.tape.Helper
 import com.emilioeh.tomo.audio.tape.Looper
 import com.emilioeh.tomo.audio.tape.PutTake
@@ -39,6 +43,7 @@ private class Mixdown(
     private var looper = Looper(NONE) { NOBODY }
     private var notes = NotePlayer(remembers = false)
     private var rack = Rack()
+    private var trackFx = TrackFx()
     private var limiter = Limiter()
     private var made = 0 // frames given out so far
     private var stopped = false
@@ -69,7 +74,7 @@ private class Mixdown(
         val longest = tracks.tracks.filter { !it.muted }.maxOfOrNull { (tracks.loopBars * it.times).coerceIn(1f, 16f).toInt() } ?: tracks.loopBars
         val extraBars = extraTracks.maxOfOrNull { it.bars } ?: 0
         music = maxOf(longest, tracks.loopBars, extraBars) * 4 * framesPerBeatAt(bpm) * repeats.coerceIn(1, 16)
-        val rings = (fx[FxKnob.ECHO.id] ?: 0f) > 0 || (fx[FxKnob.SPACE.id] ?: 0f) > 0
+        val rings = listOf(FxKnob.ECHO, FxKnob.SPACE).any { knob -> (fx[knob.id] ?: 0f) > 0 || (0..HIS_SOUNDS).any { (fx[knob.idOn(it)] ?: 0f) > 0 } }
         frames = music + if (rings) RINGING else SAMPLE_RATE / 10
         begin()
     }
@@ -96,6 +101,11 @@ private class Mixdown(
         }
         rack = Rack().apply {
             for (knob in FxKnob.entries) set(knob, fx[knob.id] ?: knob.start)
+            settle(transport.framesPerBeat)
+        }
+        trackFx = TrackFx().apply {
+            for (track in 0..HIS_SOUNDS) for (knob in TRACK_KNOBS) set(track, knob, fx[knob.idOn(track)] ?: 0f)
+            setEchoTime(fx[FxKnob.ECHO_TIME.id] ?: FxKnob.ECHO_TIME.start)
             settle(transport.framesPerBeat)
         }
         limiter = Limiter()
@@ -136,9 +146,11 @@ private class Mixdown(
         val count = minOf(minOf(most, PIECE), minOf(transport.framesToNextBeat(), notes.play(transport, looper)))
         left.fill(0f)
         right.fill(0f)
-        notes.render(transport, looper, left, right, count)
+        trackFx.begin(count, steady = true)
+        notes.render(transport, looper, left, right, count, trackFx)
         if (!stopped && extraBuffers.isNotEmpty()) mixExtras(count)
-        looper.render(transport, left, right, count)
+        looper.render(transport, left, right, count, trackFx)
+        trackFx.finish(left, right, count, transport.framesPerBeat)
         rack.process(left, right, count, transport.framesPerBeat)
         limiter.process(left, right, count)
         transport.advance(count)

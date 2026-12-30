@@ -252,20 +252,45 @@ internal class Echo {
         }
         for (i in 0 until frames) {
             val e = much.next()
-            val off = wanted - wait
-            wait = if (abs(off) < .01) wanted else wait + (off * TAPE_GLIDE).coerceIn(-.5, .5)
-            val whole = wait.toInt()
-            val t = (wait - whole).toFloat()
-            val l = read(waitingLeft, whole, t)
-            val r = read(waitingRight, whole, t)
-            val again = .22f + .5f * e
-            darkLeft += (l - darkLeft) * .42f
-            darkRight += (r - darkRight) * .42f
-            waitingLeft[at] = left[i] * e * .8f + (right[i] * e * .25f) + darkRight * again + TINY
-            waitingRight[at] = darkLeft * again + TINY
-            left[i] = left[i] * (1 - .2f * e) + l * .62f
-            right[i] = right[i] * (1 - .2f * e) + r * .62f
-            if (e > 0f || abs(l) + abs(r) > 1e-5f) ringing = SIZE else ringing--
+            turn(left[i], right[i], e, wanted)
+            left[i] = left[i] * (1 - .2f * e) + heardLeft * .62f
+            right[i] = right[i] * (1 - .2f * e) + heardRight * .62f
+            if (e > 0f || abs(heardLeft) + abs(heardRight) > 1e-5f) ringing = SIZE else ringing--
+            at = (at + 1) and (SIZE - 1)
+        }
+    }
+
+    private var heardLeft = 0f
+    private var heardRight = 0f
+
+    /** One frame: what comes back now, and what goes in to come back later. */
+    private fun turn(left: Float, right: Float, e: Float, wanted: Double) {
+        val off = wanted - wait
+        wait = if (abs(off) < .01) wanted else wait + (off * TAPE_GLIDE).coerceIn(-.5, .5)
+        val whole = wait.toInt()
+        val t = (wait - whole).toFloat()
+        heardLeft = read(waitingLeft, whole, t)
+        heardRight = read(waitingRight, whole, t)
+        val again = .22f + .5f * e
+        darkLeft += (heardLeft - darkLeft) * .42f
+        darkRight += (heardRight - darkRight) * .42f
+        waitingLeft[at] = left * e * .8f + (right * e * .25f) + darkRight * again + TINY
+        waitingRight[at] = darkLeft * again + TINY
+    }
+
+    /** Adds only the repeats of what several parts send here, each as much as it wants. */
+    fun answer(sentLeft: FloatArray, sentRight: FloatArray, sending: Boolean, toLeft: FloatArray, toRight: FloatArray, frames: Int, framesPerBeat: Double) {
+        val wanted = (beats * framesPerBeat).coerceIn(100.0, SIZE - 1_000.0)
+        if (!sending && ringing <= 0) {
+            wait = wanted
+            return
+        }
+        for (i in 0 until frames) {
+            // Everyone shares one length of ringing on. How much of a part goes in is what his slider changes.
+            turn(sentLeft[i] / SHARED, sentRight[i] / SHARED, SHARED, wanted)
+            toLeft[i] += heardLeft * .62f
+            toRight[i] += heardRight * .62f
+            if (sending || abs(heardLeft) + abs(heardRight) > 1e-5f) ringing = SIZE else ringing--
             at = (at + 1) and (SIZE - 1)
         }
     }
@@ -277,6 +302,7 @@ internal class Echo {
 
     private companion object {
         const val SIZE = 1 shl 17
+        const val SHARED = .5f
         const val TAPE_GLIDE = 1.0 / (SAMPLE_RATE * .12)
     }
 }
@@ -299,29 +325,46 @@ internal class Space {
         for (i in 0 until frames) {
             val s = much.next()
             if (much.target > 0f) size = s
-            var l = left[i]
-            var r = right[i]
-            l = smeared(1, smeared(0, l, 229), 613)
-            r = smeared(3, smeared(2, r, 277), 557)
-            val keep = .74f + .2f * size
-            val damp = .5f - .15f * size
-            var sum = 0f
-            for (n in 0 until LINES) {
-                val heard = lines[n][(at - LENGTHS[n]) and (SIZE - 1)]
-                dark[n] += (heard - dark[n]) * damp
-                out[n] = dark[n]
-                sum += dark[n]
-            }
-            sum *= 2f / LINES
-            for (n in 0 until LINES) {
-                val into = if (n and 1 == 0) l else r
-                lines[n][at] = into * s * .5f + (out[n] - sum) * keep + TINY
-            }
-            val wet = .38f
+            turn(left[i], right[i], s)
             val dry = 1 - .3f * s
-            left[i] = left[i] * dry + wet * (out[0] - out[2] + out[4] - out[6])
-            right[i] = right[i] * dry + wet * (out[1] - out[3] + out[5] - out[7])
+            left[i] = left[i] * dry + WET * (out[0] - out[2] + out[4] - out[6])
+            right[i] = right[i] * dry + WET * (out[1] - out[3] + out[5] - out[7])
             if (s > 0f || abs(sum) > 1e-6f) ringing = SIZE * 2 else ringing--
+            at = (at + 1) and (SIZE - 1)
+        }
+    }
+
+    private var sum = 0f
+
+    /** One frame: what the room gives back now is in [out], and what goes in comes back later. */
+    private fun turn(left: Float, right: Float, s: Float) {
+        val l = smeared(1, smeared(0, left, 229), 613)
+        val r = smeared(3, smeared(2, right, 277), 557)
+        val keep = .74f + .2f * size
+        val damp = .5f - .15f * size
+        sum = 0f
+        for (n in 0 until LINES) {
+            val heard = lines[n][(at - LENGTHS[n]) and (SIZE - 1)]
+            dark[n] += (heard - dark[n]) * damp
+            out[n] = dark[n]
+            sum += dark[n]
+        }
+        sum *= 2f / LINES
+        for (n in 0 until LINES) {
+            val into = if (n and 1 == 0) l else r
+            lines[n][at] = into * s * .5f + (out[n] - sum) * keep + TINY
+        }
+    }
+
+    /** Adds only the room, for what several parts send into it, each as much as it wants. */
+    fun answer(sentLeft: FloatArray, sentRight: FloatArray, sending: Boolean, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+        if (!sending && ringing <= 0) return
+        size = SHARED
+        for (i in 0 until frames) {
+            turn(sentLeft[i], sentRight[i], 1f)
+            toLeft[i] += WET * (out[0] - out[2] + out[4] - out[6])
+            toRight[i] += WET * (out[1] - out[3] + out[5] - out[7])
+            if (sending || abs(sum) > 1e-6f) ringing = SIZE * 2 else ringing--
             at = (at + 1) and (SIZE - 1)
         }
     }
@@ -336,6 +379,8 @@ internal class Space {
 
     private companion object {
         const val LINES = 8
+        const val WET = .38f
+        const val SHARED = .6f
         const val SIZE = 4_096
         val LENGTHS = intArrayOf(1_009, 1_151, 1_361, 1_549, 1_789, 2_011, 2_309, 2_633)
     }

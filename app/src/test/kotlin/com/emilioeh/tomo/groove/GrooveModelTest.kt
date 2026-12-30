@@ -13,7 +13,6 @@ import com.emilioeh.tomo.contracts.WavExporter
 import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.play.Key
 import com.emilioeh.tomo.play.Scale
-import com.emilioeh.tomo.ui.Page
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,7 +31,7 @@ import kotlinx.coroutines.test.runTest
 class GrooveModelTest {
     private fun test(body: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher()) { body() }
     private fun TestScope.tomo(sessions: SessionStore = InMemorySessionStore(), exporter: WavExporter = NoExporter) =
-        Rig(backgroundScope, UnconfinedTestDispatcher(testScheduler), sessions, exporter = exporter).also { it.model.openPage(Page.GROOVE) }
+        Rig(backgroundScope, UnconfinedTestDispatcher(testScheduler), sessions, exporter = exporter).also { it.model.showArrange(true) }
 
     private val Rig.groove get() = model.groove
     private val Rig.beat get() = 60.0 / model.ui.value.bpm
@@ -477,5 +476,129 @@ class GrooveModelTest {
         assertNotNull(tomo.model.jams.state.value.mixed, "mix succeeded: ${tomo.model.jams.state.value.message}")
         assertTrue(loudest > 2_000, "bounced FM-1 audio is in the mix: $loudest")
         assertEquals("In your phone's Music, in the folder Tomo.", tomo.model.jams.state.value.message)
+    }
+
+    // ---- the same pads and strings for Bass, Rhythm and Lead
+
+    private fun Rig.take(part: GroovePart, bars: Double = 1.0, play: () -> Unit): List<com.emilioeh.tomo.contracts.GrooveNote> {
+        groove.choose(part)
+        model.setMetronome(true)
+        groove.record(phone.nanos)
+        while (hears < .1) run(.02)
+        play()
+        while (hears < bars * 4 - .2) run(.05)
+        groove.record(phone.nanos)
+        return now(part).timing.notes.sortedBy { it.beat }.map { it.note }
+    }
+
+    @Test
+    fun a_chord_pad_is_a_chord_on_lead_and_its_lowest_note_on_bass() = test {
+        for (part in listOf(GroovePart.BASS, GroovePart.LEAD)) {
+            val tomo = tomo()
+            assertEquals(listOf("F", "C", "G", "Bb", "Dm", "Am"), tomo.groove.also { it.choose(part) }.pads().map { it.label }.take(6))
+            val note = tomo.take(part) {
+                tomo.groove.padDown(1, 5, tomo.phone.nanos)
+                tomo.run(.4)
+                assertTrue(tomo.loudest() > .02f, "$part sounds: ${tomo.loudest()}")
+                tomo.groove.padUp(1, tomo.phone.nanos)
+            }.single()
+            assertEquals(if (part == GroovePart.BASS) null else com.emilioeh.tomo.contracts.ChordQuality.MINOR, note.chord)
+            assertEquals(9, Key(0, Scale.MAJOR).jam.note(note.place!!).mod(12), "an A")
+            assertEquals(com.emilioeh.tomo.contracts.Chord(9, com.emilioeh.tomo.contracts.ChordQuality.MINOR), tomo.groove.also { it.setHold(true); it.padDown(1, 5, tomo.phone.nanos) }.stringChord(null))
+        }
+    }
+
+    @Test
+    fun strings_have_the_chord_or_every_note_of_the_key() = test {
+        val c = com.emilioeh.tomo.contracts.Chord(0, com.emilioeh.tomo.contracts.ChordQuality.MAJOR)
+        for (part in GroovePart.entries.drop(1)) {
+            val chord = List(part.stringCount) { c.string(part, it) }
+            assertTrue(chord.all { it.mod(12) in listOf(0, 4, 7) } && chord.zipWithNext().all { (a, b) -> a < b }, "$part $chord")
+            val all = List(part.stringCount) { Key(9, Scale.MINOR).string(part, it) }
+            assertEquals(9, all[0].mod(12))
+            assertEquals(listOf(9, 11, 0, 2, 4, 5, 7, 9), all.take(8).map { it.mod(12) })
+        }
+    }
+
+    @Test
+    fun a_melody_on_all_strings_lasts_as_long_as_the_finger() = test {
+        val tomo = tomo()
+        tomo.groove.setAllNotes(true)
+        val notes = tomo.take(GroovePart.LEAD) {
+            tomo.groove.strum(1, 0, tomo.phone.nanos)
+            tomo.run(tomo.beat)
+            tomo.groove.stringUp(1, tomo.phone.nanos)
+            tomo.run(.1)
+            tomo.groove.strum(1, 2, tomo.phone.nanos)
+            tomo.run(tomo.beat / 4)
+            tomo.groove.strum(1, 3, tomo.phone.nanos) // slides on
+            tomo.run(tomo.beat / 4)
+            tomo.groove.stringUp(1, tomo.phone.nanos)
+        }
+        assertEquals(listOf(0, 4, 5), notes.map { Key(0, Scale.MAJOR).jam.note(it.place!!).mod(12) })
+        assertTrue(notes[0].beats in .9..1.1 && notes[1].beats in .2..(.32) && notes[2].beats in .2..(.32), "${notes.map { it.beats }}")
+        tomo.groove.playOrPause()
+        tomo.run(2.0)
+        assertTrue(tomo.loudest() < .002f, "nothing hangs: ${tomo.loudest()}")
+    }
+
+    @Test
+    fun a_switch_or_another_part_lets_go_of_a_held_string() = test {
+        for (stop in listOf<(Rig) -> Unit>({ it.groove.setAllNotes(false) }, { it.groove.choose(GroovePart.BASS) }, { it.model.allQuiet() })) {
+            val tomo = tomo()
+            tomo.groove.choose(GroovePart.LEAD)
+            tomo.groove.setAllNotes(true)
+            tomo.groove.strum(1, 4, tomo.phone.nanos)
+            tomo.run(.3)
+            assertTrue(tomo.loudest() > .02f)
+            stop(tomo)
+            tomo.run(2.0)
+            assertTrue(tomo.loudest() < .002f, "${tomo.loudest()}")
+        }
+    }
+
+    @Test
+    fun hold_goes_on_until_the_next_chord_on_bass_too() = test {
+        val tomo = tomo()
+        tomo.groove.setHold(true)
+        val notes = tomo.take(GroovePart.BASS) {
+            tomo.groove.padDown(1, 0, tomo.phone.nanos)
+            tomo.run(.05)
+            tomo.groove.padUp(1, tomo.phone.nanos)
+            tomo.run(tomo.beat)
+            assertEquals(setOf(0), tomo.groove.state.value.down)
+            tomo.groove.padDown(1, 4, tomo.phone.nanos)
+            tomo.run(.05)
+            tomo.groove.padUp(1, tomo.phone.nanos)
+            tomo.run(tomo.beat / 2)
+            tomo.groove.setHold(false)
+        }
+        assertEquals(2, notes.size)
+        assertTrue(notes[0].beats > .9 && notes[1].beats in .4..(.75), "${notes.map { it.beats }}")
+    }
+
+    // ---- what the loops play, to be seen
+
+    @Test
+    fun the_loop_lights_its_own_pads_and_marks_the_others() = test {
+        val tomo = tomo()
+        val g = tomo.groove
+        g.openSteps(GroovePart.RHYTHM)
+        g.tapSquare(5, 0.0, .25) // Am for the whole bar
+        g.openSteps(GroovePart.BASS)
+        g.tapSquare(0, 1.0, .25) // C
+        g.openSteps(GroovePart.DRUMS)
+        g.tapSquare(0, 0.0, .25)
+        val ui = g.state.value
+        val pads = padsOf(GroovePart.BASS, ui.key, false) { null }
+        fun lit(own: GroovePart, beat: Double) = ui.lines(own).flatMap { line -> line.at(beat).flatMap { one -> padsOf(own, ui.key, false) { null }.filter { one.lights(it, own, ui.key) }.map { line.part to it.label } } }
+        assertEquals(8, pads.size)
+        assertEquals(listOf(GroovePart.RHYTHM to "Am"), lit(GroovePart.BASS, .1))
+        assertEquals(setOf(GroovePart.BASS to "C", GroovePart.RHYTHM to "Am"), lit(GroovePart.BASS, 1.1).toSet())
+        assertEquals(setOf(GroovePart.BASS to "C", GroovePart.RHYTHM to "Am"), lit(GroovePart.LEAD, 5.1).toSet(), "a one bar loop goes round")
+        assertEquals(listOf(GroovePart.DRUMS to "Kick"), lit(GroovePart.DRUMS, .1), "nothing of the others on the drums")
+        assertEquals(emptyList(), lit(GroovePart.DRUMS, 2.0))
+        g.setMarks(false)
+        assertEquals(listOf(GroovePart.BASS), g.state.value.lines(GroovePart.BASS).map { it.part }, "the switch hides the others")
     }
 }

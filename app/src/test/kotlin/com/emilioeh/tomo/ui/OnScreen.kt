@@ -76,6 +76,12 @@ class OnScreen(
         }
     }
 
+    /** All four parts: folded in place of the pads, and beside them on the open screen. */
+    fun openArrange() { model.openPage(Page.PLAY); model.showArrange(true) }
+
+    /** The pads: folded in place of the four parts. */
+    fun openFree() { model.openPage(Page.PLAY); model.showArrange(false) }
+
     /** While a beat runs the screen never rests, so its time goes on only when it is told to. */
     fun beatRuns() { compose.mainClock.autoAdvance = false }
 
@@ -86,7 +92,10 @@ class OnScreen(
     }
 
     fun settle() {
-        compose.mainClock.advanceTimeBy(700)
+        // The first moment only starts what moves.
+        compose.mainClock.advanceTimeBy(50)
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(900)
         compose.waitForIdle()
     }
 

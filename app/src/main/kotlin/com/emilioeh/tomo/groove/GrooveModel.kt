@@ -103,10 +103,14 @@ data class GrooveUi(
     val keepsSound: Boolean = false,
     /** The recordings that are on their way into memory. The sound before them plays on. */
     val opening: PartSound? = null,
-    /** The Rhythm pads play their chord with a seventh. */
+    /** The chord pads have their chord with a seventh. */
     val seventh: Boolean = false,
-    /** A chord on the Rhythm pads goes on after the finger is gone, until the next one. */
+    /** A chord on the pads goes on after the finger is gone, until the next one. */
     val hold: Boolean = false,
+    /** The strings have every note of the key, for a melody, instead of only the chord's. */
+    val allNotes: Boolean = false,
+    /** What the other parts play is marked on the pads, the strings and the strip. */
+    val marks: Boolean = true,
 ) {
     val hasNotes get() = parts.any { it.hasNotes }
     fun of(part: GroovePart) = parts[part.ordinal]
@@ -395,7 +399,7 @@ class GrooveModel(
     private var seenPlaying = false
     private var lastBeat = 0.0
     private val fm1Fingers = mutableSetOf<Long>()
-    private val fm1HandRhythmNotes = mutableListOf<Int>()
+    private val fm1HandNotes = mutableListOf<Pair<GroovePart, Int>>()
 
     /** Where he is in the jam when something reaches his ears or his finger at [nanos], in beats since it began. Null while nothing runs. */
     private fun heardBeat(nanos: Long): Double? {
@@ -443,8 +447,8 @@ class GrooveModel(
         onMoment(Moment.TOOK)
     }
 
-    private fun firstDown(finger: Long, note: GrooveNote, nanos: Long) {
-        first?.down(finger, note, sane(nanos)) ?: return
+    private fun firstDown(finger: Long, note: GrooveNote, nanos: Long, string: Boolean = false) {
+        first?.down(finger, note, sane(nanos), string) ?: return
         if (_state.value.waiting) _state.update { it.copy(waiting = false) }
     }
 
@@ -530,34 +534,47 @@ class GrooveModel(
     }
 
     /** The pads of the chosen part: drums and his own sounds, notes, or chords. */
-    fun pads(): List<Lane> = padsOf(part, _state.value.key, _state.value.seventh, soundName, _state.value.drumPads)
+    fun pads(): List<Lane> = padsOf(part, _state.value.key, _state.value.seventh, _state.value.drumPads, soundName)
 
     fun setSeventh(on: Boolean) = _state.update { it.copy(seventh = on) }
+
+    fun setAllNotes(on: Boolean) {
+        letGoOfStrings()
+        _state.update { it.copy(allNotes = on) }
+    }
+
+    fun setMarks(on: Boolean) = _state.update { it.copy(marks = on) }
 
     fun setHold(on: Boolean) {
         _state.update { it.copy(hold = on) }
         if (!on) endHeldChord()
     }
 
-    /** The chord that goes on although no finger is on it. */
+    /** The pad that goes on although no finger is on it, and the finger that began it. */
     private var held: Lane? = null
     private var heldPad: Int? = null
+    private var heldFinger = 0L
 
     private fun endHeldChord() {
         val lane = held ?: return
+        val finger = heldFinger
         held = null
         heldPad = null
-        if (fingers.isEmpty()) play(lane, 0, GroovePart.RHYTHM)
+        if (!isStillDown(lane)) play(lane, 0)
+        first?.up(finger, phone.nanos)
+        heardBeat(phone.nanos)?.let { take?.up(finger, it) }
         showPads()
     }
+
+    /** Another finger still plays the same. There is only one chord at a time, so any finger on a chord counts. */
+    private fun isStillDown(lane: Lane): Boolean = fingers.values.any { pad -> pads().getOrNull(pad)?.let { if (lane.chord != null) it.chord != null else it.place == lane.place && it.drum == lane.drum } == true }
 
     fun padDown(finger: Long, pad: Int, nanos: Long) {
         val lane = pads().getOrNull(pad) ?: return
         wake()
+        endHeldChord()
         if (lane.sound != null) soundDown(finger, lane.sound) else play(lane, VELOCITY)
-        held = null
-        heldPad = null
-        if (lane.chord != null) lastChord = lane
+        if (lane.strings != null) lastChord = lane
         fingers[finger] = pad
         firstDown(finger, lane.note(0.0, DRUM_BEATS), nanos)
         val beat = heardBeat(nanos)
@@ -572,12 +589,12 @@ class GrooveModel(
     fun padUp(finger: Long, nanos: Long) {
         val pad = fingers.remove(finger) ?: return
         val lane = pads().getOrNull(pad)
-        val last = pad !in fingers.values && (part != GroovePart.RHYTHM || fingers.isEmpty())
-        val goesOn = part == GroovePart.RHYTHM && _state.value.hold && last
+        val last = lane != null && !isStillDown(lane)
+        val goesOn = part != GroovePart.DRUMS && _state.value.hold && last && fingers.isEmpty()
         when {
             lane == null -> Unit
             lane.sound != null -> soundUp(finger)
-            goesOn -> { held = lane; heldPad = pad }
+            goesOn -> { held = lane; heldPad = pad; heldFinger = finger }
             last && part != GroovePart.DRUMS -> play(lane, 0)
         }
         if (!goesOn) first?.up(finger, sane(nanos))
@@ -595,47 +612,74 @@ class GrooveModel(
     private var lastChord: Lane? = null
     private var strings = 0
 
+    /** A string that a finger holds: its note, and its number in the take. */
+    private class HeldString(val part: GroovePart, val pitch: Int, val number: Long)
+    private val heldStrings = HashMap<Long, HeldString>()
+
     /** The chord that the strings belong to: the one he plays, or else the one that goes round, or else his last one. */
-    private fun stringChord(beat: Double?): Chord {
+    fun stringChord(beat: Double? = heardBeat(phone.nanos)): Chord {
         val key = _state.value.key
-        fun chordOf(lane: Lane) = Chord(lane.pitch(key.jam).mod(12), lane.chord ?: ChordQuality.MAJOR)
-        (fingers.values.lastOrNull()?.let { pads().getOrNull(it) } ?: held)?.takeIf { it.chord != null }?.let { return chordOf(it) }
-        val rhythm = _state.value.shown(GroovePart.RHYTHM)
-        val chords = rhythm.timing.notes.filter { it.note.chord != null }.sortedBy { it.beat }
-        if (beat != null && chords.isNotEmpty()) {
-            val at = beat.mod(rhythm.beats.toDouble())
+        fun chordOf(lane: Lane) = Chord(lane.pitch(key.jam).mod(12), lane.strings ?: ChordQuality.MAJOR)
+        (fingers.values.lastOrNull()?.let { pads().getOrNull(it) } ?: held)?.takeIf { it.strings != null }?.let { return chordOf(it) }
+        for (from in listOf(GroovePart.RHYTHM, part)) {
+            val now = _state.value.shown(from)
+            val chords = now.timing.notes.filter { it.note.chord != null }.sortedBy { it.beat }
+            if (beat == null || chords.isEmpty()) continue
+            val at = beat.mod(now.beats.toDouble())
             val note = (chords.lastOrNull { it.beat <= at } ?: chords.last()).note
             return Chord(key.jam.note(note.place!!).mod(12), note.chord!!)
         }
         return lastChord?.let(::chordOf) ?: Chord(key.root, if (key.scale == Scale.MINOR) ChordQuality.MINOR else ChordQuality.MAJOR)
     }
 
-    /** One of the 16 strings, from low to high. It rings by itself, and in a take it is a note like any other. */
-    fun strum(string: Int, nanos: Long) {
-        if (part != GroovePart.RHYTHM) return
+    /**
+     * A finger on one of the strings, which go from low to high. With the chord's notes it rings by itself. With all notes
+     * it sounds for as long as the finger stays, until [stringUp]. In a take it is a note like any other.
+     */
+    fun strum(finger: Long, string: Int, nanos: Long) {
+        val part = part
+        if (part == GroovePart.DRUMS) return
         wake()
+        stringUp(finger, nanos)
         val beat = heardBeat(nanos)
-        val pitch = stringChord(beat).string(string)
-        soundNote(pitch, STRING_VELOCITY)
+        val all = _state.value.allNotes
+        val pitch = if (all) _state.value.key.string(part, string) else stringChord(beat).string(part, string)
+        soundNote(part, pitch, STRING_VELOCITY)
+        val number = STRING_FINGERS - strings++
+        val note = GrooveNote(0.0, STRING_BEATS, STRING_VELOCITY, place = _state.value.key.jam.place(pitch))
+        if (isRecording) {
+            firstDown(number, note, nanos, string = true)
+            if (beat != null) take?.down(number, note, beat)
+        }
+        if (all) {
+            heldStrings[finger] = HeldString(part, pitch, number)
+            return
+        }
         scope.launch {
             delay(STRING_MS)
-            soundNote(pitch, 0)
+            soundNote(part, pitch, 0)
         }
-        if (!isRecording) return
-        val finger = STRING_FINGERS - strings++
-        val note = GrooveNote(0.0, STRING_BEATS, STRING_VELOCITY, place = _state.value.key.jam.place(pitch))
-        firstDown(finger, note, nanos)
-        first?.up(finger, sane(nanos) + STRING_MS * 1_000_000L)
+        first?.up(number, sane(nanos) + STRING_MS * 1_000_000L)
         val take = take ?: return
         if (beat == null) return
-        take.down(finger, note, beat)
-        take.up(finger, beat + STRING_BEATS)
+        take.up(number, beat + STRING_BEATS)
         sendTake(take)
     }
 
-    private fun soundNote(pitch: Int, velocity: Int) {
-        if (velocity == 0 || !isOnFm1(GroovePart.RHYTHM)) phone.post(PlayPart(GroovePart.RHYTHM, pitch, null, velocity))
-        if (isOnFm1(GroovePart.RHYTHM)) sendFm1Note(GroovePart.RHYTHM, pitch, velocity, 0L)
+    fun stringUp(finger: Long, nanos: Long) {
+        val one = heldStrings.remove(finger) ?: return
+        if (heldStrings.values.none { it.part == one.part && it.pitch == one.pitch }) soundNote(one.part, one.pitch, 0)
+        first?.up(one.number, sane(nanos))
+        val take = take ?: return
+        take.up(one.number, heardBeat(nanos) ?: return)
+        sendTake(take)
+    }
+
+    private fun letGoOfStrings() = heldStrings.keys.toList().forEach { stringUp(it, phone.nanos) }
+
+    private fun soundNote(part: GroovePart, pitch: Int, velocity: Int) {
+        if (velocity == 0 || !isOnFm1(part)) phone.post(PlayPart(part, pitch, null, velocity))
+        if (isOnFm1(part)) sendFm1Note(part, pitch, velocity, 0L)
     }
 
     // ---- the FM-1's keys
@@ -722,8 +766,9 @@ class GrooveModel(
             first?.up(finger, phone.nanos)
         }
         fingers.clear()
+        letGoOfStrings()
         endHeldChord()
-        releaseFm1HandRhythm()
+        releaseFm1Hand()
         showPads()
     }
 
@@ -1054,13 +1099,13 @@ class GrooveModel(
                 }
                 chord != null -> {
                     if (velocity > 0) {
-                        releaseFm1HandRhythm()
+                        releaseFm1Hand()
                         for (n in chord.midiNotes()) {
                             sendFm1Note(part, n, velocity, 0L)
-                            fm1HandRhythmNotes += n
+                            fm1HandNotes += part to n
                         }
                     } else {
-                        releaseFm1HandRhythm()
+                        releaseFm1Hand()
                     }
                 }
                 else -> sendFm1Note(part, pitch, velocity, 0L)
@@ -1068,9 +1113,9 @@ class GrooveModel(
         }
     }
 
-    private fun releaseFm1HandRhythm() {
-        for (n in fm1HandRhythmNotes) sendFm1Note(GroovePart.RHYTHM, n, 0, 0L)
-        fm1HandRhythmNotes.clear()
+    private fun releaseFm1Hand() {
+        for ((part, n) in fm1HandNotes) sendFm1Note(part, n, 0, 0L)
+        fm1HandNotes.clear()
     }
 
     private companion object {
@@ -1091,16 +1136,12 @@ class GrooveModel(
     }
 }
 
-/** For drawing: how long a note of a one-at-a-time part really sounds, because the next one ends it. */
+/** For drawing: how long a note really sounds. Only the next chord ends a chord; single notes and strings ring beside it. */
 fun List<HeardNote>.soundingBeats(part: GroovePart, beats: Int): Map<NoteAt, Double> {
     if (part == GroovePart.DRUMS) return emptyMap()
-    // Strings ring beside a chord. Only the next chord ends it.
-    if (part == GroovePart.RHYTHM) filter { it.note.chord == null }.takeIf { it.isNotEmpty() }?.let { strings ->
-        return (this - strings.toSet()).soundingBeats(part, beats) + strings.associate { it.at to it.note.beats }
-    }
-    val sorted = sortedBy { it.beat }
-    return sorted.indices.associate { i ->
-        val until = if (i < sorted.lastIndex) sorted[i + 1].beat else sorted.first().beat + beats
-        sorted[i].at to minOf(sorted[i].note.beats, (until - sorted[i].beat).coerceAtLeast(.05))
+    val chords = filter { it.note.chord != null }.sortedBy { it.beat }
+    return filter { it.note.chord == null }.associate { it.at to it.note.beats } + chords.indices.associate { i ->
+        val until = if (i < chords.lastIndex) chords[i + 1].beat else chords.first().beat + beats
+        chords[i].at to minOf(chords[i].note.beats, (until - chords[i].beat).coerceAtLeast(.05))
     }
 }

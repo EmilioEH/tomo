@@ -1,6 +1,6 @@
 # Tomo's look
 
-Emilio approved this look on 2026-12-29, and its change to one jam with a living Tomo on 2026-12-30 ("Build it"). It covers every page at both screen sizes, the app icon, and how things move.
+Emilio approved this look on 2026-12-29, and its change to one jam with a living Tomo on 2026-12-30 ("Build it"). The same day he asked for three pages instead of four; where they differ from the pictures here, the [three pages plan](../plans/2026-12-30-three-pages.md) is right. It covers every page at both screen sizes, the app icon, and how things move.
 
 **The older pictures show the older look.** Where a picture and the words here differ, the words win. The [one jam plan](../plans/2026-12-30-one-jam.md) has the reasons.
 
@@ -29,7 +29,7 @@ Pick a part once, and every page is about that part. Tomo is alive in the corner
 Tomo is the character from the icon: two soft forms that melt into one, with a bright overlap and small triangles. The left form is him or the FM-1, the right form is Tomo. No face, no drops, triangles and never circles.
 
 - **Tomo is the only thing with two forms, and the only thing whose colors wander.** Everything else is one form with one fixed color.
-- It stands at the top left of every page, 112 dp on the cover and 122 dp unfolded. A tap bounces it, a swipe stirs it. The words beside it name the FM-1 and open its details.
+- It stands at the top left of every page, 108 dp on the cover and 114 dp unfolded, with nothing of a page beside or under it. A tap bounces it, a swipe stirs it. The words beside it name the FM-1 and open its details.
 - It never delays a touch or a sound, and it is never the only sign of anything: a word always stands beside it.
 
 | What happens | What Tomo does |
@@ -135,15 +135,19 @@ These are from before the change to one jam, so colors and the bar differ.
 
 **The bar.** The same on every page: play or pause, record, the four parts, the mixer. Record goes into the chosen part, and a take goes on when he changes page. Choosing another part ends the take and keeps it. On the cover the bar sits right above the page buttons, 80 dp high. Unfolded it is at the bottom, with key and tempo in it.
 
-**The mixer.** Opens from the bar over any page, and the bar stays. Drums, Bass, Rhythm, Lead, Your sounds, All. Each has a loudness, `Mute` and `Only`.
+**The mixer.** Opens from the bar over any page, and the bar stays. Drums, Bass, Rhythm, Lead, his own sounds, All. Each has a loudness, `Mute` and `Only`. A second tab, beside it when unfolded, has the effects of the whole jam and Tape Stop.
 
-**Shell.** Unfolded has a slim left rail: Play, Groove, Sound, FM-1, and Kid Lock at the bottom. Cover Screen has the four pages at the bottom and Kid Lock at the top right. Folded sideways, the rail is on the left.
+**One track's own options.** Hold a track in the bar, a big shape or a name in the mixer, or tap the chosen track once more. They open where the page was, in the track's color: its sound, who plays it, loudness, warmth, echo, space.
+
+**What the loop plays.** A white lamp on this part's own pad or string. What the others play is a small mark with a dark edge: Bass a circle, Rhythm a square, Lead a pick.
+
+**Shell.** Unfolded has a slim left rail: Play, Sound, FM-1, and Kid Lock at the bottom. Cover Screen has the three pages at the bottom and Kid Lock at the top right. Folded sideways, the rail is on the left.
 
 **Play: play it.** The pads of the chosen part: drums and his sounds, notes, or chords with strings. Chords sit in two rows, `F C G Bb` over `Dm Am Em G7`, so each of the first three has its minor partner right below it. Firmwares without a channel for each part keep their own pads behind a switch.
 
-**Groove: see and build it.** Four big living shapes, one for each part, the letters A to D, the length. Unfolded shows the chosen part in the side panel. Dots, bars or chord names inside a shape are notes, a wave is a recording. How it works: the [Groove plan](../plans/2026-12-30-groove.md).
+**Arrange, on Play: see and build it.** Four big living shapes, one for each part, the letters A to D, the length. Unfolded it lies beside the pads, and folded a switch changes between the two. Dots, bars or chord names inside a shape are notes, a wave is a recording. How it works: the [Groove plan](../plans/2026-12-30-groove.md).
 
-**Sound: shape it.** The chosen part's sound and who plays it, then the effects with Tape Stop, then his own sounds. Recording a sound fills the page with one big shape and two buttons, `Keep it` and `Throw away`.
+**Sound: his own sounds.** Eight of them, how one is cut and played, and playing it on the keys. Recording a sound fills the page with one big shape and two buttons, `Keep it` and `Throw away`.
 
 **FM-1: the real thing.** Follows the real front panel. What a control does now is bold; its printed name is small underneath. On FoMni-1 the knobs only show what the FM-1 does and cannot be dragged. With nothing plugged in, Tomo waits there, big.
 

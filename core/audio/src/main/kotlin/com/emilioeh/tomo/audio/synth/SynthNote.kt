@@ -108,7 +108,8 @@ internal class SynthNote {
                 phase[i] = if (oscillator.copies <= 3) c * 0.17 else (i * 0.618034) % 1.0
             }
         }
-        centred = patch.shaken.isEmpty() && (0 until copies).all { abs(gainLeft[it] - gainRight[it]) < 1e-9 }
+        centred = patch.shaken.isEmpty()
+        for (i in 0 until copies) if (abs(gainLeft[i] - gainRight[i]) > 1e-9) centred = false
         val rings = (261.63 / hz).pow(0.35) // low ones ring longer
         for (s in patch.shaken.indices) {
             val tone = patch.shaken[s]
