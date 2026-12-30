@@ -108,7 +108,11 @@ class PartMidiSender(private val link: Fm1Link) {
         }
     }
 
-    fun advance(nowNanos: Long, snapshot: EngineSnapshot) {
+    /**
+     * Plans everything until a moment from now. [lateNanos] is how much later than Android says he hears the phone. The
+     * FM-1's notes wait as long, or they would come before the phone's drums.
+     */
+    fun advance(nowNanos: Long, snapshot: EngineSnapshot, lateNanos: Long = 0) {
         val tape = snapshot.tape
         val clock = snapshot.clock
         if (!tape.playing || !clock.running || tape.braking || activeChannels.isEmpty() || !clock.bpm.isFinite() || clock.bpm <= 0.0) {
@@ -116,8 +120,9 @@ class PartMidiSender(private val link: Fm1Link) {
             return
         }
 
-        fun beatAt(nanos: Long): Double = (nanos - clock.barOneNanos) * clock.bpm / 60e9
-        fun nanosAt(beat: Double): Long = clock.barOneNanos + (beat * 60e9 / clock.bpm).roundToLong()
+        val barOne = clock.barOneNanos + lateNanos
+        fun beatAt(nanos: Long): Double = (nanos - barOne) * clock.bpm / 60e9
+        fun nanosAt(beat: Double): Long = barOne + (beat * 60e9 / clock.bpm).roundToLong()
 
         val nowBeat = beatAt(nowNanos)
         val horizonBeat = beatAt(nowNanos + LOOKAHEAD_NANOS)

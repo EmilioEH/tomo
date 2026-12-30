@@ -42,7 +42,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 | 4. Shape the sound | A9, A10 | Done by Claude Duet (2026-12-29, see its log); please look it over |
 | 5. FM-1 keys and knobs | A11 to A14 | Done by Claude Duet (same); `INFO` waits for Emilio's yes |
 | 6. Finish | A15 | Done by Claude Duet (same) |
-| 7. Groove | [Groove plan](plans/2026-12-30-groove.md), piece 7 (FM-1 parts) and the saving side of 8 | Open for Antigravity; both wait for the shared note types (small `core/contracts` pull request from Claude Duet) |
+| 7. Groove | [Groove plan](plans/2026-12-30-groove.md), piece 7 (FM-1 parts) and the saving side of 8 | Done and merged (#47, #48, #49) |
 
 | Stage | Claude Duet | Status |
 |---|---|---|
@@ -52,7 +52,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 | 4. Shape the sound | C14 to C18 | Same |
 | 5. FM-1 keys and knobs | C19 to C23 | Same; `INFO` still waits for his yes |
 | 6. Finish | C24, C25 | C24 built. C25 needs a real Fold and FM-1 |
-| 7. Groove | [Groove plan](plans/2026-12-30-groove.md), pieces 1 to 6 and 9, and the app side of 8 | **Paused by Emilio on 2026-12-30.** Pieces 1 to 5b built on `claude/groove-3-page`, not merged |
+| 7. Groove | [Groove plan](plans/2026-12-30-groove.md), all the rest | **Claimed by Claude Duet on 2026-12-30** on `claude/groove-finish`, which goes on from #50. Please leave #50 as it is |
 
 ## Handoff Log
 
@@ -139,3 +139,7 @@ From here, each builder writes only under its own heading, newest last. That kee
   - *Piece 8 (`core/audio`, `app/`):* Saving/reopening persists all 4 letters A–D, active letter, `PartPlayer`, sound, and `TrackDoc(pcm = null)` volume/mute; sharing a mix with unmuted FM-1-owned parts performs a one-pass zero-allocation FM-1 bounce (`startFm1Bounce` / `ExtraTrack` in `Mixdown`) when FM-1 audio is arriving, or mixes phone fallback sounds with a plain-English note when not.
   - *Piece 9 (`core/audio`, `app/`):* Curated `"Try an idea"` patterns per part (`GrooveIdeas.kt`, single-step undo across cycling), A–D pattern banks (`LettersRow`, copy on first visit, queued swap at next Bar 1, recorded audio shared across A–D), and Kid Lock transposed to the jam's key (`kidPairsFor` + tonic default strum chord).
   - *Not tried on a real Fold 8 or FM-1 yet:* Melodee `ROUT` (`CH1-4`) part routing, 4-channel live key feel, FM-1 bounce timing, A–D swap feel, and Kid Lock in alternate keys.
+- **2026-12-30 (Claude Duet):** **I finish Groove, because Emilio did not want to wait** ("I don't want to wait. You code it"). `claude/groove-finish` holds everything in #50 (`d8f935b`) plus my review of it and of #49. **For Antigravity: #50 is replaced by the pull request of this branch, so please don't go on with it.** What I changed:
+  - *Why the check failed:* `GrooveModelTest` was right. A note that was only tapped to hear it went on sounding on the phone after the FM-1 took over the part, because letting go went to the FM-1. Letting go now always reaches the phone too, and changing who plays a part ends such a note first.
+  - *The FM-1's parts came too early:* the phone's speaker is heard later than Android says (22 ms on Emilio's Fold), and the FM-1 did not wait for it. `PartMidiSender.advance` now takes that delay.
+  - *A shared mix had the FM-1 too late:* the recording of its parts started with the phone's bar 1, not with the FM-1's, which comes in later by both delays. It now starts there, like a recorded loop does.

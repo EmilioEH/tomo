@@ -471,6 +471,7 @@ class GrooveModel(
     }
 
     private fun letGo() {
+        endTaste()
         for (pad in fingers.values) lanes().getOrNull(pad)?.let { play(it, 0) }
         fingers.clear()
         releaseFm1HandRhythm()
@@ -715,18 +716,33 @@ class GrooveModel(
     }
 
     private var tasting: Job? = null
+    private var tasted: Pair<GroovePart, Lane>? = null
     private fun taste(lane: Int) { lanes().getOrNull(lane)?.let { hear(part, it) } }
 
     /** A short taste of a note, so that he knows what he picked. */
     private fun hear(part: GroovePart, lane: Lane) {
-        tasting?.cancel()
+        endTaste()
         play(lane, VELOCITY, part)
-        if (part != GroovePart.DRUMS) tasting = scope.launch { try { delay(TASTE_MS) } finally { play(lane, 0, part) } }
+        if (part == GroovePart.DRUMS) return
+        tasted = part to lane
+        tasting = scope.launch {
+            delay(TASTE_MS)
+            endTaste()
+        }
+    }
+
+    private fun endTaste() {
+        val (part, lane) = tasted ?: return
+        tasted = null
+        tasting?.cancel()
+        play(lane, 0, part)
     }
 
     private fun play(lane: Lane, velocity: Int, part: GroovePart = this.part) {
         val pitch = lane.pitch(_state.value.key.jam)
         val chord = lane.chord?.let { Chord(pitch.mod(12), it) }
+        // Letting go reaches the phone too: the note may have begun there before the FM-1 took over the part.
+        if (velocity == 0 || !isOnFm1(part)) phone.post(PlayPart(part, pitch, chord, velocity))
         if (isOnFm1(part)) {
             when {
                 part == GroovePart.DRUMS -> {
@@ -752,9 +768,7 @@ class GrooveModel(
                 }
                 else -> sendFm1Note(part, pitch, velocity, 0L)
             }
-            return
         }
-        phone.post(PlayPart(part, pitch, chord, velocity))
     }
 
     private fun releaseFm1HandRhythm() {

@@ -300,6 +300,25 @@ class GrooveModelTest {
     }
 
     @Test
+    fun a_note_that_still_sounds_ends_when_the_fm1_takes_over() = test {
+        val tomo = tomo()
+        tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))
+        tomo.groove.open(GroovePart.LEAD, PartPage.LIVE)
+        tomo.groove.padDown(1, 0, tomo.phone.nanos)
+        tomo.run(.3)
+        assertTrue(tomo.loudest() > .02f, "the whistle sounds: ${tomo.loudest()}")
+        tomo.groove.setPlayer(GroovePart.LEAD, com.emilioeh.tomo.contracts.PartPlayer.FM1)
+        tomo.run(1.0)
+        assertTrue(tomo.loudest() < .002f, "and stops: ${tomo.loudest()}")
+
+        // The other way round, with a note he only tapped to hear it.
+        tomo.groove.pickLane(2)
+        tomo.groove.setPlayer(GroovePart.LEAD, com.emilioeh.tomo.contracts.PartPlayer.PHONE)
+        val last = tomo.link.partNotes.last { it.part == GroovePart.LEAD }
+        assertEquals(0, last.velocity, "no key stays down on the FM-1")
+    }
+
+    @Test
     fun melodee_four_channel_keys_record_live_including_off_scale_notes() = test {
         val tomo = tomo()
         tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))

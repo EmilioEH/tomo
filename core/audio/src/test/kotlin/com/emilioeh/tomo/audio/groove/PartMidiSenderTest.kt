@@ -79,6 +79,19 @@ class PartMidiSenderTest {
         PartScore.of(part, GroovePattern(bars, listOf(GrooveTake(notes.toList()))), JamKey())
 
     @Test
+    fun notes_wait_for_a_phone_that_is_heard_late() {
+        val melodee = standInProfile(FirmwareId.MELODEE)
+        val link = FakeFm1Link().apply { start(); plugIn(melodee) }
+        val sender = PartMidiSender(link).apply {
+            setChannels(melodee.partChannels)
+            setFm1Part(GroovePart.DRUMS, true)
+            setScore(GroovePart.DRUMS, score(GroovePart.DRUMS, GrooveNote(1.0, .25, 110, drum = DrumVoice.KICK)))
+        }
+        for (ms in 0L..600L step 10) sender.advance(barOneNanos + ms * 1_000_000, snap(), lateNanos = 22_000_000)
+        assertEquals(listOf(barOneNanos + beatNanos + 22_000_000), link.partNotes.filter { it.velocity > 0 }.map { it.atNanos })
+    }
+
+    @Test
     fun schedules_all_four_parts_with_lookahead_note_offs_and_chords() {
         val link = FakeFm1Link().apply { start(); plugIn(standInProfile(FirmwareId.MELODEE)) }
         val melodee = standInProfile(FirmwareId.MELODEE)

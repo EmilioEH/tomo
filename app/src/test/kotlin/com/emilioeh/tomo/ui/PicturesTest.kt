@@ -124,6 +124,21 @@ class PicturesTest {
     }
 
     @Test
+    fun groove_with_the_fm1() {
+        val tomo = groove()
+        tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(FirmwareId.MELODEE))
+        val groove = tomo.model.groove
+        groove.setPlayer(GroovePart.BASS, com.emilioeh.tomo.contracts.PartPlayer.FM1)
+        tomo.everywhere("groove-fm1")
+        groove.open(GroovePart.BASS, PartPage.STEPS)
+        tomo.everywhere("steps-fm1")
+        groove.turnTo(PartPage.LIVE)
+        tomo.everywhere("live-fm1")
+        groove.turnTo(PartPage.SOUND)
+        tomo.everywhere("part-sound-fm1")
+    }
+
+    @Test
     fun groove_live() {
         val tomo = groove()
         val rig = tomo.rig

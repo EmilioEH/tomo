@@ -39,6 +39,7 @@ import com.emilioeh.tomo.contracts.PlayGesture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal const val SAMPLE_RATE = 48_000
 
@@ -223,15 +224,21 @@ class KotlinDspEngine internal constructor(
         if (fm1OnTape) bus.add(fm1Left, fm1Right, frames, fm1Behind)
         val bounce = audioBounceBuffer
         if (bounce != null) {
-            if (audioBounceWaiting && looper.playing && transport.beatsIn >= looper.zeroBeat - 1e-6) {
-                audioBounceWaiting = false
+            var first = 0
+            if (audioBounceWaiting && looper.playing) {
+                // What the FM-1 plays on bar 1 arrives this much later than the phone makes its own bar 1.
+                val due = (looper.zeroBeat - transport.beatsIn) * transport.framesPerBeat + fm1Behind
+                if (due < frames) {
+                    first = due.roundToInt().coerceIn(0, frames)
+                    audioBounceWaiting = false
+                }
             }
             if (!audioBounceWaiting && audioBounceWritten < audioBounceTotal) {
-                val count = minOf(frames, audioBounceTotal - audioBounceWritten)
+                val count = minOf(frames - first, audioBounceTotal - audioBounceWritten)
                 val base = audioBounceWritten * 2
                 for (i in 0 until count) {
-                    val l = if (fm1Here) (fm1Left[i] * 32_767f).toInt().coerceIn(-32_768, 32_767).toShort() else 0
-                    val r = if (fm1Here) (fm1Right[i] * 32_767f).toInt().coerceIn(-32_768, 32_767).toShort() else 0
+                    val l = if (fm1Here) (fm1Left[first + i] * 32_767f).toInt().coerceIn(-32_768, 32_767).toShort() else 0
+                    val r = if (fm1Here) (fm1Right[first + i] * 32_767f).toInt().coerceIn(-32_768, 32_767).toShort() else 0
                     bounce[base + i * 2] = l
                     bounce[base + i * 2 + 1] = r
                 }

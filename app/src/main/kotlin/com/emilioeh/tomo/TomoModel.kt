@@ -299,7 +299,7 @@ class TomoModel(
         val now = phone.now
         tape.look(now.tape)
         groove.look(now.tape)
-        partMidi.advance(nanos(), now)
+        partMidi.advance(nanos(), now, trimNow() * 1_000_000L)
         syncPartMidiTicker(now.tape.playing && groove.hasActiveFm1Parts)
         sound.look()
         if (now.clock.running != _ui.value.beatRuns) _ui.update { it.copy(beatRuns = now.clock.running) }
@@ -315,7 +315,7 @@ class TomoModel(
             partMidiTicker = scope.launch {
                 while (phone.now.tape.playing && groove.hasActiveFm1Parts) {
                     delay(PART_MIDI_TICK_MS)
-                    partMidi.advance(nanos(), phone.now)
+                    partMidi.advance(nanos(), phone.now, trimNow() * 1_000_000L)
                 }
             }
         } else if (!wanted) {
