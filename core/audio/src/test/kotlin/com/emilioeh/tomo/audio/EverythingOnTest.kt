@@ -10,7 +10,10 @@ import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.sampler.SetSample
 import com.emilioeh.tomo.audio.sampler.Sound
+import com.emilioeh.tomo.audio.tape.LetGoOfTape
 import com.emilioeh.tomo.audio.tape.LoopState
+import com.emilioeh.tomo.audio.tape.PullTape
+import com.emilioeh.tomo.audio.tape.RecordFirst
 import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
 import com.emilioeh.tomo.audio.tape.SetTapeStop
@@ -81,6 +84,8 @@ class EverythingOnTest {
         if (block % 90 == 0) engine.post(SetFx(FxKnob.entries[block / 90 % 7], .3f + (block % 7) * .1f))
         if (block % 700 == 0) engine.post(SetTapeStop(true))
         if (block % 700 == 200) engine.post(SetTapeStop(false))
+        if (block % 700 in 300..400) engine.post(PullTape((block % 700 - 300) * -.03))
+        if (block % 700 == 401) engine.post(LetGoOfTape)
         if (block % 1_500 == 1_000) engine.post(Follow(BeatClock(true, 101.0, nanos)))
         if (block % 1_500 == 1_400) engine.post(Follow(null))
     }
@@ -96,6 +101,14 @@ class EverythingOnTest {
         assertEquals(63, engine.snapshot.soundsPlaying)
         assertEquals(listOf(LoopState.PLAYING, LoopState.RECORDING, LoopState.PLAYING, LoopState.PLAYING), engine.snapshot.tape.loops.map { it.state })
         assertTrue(out.all { it.isFinite() } && out.peak() in .05f..1f)
+    }
+
+    @Test
+    fun a_first_recording_allocates_nothing() {
+        engine.post(RecordFirst(0))
+        repeat(200) { step() }
+        assertMakesNoObjects(stretch = 1_500, stretches = 4, notCounted = { if (it % 180 == 0) engine.perform(Drum(DrumVoice.KICK, 100)) }) { step() }
+        assertEquals(LoopState.RECORDING, engine.snapshot.tape.loops[0].state)
     }
 
     /** Not a promise about the Fold, only a warning when a change makes the engine much slower. */

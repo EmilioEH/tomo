@@ -13,8 +13,11 @@ import kotlin.math.pow
 const val SLOTS = 8
 const val LONGEST_SOUND_SECONDS = 30
 
-/** The note at which a sound plays as it was recorded. */
+/** The key in the middle. Without tuning, a sound plays there as it was recorded. */
 const val HOME_NOTE = 60
+
+/** Not a key but a sound's own pad: it plays as it was recorded, whatever its tuning. */
+const val ITS_PAD = -1
 
 /** Recorded sound at 48 kHz, off the Java heap. Nothing ever changes it, so edits are only about how it is played. */
 class Sound internal constructor(internal val pcm: ShortBuffer, override val channels: Int, override val frames: Int) : PcmSource {
@@ -72,6 +75,8 @@ data class SampleEdits(
     val mode: SampleMode = SampleMode.ONE_SHOT,
     val reversed: Boolean = false,
     val normalized: Boolean = false,
+    /** Moves every key by this many cents, so that the C key really plays a C. Its pad stays as it was. */
+    val tuneCents: Int = 0,
 ) {
     init {
         require(start in 0..<end && end <= sound.frames) { "it has to start before it ends" }
@@ -94,8 +99,8 @@ data class SampleEdits(
     }
 }
 
-data class SampleOn(val slot: Int, val note: Int = HOME_NOTE, val velocity: Int = 100) : EngineCommand
-data class SampleOff(val slot: Int, val note: Int = HOME_NOTE) : EngineCommand
+data class SampleOn(val slot: Int, val note: Int = ITS_PAD, val velocity: Int = 100) : EngineCommand
+data class SampleOff(val slot: Int, val note: Int = ITS_PAD) : EngineCommand
 
 /** Null empties the slot. What still sounds of the old one fades out. */
 data class SetSample(val slot: Int, val sample: SampleEdits?) : EngineCommand
@@ -135,7 +140,7 @@ internal class SamplePlayer {
         }
         if (same != null) {
             same.end()
-            if (sample.mode == SampleMode.LOOP && note == HOME_NOTE) return // the second tap stops it
+            if (sample.mode == SampleMode.LOOP && isPad(note)) return // the second tap stops it
         } else if (count >= VOICES) {
             oldest?.end()
         }
@@ -150,9 +155,12 @@ internal class SamplePlayer {
             val sample = voice.sample ?: continue
             if (voice.slot != slot || voice.note != note) continue
             // Played as a tune, a repeating sound ends with its key; on its pad it goes on.
-            if (sample.mode == SampleMode.GATE || (sample.mode == SampleMode.LOOP && note != HOME_NOTE)) voice.end()
+            if (sample.mode == SampleMode.GATE || (sample.mode == SampleMode.LOOP && !isPad(note))) voice.end()
         }
     }
+
+    // Pads used to send the middle key.
+    private fun isPad(note: Int) = note == ITS_PAD || note == HOME_NOTE
 
     fun silence() {
         for (voice in voices) if (voice.sample != null) voice.end()
@@ -183,7 +191,7 @@ internal class SamplePlayer {
             ending = false
             leaving = 1f
             position = 0.0
-            step = 2.0.pow((note - HOME_NOTE) / 12.0)
+            step = if (note == ITS_PAD) 1.0 else 2.0.pow((note - HOME_NOTE) / 12.0 + sample.tuneCents / 1_200.0)
             val v = velocity / 100f
             loud = sample.gain * v * LEVEL
         }

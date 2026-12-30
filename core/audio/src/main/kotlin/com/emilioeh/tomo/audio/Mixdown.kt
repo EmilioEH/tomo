@@ -37,7 +37,7 @@ private class Mixdown(
 
     private var transport = Transport()
     private var looper = Looper(NONE) { NOBODY }
-    private var notes = NotePlayer()
+    private var notes = NotePlayer(remembers = false)
     private var rack = Rack()
     private var limiter = Limiter()
     private var made = 0 // frames given out so far
@@ -76,7 +76,7 @@ private class Mixdown(
 
     private fun begin() {
         transport = Transport().apply { setTempo(bpm); start() }
-        notes = NotePlayer()
+        notes = NotePlayer(remembers = false)
         val useBounce = extraTracks.isNotEmpty()
         looper = Looper(NONE) { NOBODY }.apply {
             setLoopBars(tracks.loopBars)
@@ -132,7 +132,7 @@ private class Mixdown(
         val count = minOf(minOf(most, PIECE), minOf(transport.framesToNextBeat(), notes.play(transport, looper)))
         left.fill(0f)
         right.fill(0f)
-        notes.render(looper, left, right, count)
+        notes.render(transport, looper, left, right, count)
         if (!stopped && extraBuffers.isNotEmpty()) mixExtras(count)
         looper.render(transport, left, right, count)
         rack.process(left, right, count, transport.framesPerBeat)

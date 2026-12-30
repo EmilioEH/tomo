@@ -1,8 +1,8 @@
 package com.emilioeh.tomo.data.audio
 
+import com.emilioeh.tomo.audio.sampler.FirstSound
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.sampler.SoundRecorder
-import kotlin.math.abs
 
 /** Records something new for one of his sounds. The FM-1 is not listened to meanwhile, and comes back after. */
 class SoundCatcher(private val host: AudioHost) {
@@ -11,20 +11,19 @@ class SoundCatcher(private val host: AudioHost) {
         private set
     private var owner = CaptureOwner.IDLE
 
-    /** False when the phone has no memory left for it. */
-    fun start(owner: CaptureOwner): Boolean {
+    /**
+     * False when the phone has no memory left for it. Another app always counts from its first sound, because he still has
+     * to press play there. The mic does when it [waits], and then the screen has to say so.
+     */
+    fun start(owner: CaptureOwner, waits: Boolean = owner == CaptureOwner.APP_PLAYBACK): Boolean {
         require(owner == CaptureOwner.FOLD_MIC || owner == CaptureOwner.APP_PLAYBACK) { "$owner is no source for a sound" }
         stop()
-        val recorder = SoundRecorder(channels = if (owner == CaptureOwner.FOLD_MIC) 1 else 2)
+        val first = if (!waits) null else if (owner == CaptureOwner.FOLD_MIC) FirstSound.throughTheMic() else FirstSound.fromAnApp()
+        val recorder = SoundRecorder(channels = if (owner == CaptureOwner.FOLD_MIC) 1 else 2, first = first)
         if (!recorder.hasRoom) return false
         this.recorder = recorder
         this.owner = owner
-        // He still has to press play in the other app, so what counts there begins with the first sound.
-        val waits = owner == CaptureOwner.APP_PLAYBACK
-        host.setCapture(owner) { samples, frames, channels, sampleRate, _ ->
-            if (waits && recorder.frames == 0 && isSilent(samples, frames * channels)) recorder.silence(frames, sampleRate)
-            else recorder.write(samples, frames, channels, sampleRate)
-        }
+        host.setCapture(owner) { samples, frames, channels, sampleRate, _ -> recorder.write(samples, frames, channels, sampleRate) }
         return true
     }
 
@@ -35,10 +34,5 @@ class SoundCatcher(private val host: AudioHost) {
         this.recorder = null
         owner = CaptureOwner.IDLE
         return recorder.finish()
-    }
-
-    private fun isSilent(samples: ShortArray, count: Int): Boolean {
-        for (i in 0 until count) if (abs(samples[i].toInt()) > 8) return false
-        return true
     }
 }

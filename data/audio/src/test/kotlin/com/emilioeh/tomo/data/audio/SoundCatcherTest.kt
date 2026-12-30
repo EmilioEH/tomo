@@ -23,20 +23,34 @@ class SoundCatcherTest {
     }
 
     @Test
-    fun mic_is_mono_and_pauses_fm1_capture() {
-        phone.inputs[CaptureOwner.FOLD_MIC] = OpenInput.Opened(FakeInput("Phone mic", 48_000, 1), null)
-        assertTrue(catcher.start(CaptureOwner.FOLD_MIC))
+    fun mic_is_mono_waits_for_the_first_sound_and_pauses_fm1_capture() {
+        val mic = QuietThenLoud(channels = 1, quiet = 30)
+        phone.inputs[CaptureOwner.FOLD_MIC] = OpenInput.Opened(mic, null)
+        assertTrue(catcher.start(CaptureOwner.FOLD_MIC, waits = true))
         val before = fm1Heard.blocks
         assertTrue(fm1.released, "one listens at a time")
-        threads.go(10)
+        threads.go(3)
+        val recorder = assertNotNull(catcher.recorder)
+        assertTrue(recorder.waiting && recorder.frames == 0, "a quiet room is nothing to record")
+        mic.loud = true
+        threads.go(2)
+        assertTrue(!recorder.waiting)
         assertEquals(before, fm1Heard.blocks)
-        assertEquals(30, catcher.recorder?.frames)
         phone.inputs[CaptureOwner.USB_FM1] = OpenInput.Opened(FakeInput(), null)
         val sound = assertNotNull(catcher.stop())
         assertEquals(1, sound.channels)
+        assertEquals(96_000 + BEFORE, sound.frames)
         threads.go()
         assertEquals(before + 1, fm1Heard.blocks, "and the FM-1 is back")
         assertNull(catcher.stop())
+    }
+
+    @Test
+    fun without_waiting_the_mic_takes_it_all() {
+        phone.inputs[CaptureOwner.FOLD_MIC] = OpenInput.Opened(QuietThenLoud(channels = 1, quiet = 30), null)
+        assertTrue(catcher.start(CaptureOwner.FOLD_MIC))
+        threads.go(2)
+        assertEquals(96_000, catcher.recorder?.frames)
     }
 
     @Test
@@ -50,7 +64,7 @@ class SoundCatcherTest {
         assertTrue(recorder.silentSeconds > 2.9f)
         app.loud = true
         threads.go()
-        assertEquals(48_000, recorder.frames)
+        assertEquals(48_000 + BEFORE, recorder.frames)
         assertEquals(0f, recorder.silentSeconds)
     }
 
@@ -69,18 +83,17 @@ class SoundCatcherTest {
         assertTrue(host.status.value.capture.listening)
     }
 
-    private class QuietThenLoud : InputPort {
+    private class QuietThenLoud(override val channels: Int = 2, private val quiet: Int = 0) : InputPort {
         var loud = false
         var gone = false
         override val name = "Another app"
         override val sampleRate = 48_000
-        override val channels = 2
         override val blockFrames = 48_000
         override val delayMs = null
         override val fromRightDevice = true
         override fun record() = Unit
         override fun soundedAtNanos(frame: Long) = frame
-        override fun read(block: ShortArray): Int { block.fill(if (loud) 900 else 0); return if (gone) -1 else blockFrames }
+        override fun read(block: ShortArray): Int { block.fill((if (loud) 900 else quiet).toShort()); return if (gone) -1 else blockFrames }
         override fun halt() = Unit
         override fun release() = Unit
     }
@@ -119,5 +132,10 @@ class SoundCatcherTest {
         listener.gone()
         listener.onAudio(block, 441, 2, 44_100, nanos)
         assertEquals(1, listener.gaps, "still counted after unplugging")
+    }
+
+    private companion object {
+        /** What the recorder keeps from just before the first sound. */
+        const val BEFORE = 1_920
     }
 }
