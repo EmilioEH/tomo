@@ -5,7 +5,7 @@ import com.emilioeh.tomo.audio.PIECE
 import com.emilioeh.tomo.audio.PreviewSynth
 import com.emilioeh.tomo.audio.SAMPLE_RATE
 import com.emilioeh.tomo.audio.Transport
-import com.emilioeh.tomo.audio.sampler.HOME_NOTE
+import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.SamplePlayer
 import com.emilioeh.tomo.audio.tape.Looper
@@ -19,11 +19,16 @@ import kotlin.math.floor
  * Plays the notes of the four parts, round after round, next to the loops and with their loudness. Where a note falls
  * follows from the beat alone, so notes and loops stay together. Audio thread only.
  */
-internal class NotePlayer {
+internal class NotePlayer(
+    /** Only where a finger can pull the tape. */
+    remembers: Boolean = true,
+) {
     /** His own sounds, where they are notes of the Drums part. */
     private val samples = SamplePlayer()
     private val lanes = Array(TRACKS) { Lane(GroovePart.entries[it], samples.takeIf { _ -> it == GroovePart.DRUMS.ordinal }) }
     private val slowdown = Slowdown()
+    private val heard = if (remembers) HeardTape() else null
+    private var late = false
     private val left = FloatArray(PIECE)
     private val right = FloatArray(PIECE)
     private var playing = false
@@ -40,6 +45,11 @@ internal class NotePlayer {
         val queued = queuedScores ?: return false
         for (score in queued) if ((score?.size ?: 0) > 0) return true
         return false
+    }
+
+    /** The jam goes round since a moment already, so the notes it missed are struck at once instead of not at all. */
+    fun catchUp() {
+        late = true
     }
 
     fun set(part: GroovePart, score: PartScore?) {
@@ -94,7 +104,7 @@ internal class NotePlayer {
         val now = transport.beatsIn
         val frame = 1 / transport.framesPerBeat
         if (!playing) {
-            for (lane in lanes) lane.start(now, looper.partLoudness(lane.index), looper.soundsLoudness())
+            for (lane in lanes) lane.start(if (late) looper.zeroBeat else now, looper.partLoudness(lane.index), looper.soundsLoudness())
         } else if (now < lastBeat - 2 * frame || now > lastBeat + 2 * PIECE * frame) {
             for (lane in lanes) lane.letGo() // the clock it follows jumped, so where they should end is anyone's guess
         }
@@ -118,16 +128,22 @@ internal class NotePlayer {
         }
         playing = true
         lastBeat = now
-        for (lane in lanes) wait = minOf(wait, lane.play(transport, now, frame, looper.zeroBeat, looper.loopBars * 4.0))
+        for (lane in lanes) wait = minOf(wait, lane.play(transport, now, frame, looper.zeroBeat, looper.loopBars * 4.0, late))
+        late = false
         return wait
     }
 
     /** Adds the parts to both. Call before the looper's own render, because Tape Stop moves on there. */
-    fun render(looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+    fun render(transport: Transport, looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
         left.fill(0f, 0, frames)
         right.fill(0f, 0, frames)
         for (lane in lanes) lane.render(if (lane.sounds) looper.partLoudness(lane.index) else 0f, looper.soundsLoudness(), left, right, frames)
-        slowdown.process(left, right, frames, looper.held, looper.speed, looper.faster(frames))
+        val pace = transport.framesPerBeat
+        val speed = looper.speed
+        val faster = looper.faster(frames, pace)
+        heard?.remember(left, right, frames)
+        if (!looper.pulled) slowdown.process(left, right, frames, looper.held, speed, faster)
+        heard?.process(left, right, frames, looper.pulled, looper.beatsBehind(transport) * pace, speed, faster, looper.loopBars * 4 * pace)
         for (i in 0 until frames) {
             toLeft[i] += left[i]
             toRight[i] += right[i]
@@ -186,14 +202,14 @@ internal class NotePlayer {
             held = 0
         }
 
-        fun play(transport: Transport, now: Double, frame: Double, zero: Double, jamBeats: Double): Int {
+        fun play(transport: Transport, now: Double, frame: Double, zero: Double, jamBeats: Double, late: Boolean): Int {
             if (!sounds) {
                 if (held > 0) letGo()
                 from = now
                 return Int.MAX_VALUE
             }
             // Pieces end where notes fall, so nothing can have been missed; after a jump it goes on from here.
-            from = from.coerceIn(now - 1.5 * frame, now + 2 * frame)
+            if (!late) from = from.coerceIn(now - 1.5 * frame, now + 2 * frame)
             while (true) {
                 find(zero, jamBeats)
                 var ending = -1
@@ -244,7 +260,7 @@ internal class NotePlayer {
 
         private fun hitDrum(score: PartScore, i: Int) {
             val pitch = score.pitch[i]
-            if (pitch >= SOUND_PITCH) samples?.on(pitch - SOUND_PITCH, HOME_NOTE, score.velocity[i], once = true)
+            if (pitch >= SOUND_PITCH) samples?.on(pitch - SOUND_PITCH, ITS_PAD, score.velocity[i], once = true)
             else if (onPhone) drums?.hit(DRUMS[pitch], score.velocity[i])
         }
 

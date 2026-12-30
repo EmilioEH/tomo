@@ -16,11 +16,15 @@ import com.emilioeh.tomo.audio.sampler.SetSample
 import com.emilioeh.tomo.audio.sampler.SilenceSamples
 import com.emilioeh.tomo.audio.tape.ClearTrack
 import com.emilioeh.tomo.audio.tape.FrozenTracks
+import com.emilioeh.tomo.audio.tape.GoRound
 import com.emilioeh.tomo.audio.tape.Helper
 import com.emilioeh.tomo.audio.tape.HelperThread
+import com.emilioeh.tomo.audio.tape.LetGoOfTape
 import com.emilioeh.tomo.audio.tape.Looper
+import com.emilioeh.tomo.audio.tape.PullTape
 import com.emilioeh.tomo.audio.tape.PutTake
 import com.emilioeh.tomo.audio.tape.RecordBus
+import com.emilioeh.tomo.audio.tape.RecordFirst
 import com.emilioeh.tomo.audio.tape.RecordSource
 import com.emilioeh.tomo.audio.tape.SetLoopBars
 import com.emilioeh.tomo.audio.tape.SetOnly
@@ -116,7 +120,7 @@ class KotlinDspEngine internal constructor(
     private var audioBounceWaiting = false
 
     override fun post(command: EngineCommand): Boolean {
-        if (command is TapTrack || command is SetOverdub) looper.prepare()
+        if (command is TapTrack || command is SetOverdub || command is RecordFirst) looper.prepare()
         return queue.offer(command)
     }
 
@@ -184,6 +188,7 @@ class KotlinDspEngine internal constructor(
 
     override fun renderBlock(output: FloatArray, frames: Int, heardAtNanos: Long) {
         measureDelays(heardAtNanos, frames)
+        if (looper.firstIsFull) endFirst()
         takeCommands()
         followTheClock(heardAtNanos)
         val beatsInAtStart = transport.beatsIn
@@ -277,7 +282,7 @@ class KotlinDspEngine internal constructor(
             left[i] += fm1Left[i] * loud
             right[i] += fm1Right[i] * loud
         }
-        notes.render(looper, left, right, frames)
+        notes.render(transport, looper, left, right, frames)
         looper.render(transport, left, right, frames)
         rack.process(left, right, frames, transport.framesPerBeat)
 
@@ -323,6 +328,7 @@ class KotlinDspEngine internal constructor(
 
     /** [heardAtNanos] is when the block that is made now is heard, so the clock on the wall gives the way out. */
     private fun measureDelays(heardAtNanos: Long, frames: Int) {
+        heardAt = heardAtNanos
         val seconds = frames.toDouble() / SAMPLE_RATE
         val out = framesOf(heardAtNanos - time.nanos()) + limiter.delayFrames
         wayOutFrames = smooth(wayOutFrames, out, seconds)
@@ -467,7 +473,11 @@ class KotlinDspEngine internal constructor(
                 }
                 is Follow -> follow(command.clock)
                 is SyncBarOne -> syncBarOne(command.nanos)
-                is TapTrack -> if (looper.tap(command.track, transport)) {
+                is RecordFirst -> if (following == null) looper.armFirst(command.track, transport)
+                is GoRound -> goRound(command)
+                is TapTrack -> if (looper.firstWaits) {
+                    endFirst()
+                } else if (looper.tap(command.track, transport)) {
                     transport.start(countIn = 4)
                     beatLoop.restart()
                 } else {
@@ -511,6 +521,8 @@ class KotlinDspEngine internal constructor(
                 }
                 is SetRecordSource -> looper.setSource(command.source)
                 is SetTapeStop -> looper.setTapeStop(command.held, transport)
+                is PullTape -> looper.pull(command.beats, transport)
+                LetGoOfTape -> looper.letGo(transport)
                 is PutTake -> { looper.put(command); keepRunningIfWanted() }
                 else -> error("nobody handles $command")
             }
@@ -524,6 +536,30 @@ class KotlinDspEngine internal constructor(
 
     /** Like a track's: .8 is as it was made, and the ear hears equal steps. */
     private fun levelOf(volume: Float) = (volume.coerceIn(0f, 1f) / .8f).let { it * it }
+
+    /** He stopped his first recording, so now it is known how fast the jam is. */
+    private fun endFirst() {
+        if (!looper.endFirst(under = looper.bus.delay - insideBehind)) return
+        ownBpm = bpmOf(looper.firstPace.toDouble())
+        transport.setTempo(ownBpm)
+        transport.startAt(looper.firstBeat)
+        beatLoop.restart()
+    }
+
+    private fun goRound(command: GoRound) {
+        if (looper.playing || following != null || !(command.bpm > 0)) return
+        ownBpm = command.bpm
+        transport.setTempo(command.bpm)
+        looper.goRound(command.bars)
+        // By the smoothed way out, because blocks are asked for in bursts.
+        val now = if (wayOutFrames < 0) time.nanos() else heardAt + ((limiter.delayFrames - wayOutFrames) * 1e9 / SAMPLE_RATE).toLong()
+        val beat = (now - command.barOneNanos) * transport.bpm / 60e9
+        transport.startAt(beat)
+        beatLoop.restart()
+        if (!command.oneIsPlayed && beat > 0 && beat * 60 / transport.bpm < LATE_SECONDS) notes.catchUp()
+    }
+
+    private var heardAt = 0L
 
     private fun startTheBeat() {
         if (transport.running) return
@@ -592,6 +628,7 @@ class KotlinDspEngine internal constructor(
         seenOut = wayOutFrames
         seenFm1 = fm1Frames
         looper.seenBeat = transport.beatsIn
+        looper.seenBehind = looper.beatsBehind(transport)
         version.incrementAndGet()
     }
 
@@ -611,6 +648,9 @@ class KotlinDspEngine internal constructor(
 
     private companion object {
         const val ROOM = 480 // 10 ms
+
+        /** A first note that is later than this would only stumble. */
+        const val LATE_SECONDS = .2
         const val HAND_OVER_FRAMES = SAMPLE_RATE / 20 // 50 ms
     }
 }

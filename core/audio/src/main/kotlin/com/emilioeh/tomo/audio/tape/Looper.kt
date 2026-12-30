@@ -59,6 +59,7 @@ internal class HelperThread(work: () -> Unit) : Helper {
 internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> Helper = ::HelperThread) {
     private val tracks = Array(TRACKS) { Track() }
     private val recordings = arrayOf(Recording(), Recording())
+    private val first = FirstRecording()
     private val helper = helper(::help)
     val bus = RecordBus()
 
@@ -77,12 +78,15 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     val braking get() = brake != Brake.OFF
     val held get() = brake == Brake.ON
 
+    /** His finger is on the tape. */
+    val pulled get() = brake == Brake.FINGER
+
     /** Before the first command for the tape. Any thread but the audio thread. */
     fun prepare() = helper.prepare()
 
     /** Something is on its way to tape, so what is lined up in [bus] must stay as it is. */
-    val busy get() = recordings.any { it.active } || tracks.any { it.overdub != Overdub.OFF }
-    val recording get() = recordings.any { it.active && it.started } || tracks.any { it.overdub == Overdub.ON }
+    val busy get() = first.active || recordings.any { it.active } || tracks.any { it.overdub != Overdub.OFF }
+    val recording get() = first.began || recordings.any { it.active && it.started } || tracks.any { it.overdub == Overdub.ON }
 
     /** The phone's own beat has been on tape for a whole round, so it now comes from there. */
     var beatIsOnTape = false
@@ -136,6 +140,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     /** True when the tape has to start by itself, with a count-in. */
     fun tap(index: Int, transport: Transport): Boolean {
         val track = tracks.getOrNull(index) ?: return false
+        if (first.waiting) cancelFirst()
         val recording = recordings.firstOrNull { it.track == index }
         when {
             track.overdub != Overdub.OFF -> setOverdub(index, false)
@@ -174,6 +179,55 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         order(track, BLANK)
         return fresh && !transport.running
     }
+
+    /** Waits for the first sound of an empty jam. False when this jam is not empty, or goes round already. */
+    fun armFirst(index: Int, transport: Transport): Boolean {
+        val track = tracks.getOrNull(index) ?: return false
+        if (playing || transport.running || !nothingThere) return false
+        if (first.waiting) cancelFirst()
+        track.noRoom = false
+        track.muted = false
+        first.arm(index)
+        track.wantedFrames = FirstRecording.FRAMES
+        order(track, BLANK)
+        return true
+    }
+
+    /** The first recording waits or runs, so a tap on any track ends it. */
+    val firstWaits get() = first.waiting
+    val firstIsFull get() = first.full
+
+    private fun cancelFirst() {
+        if (first.active) first.cancel()
+    }
+
+    /**
+     * He stopped the first recording. [under] is how many frames a sound of his is on its way to tape. False when there
+     * was nothing yet. Otherwise the jam goes round, [firstBeat] beats in, with [firstPace] frames to a beat.
+     */
+    fun endFirst(under: Int): Boolean {
+        if (!first.waiting) return false
+        if (!first.began) {
+            cancelFirst()
+            return false
+        }
+        val track = tracks[first.track]
+        val since = first.stop(under)
+        val take = first.take!!
+        firstPace = take.framesPerBeat
+        firstBeat = since / take.framesPerBeat.toDouble()
+        track.take = take
+        track.times = 1f
+        loopBars = maxOf(2, take.bars)
+        playing = true
+        zeroBeat = 0.0
+        return true
+    }
+
+    var firstBeat = 0.0
+        private set
+    var firstPace = 0
+        private set
 
     private fun nextBar(beat: Double) = zeroOf(ceil(beat / 4 - 1e-6) * 4).let { if (it - beat < 1) it + 4 else it }
     private fun zeroOf(beat: Double) = if (beat == 0.0) 0.0 else beat // no minus zero
@@ -231,8 +285,17 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         return true
     }
 
+    /** Goes round with [bars] as if it had begun by itself at beat 0. */
+    fun goRound(bars: Int) {
+        cancelFirst()
+        loopBars = maxOf(2, bars)
+        playing = true
+        zeroBeat = 0.0
+    }
+
     /** The FM-1 said Start: from bar 1, whatever was going on. */
     fun startAtZero() {
+        cancelFirst()
         if (nothingThere) return
         playing = true
         startAt(0.0)
@@ -250,6 +313,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     }
 
     fun stop() {
+        if (first.waiting) cancelFirst()
         if (!playing) return
         for (recording in recordings) if (recording.active) {
             if (recording.started && recording.take != null) finish(recording, early = true) else cancel(recording)
@@ -286,6 +350,10 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
 
     fun undo(index: Int) {
         val track = tracks.getOrNull(index) ?: return
+        if (first.track == index) {
+            if (first.waiting) cancelFirst()
+            return // its last moments come first
+        }
         recordings.firstOrNull { it.track == index }?.let {
             cancel(it)
             return
@@ -301,6 +369,9 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
 
     fun clear(index: Int) {
         val track = tracks.getOrNull(index) ?: return
+        if (first.track == index) {
+            if (first.waiting) cancelFirst() else first.forget()
+        }
         recordings.firstOrNull { it.track == index }?.let(::cancel)
         if (track.overdub != Overdub.OFF) endLayer(track)
         val had = track.take != null || track.spare != null
@@ -326,7 +397,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
 
     fun setLoopBars(bars: Int) {
         if (bars != 2 && bars != 4 && bars != 8 && bars != 16) return
-        if (recordings.any { it.active }) return // its length is settled
+        if (first.active || recordings.any { it.active }) return // its length is settled
         loopBars = bars
     }
 
@@ -365,6 +436,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         }
         bus.take(left, right, HISTORY, frames)
         lastFrames = frames
+        if (first.active) recordFirst(frames, phoneLoud, fm1Loud)
         if (!playing) return
         val pace = transport.framesPerBeat
         val now = transport.beatsIn
@@ -400,6 +472,25 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
             if (then + near >= recording.endBeat) finish(recording, early = false)
         }
         for (track in tracks) if (track.overdub != Overdub.OFF) layer(track, then, pace, frames, phoneLoud, fm1Loud, beat)
+    }
+
+    private fun recordFirst(frames: Int, phoneLoud: Boolean, fm1Loud: Boolean) {
+        val track = tracks[first.track]
+        if (first.needsTape) {
+            if (track.wanted != NOTHING) return
+            val reel = track.ready
+            track.ready = null
+            if (reel == null || reel.frames < FirstRecording.FRAMES) {
+                reel?.users?.decrementAndGet()
+                track.noRoom = true
+                cancelFirst()
+                return
+            }
+            first.use(reel)
+        }
+        if (phoneLoud) first.hasPhone = true
+        if (fm1Loud) first.hasFm1 = true
+        if (first.put(left, right, HISTORY, frames)) changes++
     }
 
     /** From here on it plays. Its last few milliseconds are still on their way to tape. */
@@ -534,7 +625,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
 
     // ---- playing
 
-    private enum class Brake { OFF, ON, RETURNING }
+    private enum class Brake { OFF, ON, RETURNING, FINGER }
     private var brake = Brake.OFF
     private var brakeSpeed = 1.0
     private var tapeBeat = 0.0
@@ -549,12 +640,55 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
             }
             brake = Brake.ON
         } else if (!held && brake == Brake.ON) {
-            brake = Brake.RETURNING
-            returnLeft = RETURN_FRAMES
-            // Ahead by just as much as it loses while it speeds up, so it arrives exactly on the beat.
-            tapeBeat = transport.beatsIn + RETURN_FRAMES * (1 - brakeSpeed) / 2 / transport.framesPerBeat
+            comeBack(transport)
         }
     }
+
+    private fun comeBack(transport: Transport) {
+        brake = Brake.RETURNING
+        returnLeft = RETURN_FRAMES
+        // Ahead by just as much as it loses while it speeds up, so it arrives exactly on the beat.
+        tapeBeat = transport.beatsIn + RETURN_FRAMES * (1 - brakeSpeed) / 2 / transport.framesPerBeat
+    }
+
+    // Where his finger is, on the transport's count, and how fast it went the last time it moved.
+    private var fingerFrom = 0.0
+    private var fingerBeat = 0.0
+    private var fingerSpeed = 0.0
+    private var fingerStill = 0
+
+    /** His finger holds the tape and has pulled it this far. */
+    fun pull(beats: Double, transport: Transport) {
+        if (beats.isNaN() || !playing || brake == Brake.ON) return
+        if (brake != Brake.FINGER) {
+            if (transport.beatsIn < zeroBeat) return
+            if (brake == Brake.OFF) {
+                tapeBeat = transport.beatsIn
+                brakeSpeed = 1.0
+            }
+            brake = Brake.FINGER
+            fingerFrom = tapeBeat - beats
+            fingerBeat = tapeBeat
+            fingerSpeed = 0.0
+            fingerStill = 0
+            return
+        }
+        val to = fingerFrom + beats
+        if (fingerStill > 0) {
+            // His finger is reported some hundred times a second. In between, the tape goes on the way it went.
+            val now = (to - fingerBeat) * transport.framesPerBeat / minOf(fingerStill, LOST)
+            fingerSpeed += (now - fingerSpeed) * .5
+        }
+        fingerBeat = to
+        fingerStill = 0
+    }
+
+    fun letGo(transport: Transport) {
+        if (brake == Brake.FINGER) comeBack(transport)
+    }
+
+    /** How far the tape is behind the beat, below zero when it is ahead. */
+    fun beatsBehind(transport: Transport): Double = if (brake == Brake.OFF) 0.0 else transport.beatsIn - tapeBeat
 
     /** A piece may not be longer than this, so that the loops are back on the beat to the very frame. */
     val framesToNextChange: Int get() = if (brake == Brake.RETURNING) returnLeft else Int.MAX_VALUE
@@ -563,10 +697,16 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     val speed: Double get() = if (brake == Brake.OFF) 1.0 else brakeSpeed
 
     /** How much [speed] changes with every frame of a piece this long. */
-    fun faster(frames: Int): Double = when (brake) {
+    fun faster(frames: Int, pace: Double): Double = when (brake) {
         Brake.OFF -> 0.0
         Brake.ON -> -minOf(1.0 / BRAKE_FRAMES, brakeSpeed / frames)
         Brake.RETURNING -> (1 - brakeSpeed) / returnLeft
+        Brake.FINGER -> {
+            val moving = fingerStill < LOST
+            val there = fingerBeat - tapeBeat + if (moving) fingerSpeed * fingerStill / pace else 0.0
+            val wanted = ((if (moving) fingerSpeed else 0.0) + there * pace / FOLLOW).coerceIn(-FASTEST, FASTEST)
+            (wanted - brakeSpeed) * minOf(1.0, frames / HEAVY) / frames
+        }
     }
 
     /** Adds the loops to both. */
@@ -574,13 +714,15 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         lastBeat = transport.beatsIn
         val pace = transport.framesPerBeat
         val speed = speed
-        val faster = faster(frames)
+        val faster = faster(frames, pace)
         val beat = if (brake == Brake.OFF) transport.beatsIn else tapeBeat
         for (index in 0 until TRACKS) tracks[index].let { it.silent = it.muted || leftOut(index) }
+        transportIsIn = brake != Brake.OFF && transport.beatsIn >= zeroBeat - 1e-4 // he may pull it back past bar 1
         for (track in tracks) play(track, beat, speed / pace, faster / pace, speed, faster, toLeft, toRight, frames)
         if (brake != Brake.OFF) {
             tapeBeat += (speed * frames + faster * frames * (frames - 1) / 2) / pace
-            brakeSpeed = (speed + faster * frames).coerceIn(0.0, 1.0)
+            brakeSpeed = (speed + faster * frames).coerceIn(-FASTEST, FASTEST)
+            if (brake == Brake.FINGER) fingerStill += frames
             if (brake == Brake.RETURNING) {
                 returnLeft -= frames
                 if (returnLeft <= 0) {
@@ -591,8 +733,10 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         }
     }
 
+    private var transportIsIn = false
+
     private fun play(track: Track, beat: Double, beatStep: Double, beatFaster: Double, speed: Double, faster: Double, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
-        val take = track.sounding?.takeIf { playing && beat >= zeroBeat - 1e-4 }
+        val take = track.sounding?.takeIf { playing && (beat >= zeroBeat - 1e-4 || transportIsIn) }
         var step = 0.0
         var stepFaster = 0.0
         var at = 0.0
@@ -620,7 +764,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         val old = track.oldTake
         if (old != null) {
             for (i in 0 until minOf(frames, track.oldLeft)) {
-                val loud = track.loud * track.oldLeft / Take.FADE * minOf(1.0, (speed + faster * i) * SOFTER_WHEN_SLOW).toFloat()
+                val loud = track.loud * track.oldLeft / Take.FADE * minOf(1.0, abs(speed + faster * i) * SOFTER_WHEN_SLOW).toFloat()
                 toLeft[i] += loud * old.between(track.oldPosition, 0)
                 toRight[i] += loud * old.between(track.oldPosition, 1)
                 track.oldPosition += track.oldStep
@@ -638,7 +782,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         var position = at
         for (i in 0 until frames) {
             loud += (target - loud) * GLIDE
-            var now = loud * minOf(1.0, (speed + faster * i) * SOFTER_WHEN_SLOW).toFloat()
+            var now = loud * minOf(1.0, abs(speed + faster * i) * SOFTER_WHEN_SLOW).toFloat()
             if (track.fade < 1) {
                 track.fade = minOf(1f, track.fade + track.fadeStep)
                 now *= track.fade
@@ -649,7 +793,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
             }
             position += step
             step += stepFaster
-            if (position >= take.frames) position -= take.frames
+            if (position >= take.frames) position -= take.frames else if (position < 0) position += take.frames
         }
         if (abs(target - loud) < 1e-5f) loud = target
         track.loud = loud
@@ -772,9 +916,11 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         val loops = tracks.mapIndexed { index, track ->
             val recording = recordings.firstOrNull { it.track == index }
             val take = recording?.take ?: track.sounding
+            val isFirst = first.track == index && first.waiting
             LoopSnapshot(
                 state = when {
                     track.waitsForSaving -> LoopState.SAVING
+                    isFirst -> if (first.began) LoopState.RECORDING else LoopState.WAITING
                     recording != null && track.take == null -> if (recording.started || seenBeat >= recording.startBeat) LoopState.RECORDING else LoopState.WAITING
                     track.take == null -> if (track.noRoom) LoopState.NO_ROOM else LoopState.EMPTY
                     track.overdub == Overdub.ON || track.overdub == Overdub.PREPARING -> LoopState.RECORDING
@@ -792,13 +938,15 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
                 peaks = take?.peaks,
                 fromBeat = recording?.startBeat ?: 0.0,
                 untilBeat = recording?.endBeat ?: 0.0,
+                firstSeconds = if (isFirst) first.seconds else null,
             )
         }
-        return TapeSnapshot(playing, loopBars, zeroBeat, held, source, loops, changes, only)
+        return TapeSnapshot(playing, loopBars, zeroBeat, held, source, loops, changes, pulled, seenBehind, only)
     }
 
     /** What the audio thread is making now, for [snapshot]. */
     @Volatile var seenBeat = 0.0
+    @Volatile var seenBehind = 0.0
 
     private companion object {
         const val DRUMS = 0
@@ -809,6 +957,16 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         const val MOST_FRAMES = 256
         const val BRAKE_FRAMES = SAMPLE_RATE * 0.45
         const val RETURN_FRAMES = SAMPLE_RATE / 5
+
+        /** As fast as a tape goes under his finger, either way. */
+        const val FASTEST = 6.0
+
+        /** The tape is this many frames behind his finger, and as heavy as this. Together they swallow every jerk. */
+        const val FOLLOW = SAMPLE_RATE * .04
+        const val HEAVY = SAMPLE_RATE * .01
+
+        /** After so many frames without news his finger stands still: 25 ms. */
+        const val LOST = SAMPLE_RATE / 40
         const val GLIDE = 0.004f // about 5 ms
         const val SOFTER_WHEN_SLOW = 4.0
 
