@@ -1,1 +1,1 @@
-Catching(from=MIC, slot=0, seconds=2.67, wave=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], silentSeconds=2.09)
+Catching(from=MIC, slot=0, seconds=3.29, wave=[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], silentSeconds=3.08)
