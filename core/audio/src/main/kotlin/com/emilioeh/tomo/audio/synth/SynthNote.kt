@@ -98,7 +98,8 @@ internal class SynthNote {
                 val each = oscillator.level / sqrt(oscillator.copies.toDouble())
                 gainLeft[i] = each * cos((pan + 1) * PI / 4) * sqrt(2.0)
                 gainRight[i] = each * sin((pan + 1) * PI / 4) * sqrt(2.0)
-                phase[i] = if (oscillator.copies == 1) 0.0 else (i * 0.618034 + key * 0.377) % 1.0
+                // Few copies start close together, so that every note is equally full. Many are spread, or they would start with a bang.
+                phase[i] = if (oscillator.copies <= 3) c * 0.17 else (i * 0.618034) % 1.0
             }
         }
         val rings = (261.63 / hz).pow(0.35) // low ones ring longer

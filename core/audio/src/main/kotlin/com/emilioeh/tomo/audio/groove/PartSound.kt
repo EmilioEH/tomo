@@ -91,10 +91,10 @@ enum class PartSound(
     ),
 
     /** A Fender Jazz Bass, played with the fingers. A hard touch brings the pick. */
-    JAZZ_BASS(GroovePart.BASS, "Jazz bass", Recorded(Pack("jazz-bass"), level = 0.819, releaseFrames = 4_800, spare = ROUND_BASS.timbre)),
+    JAZZ_BASS(GroovePart.BASS, "Jazz bass", Recorded(Pack("jazz-bass"), level = 0.844, releaseFrames = 4_800, spare = ROUND_BASS.timbre)),
 
     /** Plucked, from 1958. */
-    DOUBLE_BASS(GroovePart.BASS, "Double bass", Recorded(Pack("double-bass"), level = 1.218, releaseFrames = 6_720, spare = ROUND_BASS.timbre)),
+    DOUBLE_BASS(GroovePart.BASS, "Double bass", Recorded(Pack("double-bass"), level = 1.138, releaseFrames = 6_720, spare = ROUND_BASS.timbre)),
     EIGHT_O_EIGHT(GroovePart.BASS, "808", Patches.EIGHT_O_EIGHT),
     DEEP_SUB(GroovePart.BASS, "Deep sub", Patches.DEEP_SUB),
     FAT_ANALOG(GroovePart.BASS, "Fat analog", Patches.FAT_ANALOG),
@@ -105,11 +105,11 @@ enum class PartSound(
     SOFT_PIANO(GroovePart.RHYTHM, SoundCharacter.SOFT_PIANO.title, SoundCharacter.SOFT_PIANO.keys, strings = SoundCharacter.SOFT_PIANO.strings),
     MUSIC_BOX(GroovePart.RHYTHM, SoundCharacter.MUSIC_BOX.title, SoundCharacter.MUSIC_BOX.keys, strings = SoundCharacter.MUSIC_BOX.strings),
     SOFT_ORGAN(GroovePart.RHYTHM, SoundCharacter.SOFT_ORGAN.title, SoundCharacter.SOFT_ORGAN.keys, strings = SoundCharacter.SOFT_ORGAN.strings),
-    UPRIGHT_PIANO(GroovePart.RHYTHM, "Upright piano", Recorded(Pack("upright-piano"), level = 0.503, releaseFrames = 12_000, spare = SOFT_PIANO.timbre)),
+    UPRIGHT_PIANO(GroovePart.RHYTHM, "Upright piano", Recorded(Pack("upright-piano"), level = 0.427, releaseFrames = 12_000, spare = SOFT_PIANO.timbre)),
 
     /** The electric piano with the reedy bark. */
-    WURLITZER(GroovePart.RHYTHM, "Wurlitzer", Recorded(Pack("wurlitzer"), level = 0.365, releaseFrames = 9_600, spare = SOFT_PIANO.timbre, chorus = 0.12)),
-    NYLON_GUITAR(GroovePart.RHYTHM, "Nylon guitar", Recorded(Pack("nylon-guitar"), level = 0.921, releaseFrames = 12_000, spare = SOFT_PIANO.timbre)),
+    WURLITZER(GroovePart.RHYTHM, "Wurlitzer", Recorded(Pack("wurlitzer"), level = 0.342, releaseFrames = 9_600, spare = SOFT_PIANO.timbre, chorus = 0.12)),
+    NYLON_GUITAR(GroovePart.RHYTHM, "Nylon guitar", Recorded(Pack("nylon-guitar"), level = 0.830, releaseFrames = 12_000, spare = SOFT_PIANO.timbre)),
     FM_PIANO(GroovePart.RHYTHM, "FM piano", Patches.FM_PIANO),
     WARM_PAD(GroovePart.RHYTHM, "Warm pad", Patches.WARM_PAD),
     SYNTH_STRINGS(GroovePart.RHYTHM, "Synth strings", Patches.SYNTH_STRINGS),
@@ -153,9 +153,9 @@ enum class PartSound(
             level = 0.197, attackFrames = 24, evenness = 0.5, lowRich = 0.2, releaseFrames = 9_600,
         ),
     ),
-    VIBRAPHONE(GroovePart.LEAD, "Vibraphone", Recorded(Pack("vibraphone"), level = 0.430, releaseFrames = 36_000, spare = THUMB_PIANO.timbre)),
-    HARP(GroovePart.LEAD, "Harp", Recorded(Pack("harp"), level = 0.894, releaseFrames = 38_400, spare = THUMB_PIANO.timbre)),
-    STEEL_GUITAR(GroovePart.LEAD, "Steel guitar", Recorded(Pack("steel-guitar"), level = 0.894, releaseFrames = 12_000, spare = THUMB_PIANO.timbre)),
+    VIBRAPHONE(GroovePart.LEAD, "Vibraphone", Recorded(Pack("vibraphone"), level = 0.342, releaseFrames = 36_000, spare = THUMB_PIANO.timbre)),
+    HARP(GroovePart.LEAD, "Harp", Recorded(Pack("harp"), level = 0.986, releaseFrames = 38_400, spare = THUMB_PIANO.timbre)),
+    STEEL_GUITAR(GroovePart.LEAD, "Steel guitar", Recorded(Pack("steel-guitar"), level = 0.824, releaseFrames = 12_000, spare = THUMB_PIANO.timbre)),
     GLIDING_LEAD(GroovePart.LEAD, "Gliding lead", Patches.GLIDING_LEAD),
     SUPERSAW(GroovePart.LEAD, "Supersaw", Patches.SUPERSAW),
     PLUCK(GroovePart.LEAD, "Pluck", Patches.PLUCK),

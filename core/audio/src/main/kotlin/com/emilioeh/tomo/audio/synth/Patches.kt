@@ -26,14 +26,14 @@ internal object Patches {
     val FAT_ANALOG = Patch(
         oscillators = listOf(Oscillator(SAW, 0.75, copies = 2, detune = 9.0), Oscillator(PULSE, 0.35, pulse = 0.42), Oscillator(PULSE, 0.45, semitones = -12.0)),
         brightness = Brightness(210.0, opens = 3.0, shape = Shape(0.002, 0.38, 0.12, 0.12), peak = 0.38, follows = 0.35, hardness = 1.6),
-        loudness = Shape(0.002, 0.7, 0.7, 0.09), level = 0.563, drive = 0.5,
+        loudness = Shape(0.002, 0.7, 0.7, 0.09), level = 0.614, drive = 0.5,
     )
 
     /** Saws that rub against each other: the growl of drum and bass. */
     val REESE = Patch(
         oscillators = listOf(Oscillator(SAW, 1.0, copies = 3, detune = 46.0, wide = 0.35), Oscillator(SINE, 0.6)),
         brightness = Brightness(620.0, opens = 0.6, shape = Shape(0.01, 0.8, 0.5, 0.2), peak = 0.22, follows = 0.3, hardness = 1.0, sways = 0.7, swayRate = 0.45),
-        loudness = Shape(0.008, 0.5, 0.9, 0.12), level = 0.359, glide = 0.06, drive = 0.8,
+        loudness = Shape(0.008, 0.5, 0.9, 0.12), level = 0.346, glide = 0.06, drive = 0.8,
     )
 
     /** The squelch: one saw through a filter that sings at its edge. */
@@ -62,7 +62,7 @@ internal object Patches {
             Oscillator(TRIANGLE, 0.4, semitones = -12.0),
         ),
         brightness = Brightness(640.0, opens = 1.3, shape = Shape(0.7, 2.5, 0.6, 1.0), peak = 0.12, follows = 0.45, hardness = 0.8, sways = 0.25, swayRate = 0.18),
-        loudness = Shape(0.22, 1.5, 0.85, 1.1), level = 0.176, chorus = 0.7,
+        loudness = Shape(0.22, 1.5, 0.85, 1.1), level = 0.169, chorus = 0.7,
     )
 
     /** The string machine of the 1970s, bright and shimmering. */
@@ -72,14 +72,14 @@ internal object Patches {
             Oscillator(SAW, 0.5, semitones = 12.0, copies = 2, detune = 14.0, wide = 0.9),
         ),
         brightness = Brightness(2_600.0, opens = 0.8, shape = Shape(0.25, 1.5, 0.7, 0.6), peak = 0.05, follows = 0.4, hardness = 0.7),
-        loudness = Shape(0.09, 1.0, 0.9, 0.55), level = 0.134, vibrato = 5.0, vibratoRate = 5.4, chorus = 0.9,
+        loudness = Shape(0.09, 1.0, 0.9, 0.55), level = 0.139, vibrato = 5.0, vibratoRate = 5.4, chorus = 0.9,
     )
 
     /** Horns that swell open a moment after they start. */
     val SYNTH_BRASS = Patch(
         oscillators = listOf(Oscillator(SAW, 1.0, copies = 3, detune = 13.0, wide = 0.6)),
         brightness = Brightness(480.0, opens = 2.7, shape = Shape(0.055, 0.45, 0.55, 0.22), peak = 0.14, follows = 0.45, hardness = 1.6),
-        loudness = Shape(0.018, 0.6, 0.85, 0.22), level = 0.162, drop = -0.35, dropTime = 0.04, vibrato = 4.0, vibratoAfter = 0.5, chorus = 0.35,
+        loudness = Shape(0.018, 0.6, 0.85, 0.22), level = 0.169, drop = -0.35, dropTime = 0.04, vibrato = 4.0, vibratoAfter = 0.5, chorus = 0.35,
     )
 
     /** The glassy electric piano of every 1980s ballad. */
@@ -89,7 +89,7 @@ internal object Patches {
             Shaken(1.0, 0.45, 4.0, byRatio = 14.0, depth = 0.42, depthRing = 0.35, hardness = 1.0, detune = -2.0),
             Shaken(2.0, 0.10, 1.8, byRatio = 1.0, depth = 0.6, depthRing = 0.8, hardness = 0.8),
         ),
-        loudness = Shape(0.001, 6.0, 0.0, 0.35), level = 0.227, chorus = 0.55,
+        loudness = Shape(0.001, 6.0, 0.0, 0.35), level = 0.226, chorus = 0.55,
     )
 
     // Lead
@@ -98,21 +98,21 @@ internal object Patches {
     val GLIDING_LEAD = Patch(
         oscillators = listOf(Oscillator(SAW, 0.8, copies = 2, detune = 9.0, wide = 0.2), Oscillator(PULSE, 0.45, pulse = 0.36, sway = 0.08), Oscillator(PULSE, 0.22, semitones = -12.0)),
         brightness = Brightness(1_250.0, opens = 1.7, shape = Shape(0.004, 0.5, 0.45, 0.15), peak = 0.32, follows = 0.5, hardness = 1.3),
-        loudness = Shape(0.004, 0.6, 0.85, 0.14), level = 0.240, vibrato = 14.0, vibratoRate = 5.5, vibratoAfter = 0.3, glide = 0.11, drive = 0.3,
+        loudness = Shape(0.004, 0.6, 0.85, 0.14), level = 0.246, vibrato = 14.0, vibratoRate = 5.5, vibratoAfter = 0.3, glide = 0.11, drive = 0.3,
     )
 
     /** Seven saws across the whole width: the big one from dance music. */
     val SUPERSAW = Patch(
         oscillators = listOf(Oscillator(SAW, 1.0, copies = 7, detune = 44.0, wide = 0.9), Oscillator(SAW, 0.28, semitones = 12.0, copies = 3, detune = 24.0, wide = 0.9)),
         brightness = Brightness(4_200.0, opens = 1.0, shape = Shape(0.002, 0.5, 0.5, 0.25), peak = 0.06, follows = 0.4, hardness = 1.2),
-        loudness = Shape(0.004, 0.6, 0.8, 0.26), level = 0.208, chorus = 0.2,
+        loudness = Shape(0.004, 0.6, 0.8, 0.26), level = 0.211, chorus = 0.2,
     )
 
     /** Short and round, for quick patterns. */
     val PLUCK = Patch(
         oscillators = listOf(Oscillator(SAW, 0.8, copies = 2, detune = 12.0, wide = 0.7), Oscillator(PULSE, 0.4, pulse = 0.5)),
         brightness = Brightness(420.0, opens = 3.9, shape = Shape(0.001, 0.20, 0.0, 0.2), peak = 0.24, follows = 0.6, hardness = 1.4),
-        loudness = Shape(0.001, 0.55, 0.0, 0.3), level = 0.606, chorus = 0.3,
+        loudness = Shape(0.001, 0.55, 0.0, 0.3), level = 0.762, chorus = 0.3,
     )
 
     /** Glass and metal, with a long tail. */

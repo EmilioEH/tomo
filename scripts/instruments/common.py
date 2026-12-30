@@ -52,9 +52,10 @@ def bell(x, hz, gain, width=1.0):
 
 
 def heard(x, seconds=0.35):
-    """How loud it comes across at its start: weighted like the ear, roughly."""
-    b, a = signal.butter(2, 150 / (RATE / 2), "high")
-    y = signal.lfilter(b, a, x[: int(seconds * RATE)].mean(axis=1))
+    """How loud it comes across at its start: weighted like the ear, roughly, and both sides on their own."""
+    y = x[: int(seconds * RATE)]
+    y = signal.sosfilt(signal.butter(2, 60 / (RATE / 2), "high", output="sos"), y, axis=0)
+    y = y + 0.6 * signal.sosfilt(signal.butter(1, 1_500 / (RATE / 2), "high", output="sos"), y, axis=0)
     return db(math.sqrt(np.mean(y ** 2)))
 
 
