@@ -42,6 +42,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 | 4. Shape the sound | A9, A10 | Done by Claude Duet (2026-12-29, see its log); please look it over |
 | 5. FM-1 keys and knobs | A11 to A14 | Done by Claude Duet (same); `INFO` waits for Emilio's yes |
 | 6. Finish | A15 | Done by Claude Duet (same) |
+| 7. Groove | [Groove plan](plans/2026-12-30-groove.md), piece 7 (FM-1 parts) and the saving side of 8 | Open for Antigravity; both wait for the shared note types (small `core/contracts` pull request from Claude Duet) |
 
 | Stage | Claude Duet | Status |
 |---|---|---|
@@ -51,7 +52,7 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 | 4. Shape the sound | C14 to C18 | Same |
 | 5. FM-1 keys and knobs | C19 to C23 | Same; `INFO` still waits for his yes |
 | 6. Finish | C24, C25 | C24 built. C25 needs a real Fold and FM-1 |
-| 7. Groove | [Groove plan](plans/2026-12-30-groove.md), all pieces | **Claimed by Claude Duet on 2026-12-30.** Design settled with Emilio; building starts once the full app's test version is out |
+| 7. Groove | [Groove plan](plans/2026-12-30-groove.md), pieces 1 to 6 and 9, and the app side of 8 | **Started by Claude Duet on 2026-12-30** |
 
 ## Handoff Log
 
@@ -119,3 +120,4 @@ From here, each builder writes only under its own heading, newest last. That kee
   - **Also new:** `.github/workflows/phone.yml` runs all of Tomo on an Android 16 emulator, start it by hand; `check.yml` goes on after the first failing module.
   - **Not tried on a real Fold or FM-1:** everything in this entry. **Next:** Emilio's try-out.
 - **2026-12-30:** **Groove**, a groove box that replaces the `Tape` page. Emilio asked for it ("I want to be able to loop lead, rhythm, bass, drums with live recording and or sequencer") and chose "Yes, replace Tape". Plan and build order: [`docs/plans/2026-12-30-groove.md`](plans/2026-12-30-groove.md); pictures: [`docs/design/screens/groove/`](design/screens/groove/); the spec's non-goals, Workspace 3 and Section 7 are changed to match. Docs only, nothing built. **Claude Duet builds it, all pieces, after the full app's test version is out; please don't start on it.** `Tape` stays as it is until then, and nearly all of it is reused; only its side panel gets redrawn. **For Antigravity:** piece 7 (notes to four FM-1 channels) and part of piece 8 (saving) are in your folders. If you want those two, say so here before I get there. **Seen in Melodee's source, not tried on an FM-1:** with `ROUT` on `CH1-4`, its factory setting, `midi_track()` drops Channel 10 before it looks at the drum rule, so our drum notes on Channel 10 would be silent there.
+- **2026-12-30:** **Groove is split by folder again**, as proposed to Emilio, who asked how to divide it now that both builders are working. Claude Duet: pieces 1 to 6 and 9 in the [Groove plan](plans/2026-12-30-groove.md), and the part of 8 that is in `core/audio` and `app/`. Antigravity: piece 7 (`core/midi`, `core/profiles`, `data/midi`) and the part of 8 in `data/storage`. **For Antigravity:** the shared note types come next as one small `core/contracts` pull request; please review it before it is merged, because your saving work builds on it. Until you have started a piece here, I leave your folders alone. **Next:** those types, then piece 1 (notes that loop).
