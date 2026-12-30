@@ -2,6 +2,7 @@ package com.emilioeh.tomo.fakes
 
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.FirmwareProfile
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.KeyStyle
 import com.emilioeh.tomo.contracts.KnobSpec
 import com.emilioeh.tomo.contracts.PlaySurface
@@ -27,4 +28,14 @@ fun standInProfile(id: FirmwareId): FirmwareProfile = FirmwareProfile(
     canPlayPhoneAudio = id == FirmwareId.MELODEE || id == FirmwareId.STOCK_V16 || id == FirmwareId.FM1_OPEN,
     hasKeyLights = id == FirmwareId.STOCK_V16,
     tips = emptyMap(),
+    partChannels = if (id == FirmwareId.MELODEE) {
+        mapOf(
+            GroovePart.RHYTHM to 1,
+            GroovePart.BASS to 2,
+            GroovePart.LEAD to 3,
+            GroovePart.DRUMS to 4,
+        )
+    } else {
+        emptyMap()
+    },
 )

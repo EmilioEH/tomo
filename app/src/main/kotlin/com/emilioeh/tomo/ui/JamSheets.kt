@@ -108,7 +108,7 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, seconds: (Int) ->
     when {
         !hasMusic -> Notice("Make a part first. Then Tomo can turn your jam into one file.")
         mixing != null -> {
-            Notice("Making your mix")
+            Notice(ui.mixingNote ?: "Making your mix")
             Box(Modifier.fillMaxWidth().height(16.dp).background(Tomo.Control, RoundedCornerShape(8.dp))) {
                 Box(Modifier.fillMaxWidth(mixing.coerceIn(.04f, 1f)).height(16.dp).background(Tomo.Violet, RoundedCornerShape(8.dp)))
             }

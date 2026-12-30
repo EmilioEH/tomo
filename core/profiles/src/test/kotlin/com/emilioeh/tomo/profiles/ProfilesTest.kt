@@ -1,6 +1,7 @@
 package com.emilioeh.tomo.profiles
 
 import com.emilioeh.tomo.contracts.FirmwareId
+import com.emilioeh.tomo.contracts.GroovePart
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,6 +14,24 @@ class ProfilesTest {
         assertTrue(tips.containsKey("ROUT") && tips.getValue("ROUT").isNotBlank())
         assertTrue(tips.containsKey("CLK") && tips.getValue("CLK").isNotBlank())
         assertTrue(tips.containsKey("USB VOLUME") && tips.getValue("USB VOLUME").isNotBlank())
+    }
+
+    @Test
+    fun melodee_part_channels_match_factory_routing() {
+        assertEquals(
+            mapOf(
+                GroovePart.RHYTHM to 1,
+                GroovePart.BASS to 2,
+                GroovePart.LEAD to 3,
+                GroovePart.DRUMS to 4,
+            ),
+            Profiles.of(FirmwareId.MELODEE).partChannels,
+        )
+        for (id in FirmwareId.entries) {
+            if (id != FirmwareId.MELODEE) {
+                assertTrue(Profiles.of(id).partChannels.isEmpty(), "$id should not declare separate Groove part channels yet")
+            }
+        }
     }
 
     @Test

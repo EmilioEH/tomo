@@ -27,8 +27,8 @@ class DelayFixTest {
         return onsets({ tape[it] / 16_384f }, tape.size)
     }
 
-    private fun assertOnBeat(found: List<Int>, what: String) {
-        assertTrue(found.size in 15..17, "$what: $found")
+    private fun assertOnBeat(found: List<Int>, what: String, many: IntRange = 15..17) {
+        assertTrue(found.size in many, "$what: $found")
         found.forEach { val off = (it + 12_000).mod(24_000) - 12_000; assertTrue(abs(off) <= 48, "$what: $off frames off") }
     }
 
@@ -58,6 +58,25 @@ class DelayFixTest {
             val tape = desk.tapeOf(0)
             val found = onsets({ tape[it] / 16_384f }, tape.size, loud = .002f).single()
             assertTrue(abs(found - 48_000 - (played - heard - 48_000)) <= 60, "out $out: $found")
+        }
+    }
+
+    @Test
+    fun a_bounce_of_the_fm1_starts_on_its_bar_one() {
+        for ((outMs, inMs) in listOf(0.0 to 0.0, 40.0 to 12.0, 90.0 to 25.0)) {
+            val desk = Desk(outMs = outMs, fm1LateMs = inMs)
+            var beat = Long.MAX_VALUE
+            desk.fm1 = { frame -> if (frame >= beat && (frame - beat) % 24_000L < 400) .5f else 0f }
+            desk.run(48_000)
+            check(desk.engine.startFm1Bounce(1, 120.0))
+            desk.post(StartJam(countIn = false))
+            desk.run(256)
+            beat = desk.engine.snapshot.clock.let { (it.barOneNanos - 1_000_000_000_000L) * 48 / 1_000_000 }
+            desk.run(96_000 * 2)
+            val pass = kotlin.test.assertNotNull(desk.engine.finishFm1Bounce())
+            val all = java.nio.ShortBuffer.allocate(pass.frames * 2)
+            pass.read(0, all, pass.frames)
+            assertOnBeat(onsets({ all.get(it * 2) / 32_768f }, pass.frames), "$outMs ms out, $inMs ms in", 3..5)
         }
     }
 

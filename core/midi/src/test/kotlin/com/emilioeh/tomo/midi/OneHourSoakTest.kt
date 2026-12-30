@@ -5,6 +5,7 @@ import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.Fm1KeyListener
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.fakes.InMemorySettingsStore
@@ -149,6 +150,13 @@ class OneHourSoakTest {
                 val note = random.nextInt(48, 75)
                 fm1.sink!!.onShort((if (random.nextBoolean()) 0x90 else 0x80) + channel, note, 90, nanos)
                 link.perform(gestures.random(random)())
+                if (step % 12 == 0) {
+                    val part = GroovePart.entries[random.nextInt(GroovePart.entries.size)]
+                    val partVel = if (random.nextBoolean()) 90 else 0
+                    link.playPartNote(part, random.nextInt(36, 84), partVel, nanos + 50_000_000L)
+                }
+                if (step % 80 == 0) link.setPartVolume(GroovePart.entries[random.nextInt(4)], random.nextFloat())
+                if (step % 400 == 0) link.silenceParts()
                 if (step % 500 == 0 && ready.profile.hasScreenReader) fm1.sink!!.onSysEx(say("Tempo $step", step / 500 % 4), nanos)
                 advanceTimeBy(5)
             }

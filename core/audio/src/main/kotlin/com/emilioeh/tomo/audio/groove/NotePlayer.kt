@@ -23,14 +23,36 @@ internal class NotePlayer {
     private val right = FloatArray(PIECE)
     private var playing = false
     private var lastBeat = 0.0
+    private var queuedBeat = Double.POSITIVE_INFINITY
+    private var queuedScores: List<PartScore?>? = null
 
     val hasNotes: Boolean get() {
         for (lane in lanes) if ((lane.score?.size ?: 0) > 0) return true
         return false
     }
 
+    val hasQueuedNotes: Boolean get() {
+        val queued = queuedScores ?: return false
+        for (score in queued) if ((score?.size ?: 0) > 0) return true
+        return false
+    }
+
     fun set(part: GroovePart, score: PartScore?) {
         lanes[part.ordinal].score = score
+    }
+
+    fun setOnPhone(part: GroovePart, onPhone: Boolean) {
+        lanes[part.ordinal].onPhone = onPhone
+    }
+
+    fun queueSwap(atBeat: Double, scores: List<PartScore?>?) {
+        if (scores == null) {
+            queuedScores = null
+            queuedBeat = Double.POSITIVE_INFINITY
+        } else {
+            queuedScores = scores
+            queuedBeat = atBeat
+        }
     }
 
     fun use(sound: PartSound) = lanes[sound.part.ordinal].use(sound)
@@ -50,6 +72,7 @@ internal class NotePlayer {
     /** What the parts play now. Any thread. */
     fun scores(): List<PartScore?> = lanes.map { it.score }
     fun sounds(): List<PartSound> = lanes.map { it.sound }
+    fun onPhone(): List<Boolean> = lanes.map { it.onPhone }
 
     /** Plays what is due now and says how many frames there are until the next note starts or ends. */
     fun play(transport: Transport, looper: Looper): Int {
@@ -65,9 +88,26 @@ internal class NotePlayer {
         } else if (now < lastBeat - 2 * frame || now > lastBeat + 2 * PIECE * frame) {
             for (lane in lanes) lane.letGo() // the clock it follows jumped, so where they should end is anyone's guess
         }
+        var wait = Int.MAX_VALUE
+        val queued = queuedScores
+        if (queued != null) {
+            if (now >= queuedBeat - 1e-6) {
+                for (i in 0 until TRACKS) {
+                    val next = queued.getOrNull(i)
+                    if (lanes[i].score !== next) {
+                        lanes[i].score = next
+                        lanes[i].letGo()
+                    }
+                }
+                queuedScores = null
+                queuedBeat = Double.POSITIVE_INFINITY
+                looper.notesThere = hasNotes
+            } else {
+                wait = minOf(wait, transport.framesUntil(queuedBeat))
+            }
+        }
         playing = true
         lastBeat = now
-        var wait = Int.MAX_VALUE
         for (lane in lanes) wait = minOf(wait, lane.play(transport, now, frame, looper.zeroBeat, looper.loopBars * 4.0))
         return wait
     }
@@ -76,7 +116,7 @@ internal class NotePlayer {
     fun render(looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
         left.fill(0f, 0, frames)
         right.fill(0f, 0, frames)
-        for (lane in lanes) lane.render(looper.partLoudness(lane.index), left, right, frames)
+        for (lane in lanes) lane.render(if (lane.onPhone) looper.partLoudness(lane.index) else 0f, left, right, frames)
         slowdown.process(left, right, frames, looper.held, looper.speed, looper.faster(frames))
         for (i in 0 until frames) {
             toLeft[i] += left[i]
@@ -87,6 +127,7 @@ internal class NotePlayer {
     private class Lane(private val part: GroovePart) {
         val index = part.ordinal
         @Volatile var score: PartScore? = null
+        @Volatile var onPhone: Boolean = true
 
         @Volatile var sound = PartSound.first(part)
             private set
@@ -130,6 +171,11 @@ internal class NotePlayer {
         }
 
         fun play(transport: Transport, now: Double, frame: Double, zero: Double, jamBeats: Double): Int {
+            if (!onPhone) {
+                if (held > 0) letGo()
+                from = now
+                return Int.MAX_VALUE
+            }
             // Pieces end where notes fall, so nothing can have been missed; after a jump it goes on from here.
             from = from.coerceIn(now - 1.5 * frame, now + 2 * frame)
             while (true) {

@@ -3,8 +3,11 @@ package com.emilioeh.tomo.contracts
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
 
 class GrooveTest {
@@ -62,6 +65,47 @@ class GrooveTest {
     @Test
     fun an_empty_groove_has_all_four_parts() {
         assertEquals(GroovePart.entries, Json.decodeFromString(GrooveDoc.serializer(), "{}").parts.map { it.part })
+    }
+
+    @Test
+    fun fm1_part_contracts_have_safe_defaults() {
+        val profile = FirmwareProfile(
+            id = FirmwareId.FOMNI,
+            displayName = "FoMni-1",
+            keyStyle = KeyStyle.STRUM,
+            playSurface = PlaySurface.CHORDS_AND_RIBBON,
+            pages = listOf("HOME"),
+            knobs = emptyList(),
+            buttons = emptyList(),
+            whiteKeyLabels = List(16) { "C" },
+            blackKeyLabels = List(11) { "C#" },
+            hasScreenReader = true,
+            canPlayPhoneAudio = false,
+            hasKeyLights = false,
+            tips = emptyMap(),
+        )
+        assertTrue(profile.partChannels.isEmpty())
+
+        val bareLink = object : Fm1Link {
+            override val state: StateFlow<LinkState> = MutableStateFlow(LinkState.Unplugged)
+            override val readout: StateFlow<Fm1Readout> = MutableStateFlow(Fm1Readout())
+            override val externalClock: StateFlow<BeatClock?> = MutableStateFlow(null)
+            override var keyListener: Fm1KeyListener? = null
+            override fun start() = Unit
+            override fun stop() = Unit
+            override fun chooseFirmware(id: FirmwareId) = Unit
+            override fun driveClock(clock: BeatClock?) = Unit
+            override fun perform(gesture: PlayGesture): Boolean = false
+        }
+        assertNull(bareLink.partKeyListener)
+        bareLink.partKeyListener = object : Fm1KeyListener {
+            override fun onNote(channel: Int, note: Int, velocity: Int, nanos: Long) = Unit
+            override fun onReleaseAll() = Unit
+        }
+        assertNull(bareLink.partKeyListener)
+        assertFalse(bareLink.playPartNote(GroovePart.BASS, 36, 100, 0L))
+        assertFalse(bareLink.setPartVolume(GroovePart.BASS, 0.8f))
+        bareLink.silenceParts()
     }
 
     private fun jam(groove: GrooveDoc) =

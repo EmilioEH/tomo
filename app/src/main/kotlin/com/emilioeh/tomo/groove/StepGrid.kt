@@ -160,7 +160,18 @@ private class Drag(val at: NoteAt?, val lane: Int, val beat: Double, val beats: 
  * Hold a note to change it, and slide it anywhere. Hold an empty square to choose three or four squares for its beat.
  */
 @Composable
-fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: TapeUi, time: SongTime, hot: Color, touch: StepTouch, modifier: Modifier = Modifier) {
+fun StepGrid(
+    bar: StepBar,
+    lane: Int,
+    folded: Boolean,
+    picked: NoteAt?,
+    tape: TapeUi,
+    time: SongTime,
+    hot: Color,
+    touch: StepTouch,
+    modifier: Modifier = Modifier,
+    partColor: Color = Tomo.Coral,
+) {
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
     val haptics = LocalHapticFeedback.current
@@ -262,7 +273,7 @@ fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: Ta
                     val sizes = if (folded) 20 else if (bar.part == GroovePart.DRUMS) 16 else 17
                     val labels = if (folded) List(4) { measurer.oneLine("${it + 1}", words(18.sp, 800, Tomo.QuietText), places.label) }
                     else bar.lanes.map { measurer.oneLine(it.label, words(sizes.sp, 800, Tomo.QuietText), places.label - 8.dp.toPx()) }
-                    val sounding = if (hot == Tomo.Coral) mix(Tomo.Coral, Color.White, .34f) else hot
+                    val sounding = if (hot == partColor) mix(partColor, Color.White, .34f) else hot
                     val moving = drag
                     val notes = bar.notes.filter { !folded || everything || it.lane == lane }.map { note ->
                         if (moving?.at == note.at) StepBar.Note(note.at, note.lane, moving.beat, moving.beats, note.name) else note
@@ -319,10 +330,10 @@ fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: Ta
                             val edge = 3.dp.toPx()
                             bar(hot.copy(alpha = .26f), top.left - edge, minOf(top.top, foot.top) - edge, top.width + 2 * edge, maxOf(top.bottom, foot.bottom) - minOf(top.top, foot.top) + 2 * edge, square + edge)
                         }
-                        for ((note, r) in rest) bar(if (here && inPattern >= note.beat && inPattern < note.beat + note.beats) sounding.copy(alpha = .5f) else Tomo.Coral.copy(alpha = .42f), r.left, r.top, r.width, r.height, square)
+                        for ((note, r) in rest) bar(if (here && inPattern >= note.beat && inPattern < note.beat + note.beats) sounding.copy(alpha = .5f) else partColor.copy(alpha = .42f), r.left, r.top, r.width, r.height, square)
                         shapes.forEachIndexed { i, (note, r, path) ->
                             val on = here && inPattern >= note.beat && inPattern < note.beat + maxOf(note.beats, .2)
-                            val color = if (on) sounding else Tomo.Coral
+                            val color = if (on) sounding else partColor
                             print(path, color, grain, alpha = if (note.at.take < 0) .8f else 1f)
                             if (note.at == picked) drawPath(path, Tomo.Text, style = Stroke(3.dp.toPx()))
                             names?.get(i)?.let {

@@ -693,14 +693,14 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     @Volatile private var saves = 0
     private val beingSaved get() = saves > 0
 
-    fun freeze(notes: List<PartScore?>, sounds: List<PartSound>): FrozenTracks {
+    fun freeze(notes: List<PartScore?>, sounds: List<PartSound>, onPhone: List<Boolean> = List(TRACKS) { true }): FrozenTracks {
         val frozen = tracks.indices.mapNotNull { index ->
             val track = tracks[index]
             val take = keep(track) ?: return@mapNotNull null
             FrozenTrack(index, TakeSource(take), take.bars, bpmOf(take.framesPerBeat.toDouble()), track.volume, track.muted, track.times, take)
         }
         synchronized(memory) { saves++ }
-        val parts = notes.mapIndexed { index, score -> FrozenPart(score, sounds[index], tracks[index].volume, tracks[index].muted) }
+        val parts = notes.mapIndexed { index, score -> FrozenPart(score, sounds[index], tracks[index].volume, tracks[index].muted, onPhone.getOrElse(index) { true }) }
         return FrozenTracks(loopBars, frozen, parts) {
             frozen.forEach { it.take.reel.users.decrementAndGet() }
             synchronized(memory) { saves-- }

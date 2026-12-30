@@ -254,4 +254,225 @@ class GrooveModelTest {
         tomo.groove.undo()
         assertFalse(tomo.now(GroovePart.BASS).hasNotes)
     }
+
+    @Test
+    fun defaults_are_round_bass_and_whistle_lead() = test {
+        val tomo = tomo()
+        assertEquals(PartSound.ROUND_BASS, tomo.now(GroovePart.BASS).sound)
+        assertEquals("Round bass", tomo.now(GroovePart.BASS).sound.title)
+        assertEquals(PartSound.WHISTLE, tomo.now(GroovePart.LEAD).sound)
+        assertEquals("Whistle", tomo.now(GroovePart.LEAD).sound.title)
+    }
+
+    @Test
+    fun fm1_part_routes_to_melodee_falls_back_unplugged_and_stays_phone_on_fomni() = test {
+        val tomo = tomo()
+        tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))
+        tomo.groove.open(GroovePart.BASS, PartPage.STEPS)
+        tomo.groove.tapSquare(0, 0.0, .5)
+        tomo.groove.setPlayer(GroovePart.BASS, com.emilioeh.tomo.contracts.PartPlayer.FM1)
+        assertTrue(tomo.groove.isOnFm1(GroovePart.BASS))
+        tomo.groove.playOrPause()
+        tomo.run(.2)
+        assertTrue(tomo.link.partNotes.any { it.part == GroovePart.BASS && it.velocity > 0 }, "notes scheduled on Melodee Ch 2")
+        assertTrue(tomo.link.partVolumes.any { it.first == GroovePart.BASS }, "CC 7 volume synced")
+        assertTrue(tomo.loudest() < .02f, "phone bass stays muted while FM-1 plays it")
+
+        val silencesBefore = tomo.link.partSilences
+        tomo.groove.playOrPause()
+        tomo.run(.1)
+        assertTrue(tomo.link.partSilences > silencesBefore, "pause silences FM-1 parts")
+
+        // Unplugging falls back to the phone immediately.
+        tomo.link.unplug()
+        assertFalse(tomo.groove.isOnFm1(GroovePart.BASS))
+        tomo.groove.playOrPause()
+        tomo.run(.25)
+        assertTrue(tomo.loudest() > .02f, "phone bass takes over while unplugged: ${tomo.loudest()}")
+
+        // FoMni-1 has no separate parts, so phone keeps playing it.
+        tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.FOMNI))
+        assertFalse(tomo.groove.isOnFm1(GroovePart.BASS))
+
+        // Re-plugging Melodee hands Bass back to the FM-1.
+        tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))
+        assertTrue(tomo.groove.isOnFm1(GroovePart.BASS))
+    }
+
+    @Test
+    fun a_note_that_still_sounds_ends_when_the_fm1_takes_over() = test {
+        val tomo = tomo()
+        tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))
+        tomo.groove.open(GroovePart.LEAD, PartPage.LIVE)
+        tomo.groove.padDown(1, 0, tomo.phone.nanos)
+        tomo.run(.3)
+        assertTrue(tomo.loudest() > .02f, "the whistle sounds: ${tomo.loudest()}")
+        tomo.groove.setPlayer(GroovePart.LEAD, com.emilioeh.tomo.contracts.PartPlayer.FM1)
+        tomo.run(1.0)
+        assertTrue(tomo.loudest() < .002f, "and stops: ${tomo.loudest()}")
+
+        // The other way round, with a note he only tapped to hear it.
+        tomo.groove.pickLane(2)
+        tomo.groove.setPlayer(GroovePart.LEAD, com.emilioeh.tomo.contracts.PartPlayer.PHONE)
+        val last = tomo.link.partNotes.last { it.part == GroovePart.LEAD }
+        assertEquals(0, last.velocity, "no key stays down on the FM-1")
+    }
+
+    @Test
+    fun melodee_four_channel_keys_record_live_including_off_scale_notes() = test {
+        val tomo = tomo()
+        tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))
+        tomo.groove.open(GroovePart.BASS, PartPage.LIVE)
+        tomo.groove.record(tomo.phone.nanos)
+        while (tomo.hears < 0.5) tomo.run(.02)
+        // Channel 2 is Melodee Bass; MIDI 37 is C#2 (half-step above C2 in C major).
+        tomo.link.pressKey(2, 37, 104, tomo.phone.nanos)
+        tomo.run(.25)
+        tomo.link.pressKey(2, 37, 0, tomo.phone.nanos)
+        tomo.groove.record(tomo.phone.nanos)
+        val note = tomo.now(GroovePart.BASS).timing.notes.single().note
+        assertEquals(true, note.place?.halfUp, "off-scale key kept with halfUp = true")
+        assertEquals(104, note.velocity)
+        assertTrue(note.beat in 0.4..0.7, "captured beat=${note.beat}")
+    }
+
+    @Test
+    fun try_an_idea_cycles_in_key_and_one_undo_restores() = test {
+        val tomo = tomo()
+        tomo.model.play.setKey(Key(9, Scale.MINOR))
+        tomo.groove.open(GroovePart.RHYTHM, PartPage.STEPS)
+        tomo.groove.tryIdea()
+        val first = tomo.now(GroovePart.RHYTHM).book.now
+        assertTrue(first.takes.single().tapped)
+        assertTrue(first.takes.single().notes.isNotEmpty())
+        tomo.groove.tryIdea()
+        val second = tomo.now(GroovePart.RHYTHM).book.now
+        assertTrue(first != second, "second tap loads the next curated idea")
+        tomo.groove.undo()
+        assertFalse(tomo.now(GroovePart.RHYTHM).hasNotes, "single undo returns past cycled ideas")
+    }
+
+    @Test
+    fun letters_copy_swap_at_bar_one_share_loops_and_save() = test {
+        val store = InMemorySessionStore()
+        val tomo = tomo(store)
+        tomo.groove.open(GroovePart.DRUMS, PartPage.STEPS)
+        tomo.groove.tapSquare(0, 0.0, .25) // kick on A beat 1
+        tomo.groove.close()
+        tomo.recordLoop(1) // recorded loop on Bass stays shared across A-D
+        tomo.groove.playOrPause()
+        tomo.run(.1)
+
+        // Tapping unvisited B while stopped copies A immediately.
+        tomo.groove.chooseLetter(1)
+        assertEquals(1, tomo.groove.state.value.letter)
+        assertEquals(listOf(0.0), tomo.beats(GroovePart.DRUMS))
+        tomo.groove.open(GroovePart.DRUMS, PartPage.STEPS)
+        tomo.groove.tapSquare(1, 2.0, .25) // snare on B beat 3
+        tomo.groove.close()
+        assertEquals(listOf(0.0, 2.0), tomo.beats(GroovePart.DRUMS))
+
+        // Return to A while playing, then queue B for next Bar 1.
+        tomo.groove.chooseLetter(0)
+        assertEquals(listOf(0.0), tomo.beats(GroovePart.DRUMS))
+        tomo.groove.setPlayer(GroovePart.DRUMS, com.emilioeh.tomo.contracts.PartPlayer.FM1)
+        tomo.groove.playOrPause()
+        tomo.run(.2)
+        tomo.groove.chooseLetter(1)
+        assertEquals(0, tomo.groove.state.value.letter, "stays on A until Bar 1")
+        assertEquals(1, tomo.groove.state.value.queuedLetter)
+        val waitBeats = tomo.tape.loopBars * 4.0 + 0.5
+        tomo.run(waitBeats * tomo.beat)
+        assertEquals(1, tomo.groove.state.value.letter, "swapped to B at Bar 1")
+        assertNull(tomo.groove.state.value.queuedLetter)
+        assertEquals(listOf(0.0, 2.0), tomo.beats(GroovePart.DRUMS))
+        assertEquals(LoopState.PLAYING, tomo.tape.loops[1].state, "recorded loop stays shared across A-D")
+
+        // Save and reopen restores active letter, all 4 banks, and PartPlayer.
+        tomo.model.jams.save("ABCD Jam")
+        testScheduler.advanceTimeBy(1_000)
+        val id = store.sessions.first().single().id
+        val next = tomo(store)
+        next.model.jams.open(id)
+        next.run(.2)
+        assertEquals(1, next.groove.state.value.letter)
+        assertEquals(com.emilioeh.tomo.contracts.PartPlayer.FM1, next.now(GroovePart.DRUMS).player)
+        assertEquals(listOf(0.0, 2.0), next.beats(GroovePart.DRUMS))
+        next.groove.chooseLetter(0)
+        assertEquals(listOf(0.0), next.beats(GroovePart.DRUMS))
+    }
+
+    @Test
+    fun old_pre_groove_jam_opens_into_drums_bass_rhythm_lead() = test {
+        val store = InMemorySessionStore()
+        val tone = com.emilioeh.tomo.fakes.TonePcmSource(220.0, 2, 96_000)
+        val oldDoc = com.emilioeh.tomo.contracts.SessionDoc(
+            schemaVersion = 1,
+            id = "old-jam",
+            name = "Old Tape Jam",
+            savedAtEpochMs = 1_000L,
+            bpm = 120.0,
+            loopBars = 1,
+            tracks = List(4) { i -> com.emilioeh.tomo.contracts.TrackDoc(i, "track-${i + 1}", 1, 120.0, .8f, false) },
+            samples = emptyList(),
+            fx = emptyMap(),
+            groove = null,
+        )
+        store.save(oldDoc, (0..3).associate { "track-${it + 1}" to tone })
+        val tomo = tomo(store)
+        tomo.model.jams.open("old-jam")
+        tomo.run(.2)
+        assertTrue(tomo.tape.loops.all { it.bars == 1 }, "all four old loops restored into Drums/Bass/Rhythm/Lead")
+        assertFalse(tomo.groove.state.value.hasAnyNotes)
+    }
+
+    @Test
+    fun share_mix_falls_back_to_phone_when_fm1_audio_absent_and_bounces_when_heard() = test {
+        var loudest = 0
+        val exporter = object : WavExporter {
+            override suspend fun export(title: String, mix: PcmSource): Result<ExportedWav> {
+                val buf = java.nio.ShortBuffer.allocate(48_000 * 2)
+                mix.read(0, buf, 48_000)
+                loudest = buf.array().maxOf { abs(it.toInt()) }
+                return Result.success(ExportedWav("content://mix", title))
+            }
+        }
+        val tomo = tomo(exporter = exporter)
+        tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))
+        tomo.groove.open(GroovePart.DRUMS, PartPage.STEPS)
+        tomo.groove.tapSquare(0, 0.0, .25)
+        tomo.groove.setPlayer(GroovePart.DRUMS, com.emilioeh.tomo.contracts.PartPlayer.FM1)
+
+        // Case 1: FM-1 USB audio is NOT arriving -> phone fallback sounds stand in with a plain note.
+        tomo.model.jams.mix(1)
+        testScheduler.advanceTimeBy(5_000)
+        assertTrue(loudest > 1_000, "fallback mix has sound: $loudest")
+        assertTrue(tomo.model.jams.state.value.message?.contains("FM-1's sound was not coming in") == true)
+
+        // Case 2: FM-1 USB audio IS arriving -> engine bounces one pass into the mix.
+        loudest = 0
+        val engine = tomo.phone.engine
+        fun sine(frames: Int) = ShortArray(frames * 2) { (8_000 * kotlin.math.sin(2 * kotlin.math.PI * 440.0 * (it / 2) / 48_000.0)).toInt().toShort() }
+        val prime = sine(512)
+        val step = sine(2_304)
+        engine.fm1Input.open(48_000, 2)
+        repeat(8) { engine.fm1Input.write(prime, 512, tomo.phone.nanos - 10_000_000L) }
+        tomo.run(.01)
+        assertTrue(tomo.phone.now.fm1Heard, "FM-1 input is heard")
+        tomo.model.tape.setBars(2)
+        tomo.model.jams.mix(1)
+        // Drive the fake audio engine 1:1 with virtual time while the coroutine polls fm1BounceProgress().
+        val totalSeconds = 2 * 4 * 60.0 / tomo.model.ui.value.bpm + 4.0
+        var elapsed = 0.0
+        while (tomo.model.jams.state.value.mixing != null && elapsed < totalSeconds) {
+            engine.fm1Input.write(step, 2_304, tomo.phone.nanos - 10_000_000L)
+            tomo.run(.05)
+            testScheduler.advanceTimeBy(48)
+            elapsed += .048
+        }
+        testScheduler.advanceTimeBy(5_000)
+        assertNotNull(tomo.model.jams.state.value.mixed, "mix succeeded: ${tomo.model.jams.state.value.message}")
+        assertTrue(loudest > 2_000, "bounced FM-1 audio is in the mix: $loudest")
+        assertEquals("In your phone's Music, in the folder Tomo.", tomo.model.jams.state.value.message)
+    }
 }

@@ -2,7 +2,7 @@ package com.emilioeh.tomo.audio.groove
 
 import com.emilioeh.tomo.audio.EngineCommand
 import com.emilioeh.tomo.contracts.Chord
-import com.emilioeh.tomo.contracts.GrooveNote
+import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
 import com.emilioeh.tomo.contracts.JamKey
@@ -10,11 +10,29 @@ import com.emilioeh.tomo.contracts.JamKey
 /** What a part plays from now on, from the very next note. Null or no notes leaves it empty. */
 class SetPartNotes(val part: GroovePart, val notes: PartScore?) : EngineCommand
 
+/** Whether the phone plays [part]'s looping notes. False silences the phone lane while keeping playback running for the FM-1. */
+data class SetPartPlayer(val part: GroovePart, val onPhone: Boolean) : EngineCommand
+
+/** Swaps all four parts' scores at [atBeat] on the transport clock. Null [scores] cancels any waiting swap. */
+class QueuePartsAt(val atBeat: Double, val scores: List<PartScore?>?) : EngineCommand
+
 /**
  * A note played by hand with the part's own sound: [pitch] is a MIDI note, or for Drums the drum's place in `DrumVoice`.
  * Velocity 0 lets go. It is heard whatever the part's own notes do, and Tape Stop leaves it alone.
  */
 class PlayPart(val part: GroovePart, val pitch: Int, val chord: Chord?, val velocity: Int) : EngineCommand
+
+/** The MIDI notes of a chord near middle C, matching PlayModel's voicing. */
+fun Chord.midiNotes(): IntArray {
+    val lowest = if (root > 6) 48 + root else 60 + root
+    val steps = when (quality) {
+        ChordQuality.MAJOR -> intArrayOf(0, 4, 7)
+        ChordQuality.MINOR -> intArrayOf(0, 3, 7)
+        ChordQuality.SEVENTH -> intArrayOf(0, 4, 7, 10)
+        ChordQuality.MINOR_SEVENTH -> intArrayOf(0, 3, 7, 10)
+    }
+    return IntArray(steps.size) { lowest + steps[it] }
+}
 
 /** A pattern worked out for the audio thread: plain numbers, in the order in which they are heard. Never changes. */
 class PartScore private constructor(val part: GroovePart, internal val beats: Double, heard: List<HeardNote>, key: JamKey) {
