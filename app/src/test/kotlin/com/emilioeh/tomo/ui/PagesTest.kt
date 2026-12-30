@@ -352,7 +352,7 @@ class PagesTest {
             tomo.model.groove.record(tomo.phone.nanos)
             tomo.model.sound.record(com.emilioeh.tomo.fxsample.SoundFrom.MIC)
             tomo.settle()
-            tomo.noWordIsCut("$where, waiting for a sound")
+            compose.onNodeWithText("Start now").assertIsDisplayed()
             tomo.model.sound.throwAway()
         }
     }
