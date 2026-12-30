@@ -7,6 +7,7 @@ import com.emilioeh.tomo.audio.mixdown
 import com.emilioeh.tomo.audio.peak
 import com.emilioeh.tomo.audio.rmsDb
 import com.emilioeh.tomo.audio.strengthAt
+import com.emilioeh.tomo.audio.assertMakesNoObjects
 import com.emilioeh.tomo.audio.hzOf
 import com.emilioeh.tomo.audio.tape.Desk
 import com.emilioeh.tomo.audio.tape.LoopState
@@ -26,7 +27,6 @@ import com.emilioeh.tomo.contracts.GrooveTake
 import com.emilioeh.tomo.contracts.JamKey
 import com.emilioeh.tomo.contracts.KeyPlace
 import com.emilioeh.tomo.fakes.TonePcmSource
-import java.lang.management.ManagementFactory
 import java.nio.ShortBuffer
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -259,7 +259,6 @@ class NotePlayerTest {
 
     @Test
     fun it_allocates_nothing() {
-        val meter = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val desk = Desk().apply { keepsSound = false }
         val busy = (0 until 16).map { it / 4.0 + .01 }
         desk.post(
@@ -267,14 +266,7 @@ class NotePlayerTest {
             notes(GroovePart.RHYTHM, *busy.map { GrooveNote(it, .5, place = KeyPlace(it.toInt()), chord = ChordQuality.SEVENTH) }.toTypedArray()),
             notes(GroovePart.LEAD, *busy.map { bass(it, 70, .1) }.toTypedArray()), SetTapePlaying(true),
         )
-        desk.run(128 * 2_000)
         val out = FloatArray(256)
-        var used = 0L
-        repeat(8_000) {
-            val before = meter.currentThreadAllocatedBytes
-            desk.engine.renderBlock(out, 128, desk.nanos)
-            used += meter.currentThreadAllocatedBytes - before
-        }
-        assertTrue(used < 1_000, "$used bytes in 8,000 blocks")
+        assertMakesNoObjects(stretch = 1_500) { desk.engine.renderBlock(out, 128, desk.nanos) } // two bars
     }
 }

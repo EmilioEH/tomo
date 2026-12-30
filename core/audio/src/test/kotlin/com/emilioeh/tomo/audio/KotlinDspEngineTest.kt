@@ -9,7 +9,6 @@ import com.emilioeh.tomo.contracts.PlayGesture.LetGoOfEverything
 import com.emilioeh.tomo.contracts.PlayGesture.Pad
 import com.emilioeh.tomo.contracts.PlayGesture.PlayChord
 import com.emilioeh.tomo.contracts.PlayGesture.Strum
-import java.lang.management.ManagementFactory
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.Test
@@ -24,28 +23,21 @@ class KotlinDspEngineTest {
 
     @Test
     fun render_allocates_nothing() {
-        val meter = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val engine = KotlinDspEngine()
         val out = FloatArray(256 * 2)
         val random = Random(3)
         val commands = listOf(SetMetronome(true), SetRunning(true)) + List(500) { randomCommand(random) }
         val gestures = List(500) { randomGesture(random) }
-        var used = 0L
         var loudest = 0f
-        for (block in 0 until 11_000) {
-            // Making the messages may use memory. That happens on the screen's side, so it is not counted.
+        // Making the messages may use memory. That happens on the screen's side, so it is not counted.
+        assertMakesNoObjects(stretch = 1_000, notCounted = { block ->
+            loudest = maxOf(loudest, out.peak())
             engine.post(commands[block % commands.size])
             engine.perform(gestures[block % gestures.size])
             if (block % 7 == 0) engine.perform(PlayChord(if (block % 2 == 0) c else null))
             if (block % 3 == 0) engine.perform(Strum(block % 16))
             if (block % 5 == 0) engine.perform(Drum(DrumVoice.entries[block % 4]))
-            val before = meter.currentThreadAllocatedBytes
-            engine.renderBlock(out, 256, block * 5_333_333L)
-            val after = meter.currentThreadAllocatedBytes
-            if (block >= 1_000) used += after - before // the first blocks load classes
-            loudest = maxOf(loudest, out.peak())
-        }
-        assertEquals(0L, used)
+        }) { block -> engine.renderBlock(out, 256, block * 5_333_333L) }
         assertTrue(loudest > 0.3f, "and it was playing")
     }
 
