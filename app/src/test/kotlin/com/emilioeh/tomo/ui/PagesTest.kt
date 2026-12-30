@@ -133,6 +133,20 @@ class PagesTest {
     }
 
     @Test
+    fun a_beat_can_have_three_squares() {
+        val tomo = openPart(GroovePart.DRUMS, PartPage.STEPS)
+        square("Kick", 2, 4).performTouchInput { longClick() }
+        tomo.settle()
+        assertEquals(emptyList(), tomo.beats(GroovePart.DRUMS), "holding puts nothing there")
+        compose.onNodeWithText("3 squares").performClick()
+        tomo.settle()
+        square("Kick", 2, 4).assertDoesNotExist()
+        square("Kick", 2, 3).performTouchInput { click() }
+        tomo.settle()
+        assertEquals(5 / 3.0, tomo.beats(GroovePart.DRUMS).single(), 1e-6)
+    }
+
+    @Test
     @Config(qualifiers = COVER_SCREEN)
     fun folded_all_notes_of_a_melody_are_there_to_tap() {
         val tomo = openPart(GroovePart.BASS, PartPage.STEPS, COVER)

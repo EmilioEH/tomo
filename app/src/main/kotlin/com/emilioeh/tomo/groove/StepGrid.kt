@@ -58,6 +58,7 @@ class StepTouch(
     val onSquare: (lane: Int, beat: Double, square: Double) -> Unit,
     val onNote: (NoteAt) -> Unit,
     val onHold: (NoteAt) -> Unit,
+    val onHoldBeat: (beat: Int) -> Unit,
     val onDraw: (lane: Int, beat: Double, beats: Double) -> Unit,
     val onStretch: (NoteAt, beats: Double) -> Unit,
     val onMove: (NoteAt, beat: Double) -> Unit,
@@ -156,7 +157,7 @@ private class Drag(val at: NoteAt?, val lane: Int, val beat: Double, val beats: 
 /**
  * The squares of one bar. On the open screen there is a row for every lane. Folded, each row is a beat, and a tap puts in
  * the chosen [lane]. The other notes are there with their names, the other drums as small letters. Tap an empty square for a note, tap a note to take it out. Pull to the right for a long one.
- * Hold a note to change it, and slide it anywhere.
+ * Hold a note to change it, and slide it anywhere. Hold an empty square to choose three or four squares for its beat.
  */
 @Composable
 fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: TapeUi, time: SongTime, hot: Color, touch: StepTouch, modifier: Modifier = Modifier) {
@@ -213,6 +214,7 @@ fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: Ta
                                 !moved && hit != null -> does.onNote(hit.at)
                                 !moved -> does.onSquare(onLane, start + from, 1.0 / of)
                                 last == null -> Unit
+                                held && hit == null -> Unit
                                 held && last.at != null -> does.onMove(last.at, start + last.beat)
                                 last.at != null -> does.onStretch(last.at, last.beats)
                                 else -> does.onDraw(last.lane, start + last.beat, last.beats)
@@ -234,6 +236,10 @@ fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: Ta
                                 held = true
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 does.onHold(hit.at)
+                            } else {
+                                held = true
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                does.onHoldBeat(now.bar * 4 + floor(maxOf(0.0, onBeat)).toInt())
                             }
                         }
                         while (true) {
@@ -243,7 +249,7 @@ fun StepGrid(bar: StepBar, lane: Int, folded: Boolean, picked: NoteAt?, tape: Ta
                             change.consume()
                             if (!change.pressed) { finish(); break }
                             if (!moved && (change.position - down.position).getDistance() > slop) moved = true
-                            if (moved) follow(change.position)
+                            if (moved && !(held && hit == null)) follow(change.position)
                         }
                     }
                 }
