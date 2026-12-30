@@ -17,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.emilioeh.tomo.audio.SetMetronome
 import com.emilioeh.tomo.audio.fx.FxKnob
+import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.DrumVoice
@@ -84,6 +85,33 @@ class WholeAppOnAPhoneTest {
     }
 
     // ---- 2
+
+    /** The recordings that come with Tomo, through this phone's own decoder and to the ear. */
+    @Test
+    fun every_instrument_opens_and_sounds() {
+        val lines = StringBuilder()
+        on { model.jams.startNew() }
+        for (sound in PartSound.entries.filter { it.pack != null }) {
+            sound.pack!!.forget()
+            val from = SystemClock.elapsedRealtime()
+            on { model.setPartSound(sound) }
+            until("$sound is there", 20) { sound.pack!!.ready }
+            lines.appendLine("$sound: there after ${SystemClock.elapsedRealtime() - from} ms")
+            assertNull("$sound", on { model.ui.value.message })
+        }
+        note("instruments.txt", lines.toString())
+        page(Page.SOUND)
+        for (part in GroovePart.entries) {
+            on { model.groove.choose(part) }
+            SystemClock.sleep(900)
+            shot("sounds-${part.word.lowercase()}")
+        }
+        // Tried out by a finger, on the page.
+        on { model.groove.choose(GroovePart.RHYTHM) }
+        SystemClock.sleep(700)
+        press("Upright piano")
+        until("the piano is picked") { on { model.groove.state.value.of(GroovePart.RHYTHM).sound } == PartSound.UPRIGHT_PIANO && PartSound.UPRIGHT_PIANO.pack!!.ready }
+    }
 
     @Test
     fun plays_everything_at_once_saves_it_and_makes_a_mix() {

@@ -3,6 +3,8 @@ package com.emilioeh.tomo.audio
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.SetFx
 import com.emilioeh.tomo.audio.groove.PartScore
+import com.emilioeh.tomo.audio.groove.PartSound
+import com.emilioeh.tomo.audio.groove.SetPartSound
 import com.emilioeh.tomo.audio.groove.QueuePartsAt
 import com.emilioeh.tomo.audio.groove.SetPartNotes
 import com.emilioeh.tomo.audio.groove.SetPartPlayer
@@ -69,6 +71,8 @@ class EverythingOnTest {
         val chords = List(16) { GrooveNote(it / 4.0, .5, place = KeyPlace(it % 7), chord = ChordQuality.SEVENTH) }
         val hits = List(32) { GrooveNote(it / 8.0, .1, drum = DrumVoice.entries[it % 4]) }
         val partScores = GroovePart.entries.map { part -> PartScore.of(part, GroovePattern(1, listOf(GrooveTake(if (part == GroovePart.DRUMS) hits else chords))), JamKey()) }
+        // The ones that are most work.
+        for (sound in listOf(PartSound.REESE, PartSound.SYNTH_STRINGS, PartSound.SUPERSAW)) engine.post(SetPartSound(sound))
         for (part in GroovePart.entries) engine.post(SetPartNotes(part, partScores[part.ordinal]))
         engine.post(SetPartPlayer(GroovePart.BASS, onPhone = false))
         engine.post(QueuePartsAt(8.0, partScores))
