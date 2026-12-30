@@ -215,9 +215,25 @@ class PicturesTest {
     }
 
     @Test
+    fun first_take() {
+        val tomo = OnScreen(compose, OPEN).show()
+        tomo.beatRuns()
+        tomo.model.groove.record(tomo.phone.nanos)
+        tomo.everywhere("first-waits")
+        tomo.model.openPage(Page.GROOVE)
+        tomo.everywhere("first-waits-groove")
+        tomo.model.groove.undo()
+        tomo.model.groove.setKeepsSound(true)
+        tomo.model.groove.record(tomo.phone.nanos)
+        tomo.run(.2)
+        tomo.everywhere("first-sound-waits")
+    }
+
+    @Test
     fun recording() {
         val tomo = OnScreen(compose, OPEN).show()
         tomo.model.sound.record(SoundFrom.MIC)
+        tomo.everywhere("waiting")
         tomo.rig.audio.hear(4.0) { i -> kotlin.math.sin(i * .05) * (.1 + .4 * kotlin.math.abs(kotlin.math.sin(i * .0002))) }
         tomo.model.look()
         tomo.settle()

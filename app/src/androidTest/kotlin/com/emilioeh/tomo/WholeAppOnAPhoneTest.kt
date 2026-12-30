@@ -222,10 +222,10 @@ class WholeAppOnAPhoneTest {
 
         // One tap each time he would hear these beats. No tap is on a square, and Tomo must not put them there.
         val trim = on { model.ui.value.trims[model.ui.value.output] ?: TomoModel.startTrim(model.ui.value.output) }
-        val round = on { (floor(beatNow(trim) / 4) + 1) * 4 }
         val wanted = listOf(.6, 1.37, 2.71, 3.4)
         val sent = mutableListOf<Double>() // a slow pretend phone sends the next one late
-        val at = where("Snare")
+        val at = where("Snare") // first, because a slow pretend phone takes seconds to find it
+        val round = on { (floor(beatNow(trim) / 4) + 1) * 4 }
         for (beat in wanted) {
             while (beatNow(trim) < round + beat) Thread.sleep(1)
             sent += beatNow(trim) - round
@@ -243,6 +243,68 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(700)
         shot("steps-by-hand")
         SystemClock.sleep(4_000) // it is kept by itself
+    }
+
+    /** Nothing counts him in: what he plays first makes the loop. Then he drags it like tape, and the keys play his sound in tune. */
+    @Test
+    fun his_first_take_leads_and_the_loop_can_be_dragged() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(3_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
+        until("an empty jam") { !tape.playing && !on { model.groove.state.value.hasAnyNotes } }
+        page(Page.PLAY)
+        press("Drums")
+        press("Record Drums")
+        until("it waits for him") { on { model.groove.state.value.waiting } }
+        SystemClock.sleep(2_000)
+        assertTrue("it still waits", on { model.groove.state.value.waiting } && !model.phone.now.clock.running)
+        shot("first-waits")
+        val at = where("Kick")
+        val stop = where("Stop recording Drums")
+        val sent = mutableListOf<Long>()
+        val began = System.nanoTime() + 200_000_000L
+        for (i in 0 until 8) { // two bars at 100 beats a minute, one beat at a time
+            while (System.nanoTime() < began + i * 600_000_000L) Thread.sleep(1)
+            sent += System.nanoTime()
+            touch(at)
+        }
+        while (System.nanoTime() < began + 8 * 600_000_000L) Thread.sleep(1)
+        touch(stop)
+        until("it goes round") { tape.playing }
+        val bpm = model.phone.now.clock.bpm
+        val kept = on { model.groove.state.value.of(GroovePart.DRUMS).timing.notes.map { it.beat }.sorted() }
+        val off = kept.map { it * 60_000 / bpm }.zip(sent.map { (it - sent[0]) / 1e6 }).map { (a, b) -> a - b }
+        note("first-take.txt", "$bpm beats a minute, ${on { model.groove.state.value.of(GroovePart.DRUMS).bars }} bars, kept $kept, off by ${off.map { "%.1f".format(it) }} ms, ${on { model.ui.value.tempo }}\n")
+        shot("first-goes-round")
+        assertEquals(8, kept.size)
+        assertTrue("$bpm", abs(bpm - 100) < 3)
+        assertTrue("off by $off ms", off.all { abs(it) < 12 })
+
+        val strip = where("8 notes in 2 bars")
+        val down = SystemClock.uptimeMillis()
+        fun finger(action: Int, share: Float) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, strip.left + strip.width() * share, strip.exactCenterY(), 0).let {
+            it.source = InputDevice.SOURCE_TOUCHSCREEN
+            assertTrue(here.uiAutomation.injectInputEvent(it, true))
+        }
+        finger(MotionEvent.ACTION_DOWN, .8f)
+        until("he has the tape") { tape.pulled }
+        for (i in 0..30) { finger(MotionEvent.ACTION_MOVE, .8f - i * .02f); SystemClock.sleep(30) }
+        val behind = tape.beatsBehind
+        shot("tape-pulled")
+        finger(MotionEvent.ACTION_UP, .2f)
+        until("back on the beat") { !tape.pulled && tape.beatsBehind == 0.0 }
+        note("tape.txt", "pulled back to $behind beats behind\n")
+        assertTrue("$behind", behind > 3)
+
+        val file = File(context.cacheDir, "tone.wav").apply { writeBytes(wav(48_000)) }
+        on { graph.openFile(Uri.fromFile(file)) }
+        until("the note of his sound") { on { model.sound.state.value.sound?.note } != null }
+        assertEquals(300, on { model.sound.state.value.sound!!.edits.tuneCents })
+        on { model.sound.setKeys(true) }
+        page(Page.SOUND)
+        press("Your sounds")
+        SystemClock.sleep(1_500)
+        shot("in-tune")
     }
 
     @Test
@@ -284,6 +346,8 @@ class WholeAppOnAPhoneTest {
 
         press("Record from the mic")
         until("it listens to the mic") { on { model.sound.state.value.catching } != null }
+        shot("waiting-mic")
+        on { model.sound.startNow() } // a pretend phone has nothing to hear
         SystemClock.sleep(1_500)
         shot("catching-mic")
         note("mic.txt", on { model.sound.state.value.catching }.toString().take(300) + "\n")

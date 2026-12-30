@@ -159,5 +159,5 @@ fun rememberPartFrames(forms: PartForms, groove: GrooveUi, tape: TapeUi, time: S
     LaunchedEffect(groove.parts) { forms.watch(groove, less) }
     if (less) forms.rest(tape)
     val busy = tape.now.playing || groove.recording || always
-    return rememberFrames(running = busy, slow = { !nowTape.now.playing }) { forms.follow(it, nowGroove, nowTape, time.beats.doubleValue) }
+    return rememberFrames(running = busy, slow = { !nowTape.now.playing }) { forms.follow(it, nowGroove, nowTape, time.tape.doubleValue) }
 }

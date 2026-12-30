@@ -148,7 +148,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     val sound by model.sound.state.collectAsState()
     val jams by model.jams.state.collectAsState()
     val less = LocalLessMotion.current
-    val time = rememberSongTime(ui.beatRuns || ui.metronome || (playing.rhythm && !ui.fm1Ready), { model.phone.nanos }) { model.phone.clock }
+    val time = rememberSongTime(ui.beatRuns || ui.metronome || (playing.rhythm && !ui.fm1Ready), { model.phone.nanos }, { model.phone.now.tape.beatsBehind }) { model.phone.clock }
     val forms = remember { PartForms() }
     val frame = rememberPartFrames(forms, groove, tape, time, less, always = ui.page == Page.GROOVE && !groove.steps)
     val soundActions = SoundActions(
@@ -189,7 +189,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             return@BoxWithConstraints
         }
         sound.catching?.let {
-            CatchingScreen(it, model.sound::keep, model.sound::throwAway, bars = bars)
+            CatchingScreen(it, model.sound::keep, model.sound::throwAway, model.sound::startNow, bars = bars)
             return@BoxWithConstraints
         }
         when (layout) {
@@ -210,14 +210,14 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             Layout.COVER -> if (waits) Spot(across / 2, 112 + (down - 112 - 160) * .37f, minOf(330f, (down - 272) * .66f)) else Spot(62f, 66f, 112f)
             Layout.COVER_SIDEWAYS -> if (waits) Spot(LOW_RAIL + (across - LOW_RAIL) * .27f, (down - 84) / 2, minOf(230f, down - 100)) else Spot(LOW_RAIL / 2, 37f, 68f)
         }
-        val bpm = ui.bpm
+        val bpm = ui.tempo
         TomoOnTop(
             being,
             Spot(home.x + left, home.y + top, home.big),
             Spot(maxWidth.value / 2, maxHeight.value / 2, minOf(maxWidth.value, maxHeight.value) * .62f),
             Around(
                 together = ui.fm1Ready, recording = jam.recording, braking = tape.now.braking,
-                beat = { model.tape.state.value.now.beatsIn(time.beats.doubleValue) ?: -1.0 },
+                beat = { model.tape.state.value.now.beatsIn(time.tape.doubleValue) ?: -1.0 },
                 swapIn = { model.groove.swapBeat.takeIf { it.isFinite() }?.let { (it - time.beats.doubleValue) * 60 / bpm } },
             ),
             opening, onOpened,

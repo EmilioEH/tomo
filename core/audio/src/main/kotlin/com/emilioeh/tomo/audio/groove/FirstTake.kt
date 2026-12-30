@@ -115,7 +115,7 @@ class TakeLength {
         val off = (end - stop) / beat
         // Reaching for the button takes a moment, so late is more likely than early.
         var cost = 1.5 * unsteady(beat) + (off / if (off < 0) 1.2 else .6).let { it * it }
-        if (last > 0) cost += .5 * minOf(abs(end - last) / .02, 3.0)
+        if (last > 0) cost += .2 * minOf(abs(end - last) / .02, 3.0)
         val odd = log2(beat / USUAL)
         return cost + .25 * odd * odd
     }
@@ -186,8 +186,8 @@ class FirstTake(private val part: GroovePart) {
             return
         }
         up(finger, nanos)
-        // Bass and Lead have one note at a time and Rhythm one chord, so a new one ends the last.
-        held.toList().forEach { up(it.finger, nanos) }
+        // Bass and Lead have one note at a time and Rhythm one chord, so a new one ends the last. Strings ring on by themselves.
+        if (part != GroovePart.RHYTHM || note.chord != null) held.toList().forEach { if (part != GroovePart.RHYTHM || it.note.chord != null) up(it.finger, nanos) }
         held += Held(finger, nanos, note)
     }
 
@@ -204,12 +204,17 @@ class FirstTake(private val part: GroovePart) {
         done.sortBy { it.start }
         val opening = done.filter { it.start - zero < TOGETHER_NANOS }
         val last = done.last()
-        // Two drums struck together count once, or a kick with a hat would weigh double.
+        // Two drums struck together count once, or a kick with a hat would weigh double. So does a finger over the strings.
         val length = TakeLength()
         var before = Long.MIN_VALUE
-        for (one in done) if (before == Long.MIN_VALUE || one.start - before > TOGETHER_NANOS) {
-            length.add((one.start - zero) / 1e9)
-            before = one.start
+        var string = Long.MIN_VALUE
+        for (one in done) {
+            val strums = part == GroovePart.RHYTHM && one.note.chord == null && string != Long.MIN_VALUE && one.start - string < STRUM_NANOS
+            if (!strums && (before == Long.MIN_VALUE || one.start - before > TOGETHER_NANOS)) {
+                length.add((one.start - zero) / 1e9)
+                before = one.start
+            }
+            if (part == GroovePart.RHYTHM && one.note.chord == null) string = one.start
         }
         val again = last.start - zero > TOGETHER_NANOS && opening.any { it.note soundsLike last.note }
         length.measure((nanos - zero) / 1e9, again, PatternBook.BARS.last())
@@ -238,6 +243,7 @@ class FirstTake(private val part: GroovePart) {
         /** Four bars at the slowest tempo. */
         const val LONGEST_SECONDS = 16.0
         private const val TOGETHER_NANOS = 35_000_000L
+        private const val STRUM_NANOS = 120_000_000L
         private const val SAME = .2
         private const val SHORTEST = 1 / 16.0
     }

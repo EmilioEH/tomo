@@ -53,7 +53,8 @@ Edit only your own rows. Folder ownership is in the plan, Section 2.
 | 5. FM-1 keys and knobs | C19 to C23 | Same; `INFO` still waits for his yes |
 | 6. Finish | C24, C25 | C24 built. C25 needs a real Fold and FM-1 |
 | 7. Groove | [Groove plan](plans/2026-12-30-groove.md), all the rest | Done and merged (#51, which replaced #46 and #50). Nothing is open here until Emilio has tried it |
-| 8. One jam | [One jam plan](plans/2026-12-30-one-jam.md): one bar, mixer, colors by part, living Tomo | Built on `claude/one-jam-design-4lhjk5`; see the log |
+| 8. One jam | [One jam plan](plans/2026-12-30-one-jam.md): one bar, mixer, colors by part, living Tomo | Done and merged (#54), out as `stage-8-build-10`. Nothing is open here until Emilio has tried it |
+| 9. Three recording ideas | First take leads, sounds in tune, the loop dragged like tape | Sound engine merged (#53). Controls built on `claude/recording-ideas-wy2ba6`; see the log |
 
 ## Handoff Log
 
@@ -149,10 +150,16 @@ From here, each builder writes only under its own heading, newest last. That kee
   - *A first take sets length and tempo:* `FirstTake` for notes and `RecordFirst` for sound wait for the first note in an empty jam. `TakeLength` finds bars and tempo from when the notes began and when he stopped, and `GoRound` lets the jam go on without a gap. Only the end of the loop is fitted, never a note.
   - *Sounds in tune:* `Sound.findNote()` gives the note a sound has, or null. `SampleEdits.tuneCents` moves the keys so that C plays a C; a sound's own pad (`ITS_PAD`) stays as recorded. `SoundCatcher.start(mic, waits = true)` begins with the first sound.
   - *Pulling the tape:* `PullTape(beats)` and `LetGoOfTape`. Up to 6 times as fast, either way, notes too. The clock runs on underneath, so letting go is back on the beat. The FM-1's own parts pause meanwhile, as in Tape Stop.
-  - *Still needed:* `SampleDoc.tuneCents` in `core/contracts`, as a pull request of its own.
+  - *Not needed after all:* a new field in `core/contracts`. The tuning is saved beside the other numbers of a jam (`fx["sound.N.tune"]`).
 - **2026-12-30 (Claude Duet):** **One jam** (`claude/one-jam-design-4lhjk5`), on Emilio's "Build it" after he tapped through a page with these screens. Plan: [`docs/plans/2026-12-30-one-jam.md`](plans/2026-12-30-one-jam.md). Look: [`docs/design/README.md`](design/README.md).
   - *What is new:* one bar on every page (play, record, the four parts, the mixer), a take that goes on when he changes page, every page about the chosen part, a mixer, one color for each part, and Tomo as a living character in the corner and the opening (`app/.../ui/being/`).
   - *In the engine:* `SetSoundsLevel`, `SetWholeLevel`, `SetOnly`, and his own sounds as notes of the Drums part (`soundPlace`). `core/contracts` is unchanged, and older jams still open.
   - *Gone:* Play's `Drums` button, Groove's second set of pads, the connection light, `PartPad`, `PlaySide`, `Opening`.
   - **For the recording ideas (#53):** the screens are ready for its controls once this is on `main`. The bar is `ui/JamBar.kt`, a take starts and ends in `GrooveModel`.
   - *Not tried on a real Fold or FM-1:* how smooth Tomo is and what it costs the battery, the mixer's loudness on parts the FM-1 plays, and keys on the FM-1 that choose a part.
+- **2026-12-30 (Claude Duet):** **The controls for the three recording ideas** (`claude/recording-ideas-wy2ba6`), on the one-jam pages.
+  - *First take:* Record in an empty jam that stands still, with the click off and Tomo keeping time, waits for his first note, on the pads, the strings or the FM-1's keys. What he plays makes the loop's length and speed. With the click on it counts in as before. Undoing the last thing in a jam stops it, so the next take may set the pace again. `TomoUi.tempo` is the exact tempo, and `TomoUi.bpm` is only what is shown.
+  - *Sounds in tune:* the mic waits for the first sound, with "Start now" beside it. Under the keys Tomo says which note a sound is, with a switch. A sound's own pad always plays it as recorded. Sounds in jams from before stay untuned until he turns it on.
+  - *Tape:* dragging the notes on Play, or the thin bars on the bar below, moves the music like tape. Playheads go by `SongTime.tape` now, so they also follow Tape Stop.
+  - `core/contracts` is unchanged, and older jams still open.
+  - *Not tried on a real Fold or FM-1:* how the drag feels and sounds, whether the mic starts at the right moment in a noisy room, and the first take played from the FM-1's keys.

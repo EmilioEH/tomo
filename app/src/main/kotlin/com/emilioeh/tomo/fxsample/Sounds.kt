@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.sampler.HOME_NOTE
 import com.emilioeh.tomo.audio.sampler.Sound
+import com.emilioeh.tomo.audio.sampler.noteWord
 import com.emilioeh.tomo.contracts.SampleMode
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
@@ -94,6 +95,7 @@ private fun SoundsIn(high: Modifier, model: SoundModel, ui: SoundUi, fm1Ready: B
     Spacer(Modifier.height(10.dp))
     if (ui.keys && ui.sound != null) SoundKeys(model, ui, high.fillMaxWidth()) else SoundPads(ui, model, 4, 8, high.fillMaxWidth(), onEmpty = actions.onMic)
     val sound = ui.sound
+    if (ui.keys && sound != null) TuneRow(sound, model::setInTune, Modifier.padding(top = 8.dp))
     Column(Modifier.padding(top = 6.dp), Arrangement.spacedBy(10.dp)) {
         if (sound == null) {
             EmptyWords()
@@ -116,6 +118,20 @@ private fun SoundsIn(high: Modifier, model: SoundModel, ui: SoundUi, fm1Ready: B
             }
         }
         if (fm1Ready) KeysSwitch(strums, keysPlaySounds, sound != null, actions.onKeysPlaySounds)
+    }
+}
+
+/** Under the keys: which note it is, and whether the keys go by that. */
+@Composable
+private fun TuneRow(sound: MySound, onTune: (Boolean) -> Unit, modifier: Modifier) {
+    val note = sound.note
+    if (note == null) return Line("No clear note in it, so the keys play it as recorded.", 14.sp, 500, modifier.padding(start = 4.dp), Tomo.QuietText)
+    Pressable({ onTune(!sound.inTune) }, modifier.fillMaxWidth().height(48.dp), spoken = "Keys in tune. This sound is ${noteWord(note)}", state = if (sound.inTune) "On" else "Off") {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Line("This sound is ${noteWord(note)}", 17.sp, 700, Modifier.weight(1f))
+            Line("Keys in tune", 15.sp, 600, color = Tomo.QuietText)
+            Switch(sound.inTune, Modifier.size(54.dp, 30.dp))
+        }
     }
 }
 
@@ -234,7 +250,7 @@ fun SoundPads(
     }
 }
 
-/** The chosen sound over piano keys, from the G below to the B above. The one with the dot sounds as it was recorded. */
+/** The chosen sound over piano keys, from the G below to the B above. The dot is on C. */
 @Composable
 private fun SoundKeys(model: SoundModel, ui: SoundUi, modifier: Modifier) {
     val grain = LocalGrain.current

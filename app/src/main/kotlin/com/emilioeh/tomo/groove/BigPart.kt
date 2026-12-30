@@ -152,7 +152,7 @@ private fun Shape(part: GroovePart, page: TapePage, forms: PartForms, frame: Sta
                 val one = forms[part]
                 picture.draw(this, one.form, cx, cy, z * .92f * one.size, z * .88f * one.size, if (quiet) base else mix(base, bright, one.glow.coerceIn(0f, 1f)), grain)
                 if (quiet) return@onDrawBehind
-                val beats = page.time.beats.doubleValue
+                val beats = page.time.tape.doubleValue
                 if (stripes != null && loop.state != LoopState.EMPTY && loop.state != LoopState.WAITING) {
                     val past = tape.progressOf(loop, beats)
                     for (i in stripes.indices) {

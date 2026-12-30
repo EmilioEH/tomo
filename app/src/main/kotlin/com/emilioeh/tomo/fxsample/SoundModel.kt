@@ -5,13 +5,15 @@ import com.emilioeh.tomo.audio.fx.EchoTime
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
 import com.emilioeh.tomo.audio.fx.SetFx
-import com.emilioeh.tomo.audio.sampler.HOME_NOTE
+import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.audio.sampler.SLOTS
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.SampleOff
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.sampler.SetSample
 import com.emilioeh.tomo.audio.sampler.Sound
+import com.emilioeh.tomo.audio.sampler.findNote
+import com.emilioeh.tomo.audio.sampler.tuneFor
 import com.emilioeh.tomo.contracts.FirmwareProfile
 import com.emilioeh.tomo.contracts.KnobSpec
 import com.emilioeh.tomo.contracts.PlayGesture
@@ -22,18 +24,41 @@ import com.emilioeh.tomo.data.audio.CaptureOwner
 import com.emilioeh.tomo.data.audio.FileSound
 import com.emilioeh.tomo.data.audio.SoundCatcher
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-data class MySound(val name: String, val edits: SampleEdits)
+data class MySound(
+    val name: String,
+    val edits: SampleEdits,
+    /** The note it was recorded with, or null when it has none, like a clap. */
+    val note: Double? = null,
+    /** The keys play in tune, as soon as there is a note. His pad always sounds as it was recorded. */
+    val inTune: Boolean = true,
+) {
+    fun tuned(note: Double? = this.note, inTune: Boolean = this.inTune) =
+        MySound(name, edits.copy(tuneCents = if (inTune && note != null) tuneFor(note) else 0), note, inTune)
+
+    companion object {
+        /** A jam from before sounds were tuned stays as he knows it, until he turns that on. */
+        fun saved(name: String, edits: SampleEdits, note: Double?) = MySound(name, edits, note, inTune = note == null || edits.tuneCents != 0 || tuneFor(note) == 0)
+    }
+}
 
 enum class SoundFrom(val words: String, val short: String) { MIC("the mic", "Mic"), APP("another app", "App") }
 
 /** A recording that is going on. */
-data class Catching(val from: SoundFrom, val slot: Int, val seconds: Float = 0f, val wave: List<Float> = emptyList(), val silentSeconds: Float = 0f)
+data class Catching(val from: SoundFrom, val slot: Int, val seconds: Float = 0f, val wave: List<Float> = emptyList(), val silentSeconds: Float = 0f,
+    /** It waits for the first sound, and keeps nothing yet. */
+    val waiting: Boolean = false,
+)
 
 /** Something the X/Y pad can move: one of the phone's effects, or a knob on the FM-1. */
 data class XyTarget(val id: String, val name: String, val low: String, val high: String, val onFm1: Boolean)
@@ -101,6 +126,8 @@ class SoundModel(
     private val onPlayed: () -> Unit,
     /** Something changed that a jam keeps. */
     private val onKeep: () -> Unit,
+    /** For what takes a moment. */
+    private val work: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val _state = MutableStateFlow(SoundUi())
     val state: StateFlow<SoundUi> = _state
@@ -171,7 +198,8 @@ class SoundModel(
     fun choose(slot: Int) = _state.update { it.copy(chosen = slot.coerceIn(0, SLOTS - 1)) }
     fun setKeys(on: Boolean) = _state.update { it.copy(keys = on) }
 
-    fun down(finger: Long, slot: Int, note: Int = HOME_NOTE) {
+    /** Without a [note] it sounds as it was recorded. */
+    fun down(finger: Long, slot: Int, note: Int = ITS_PAD) {
         up(finger)
         if (_state.value.sounds[slot] == null) return
         fingers[finger] = slot to note
@@ -188,7 +216,7 @@ class SoundModel(
 
     fun letGo() = fingers.keys.toList().forEach(::up)
 
-    private fun showPressed() = _state.update { it.copy(pressed = fingers.values.map { (slot, note) -> if (note == HOME_NOTE && !it.keys) slot else note }.toSet()) }
+    private fun showPressed() = _state.update { it.copy(pressed = fingers.values.map { (slot, note) -> if (note == ITS_PAD) slot else note }.toSet()) }
 
     // ---- changing a sound
 
@@ -198,7 +226,30 @@ class SoundModel(
         put(ui.chosen, sound.copy(edits = edit(sound.edits)))
     }
 
-    fun trim(from: Float, to: Float) = change { it.trimmed(from, to) }
+    fun trim(from: Float, to: Float) {
+        change { it.trimmed(from, to) }
+        findNoteOf(_state.value.chosen, after = 400) // what is left may have another note
+    }
+
+    /** The keys play in tune, or just higher and lower than it was recorded. */
+    fun setInTune(on: Boolean) {
+        val ui = _state.value
+        put(ui.chosen, ui.sound?.tuned(inTune = on) ?: return)
+    }
+
+    private val looking = arrayOfNulls<Job>(SLOTS)
+
+    private fun findNoteOf(slot: Int, after: Long = 0) {
+        looking[slot]?.cancel()
+        val edits = _state.value.sounds[slot]?.edits ?: return
+        looking[slot] = scope.launch {
+            delay(after)
+            val note = withContext(work) { edits.sound.findNote(edits.start, edits.end) }
+            val now = _state.value.sounds[slot] ?: return@launch
+            if (now.edits.sound === edits.sound && now.edits.start == edits.start && now.edits.end == edits.end && now.note != note) put(slot, now.tuned(note))
+        }
+    }
+
     fun setMode(mode: SampleMode) = change { it.copy(mode = mode) }
     fun setBackwards(on: Boolean) = change { it.copy(reversed = on) }
     fun setLouder(on: Boolean) = change { it.copy(normalized = on) }
@@ -235,10 +286,10 @@ class SoundModel(
         if (_state.value.catching != null) return
         letGo()
         val slot = freeSlot(_state.value)
-        val began = catcher?.start(if (from == SoundFrom.MIC) CaptureOwner.FOLD_MIC else CaptureOwner.APP_PLAYBACK) == true
+        val began = catcher?.start(if (from == SoundFrom.MIC) CaptureOwner.FOLD_MIC else CaptureOwner.APP_PLAYBACK, waits = true) == true
         if (!began) return say("Your phone has no room for a recording right now. Close another app and try again.")
         if (from == SoundFrom.MIC) hush()
-        _state.update { it.copy(chosen = slot, catching = Catching(from, slot), message = null) }
+        _state.update { it.copy(chosen = slot, catching = Catching(from, slot, waiting = true), message = null) }
     }
 
     /** The model asks for it many times a second. */
@@ -246,8 +297,11 @@ class SoundModel(
         val catching = _state.value.catching ?: return
         val recorder = catcher?.recorder ?: return
         if (recorder.full) return keep()
-        _state.update { it.copy(catching = catching.copy(seconds = recorder.seconds, wave = recorder.recent().toList(), silentSeconds = recorder.silentSeconds)) }
+        _state.update { it.copy(catching = catching.copy(seconds = recorder.seconds, wave = recorder.recent().toList(), silentSeconds = recorder.silentSeconds, waiting = recorder.waiting)) }
     }
+
+    /** What he records is too soft to begin by itself. */
+    fun startNow() { catcher?.recorder?.startNow() }
 
     /** Also when Android ended it, so nothing he recorded is lost. */
     fun keep() {
@@ -259,6 +313,7 @@ class SoundModel(
         }
         val number = _state.value.sounds.count { it?.name?.startsWith(catching.from.short) == true } + 1
         put(catching.slot, MySound("${catching.from.short} $number", sound.withoutSilentStart()))
+        findNoteOf(catching.slot)
     }
 
     fun throwAway() {
@@ -286,6 +341,7 @@ class SoundModel(
                     val slot = freeSlot(_state.value)
                     choose(slot)
                     put(slot, MySound(file.name, SampleEdits(file.sound)))
+                    findNoteOf(slot)
                     if (file.longer) say("This file is longer than 30 seconds, so Tomo took the first 30.")
                 }
             }

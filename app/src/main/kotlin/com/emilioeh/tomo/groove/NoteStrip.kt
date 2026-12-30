@@ -15,6 +15,7 @@ import com.emilioeh.tomo.audio.groove.soundSlot
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.beatsIn
+import com.emilioeh.tomo.tape.dragsTape
 import com.emilioeh.tomo.tape.progressOf
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.bar
@@ -28,7 +29,7 @@ private class Mark(val beat: Double, val x: Float, val y: Float, val w: Float, v
 
 /** What is in the chosen part, from its first bar to its last, and where the music is. */
 @Composable
-fun NoteStrip(page: TapePage, modifier: Modifier) = if (page.holdsSound) SoundStrip(page, modifier) else Notes(page, modifier)
+fun NoteStrip(page: TapePage, modifier: Modifier) = if (page.holdsSound) SoundStrip(page, modifier.dragsTape(page, page.tape.loop.bars * 4)) else Notes(page, modifier.dragsTape(page, page.groove.shown(page.part).beats))
 
 @Composable
 private fun Notes(page: TapePage, modifier: Modifier) {
@@ -78,7 +79,7 @@ private fun Notes(page: TapePage, modifier: Modifier) {
                 bar(Tomo.Control, left, top, barWide, high, 14.dp.toPx())
                 for (beat in 1..3) bar(Tomo.Line, left + inset + beat * (barWide - 2 * inset) / 4 - 1.dp.toPx(), top + high * .1f, 2.dp.toPx(), high * .8f, 1.dp.toPx())
             }
-            val since = tape.beatsIn(page.time.beats.doubleValue)
+            val since = tape.beatsIn(page.time.tape.doubleValue)
             val at = if (since == null || since < 0) -1.0 else since.mod(now.beats.toDouble())
             for (m in marks) {
                 val base = if (m.sound) Tomo.Sounds else if (part == GroovePart.RHYTHM && m.h < high * .5f) string else color
@@ -109,7 +110,7 @@ private fun SoundStrip(page: TapePage, modifier: Modifier) {
         val each = (size.width - 20.dp.toPx()) / count
         onDrawBehind {
             bar(Tomo.Control, 0f, top, size.width, high, 14.dp.toPx())
-            val past = page.tape.now.progressOf(loop, page.time.beats.doubleValue)
+            val past = page.tape.now.progressOf(loop, page.time.tape.doubleValue)
             if (peaks != null) for (i in 0 until count) {
                 val h = maxOf(3.dp.toPx(), high * .8f * peaks[i * peaks.size / count] / most)
                 bar(if (page.tape.now.playing && i / count.toFloat() > past) dimmed else color, 10.dp.toPx() + i * each, top + (high - h) / 2, each * .6f, h, each * .3f)
