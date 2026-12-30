@@ -341,7 +341,10 @@ class WholeAppOnAPhoneTest {
             return null
         }
         val at = Rect()
-        until("a button that says $spoken") { find(here.uiAutomation.rootInActiveWindow)?.also { it.getBoundsInScreen(at) } != null }
+        until("a button that says $spoken", 40) { // the pretend phone draws without a graphics chip, so everything that moves makes it slow
+            here.uiAutomation.clearCache()
+            find(here.uiAutomation.rootInActiveWindow)?.also { it.getBoundsInScreen(at) } != null
+        }
         return at
     }
 
