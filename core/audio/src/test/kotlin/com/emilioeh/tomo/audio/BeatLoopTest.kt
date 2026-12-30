@@ -2,7 +2,6 @@ package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.contracts.PlayGesture.LetGoOfEverything
 import com.emilioeh.tomo.contracts.PlayGesture.Rhythm
-import java.lang.management.ManagementFactory
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -66,21 +65,11 @@ class BeatLoopTest {
 
     @Test
     fun it_allocates_nothing() {
-        val meter = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
         val engine = KotlinDspEngine()
         engine.perform(Rhythm(true))
         engine.post(SetRunning(true))
         val out = FloatArray(512)
-        val used = LongArray(6_000)
-        for (block in used.indices) {
-            val before = meter.currentThreadAllocatedBytes
-            engine.renderBlock(out, 256, 0)
-            used[block] = meter.currentThreadAllocatedBytes - before
-        }
-        // The first blocks load classes. Later the JVM itself now and then takes 88 bytes once, when it swaps in faster
-        // code; anything of ours would show again with every drum.
-        val again = used.drop(1_000).filter { it != 0L }
-        assertTrue(again.size <= 1, "$again")
+        assertMakesNoObjects(stretch = 1_000) { engine.renderBlock(out, 256, 0) } // five bars and more
         assertTrue(abs(out.peak()) <= 1f)
     }
 }

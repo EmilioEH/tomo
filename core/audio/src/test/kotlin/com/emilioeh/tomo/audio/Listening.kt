@@ -1,6 +1,7 @@
 package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.contracts.PlayGesture
+import java.lang.management.ManagementFactory
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -8,6 +9,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.test.assertTrue
 
 internal const val RATE = 48_000
 
@@ -121,4 +123,21 @@ internal class Biquad(private val b0: Double, private val b1: Double, private va
             )
         }
     }
+}
+
+/**
+ * [block] makes no objects. While Java swaps in faster code it puts back an object or two of its own, a handful of times
+ * and at a moment that depends on the computer. Anything of ours would come again and again, so [stretch] blocks in a row,
+ * long enough for everything to happen that can happen, have to pass without a single byte. [notCounted] comes before each one, for what other threads do.
+ */
+internal inline fun assertMakesNoObjects(stretch: Int, stretches: Int = 12, notCounted: (Int) -> Unit = {}, block: (Int) -> Unit) {
+    val meter = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+    val used = LongArray(stretches)
+    for (i in 0 until stretch * stretches) {
+        notCounted(i)
+        val before = meter.currentThreadAllocatedBytes
+        block(i)
+        used[i / stretch] += meter.currentThreadAllocatedBytes - before
+    }
+    assertTrue(used.any { it == 0L }, "bytes in every $stretch blocks: ${used.toList()}")
 }
