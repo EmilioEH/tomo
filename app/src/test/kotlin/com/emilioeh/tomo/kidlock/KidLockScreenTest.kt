@@ -46,7 +46,11 @@ class KidLockScreenTest {
     private fun locked(size: DpSize = OPEN, firmware: FirmwareId? = null, still: Boolean = true) = OnScreen(compose, size, firmware).show(lessMotion = still).also {
         it.phone.performed.clear()
         compose.mainClock.autoAdvance = false // with motion, the shapes never stop drifting
-        compose.onNodeWithContentDescription("Kid Lock").performClick()
+        if (size == OPEN) compose.onNodeWithContentDescription("Kid Lock").performClick() else {
+            compose.onNodeWithContentDescription("Setup:", substring = true).performClick()
+            settle()
+            compose.onNodeWithText("Kid Lock").performClick()
+        }
         settle()
         assertTrue(it.model.ui.value.kidLock)
     }

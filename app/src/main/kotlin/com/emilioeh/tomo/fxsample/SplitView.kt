@@ -1,5 +1,7 @@
 package com.emilioeh.tomo.fxsample
 
+import com.emilioeh.tomo.ui.parts.touchedAt
+import com.emilioeh.tomo.ui.theme.Glyph
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,10 +59,19 @@ fun SplitView(page: SoundPage, split: Split, modifier: Modifier = Modifier) = Co
         SoftButton("Never mind", model::closeSplit, Modifier.width(118.dp).height(48.dp), textSize = 15.sp)
     }
     Choices(
-        WAYS.map { if (it == 0) Choice("By sound", spoken = "One piece for each sound") else Choice("$it", spoken = "$it even pieces") },
-        WAYS.indexOf(split.way), { model.cutBy(WAYS[it]) }, Modifier.fillMaxWidth(), color = Tomo.Chosen,
+        WAYS.map { if (it == 0) Choice("By sound", spoken = "One piece for each sound") else Choice("$it", spoken = "$it even pieces") } + Choice("Tap", spoken = "Tap the cuts while it plays"),
+        if (split.tapping) WAYS.size else WAYS.indexOf(split.way), { if (it < WAYS.size) model.cutBy(WAYS[it]) else model.startTapping() }, Modifier.fillMaxWidth(), color = Tomo.Chosen,
     )
     SplitWave(split, model::hearPiece, model::moveCut, Modifier.weight(1f).heightIn(min = 120.dp).fillMaxWidth())
+    if (split.tapping) {
+        val touched = remember { longArrayOf(0) }
+        SoftButton(
+            if (split.tapFrom == null) "Tap to play it" else "Tap at each new sound", { model.tapCut(touched[0].takeIf { it != 0L } ?: page.jam.model.phone.nanos); touched[0] = 0 }, Modifier.fillMaxWidth().height(150.dp).touchedAt { touched[0] = it },
+            fill = Tomo.Sounds, glyph = if (split.tapFrom == null) Glyph.PLAY else null, textSize = 22.sp,
+        )
+        Line(if (split.tapFrom == null) "Then tap again whenever something new begins." else "It stops by itself. You can still move every cut.", 15.sp, 500, Modifier.padding(start = 4.dp), Tomo.QuietText)
+        return@Column
+    }
     Line(
         when {
             count == 1 && split.way == 0 -> "Tomo hears one sound in it. Cut it yourself, or pick 2, 4 or 8."

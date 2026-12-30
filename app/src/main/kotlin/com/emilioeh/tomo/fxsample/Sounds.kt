@@ -81,8 +81,8 @@ class SoundActions(val onMic: () -> Unit = {}, val onApp: () -> Unit = {}, val o
 /** His sounds, or the chosen one over piano keys. Without room for [all] of them it is eight at a time. */
 @Composable
 fun SoundsToPlay(page: SoundPage, all: Boolean, modifier: Modifier) {
-    if (page.ui.keys && page.ui.sound != null) SoundKeys(page.model, page.ui, modifier.fillMaxWidth())
-    else SoundPads(page.ui, page.model, 4, if (all) SLOTS else 8, modifier.fillMaxWidth(), first = if (page.ui.secondEight && !all) 8 else 0, onEmpty = page.actions.onMic)
+    if (page.ui.keys && page.ui.sound != null) SoundKeys(page, modifier.fillMaxWidth())
+    else SoundPads(page.ui, page.model::choose, page::down, page::up, 4, if (all) SLOTS else 8, modifier.fillMaxWidth(), first = if (page.ui.secondEight && !all) 8 else 0, onEmpty = page.actions.onMic)
 }
 
 /** What the big area shows: pads, eight at a time or [all], or keys. */
@@ -150,7 +150,9 @@ private fun EmptyWords(modifier: Modifier) = Column(modifier.padding(vertical = 
 @Composable
 fun SoundPads(
     ui: SoundUi,
-    model: SoundModel,
+    onChoose: (slot: Int) -> Unit,
+    onDown: (finger: Long, slot: Int) -> Unit,
+    onUp: (finger: Long) -> Unit,
     columns: Int,
     count: Int,
     modifier: Modifier = Modifier,
@@ -166,8 +168,8 @@ fun SoundPads(
     val on = remember { mutableMapOf<Long, Int>() }
     val names = (0 until count).map { ui.sounds[first + it]?.name }
     fun touch(finger: Long, slot: Int) {
-        model.choose(slot)
-        if (ui.sounds[slot] == null) onEmpty() else model.down(finger, slot)
+        onChoose(slot)
+        if (ui.sounds[slot] == null) onEmpty() else onDown(finger, slot)
     }
     Box(
         modifier
@@ -179,7 +181,7 @@ fun SoundPads(
                         if (i < count) touch(finger, first + i)
                     }
                 },
-                onUp = { finger -> if (on.remove(finger) != null) model.up(finger) },
+                onUp = { finger -> if (on.remove(finger) != null) onUp(finger) },
             )
             .drawWithCache {
                 val cw = size.width / columns
@@ -223,7 +225,7 @@ fun SoundPads(
                             role = Role.Button
                             contentDescription = name ?: "Empty sound ${slot + 1}, tap to record"
                             if (slot in ui.pressed) stateDescription = "Playing"
-                            onClick { touch(pretendFinger(slot), slot); model.up(pretendFinger(slot)); true }
+                            onClick { touch(pretendFinger(slot), slot); onUp(pretendFinger(slot)); true }
                         },
                     )
                 }
@@ -234,7 +236,8 @@ fun SoundPads(
 
 /** The chosen sound over piano keys, from the G below to the B above. The dot is on C. */
 @Composable
-private fun SoundKeys(model: SoundModel, ui: SoundUi, modifier: Modifier) {
+private fun SoundKeys(page: SoundPage, modifier: Modifier) {
+    val ui = page.ui
     val grain = LocalGrain.current
     val on = remember { mutableMapOf<Long, Int>() }
     val slot = ui.chosen
@@ -245,10 +248,10 @@ private fun SoundKeys(model: SoundModel, ui: SoundUi, modifier: Modifier) {
                     val note = HOME_NOTE - 5 + noteAt(at.x / size.width, at.y / size.height)
                     if (on[finger] != note) {
                         on[finger] = note
-                        model.down(finger, slot, note)
+                        page.down(finger, slot, note)
                     }
                 },
-                onUp = { finger -> if (on.remove(finger) != null) model.up(finger) },
+                onUp = { finger -> if (on.remove(finger) != null) page.up(finger) },
             )
             .semantics { contentDescription = "Keys for ${ui.sound?.name}" }
             .drawWithCache {

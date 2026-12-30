@@ -10,6 +10,7 @@ import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.sampler.findNote
 import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.FrozenTracks
+import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
 import com.emilioeh.tomo.audio.tape.SetLoopBars
 import com.emilioeh.tomo.audio.tape.SetOnly
 import com.emilioeh.tomo.audio.tape.StartJam
@@ -85,7 +86,7 @@ class JamKeeper(
     private val useKey: (Key) -> Unit,
     private val isMetronomeOn: () -> Boolean = { false },
     private val setMetronome: (Boolean) -> Unit = {},
-    /** The mixer's two sliders that belong to no part. */
+    /** The mixer's slider that belongs to no part. */
     private val levels: () -> Levels = { Levels() },
     private val useLevels: (Levels) -> Unit = {},
     private val onMoment: (Moment) -> Unit = {},
@@ -177,7 +178,7 @@ class JamKeeper(
         )
     }
 
-    /** Four empty parts. His own sounds and the effects stay. What was there is kept as his last jam until he records again. */
+    /** Five empty parts, without those he added. His own sounds and the effects stay. What was there is kept as his last jam until he records again. */
     fun startNew() = busy("One moment") {
         tape.pause()
         withContext(work) { for (track in 0 until TRACKS) phone.loadTrack(track, null, 0, 120.0, .8f, false, 1f, hasPhone = false, hasFm1 = false) }
@@ -327,7 +328,7 @@ class JamKeeper(
         }
         // A part that is only notes (in any letter A..D) or assigned to the FM-1 keeps its loudness and mute here.
         val notes = GroovePart.entries.map { it.ordinal }
-            .filter { (groove.hasNotesOn(GroovePart.entries[it]) || groove.state.value.parts[it].player == PartPlayer.FM1) && tracks.none { track -> track.index == it } }
+            .filter { (groove.hasNotesOn(GroovePart.entries[it]) || groove.state.value.parts[it].player == PartPlayer.FM1 || it >= HIS_SOUNDS && (loops[it].volume != Levels.LEVEL || loops[it].muted)) && tracks.none { track -> track.index == it } }
             .map { TrackDoc(it, null, 0, bpm(), loops[it].volume, loops[it].muted) }
         val ui = sound.state.value
         val samples = ui.sounds.mapIndexedNotNull { slot, mine ->
@@ -339,7 +340,7 @@ class JamKeeper(
         }
         val tunes = ui.sounds.mapIndexedNotNull { slot, mine -> mine?.edits?.tuneCents?.takeIf { it != 0 }?.let { "sound.$slot.tune" to it.toFloat() } }
         val fx = ui.savedFx + more.mapKeys { "track.${it.key}" } + tunes +
-            levels().let { mapOf("level.sounds" to it.sounds, "level.whole" to it.whole, "level.soundsMuted" to if (it.soundsMuted) 1f else 0f) }
+            mapOf("level.whole" to levels().whole)
         return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe()) to pcm
     }
 
@@ -351,9 +352,12 @@ class JamKeeper(
             for (index in 0 until TRACKS) {
                 val track = doc.tracks.firstOrNull { it.index == index }
                 val source = track?.pcm?.let(jam.pcm::get)
+                // Before his sounds had a track, a jam kept their loudness like this.
+                val volume = track?.volume ?: doc.fx["level.sounds"]?.takeIf { index == HIS_SOUNDS } ?: Levels.LEVEL
+                val muted = track?.muted ?: (index == HIS_SOUNDS && (doc.fx["level.soundsMuted"] ?: 0f) > 0)
                 fun more(what: String, otherwise: Float) = doc.fx["track.$index.$what"] ?: otherwise
                 phone.loadTrack(
-                    index, source, track?.bars ?: 0, track?.recordedBpm ?: doc.bpm, track?.volume ?: .8f, track?.muted ?: false, more("times", 1f),
+                    index, source, track?.bars ?: 0, track?.recordedBpm ?: doc.bpm, volume, muted, more("times", 1f),
                     hasPhone = more("phone", 1f) > 0, hasFm1 = more("fm1", 0f) > 0,
                 )
             }
@@ -375,7 +379,7 @@ class JamKeeper(
         tape.setHeard(List(TRACKS) { (doc.fx["track.$it.heard"] ?: 0f).toInt() })
         sound.load(doc.fx, sounds)
         phone.post(SetOnly(EVERYTHING))
-        useLevels(Levels(doc.fx["level.sounds"] ?: Levels.LEVEL, doc.fx["level.whole"] ?: Levels.LEVEL, (doc.fx["level.soundsMuted"] ?: 0f) > 0))
+        useLevels(Levels(doc.fx["level.whole"] ?: Levels.LEVEL))
         settling = scope.launch { delay(SETTLES_MS) }
     }
 

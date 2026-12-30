@@ -67,33 +67,35 @@ fun stateOf(loop: LoopSnapshot, part: PartNow): LoopState = when {
 
 /** In one or two words. A jam that stands still plays nothing. */
 fun wordOf(state: LoopState, loop: LoopSnapshot, running: Boolean): String = when (state) {
-    LoopState.EMPTY -> "Tap to start"
+    LoopState.EMPTY -> "Empty"
     LoopState.PLAYING -> if (running) "Playing" else "Ready"
     else -> loop.word()
 }
 
-/** One of the four parts: a living pebble to tap, and its name in words under it. Holding either opens the part's options. */
+/** One of the tracks: a living pebble to tap, and its name in words under it. Holding either opens the part's options. */
 @Composable
-fun BigPart(part: GroovePart, page: TapePage, forms: PartForms, frame: State<Long>, onTap: () -> Unit, onName: () -> Unit, onOptions: () -> Unit, onSteps: () -> Unit, modifier: Modifier = Modifier) {
+fun BigPart(part: GroovePart, page: TapePage, forms: PartForms, frame: State<Long>, onTap: () -> Unit, onName: () -> Unit, onOptions: () -> Unit, onSteps: () -> Unit, modifier: Modifier = Modifier, small: Boolean = false) {
     val loop = page.tape.now.loops[part.ordinal]
     val now = page.groove.shown(part)
     val onFm1 = page.groove.isOnFm1(part) && loop.bars == 0
     val chosen = part == page.part
+    val name = page.groove.name(part)
+    val color = page.groove.color(part)
     val takes = chosen && page.groove.recording
     val state = if (takes) LoopState.RECORDING else stateOf(loop, now)
     val word = if (takes) "Recording" else if (state != LoopState.MUTED && page.tape.now.isQuiet(part.ordinal) && page.has(part)) "Left out" else wordOf(state, loop, page.tape.now.playing)
     val under by remember(loop) { derivedStateOf { if (loop.state == LoopState.WAITING || loop.state == LoopState.RECORDING) loop.under("", page.time.beats.doubleValue) else "" } }
     val said = if (loop.state == LoopState.RECORDING && under.isNotEmpty()) under else word
-    val options = "Options for ${part.word}"
+    val options = "Options for $name"
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Pressable(
-            onTap, Modifier.weight(1f).fillMaxWidth(), spoken = "${if (!page.has(part)) "Start" else if (loop.muted) "Unmute" else "Mute"} ${part.word}", state = listOf(word, under).filter { it.isNotEmpty() }.joinToString(", "),
+            onTap, Modifier.weight(1f).fillMaxWidth(), spoken = "${if (!page.has(part)) "Start" else if (loop.muted) "Unmute" else "Mute"} $name", state = listOf(word, under).filter { it.isNotEmpty() }.joinToString(", "),
             onHold = onOptions, holdWord = options,
         ) {
             Shape(part, page, forms, frame, page.has(part) || takes || loop.state == LoopState.WAITING || loop.state == LoopState.RECORDING, Modifier.matchParentSize())
         }
         val grain = LocalGrain.current
-        val fill = if (chosen) part.color else Tomo.Control
+        val fill = if (chosen) color else Tomo.Control
         val ink = if (chosen) Tomo.Ink else Tomo.Text
         val quiet = if (chosen) Tomo.Ink else Tomo.QuietText
         Row(
@@ -103,21 +105,38 @@ fun BigPart(part: GroovePart, page: TapePage, forms: PartForms, frame: State<Lon
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Pressable(onName, Modifier.weight(1f).fillMaxHeight().semantics { selected = chosen }, spoken = if (chosen) options else "Pick ${part.word}", onHold = onOptions, holdWord = options) {
-                Row(Modifier.fillMaxWidth().padding(start = 18.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Pressable(onName, Modifier.weight(1f).fillMaxHeight().semantics { selected = chosen }, spoken = if (chosen) options else "Pick $name", onHold = onOptions, holdWord = options) {
+                Row(Modifier.fillMaxWidth().padding(start = if (small) 9.dp else 18.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Line(part.word, 17.sp, 800, color = ink)
-                        Line(said, 14.sp, 600, color = quiet)
+                        Line(name, if (small) 14.sp else 17.sp, 800, color = ink)
+                        Line(said, if (small) 12.sp else 14.sp, 600, color = quiet)
                     }
                     if (onFm1) Fm1Tag()
                 }
             }
-            Pressable(onSteps, Modifier.width(56.dp).fillMaxHeight(), spoken = "${part.word} steps") {
-                Spacer(Modifier.size(44.dp, 36.dp).drawBehind { drawRoundRect(if (chosen) Tomo.Ink.copy(alpha = .16f) else Tomo.Line, cornerRadius = CornerRadius(14.dp.toPx())) })
+            Pressable(onSteps, Modifier.width(if (small) 48.dp else 56.dp).fillMaxHeight(), spoken = "$name steps") {
+                Spacer(Modifier.size(if (small) 38.dp else 44.dp, 36.dp).drawBehind { drawRoundRect(if (chosen) Tomo.Ink.copy(alpha = .16f) else Tomo.Line, cornerRadius = CornerRadius(14.dp.toPx())) })
                 GlyphIcon(Glyph.GROOVE, 20.dp, ink, fill)
             }
         }
     }
+}
+
+/** An empty place at the end. */
+@Composable
+fun AddPart(onAdd: () -> Unit, modifier: Modifier = Modifier) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Pressable(onAdd, Modifier.weight(1f).fillMaxWidth(), spoken = "Add a track") {
+        Spacer(Modifier.matchParentSize().drawWithCache {
+            val z = minOf(size.height / .96f, size.width / .96f)
+            val cy = maxOf(size.height / 2, size.height - z * .5f)
+            val shape = pebble(com.emilioeh.tomo.ui.theme.Side.RIGHT, 9f, size.width / 2, cy, z * .5f, z * .62f)
+            onDrawBehind {
+                drawPath(shape, Tomo.Control)
+                glyph(Glyph.PLUS, size.width / 2, cy, z * .17f, Tomo.Text, Tomo.Control)
+            }
+        })
+    }
+    Line("Add a track", 15.sp, 700, Modifier.height(52.dp).padding(top = 8.dp), Tomo.QuietText)
 }
 
 /** Mint always means the FM-1. */
@@ -140,9 +159,11 @@ private fun Shape(part: GroovePart, page: TapePage, forms: PartForms, frame: Sta
     val loop = tape.loops[part.ordinal]
     val quiet = tape.isQuiet(part.ordinal)
     val notes = page.groove.shown(part)
+    val kind = page.groove.kind(part)
+    val color = page.groove.color(part)
     val key = page.groove.key
     val stripes = remember(loop.peaks, loop.state) { loop.peaks?.let(::stripesOf) }
-    val seen = remember(notes, key) { seenIn(part, notes, key) }
+    val seen = remember(notes, key) { seenIn(kind, notes, key) }
     Spacer(
         modifier.drawWithCache {
             // As big as fits, and never far above its name.
@@ -153,14 +174,14 @@ private fun Shape(part: GroovePart, page: TapePage, forms: PartForms, frame: Sta
             val dots = Stroke(maxOf(2.2.dp.toPx(), z * .011f), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, maxOf(6.5.dp.toPx(), z * .034f))))
             val w = z * .5f
             val h = z * .3f
-            val tile = if (part == GroovePart.RHYTHM) minOf(z * .19f, w * 1.16f / seen.count { it.word.isNotEmpty() }.coerceAtLeast(3) - 3.dp.toPx()) else 0f
+            val tile = if (kind == GroovePart.RHYTHM) minOf(z * .19f, w * 1.16f / seen.count { it.word.isNotEmpty() }.coerceAtLeast(3) - 3.dp.toPx()) else 0f
             val style = words((tile * .46f / density / fontScale).sp, 800, Color.White)
             for (one in seen) if (one.word.isNotEmpty() && tile > 0) one.set = measurer.oneLine(one.word, style, tile * .88f)
-            val base = if (quiet) mix(part.color, Tomo.Night, .55f) else part.color
-            val bright = mix(part.color, Color.White, .2f)
+            val base = if (quiet) mix(color, Tomo.Night, .55f) else color
+            val bright = mix(color, Color.White, .2f)
             onDrawBehind {
                 if (!full) {
-                    drawPath(empty, mix(part.color, Tomo.Night, .25f), style = dots)
+                    drawPath(empty, mix(color, Tomo.Night, .25f), style = dots)
                     glyph(Glyph.PLUS, cx, cy, z * .17f, Tomo.Text, Tomo.Night)
                     return@onDrawBehind
                 }
@@ -206,19 +227,19 @@ private fun Shape(part: GroovePart, page: TapePage, forms: PartForms, frame: Sta
 }
 
 /** What of a part is drawn on its shape: dots for drums, bars for notes, and up to four chords by name. */
-private fun seenIn(part: GroovePart, notes: PartNow, key: com.emilioeh.tomo.play.Key): List<Seen> {
+private fun seenIn(kind: GroovePart, notes: PartNow, key: com.emilioeh.tomo.play.Key): List<Seen> {
     val heard = notes.timing.notes
     val beats = notes.beats
     if (heard.isEmpty()) return emptyList()
-    if (part == GroovePart.RHYTHM) {
+    if (kind == GroovePart.RHYTHM) {
         val spans = chordSpans(heard, beats, key).take(4)
         if (spans.isNotEmpty()) return spans.map { Seen(it.from, it.until, 0f, 0f, 0f, it.name) }
     }
-    val drums = part == GroovePart.DRUMS
-    val height = heard.map { one -> if (drums) one.note.drum?.ordinal ?: (4 + (one.note.place?.soundSlot ?: 0)) else one.note.place?.let(key.jam::note) ?: 0 }
+    val drums = kind == GroovePart.DRUMS
+    val height = heard.map { one -> if (kind == GroovePart.SAMPLES) one.note.sound ?: 0 else if (drums) one.note.drum?.ordinal ?: (4 + (one.note.place?.soundSlot ?: 0)) else one.note.place?.let(key.jam::note) ?: 0 }
     val low = height.min()
     val span = maxOf(height.max() - low, if (drums) 3 else 7).toFloat()
-    val long = heard.soundingBeats(part, beats)
+    val long = heard.soundingBeats(kind, beats)
     return heard.mapIndexed { i, one ->
         val lasts = long[one.at] ?: .0
         Seen(one.beat, one.beat + maxOf(.3, lasts), (one.beat / beats).toFloat(), (height[i] - low) / span, (lasts / beats * .86).toFloat())

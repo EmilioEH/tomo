@@ -72,10 +72,10 @@ import com.emilioeh.tomo.groove.BarsButton
 import com.emilioeh.tomo.groove.Moment
 import com.emilioeh.tomo.groove.PartForms
 import com.emilioeh.tomo.groove.SaveButton
-import com.emilioeh.tomo.groove.color
 import com.emilioeh.tomo.groove.rememberPartFrames
 import com.emilioeh.tomo.kidlock.KidLockScreen
-import com.emilioeh.tomo.play.ChordExtras
+import com.emilioeh.tomo.play.NotesSwitch
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.play.PartPlay
 import com.emilioeh.tomo.play.PlayPage
 import com.emilioeh.tomo.play.PlayScreen
@@ -127,7 +127,7 @@ class ShellActions(
 private class Now(val model: TomoModel, val ui: TomoUi, val time: SongTime, val play: PlayPage, val tape: TapePage, val jams: JamsUi, val sound: SoundPage, val status: StatusActions, val actions: ShellActions, val forms: PartForms, val frame: State<Long>, val own: MutableState<Boolean>, val tab: MutableIntState) {
     /** Pages are about the chosen part, so Play carries its color. His sounds and the FM-1 have their own. */
     val color get() = when (ui.page) {
-        Page.PLAY -> tape.part.color
+        Page.PLAY -> tape.color
         Page.SOUND -> Tomo.Sounds
         Page.FM1 -> Tomo.Mint
     }
@@ -174,7 +174,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         jam,
         jams,
         SoundPage(model.sound, sound, ui.fm1Ready, ui.profile?.keyStyle == KeyStyle.STRUM, ui.keysPlaySounds, soundActions, onXy = { model.open(Sheet.XY) }, onMore = { model.open(Sheet.EFFECTS) }, jam),
-        StatusActions(model::openDevice, { model.open(Sheet.TEMPO) }, { model.open(Sheet.KEY) }, model::lock, { model.letKeysPlaySounds(false) }),
+        StatusActions(model::openDevice, { model.open(Sheet.TEMPO) }, { model.open(Sheet.KEY) }, model::lock, { model.letKeysPlaySounds(false) }, { model.open(Sheet.SETUP) }, { model.openPage(Page.FM1) }, { model.openPage(Page.PLAY) }),
         actions, forms, frame, own, tab,
     )
     val being = model.being
@@ -217,7 +217,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         val waits = ui.page == Page.FM1 && ui.profile == null && ui.over == null
         val home = when (layout) {
             Layout.UNFOLDED -> if (waits) Spot(RAIL + (across - RAIL) / 2, down * .32f, 400f) else Spot(74f, 68f, 114f)
-            Layout.COVER -> if (waits) Spot(across / 2, 112 + (down - 112 - 160) * .37f, minOf(330f, (down - 272) * .66f)) else Spot(72f, 64f, 108f)
+            Layout.COVER -> if (waits) Spot(across / 2, 112 + (down - 112 - 130) * .37f, minOf(330f, (down - 242) * .66f)) else Spot(72f, 64f, 108f)
             Layout.COVER_SIDEWAYS -> if (waits) Spot(LOW_RAIL + (across - LOW_RAIL) * .27f, (down - 84) / 2, minOf(230f, down - 100)) else Spot(LOW_RAIL / 2 - 1, 33f, 56f)
         }
         val bpm = ui.tempo
@@ -244,6 +244,7 @@ private fun Sheets(now: Now, inside: Modifier) {
     val model = now.model
     val ui = now.ui
     when (ui.sheet) {
+        Sheet.SETUP -> SetupSheet(model, ui, now.tape.groove.key, now.tape.groove.marks, inside)
         Sheet.TEMPO -> TempoSheet(model, ui, now.time.beat, inside)
         Sheet.DEVICE -> DeviceSheet(ui, { model.open(Sheet.FIRMWARE) }, { model.open(Sheet.OUTPUT) }, { model.closeSheet(); now.actions.onCheckSetup() }, model::closeSheet, inside)
         Sheet.FIRMWARE -> FirmwareSheet(ui.link, model::chooseFirmware, model::closeSheet, inside)
@@ -290,10 +291,10 @@ private fun PlayHead(now: Now, wide: Boolean, places: Places, modifier: Modifier
     if (wide && !now.hasOwnPads) Line("Free", 25.sp, 800, Modifier.weight(1f).semantics { heading() })
     else ViewSwitch(now.tape, places.view, now.hasOwnPads, wide, places.onView, Modifier.weight(1f))
     when (places.view) {
-        PlayView.FREE -> ChordExtras(now.tape)
+        PlayView.FREE -> if (now.tape.kind != GroovePart.DRUMS && !(wide && now.tape.kind == GroovePart.SAMPLES)) NotesSwitch(now.tape, Modifier.weight(1f).widthIn(max = 190.dp))
         PlayView.ARRANGE -> {
-            BarsButton(now.tape, Modifier.width(76.dp))
-            SaveButton(now.tape, Modifier.width(66.dp))
+            BarsButton(now.tape, Modifier.width(66.dp))
+            SaveButton(now.tape, Modifier.width(56.dp))
         }
         PlayView.FM1 -> Unit
     }
@@ -365,7 +366,7 @@ private fun Unfolded(now: Now, bars: PaddingValues) {
                         }
                     }
                 }
-                JamBar(now.tape, now.forms, now.frame, wide = true, { now.model.showMixer(!now.ui.mixer) }) { BarStatus(now.ui, now.tape.groove.key, now.time.beat, now.status) }
+                JamBar(now.tape, now.forms, now.frame, Layout.UNFOLDED, { now.model.showMixer(!now.ui.mixer) })
             }
         }
     }
@@ -390,8 +391,7 @@ private fun Cover(now: Now, bars: PaddingValues) = Column(Modifier.fillMaxSize()
     Spacer(Modifier.height(5.dp))
     Tips(now)
     PageOrOver(now, Layout.COVER, places, Modifier.fillMaxWidth().weight(1f).padding(bottom = 8.dp)) { Body(now, Layout.COVER, places, Modifier.fillMaxSize()) }
-    JamBar(now.tape, now.forms, now.frame, wide = false, { now.model.showMixer(!now.ui.mixer) })
-    BottomBar(now)
+    JamBar(now.tape, now.forms, now.frame, Layout.COVER, { now.model.showMixer(!now.ui.mixer) }, Modifier.padding(bottom = 6.dp))
 }
 
 /** On its side the screen is low, so the page buttons go beside the page. */
@@ -410,23 +410,7 @@ private fun Sideways(now: Now, bars: PaddingValues) = Row(Modifier.fillMaxSize()
         }
         Tips(now)
         PageOrOver(now, Layout.COVER_SIDEWAYS, places, Modifier.fillMaxWidth().weight(1f).padding(vertical = 5.dp)) { Body(now, Layout.COVER_SIDEWAYS, places, Modifier.fillMaxSize()) }
-        JamBar(now.tape, now.forms, now.frame, wide = false, { now.model.showMixer(!now.ui.mixer) })
-    }
-}
-
-@Composable
-private fun BottomBar(now: Now) {
-    val taffy = rememberTaffy(now.ui.page.ordinal)
-    val shape = remember { Path() }
-    val color = now.color
-    val grain = LocalGrain.current
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp).height(62.dp).drawBehind {
-            val each = size.width / Page.entries.size
-            print(taffyPath(each * (taffy.lead.value + .5f), each * (taffy.tail.value + .5f), 0f, 122.dp.toPx().coerceAtMost(each), size.height, 28.dp.toPx(), shape), color, grain)
-        },
-    ) {
-        Page.entries.forEach { PageButton(it, now, 22.dp, Modifier.weight(1f).fillMaxHeight()) }
+        JamBar(now.tape, now.forms, now.frame, Layout.COVER_SIDEWAYS, { now.model.showMixer(!now.ui.mixer) })
     }
 }
 
@@ -502,8 +486,9 @@ private fun Rail(now: Now, modifier: Modifier) = Column(modifier.padding(bottom 
     Spacer(Modifier.height(116.dp)) // Tomo
     val (name, below) = now.ui.link.inWords(narrow = true)
     Pressable(now.status.onDevice, Modifier.fillMaxWidth().padding(horizontal = 4.dp), spoken = "$name. $below") { Line(name, 15.sp, 700) }
-    PageButtons(now, 26.dp, Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 320.dp))
+    PageButtons(now, 26.dp, Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 280.dp))
     Spacer(Modifier.weight(.01f))
+    RailStatus(now.ui, now.tape.groove.key, now.time.beat, now.status)
     Pressable(now.status.onKidLock, Modifier.width(84.dp).height(74.dp), spoken = "Kid Lock") {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             GlyphIcon(Glyph.LOCK, 25.dp, Tomo.QuietText)

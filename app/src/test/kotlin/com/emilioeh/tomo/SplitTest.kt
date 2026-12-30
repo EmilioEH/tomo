@@ -95,6 +95,29 @@ class SplitTest {
     }
 
     @Test
+    fun cuts_are_tapped_while_it_plays() = test {
+        val tomo = tomo()
+        tomo.open(recording(4))
+        val sound = tomo.model.sound
+        sound.startSplit()
+        val found = tomo.ui.split!!.cuts
+        sound.startTapping()
+        assertEquals(emptyList(), tomo.ui.split!!.cuts)
+        sound.tapCut(tomo.phone.nanos)
+        tomo.phone.run(.1)
+        assertTrue(tomo.phone.heard.any { abs(it) > .01f }, "it plays")
+        val from = tomo.ui.split!!.tapFrom!!
+        // A bit late, a bit early, and once twice.
+        for (at in listOf(.66, 1.30, 1.31)) sound.tapCut(from + (at * 1e9).toLong())
+        assertEquals(found.take(2), tomo.ui.split!!.cuts, "they land where the sounds begin")
+        testScheduler.advanceTimeBy(3_000)
+        assertTrue(!tomo.ui.split!!.tapping)
+        sound.sendPieces()
+        assertEquals(4, tomo.ui.sounds.count { it != null })
+        assertNull(tomo.ui.split)
+    }
+
+    @Test
     fun pieces_he_changed_stay_when_there_is_nothing_to_undo() = test {
         val tomo = tomo()
         tomo.open(recording(2))

@@ -25,7 +25,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.emilioeh.tomo.groove.color
+import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.TapeStopButton
 import com.emilioeh.tomo.ui.Layout
@@ -55,7 +55,11 @@ class SoundPage(
     val onXy: () -> Unit,
     val onMore: () -> Unit,
     val jam: TapePage,
-)
+) {
+    /** While a Samples track is recorded, what he taps here goes into it. */
+    fun down(finger: Long, slot: Int, key: Int = ITS_PAD) = jam.parts.tapSound(finger, slot, key, jam.model.phone.nanos)
+    fun up(finger: Long) = jam.parts.letGoOfSound(finger, jam.model.phone.nanos)
+}
 
 /** Where a new sound comes from. It stands beside Tomo. */
 @Composable

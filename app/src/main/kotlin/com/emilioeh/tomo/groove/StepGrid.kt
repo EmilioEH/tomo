@@ -66,7 +66,7 @@ class StepTouch(
 )
 
 /** One bar of a part, ready to draw: which notes are in it and what its squares are. */
-class StepBar(val part: GroovePart, val now: PartNow, val lanes: List<Lane>, val bar: Int, private val chords: List<ChordSpan>, val pitches: List<Int>, val key: com.emilioeh.tomo.play.Key) {
+class StepBar(/** One of the first five. */ val kind: GroovePart, val now: PartNow, val lanes: List<Lane>, val bar: Int, private val chords: List<ChordSpan>, val pitches: List<Int>, val key: com.emilioeh.tomo.play.Key) {
     /** [beat] is in this bar and may be a little below zero, for a note just before it. */
     class Note(val at: NoteAt, val lane: Int, val beat: Double, val beats: Double, val name: String)
 
@@ -76,13 +76,13 @@ class StepBar(val part: GroovePart, val now: PartNow, val lanes: List<Lane>, val
     fun isHigh(lane: Int) = lane > 0 && lanes[lane].label == lanes[0].label
 
     val notes: List<Note> = run {
-        val long = now.timing.notes.soundingBeats(part, now.beats)
+        val long = now.timing.notes.soundingBeats(kind, now.beats)
         now.timing.notes.mapNotNull { one ->
             // A note a touch early belongs to the square it was meant for, also across the bar line.
             val beat = (one.beat - bar * 4 + EARLY).mod(now.beats.toDouble()) - EARLY
             val lane = lanes.indexOfFirst { it plays one.note }
             if (beat >= 4 - EARLY || lane < 0) null
-            else Note(one.at, lane, beat, (long[one.at] ?: DRUM).coerceAtMost(4 - beat), nameOf(one.note, key))
+            else Note(one.at, lane, beat, (long[one.at] ?: DRUM).coerceAtMost(4 - beat), lanes[lane].label.takeIf { one.note.sound != null } ?: nameOf(one.note, key))
         }
     }
 
@@ -99,7 +99,7 @@ class StepBar(val part: GroovePart, val now: PartNow, val lanes: List<Lane>, val
         return chords.filter { it.until > from && it.from < from + 4 }.map { ChordSpan((it.from - from).coerceAtLeast(0.0), (it.until - from).coerceAtMost(4.0), it.name, it.notes) }
     }
 
-    fun fits(lane: Int, beat: Double): Boolean = part != GroovePart.DRUMS && part != GroovePart.RHYTHM && chordAt(beat)?.notes?.contains(pitches[lane].mod(12)) == true
+    fun fits(lane: Int, beat: Double): Boolean = (kind == GroovePart.BASS || kind == GroovePart.LEAD) && chordAt(beat)?.notes?.contains(pitches[lane].mod(12)) == true
 
     companion object {
         const val EARLY = .125
@@ -108,12 +108,13 @@ class StepBar(val part: GroovePart, val now: PartNow, val lanes: List<Lane>, val
         fun of(part: GroovePart, groove: GrooveUi): StepBar {
             val now = groove.shown(part)
             val rhythm = groove.of(GroovePart.RHYTHM)
-            val offered = lanesOf(part, groove.key, groove.drumPads)
+            val kind = groove.kind(part)
+            val offered = lanesOf(kind, groove.key, groove.drumPads(part), groove.soundNames)
             // Whatever else is in the part gets a row too, so that nothing sounds that cannot be seen.
-            val more = now.timing.notes.map { it.note }.filter { note -> offered.none { it plays note } }.distinctBy { it.place to it.chord }
-                .map { Lane(nameOf(it, groove.key), nameOf(it, groove.key), it.drum, it.place, it.chord, it.place?.soundSlot) }
+            val more = now.timing.notes.map { it.note }.filter { note -> offered.none { it plays note } }.distinctBy { Triple(it.sound, it.place.takeIf { _ -> it.sound == null }, it.chord) }
+                .map { nameOf(it, groove.key, groove.soundNames).let { name -> Lane(name, name, it.drum, it.place.takeIf { _ -> it.sound == null }, it.chord, it.sound ?: it.place?.soundSlot) } }
             val lanes = offered + more
-            return StepBar(part, now, lanes, groove.bar.coerceAtMost(now.bars - 1), chordSpans(rhythm.timing.notes, rhythm.beats, groove.key), lanes.map { it.pitch(groove.key.jam) }, groove.key)
+            return StepBar(kind, now, lanes, groove.bar.coerceAtMost(now.bars - 1), chordSpans(rhythm.timing.notes, rhythm.beats, groove.key), lanes.map { it.pitch(groove.key.jam) }, groove.key)
         }
     }
 }
@@ -181,11 +182,11 @@ fun StepGrid(
     val shownLane by rememberUpdatedState(lane)
     val does by rememberUpdatedState(touch)
     // Folded, all notes are in the squares, but drums can lie on top of each other.
-    val everything = folded && bar.part != GroovePart.DRUMS
+    val everything = folded && bar.kind != GroovePart.DRUMS
     var drag by remember { mutableStateOf<Drag?>(null) }
 
     fun places(size: Size, density: Float) = if (folded) Places(size, 34 * density, 9 * density, 0f, 4, 1, true)
-    else Places(size, (if (bar.part == GroovePart.DRUMS) 62 else 44) * density, 6 * density, 8 * density, lanes, 4, false)
+    else Places(size, (if (bar.kind == GroovePart.DRUMS) 62 else 44) * density, 6 * density, 8 * density, lanes, 4, false)
 
     BoxWithConstraints(modifier) {
         val density = LocalDensity.current.density
@@ -271,7 +272,7 @@ fun StepGrid(
                     val light = mix(Tomo.Control, partColor, .26f)
                     val dark = mix(Tomo.Night, Tomo.Control, if (folded) .8f else .62f)
                     val rows = if (folded) listOf(lane) else bar.lanes.indices.toList()
-                    val sizes = if (folded) 20 else if (bar.part == GroovePart.DRUMS) 16 else 17
+                    val sizes = if (folded) 20 else if (bar.kind == GroovePart.DRUMS) 16 else 17
                     val labels = if (folded) List(4) { measurer.oneLine("${it + 1}", words(18.sp, 800, Tomo.QuietText), places.label) }
                     else bar.lanes.map { measurer.oneLine(it.label, words(sizes.sp, 800, Tomo.QuietText), places.label - 8.dp.toPx()) }
                     val sounding = if (hot == partColor) mix(partColor, Color.White, .34f) else hot
@@ -293,9 +294,9 @@ fun StepGrid(
                         (first + 1..3).filter { note.beat + note.beats > it + .06 }.map { note to places.note(note.lane, it.toDouble(), note.beat + note.beats - it, 16) }
                     }
                     val dot = 2.6.dp.toPx()
-                    val names = if (folded && bar.part != GroovePart.DRUMS) shapes.map { (note, r, _) -> measurer.oneLine(note.name, words(22.sp, 800, Tomo.Ink), r.width * .8f) } else null
+                    val names = if (folded && bar.kind != GroovePart.DRUMS) shapes.map { (note, r, _) -> measurer.oneLine(note.name, words(22.sp, 800, Tomo.Ink), r.width * .8f) } else null
                     // Folded, the other drums on a square are there as small letters.
-                    val others = if (folded && bar.part == GroovePart.DRUMS) bar.notes.filter { it.lane != lane }.groupBy { note ->
+                    val others = if (folded && bar.kind == GroovePart.DRUMS) bar.notes.filter { it.lane != lane }.groupBy { note ->
                         val beat = maxOf(0.0, note.beat)
                         val whole = floor(beat + StepBar.EARLY).toInt().coerceIn(0, 3)
                         whole to ((beat - whole) * bar.squares[whole] + .5).toInt().coerceIn(0, bar.squares[whole] - 1)

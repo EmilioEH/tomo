@@ -1,5 +1,11 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.ui.theme.lozenge
+import com.emilioeh.tomo.ui.parts.HoldButton
+import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.groove.FIRST_PARTS
+import com.emilioeh.tomo.play.ToSounds
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -38,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.Over
 import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
 import com.emilioeh.tomo.audio.groove.PartSound
-import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
 import com.emilioeh.tomo.contracts.PartPlayer
 import com.emilioeh.tomo.fxsample.word
 import com.emilioeh.tomo.groove.color
@@ -60,13 +65,13 @@ import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
 import kotlin.math.abs
 
-/** One part's own options: what it sounds like, who plays it, its effects and its place in the mix. */
+/** One part's own options: what it sounds like, who plays it, its effects and its place in the mix. Or what can be added. */
 @Composable
 fun TrackHead(page: TapePage, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-    val yours = page.ui.over == Over.YOURS
-    Line(if (yours) "Your sounds" else page.part.word, 25.sp, 800, Modifier.semantics { heading() }, if (yours) Tomo.Sounds else page.part.color)
-    Line("Only this track", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
-    SoftButton("Done", page.model::closeOver, Modifier.width(86.dp).height(48.dp), textSize = 16.sp)
+    val adds = page.ui.over == Over.ADD
+    Line(if (adds) "Add a track" else page.name, 25.sp, 800, Modifier.semantics { heading() }, if (adds) Tomo.Text else page.color)
+    if (adds) Spacer(Modifier.weight(1f)) else Line("Only this track", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
+    SoftButton(if (adds) "Not now" else "Done", page.model::closeOver, Modifier.width(86.dp).height(48.dp), textSize = 16.sp)
 }
 
 /** Below [TrackHead]. The jam plays on, so every change is heard at once. */
@@ -74,40 +79,62 @@ fun TrackHead(page: TapePage, modifier: Modifier = Modifier) = Row(modifier.heig
 fun TrackOptions(page: TapePage, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
     val low = maxHeight < 400.dp
     Column(if (low) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
-        if (page.ui.over == Over.YOURS) YourOptions(page, low) else PartOptions(page, low)
+        if (page.ui.over == Over.ADD) Kinds(page, low) else PartOptions(page, low)
     }
 }
+
+/** What a new track can be. */
+@Composable
+private fun ColumnScope.Kinds(page: TapePage, low: Boolean) {
+    val left = GroovePart.entries.size - page.groove.tracks.size
+    Line("It gets a sound, effects and a loudness of its own.", 15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Tomo.QuietText)
+    val grain = LocalGrain.current
+    for ((kind, what) in KINDS) Pressable(
+        { page.model.addTrack(kind) }, Modifier.fillMaxWidth().padding(vertical = 4.dp).then(if (low) Modifier.height(64.dp) else Modifier.weight(1f).heightIn(max = 92.dp)), spoken = "Add ${kind.word}: $what",
+    ) {
+        Spacer(Modifier.matchParentSize().drawWithCache {
+            val shape = lozenge(0f, 0f, size.width, size.height)
+            onDrawBehind { print(shape, kind.color, grain) }
+        })
+        Row(Modifier.fillMaxWidth().padding(horizontal = 26.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Line(kind.word, 21.sp, 800, color = Tomo.Ink)
+            Line(what, 15.sp, 600, Modifier.weight(1f), Tomo.Ink)
+        }
+    }
+    Line(if (left == 1) "This is the last one that fits." else "$left more fit.", 14.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Tomo.QuietText)
+}
+
+private val KINDS = listOf(
+    GroovePart.DRUMS to "another kit", GroovePart.BASS to "another low line", GroovePart.RHYTHM to "more chords", GroovePart.LEAD to "another melody", GroovePart.SAMPLES to "more of your sounds",
+)
 
 @Composable
 private fun ColumnScope.PartOptions(page: TapePage, low: Boolean) {
     val part = page.part
     val loop = page.tape.loop
     val now = page.tape.now
+    val his = page.kind == GroovePart.SAMPLES
+    val added = part.ordinal >= FIRST_PARTS
     // A recording comes from the phone, whoever played it.
     val byFm1 = page.groove.isOnFm1(part) && !page.holdsSound
-    val opening = page.groove.opening?.takeIf { it.part == part }
-    Line(
+    val sound = page.groove.of(part).sound
+    if (!his || page.holdsSound) Line(
         when {
             page.holdsSound -> "A recording: it keeps the sound it was recorded with."
-            opening != null -> "Opening ${opening.title}. The jam plays on."
-            page.groove.of(part).sound == PartSound.WURLITZER -> CREDIT
+            page.groove.opening == sound -> "Opening ${sound.title}. The jam plays on."
+            sound == PartSound.WURLITZER -> CREDIT
             else -> "Tap a sound. The jam plays on."
         },
         15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Tomo.QuietText,
     )
-    SoundChoice(page, Modifier.fillMaxWidth().then(if (low) Modifier.height(96.dp) else Modifier.weight(if (PartSound.of(part).size > ONE_ROW) 1.25f else .7f)))
-    PlayerRow(page, Modifier.fillMaxWidth().padding(top = 8.dp))
-    Sliders(page, part.ordinal, loop.volume, { page.model.setPartVolume(part, it) }, part.color, part.word, byFm1, if (low) Modifier.height(190.dp) else Modifier.weight(1.4f))
-    MuteAndOnly(loop.muted, { page.parts.setMuted(part, !loop.muted) }, now.only == part.ordinal, { page.model.setOnly(part.ordinal) }, part.word)
-}
-
-@Composable
-private fun ColumnScope.YourOptions(page: TapePage, low: Boolean) {
-    val levels = page.ui.levels
-    val model = page.model
-    Line("All the sounds you recorded, as you tap them and where they loop with your drums.", 15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 12.dp), Tomo.QuietText)
-    Sliders(page, HIS_SOUNDS, levels.sounds, { model.setLevels(levels.copy(sounds = it)) }, Tomo.Sounds, "your sounds", false, if (low) Modifier.height(190.dp) else Modifier.weight(1f))
-    MuteAndOnly(levels.soundsMuted, { model.setLevels(levels.copy(soundsMuted = !levels.soundsMuted)) }, page.tape.now.only == HIS_SOUNDS, { model.setOnly(HIS_SOUNDS) }, "your sounds")
+    if (his) ToSounds(page, Modifier.fillMaxWidth().padding(top = 10.dp).height(64.dp))
+    else SoundChoice(page, Modifier.fillMaxWidth().then(if (low) Modifier.height(96.dp) else Modifier.weight(if (PartSound.of(page.kind).size > ONE_ROW) 1.25f else .7f)))
+    // The FM-1 has four tracks, for the first four.
+    if (part.ordinal < GroovePart.SAMPLES.ordinal) PlayerRow(page, Modifier.fillMaxWidth().padding(top = 8.dp))
+    Sliders(page, part.ordinal, loop.volume, { page.model.setPartVolume(part, it) }, page.color, page.name, byFm1, if (low) Modifier.height(190.dp) else Modifier.weight(1.4f))
+    if (part == GroovePart.SAMPLES) Line("On the Sound page and under your drums, too.", 14.sp, 500, Modifier.padding(start = 4.dp, top = 6.dp), Tomo.QuietText)
+    MuteAndOnly(loop.muted, { page.parts.setMuted(part, !loop.muted) }, now.only == part.ordinal, { page.model.setOnly(part.ordinal) }, page.name)
+    if (added) HoldButton("Hold to take ${page.name} out", { page.model.removeTrack(part) }, Modifier.fillMaxWidth().padding(top = 8.dp), textSize = 15.sp)
 }
 
 /** The one source that asks for it. All of them are in assets/instruments-credits.txt. */
@@ -120,16 +147,16 @@ private const val ONE_ROW = 4
 @Composable
 private fun SoundChoice(page: TapePage, modifier: Modifier) = BoxWithConstraints(modifier) {
     val part = page.part
-    val sounds = PartSound.of(part)
+    val sounds = PartSound.of(page.kind)
     val rows = if (sounds.size > ONE_ROW && maxHeight > 130.dp) 2 else 1
     // The last one that fits is cut in half, so that he sees there are more.
     val wide = if (sounds.size <= 3) maxWidth / sounds.size.coerceAtLeast(2) else maxWidth / 3.5f
     val now = page.groove.of(part).sound
     val state = rememberLazyGridState()
     LaunchedEffect(part) { state.scrollToItem((sounds.indexOf(now) / rows * rows - rows).coerceAtLeast(0)) }
-    val color = if (page.groove.isOnFm1(part)) mix(part.color, Tomo.Night, .45f) else part.color
+    val color = if (page.groove.isOnFm1(part)) mix(page.color, Tomo.Night, .45f) else page.color
     LazyHorizontalGrid(GridCells.Fixed(rows), Modifier.fillMaxSize(), state) {
-        items(sounds.size) { i -> SoundPebble(sounds[i], i, sounds[i] == now, color, Modifier.width(wide)) { page.model.setPartSound(sounds[i]) } }
+        items(sounds.size) { i -> SoundPebble(sounds[i], i, sounds[i] == now, color, Modifier.width(wide)) { page.model.setPartSound(sounds[i], part) } }
     }
 }
 
@@ -170,7 +197,7 @@ private fun PlayerRow(page: TapePage, modifier: Modifier) = Column(modifier) {
         else -> "No FM-1 plugged in"
     }
     Choices(
-        listOf(Choice("Phone plays it", spoken = "The phone plays ${part.word}"), Choice(fm1, spoken = if (can) "The FM-1 plays ${part.word}" else fm1)), if (wanted == PartPlayer.FM1) 1 else 0,
+        listOf(Choice("Phone plays it", spoken = "The phone plays ${page.name}"), Choice(fm1, spoken = if (can) "The FM-1 plays ${page.name}" else fm1)), if (wanted == PartPlayer.FM1) 1 else 0,
         { if (it == 0) page.parts.setPlayer(part, PartPlayer.PHONE) else if (can) page.parts.setPlayer(part, PartPlayer.FM1) },
         Modifier.fillMaxWidth(), color = if (wanted == PartPlayer.FM1) Tomo.Mint else Tomo.Chosen, tall = 48.dp,
     )
