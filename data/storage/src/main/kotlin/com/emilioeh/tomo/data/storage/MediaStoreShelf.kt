@@ -11,10 +11,10 @@ import java.io.OutputStream
 /** `Music/Tomo/` on the phone. Needs no storage permission, because Tomo only touches its own files. */
 internal class MediaStoreShelf(private val resolver: ContentResolver) : MusicShelf {
 
-    override fun createHidden(fileName: String): String {
+    override fun createHidden(fileName: String, type: String): String {
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Audio.Media.MIME_TYPE, MIME_TYPE)
+            put(MediaStore.Audio.Media.MIME_TYPE, type)
             put(MediaStore.Audio.Media.RELATIVE_PATH, FOLDER)
             put(MediaStore.Audio.Media.IS_PENDING, 1)
         }
@@ -44,6 +44,5 @@ internal class MediaStoreShelf(private val resolver: ContentResolver) : MusicShe
 
     companion object {
         const val FOLDER = "Music/Tomo/"
-        const val MIME_TYPE = "audio/x-wav"
     }
 }

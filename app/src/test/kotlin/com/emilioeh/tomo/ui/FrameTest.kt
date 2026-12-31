@@ -162,7 +162,7 @@ class FrameTest {
 
     @Test
     fun a_song_is_recorded_from_the_mixer() {
-        val tomo = OnScreen(compose, OPEN, performances = PerformanceFiles(Files.createTempDirectory("songs").toFile())).show()
+        val tomo = OnScreen(compose, OPEN, recordings = PerformanceFiles(Files.createTempDirectory("songs").toFile())).show()
         tomo.beatRuns()
         tomo.rig.recordLoop(0)
         tap("Open the mixer")
@@ -176,6 +176,6 @@ class FrameTest {
         tomo.run(.5)
         assertEquals(Page.SONGS, tomo.model.ui.value.page)
         assertNull(tomo.model.ui.value.over)
-        compose.onNodeWithText("Send this recording").assertIsDisplayed()
+        compose.onNodeWithText("Send it").assertIsDisplayed()
     }
 }

@@ -6,6 +6,10 @@ import com.emilioeh.tomo.audio.SoundRing
 import com.emilioeh.tomo.audio.StartPerformance
 import com.emilioeh.tomo.audio.StopPerformance
 import com.emilioeh.tomo.contracts.ExportedWav
+import com.emilioeh.tomo.contracts.FileWords
+import com.emilioeh.tomo.contracts.PcmSource
+import com.emilioeh.tomo.contracts.RecordingDoc
+import com.emilioeh.tomo.contracts.SoundFile
 import com.emilioeh.tomo.contracts.WavExporter
 import java.io.IOException
 import java.nio.ShortBuffer
@@ -19,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -36,14 +41,16 @@ data class PerformancesUi(
     /** The one he listens to. */
     val playing: String? = null,
     val sending: String? = null,
+    /** How he wants them sent. */
+    val file: SoundFile = SoundFile.M4A,
     val message: String? = null,
 ) {
     val on: Boolean get() = running != null
 }
 
 /**
- * What he does while the jam plays, as finished sound: mutes, sliders and what he plays by hand. A performance stands for
- * itself, so changing the jam never changes it. Main thread only.
+ * What he does while the jam plays, as finished sound: mutes, sliders and what he plays by hand. A mix that Tomo made is kept here, too.
+ * Each stands for itself, so changing the jam never changes it. Main thread only.
  */
 class Performances(
     private val phone: PhoneSound,
@@ -54,6 +61,13 @@ class Performances(
     private val hush: () -> Unit,
     /** It ended, and he should see it. */
     private val onKept: () -> Unit,
+    /** The song he is in, for what he makes of it. */
+    private val song: () -> RecordingDoc = { RecordingDoc() },
+    /** What a song is called now, if he still has it. */
+    private val nameOfSong: (String) -> String? = { null },
+    /** His own name, where he gave none for a song. */
+    private val artist: () -> String = { "" },
+    private val cover: (RecordingDoc) -> ByteArray? = { null },
     private val now: () -> Long = System::currentTimeMillis,
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -66,7 +80,7 @@ class Performances(
     @Volatile private var stopAsked = false
     private var writing: Job? = null
     private var hearing: Job? = null
-    private val sent = HashMap<String, ExportedWav>()
+    private val sent = HashMap<List<Any?>, ExportedWav>()
 
     /** What an earlier start left unfinished. Until that is put right, a new one waits with its file: its sound is in the ring. */
     private val repaired: Job? = files?.let {
@@ -76,7 +90,10 @@ class Performances(
         }
     }
 
-    fun nameOf(performance: Performance): String = "Recording from " + DAY.withZone(zone).format(Instant.ofEpochMilli(performance.beganAtEpochMs))
+    /** The name he gave it, or else its song's, or else its day. */
+    fun nameOf(performance: Performance): String = performance.about.run { name ?: songId?.let(nameOfSong) ?: songName } ?: "Recording from ${dayOf(performance)}"
+    fun dayOf(performance: Performance): String = DAY.withZone(zone).format(Instant.ofEpochMilli(performance.beganAtEpochMs))
+    fun artistOf(performance: Performance): String = performance.about.artist ?: artist()
 
     /** From now on everything is kept, beginning with the first sound. */
     fun start() {
@@ -87,6 +104,7 @@ class Performances(
         val ring = SoundRing(RING_SECONDS)
         if (!phone.post(StartPerformance(ring))) return say("That didn't start. Try again.")
         stopAsked = false
+        val about = song().copy(live = true)
         _state.update { it.copy(running = 0, fresh = null, message = null) }
         writing = scope.launch {
             var why: String? = null
@@ -97,7 +115,7 @@ class Performances(
                 try {
                     val beganAt = now()
                     repaired?.join()
-                    val file = files.begin(beganAt)
+                    val file = files.begin(beganAt, about)
                     try {
                         why = write(ring, file, files) { whole.isActive }
                     } catch (_: IOException) {
@@ -154,6 +172,39 @@ class Performances(
         phone.post(StopPerformance)
     }
 
+    /** A mix that Tomo made, as it is, from the first beat to the last echo. A cancelled one leaves nothing. */
+    suspend fun keepMix(mix: PcmSource): Result<Unit> {
+        val files = files ?: return Result.failure(IOException("There's no place for it on this phone."))
+        if (files.space() < mix.frames * 4L + STOPS_BYTES) return Result.failure(IOException("Your phone is almost full. This mix needs ${mix.frames * 4L / 1_000_000 + 50} MB of free space."))
+        val about = song().copy(live = false)
+        val beganAt = now()
+        return try {
+            val (made, kept) = withContext(io) {
+                repaired?.join()
+                val file = files.begin(beganAt, about, trims = false)
+                try {
+                    val sound = ShortArray(BLOCK * 2)
+                    var at = 0
+                    while (at < mix.frames) {
+                        ensureActive()
+                        val got = mix.read(at, ShortBuffer.wrap(sound), minOf(BLOCK, mix.frames - at))
+                        if (got <= 0) throw IOException("the mix stopped early")
+                        file.write(sound, got)
+                        at += got
+                    }
+                    file.finish() to files.all()
+                } catch (e: Exception) {
+                    file.drop()
+                    throw e
+                }
+            }
+            _state.update { it.copy(kept = kept, fresh = made?.id, message = null) }
+            if (made == null) Result.failure(IOException("There is nothing to mix yet.")) else Result.success(Unit)
+        } catch (_: IOException) {
+            Result.failure(IOException("Your phone could not write this mix."))
+        }
+    }
+
     // ---- afterwards
 
     /** Hears one, or stops it. */
@@ -201,29 +252,54 @@ class Performances(
 
     /** Puts a copy into the phone's music, where other apps can have it. */
     fun send(performance: Performance, onReady: (ExportedWav) -> Unit) {
+        val words = FileWords(nameOf(performance), artistOf(performance))
+        val file = _state.value.file
+        val key = listOf(performance.id, file, words.title, words.artist)
         val files = files ?: return
         val exporter = exporter ?: return
         if (_state.value.sending != null) return
-        sent[performance.id]?.let { return onReady(it) }
+        sent[key]?.let { return onReady(it) }
         _state.update { it.copy(sending = performance.id, message = null) }
         scope.launch {
             val result = try {
-                withContext(io) { files.open(performance.id) }.use { exporter.export(nameOf(performance), it) }
+                withContext(io) { files.open(performance.id) }.use { exporter.export(FileWords(words.title, words.artist, withContext(io) { cover(performance.about) }), it, file) }
             } catch (e: IOException) {
                 Result.failure(e)
             } finally {
                 _state.update { it.copy(sending = null) }
             }
-            result.fold({ sent[performance.id] = it; onReady(it) }, { say(it.message ?: "Tomo could not send it.") })
+            result.fold({ sent[key] = it; onReady(it) }, { say(it.message ?: "Tomo could not send it.") })
         }
     }
 
-    fun delete(id: String) {
+    fun sendAs(file: SoundFile) = _state.update { it.copy(file = file) }
+
+    /** His own words for one. */
+    fun describe(id: String, change: (RecordingDoc) -> RecordingDoc) {
         val files = files ?: return
-        if (_state.value.playing == id) stopHearing()
+        val old = _state.value.kept.firstOrNull { it.id == id } ?: return
+        val about = change(old.about)
+        if (about == old.about) return
+        _state.update { it.copy(kept = it.kept.map { one -> if (one.id == id) one.copy(about = about) else one }) }
         scope.launch {
-            val kept = withContext(io) { files.delete(id); files.all() }
-            _state.update { it.copy(kept = kept, fresh = it.fresh.takeIf { fresh -> fresh != id }) }
+            try {
+                withContext(io) { files.describe(id, about) }
+            } catch (_: IOException) {
+                say("Your phone could not keep that. The recording is still there.")
+            }
+        }
+    }
+
+    fun delete(id: String) = delete(listOf(id))
+
+    fun ofSong(songId: String) = _state.value.kept.filter { it.about.songId == songId }
+
+    fun delete(ids: List<String>) {
+        val files = files ?: return
+        if (_state.value.playing in ids) stopHearing()
+        scope.launch {
+            val kept = withContext(io) { ids.forEach(files::delete); files.all() }
+            _state.update { it.copy(kept = kept, fresh = it.fresh.takeIf { fresh -> fresh !in ids }) }
         }
     }
 

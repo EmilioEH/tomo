@@ -340,13 +340,7 @@ private fun Tools(now: Now, layout: Layout, modifier: Modifier) {
         }
         ui.page == Page.ARRANGE -> if (page.groove.steps && !wide) StepsHead(page, modifier) else LettersRow(page, modifier)
         ui.page == Page.SAMPLE -> SoundHead(now.sound, modifier, closed = layout == Layout.COVER)
-        ui.page == Page.SONGS -> Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            val open = now.jams.open
-            Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Line(open?.name ?: "New song", 19.sp, 800, Modifier.semantics { heading() }, Tomo.Gold)
-                Line(if (open == null) "Not saved yet" else "Open now", 13.sp, 500, color = Tomo.QuietText)
-            }
-        }
+        ui.page == Page.SONGS -> SongsHead(page, now.jams, layout != Layout.COVER, modifier)
         else -> Fm1Head(fm1Page(now), modifier)
     }
 }

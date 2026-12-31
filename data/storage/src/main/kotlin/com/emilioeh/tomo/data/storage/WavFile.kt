@@ -52,6 +52,8 @@ object WavFile {
         source: PcmSource,
         out: OutputStream,
         blockFrames: Int = DEFAULT_BLOCK_FRAMES,
+        /** Whole chunks to go after the sound. */
+        tags: ByteArray = ByteArray(0),
     ) {
         val channels = source.channels
         val frames = source.frames
@@ -60,14 +62,14 @@ object WavFile {
         require(blockFrames > 0) { "blockFrames must be positive: $blockFrames" }
 
         val dataBytesLong = frames.toLong() * channels * BYTES_PER_SAMPLE
-        require(dataBytesLong <= Int.MAX_VALUE - (HEADER_BYTES - 8)) {
+        require(dataBytesLong <= Int.MAX_VALUE - (HEADER_BYTES - 8) - tags.size) {
             "WAV data too large: $dataBytesLong bytes"
         }
         val dataBytes = dataBytesLong.toInt()
 
         val header = ByteBuffer.allocate(HEADER_BYTES).order(ByteOrder.LITTLE_ENDIAN)
         header.put(RIFF_TAG)
-        header.putInt(36 + dataBytes)
+        header.putInt(36 + dataBytes + tags.size)
         header.put(WAVE_TAG)
         header.put(FMT_TAG)
         header.putInt(16) // PCM fmt chunk size
@@ -98,6 +100,7 @@ object WavFile {
             out.write(array, 0, got * bytesPerFrame)
             frame += got
         }
+        out.write(tags)
         out.flush()
     }
 

@@ -1,5 +1,7 @@
 package com.emilioeh.tomo.data.storage
 
+import com.emilioeh.tomo.contracts.SessionSummary
+import com.emilioeh.tomo.contracts.SongAbout
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.ChordStep
 import com.emilioeh.tomo.contracts.DrumVoice
@@ -158,6 +160,7 @@ class RealSessionStoreTest {
 
             // Restart recovers cleanly to EITHER 100% OLD or 100% NEW, never a mix.
             val recoveredStore = RealSessionStore(caseDir)
+            recoveredStore.sessions.first()
             val leftovers = caseDir.listFiles()?.filter {
                 it.name.endsWith(".tmp") || it.name.endsWith(".bak") || it.name.endsWith(".del")
             }.orEmpty()
@@ -825,6 +828,41 @@ class RealSessionStoreTest {
         samples = emptyList(),
         fx = emptyMap(),
     )
+
+    @Test
+    fun name_artist_and_note_change_without_the_music() = runBlocking<Unit> {
+        val doc = SessionDoc(
+            id = "jam", name = "Old", savedAtEpochMs = 5, bpm = 120.0, loopBars = 4,
+            tracks = listOf(TrackDoc(1, "track-2", 4, 120.0, .8f, false)), samples = emptyList(), fx = emptyMap(),
+            groove = GrooveDoc(key = JamKey(7), song = listOf(0, 1, 0)),
+        )
+        val steps = ArrayList<SaveStep>()
+        val store = RealSessionStore(sessionsDir, onSaveStep = { steps += it })
+        assertTrue(store.save(doc, mapOf("track-2" to TonePcmSource(440.0, 2, 1_600))).isSuccess)
+        assertEquals(6, store.load("jam").getOrThrow().doc.schemaVersion)
+        val sound = File(sessionsDir, "jam/track-2.wav").lastModified()
+        steps.clear()
+
+        val about = SongAbout("Mo", "Two\nlines")
+        assertTrue(store.describe("jam", "New", about).isSuccess)
+        assertEquals(emptyList(), steps, "it is no whole save")
+        assertEquals(sound, File(sessionsDir, "jam/track-2.wav").lastModified())
+        for (one in listOf(store, RealSessionStore(sessionsDir))) {
+            val back = one.load("jam").getOrThrow()
+            assertEquals(doc.copy(name = "New", about = about, schemaVersion = 11), back.doc)
+            assertEquals(setOf("track-2"), back.pcm.keys)
+            val shown = one.sessions.first().single()
+            assertEquals(SessionSummary("jam", "New", 5, 120.0, JamKey(7), 24, listOf(GroovePart.BASS), "Mo", "Two\nlines"), shown)
+        }
+        assertEquals(setOf("session.json", "track-2.wav"), File(sessionsDir, "jam").list()!!.toSet())
+
+        // A full phone keeps the old words.
+        val full = RealSessionStore(sessionsDir, openOutputStream = { throw IOException("ENOSPC (No space left on device)") })
+        assertTrue(full.describe("jam", "Newer", null).isFailure)
+        assertEquals("New", RealSessionStore(sessionsDir).load("jam").getOrThrow().doc.name)
+        assertTrue(store.describe("gone", "x", null).isFailure)
+        assertTrue(store.describe("../jam", "x", null).isFailure)
+    }
 
     private fun readAll(source: PcmSource, blockFrames: Int = 256): ShortArray {
         val dest = ShortBuffer.allocate(source.frames * source.channels)

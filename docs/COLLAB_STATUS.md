@@ -68,7 +68,8 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 20. Tomo dances | [The plan](plans/2026-12-31-tomo-dances.md). He: "Tomo should move and react to the music and if a user taps tomo it should go full screen", and "It would be great if the whole app moved or visually indicated quarter note pulse" | Done, out as `stage-21-build-26` |
 | 21. Names, copies, pitch, his own kits | [The plan](plans/2026-12-31-names-copies-pitch-kits.md). His words: "rename", "duplicate", "pitch shift samples", "custom track instruments packs" | Done, out as `stage-21-build-26`. Next: his own kits |
 | 22. Jazz progressions | [The plan](plans/2026-12-31-jazz-progressions.md). He: "Also add some more progressions. I particularly like jazz" | Done, out as `stage-21-build-26` |
-| 23. One frame around every page | [The plan](plans/2026-12-31-one-frame.md). He on build 25: "I miss the tabs" | Done, in main with PR 74, not in a test build yet. Next: `Songs` as his catalog |
+| 23. One frame around every page | [The plan](plans/2026-12-31-one-frame.md). He on build 25: "I miss the tabs" | Done, in main with PR 74, not in a test build yet. |
+| 24. Songs as his catalog | [The plan](plans/2026-12-31-songs-catalog.md). He: "songs tab shows your catalog, allows you to export share, name, meta data" | In review on `claude/one-jam-design-4lhjk5`. It adds to `core/contracts` and saving (version 11), so that is checked before the merge |
 
 ## Handoff Log
 
@@ -234,3 +235,8 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - **`core/contracts`:** only `TomoSettings.tracksHidden`, false by default. Saved songs are untouched.
   - **Words for him:** a song, its parts A to D, its tracks, a recording. Never "jam" as a thing, never "part" for a track. New words anywhere follow that.
   - *Not tried on a real Fold or FM-1.*
+- **2026-12-31 (Claude Duet, songs as his catalog):** List with covers, details, recordings with their song, M4A or WAV with name and artist inside. [Plan and rules](plans/2026-12-31-songs-catalog.md).
+  - **`core/contracts`:** `SessionDoc.about`, `SongAbout`, `RecordingDoc`, `TomoSettings.artist`, more in `SessionSummary`, `SessionStore.describe` (has a default), and `WavExporter.export` takes `FileWords` and a `SoundFile`.
+  - **Mixes** go to his recordings (`Performances.keepMix`) and to the phone's Music only when he sends them. `JamsUi.mixed` is gone: ask `performances.state.fresh`.
+  - **Tests:** every `Rig` has a place for recordings now. `rig.justMade()` is the sound of the last mix or recording.
+  - *Not tried on a real Fold.*

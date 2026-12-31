@@ -7,6 +7,8 @@ import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.SessionDoc
 import com.emilioeh.tomo.contracts.SessionStore
 import com.emilioeh.tomo.contracts.SessionSummary
+import com.emilioeh.tomo.contracts.SongAbout
+import com.emilioeh.tomo.contracts.summary
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -20,6 +22,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -75,13 +83,18 @@ class RealSessionStore internal constructor(
     }
 
     private val mutex = Mutex()
-    private val _sessions = MutableStateFlow<List<SessionSummary>>(emptyList())
-    override val sessions: Flow<List<SessionSummary>> = _sessions.asStateFlow()
+    /** By their id. Null until the folders were looked at, which happens the first time someone asks, and never on the caller's thread. */
+    private val _sessions = MutableStateFlow<Map<String, SessionSummary>?>(null)
+    override val sessions: Flow<List<SessionSummary>> = flow {
+        mutex.withLock { withContext(ioDispatcher) { look() } }
+        emitAll(_sessions.filterNotNull().map { all -> all.values.sortedByDescending { it.savedAtEpochMs } })
+    }.distinctUntilChanged()
 
     private val _lastLoadWarning = MutableStateFlow<LoadWarning?>(null)
     val lastLoadWarning: StateFlow<LoadWarning?> = _lastLoadWarning.asStateFlow()
 
-    init {
+    private fun look() {
+        if (_sessions.value != null) return
         recoverIncompleteSwaps()
         _sessions.value = scanSessions()
     }
@@ -89,6 +102,7 @@ class RealSessionStore internal constructor(
     override suspend fun save(doc: SessionDoc, pcm: Map<String, PcmSource>): Result<Unit> =
         mutex.withLock {
             withContext(ioDispatcher) {
+                look()
                 val liveDir: File
                 try {
                     liveDir = resolveSessionDir(doc.id)
@@ -163,7 +177,7 @@ class RealSessionStore internal constructor(
                     }
                     onSaveStep(SaveStep.AfterDeleteBackup)
 
-                    _sessions.value = scanSessions()
+                    if (doc.id != LAST_JAM_ID) _sessions.update { it.orEmpty() + (doc.id to doc.summary()) }
                     Result.success(Unit)
                 } catch (e: Exception) {
                     // Catch Exception (not Error) so simulated process-kill Errors preserve crash state.
@@ -183,6 +197,7 @@ class RealSessionStore internal constructor(
     override suspend fun load(id: String): Result<LoadedSession> =
         mutex.withLock {
             withContext(ioDispatcher) {
+                look()
                 val liveDir = try {
                     resolveSessionDir(id)
                 } catch (e: IllegalArgumentException) {
@@ -272,9 +287,45 @@ class RealSessionStore internal constructor(
             }
         }
 
+    /** Writes only the words, whole and beside the old ones, and then swaps them. */
+    override suspend fun describe(id: String, name: String, about: SongAbout?): Result<Unit> =
+        mutex.withLock {
+            withContext(ioDispatcher) {
+                look()
+                val fresh: File
+                try {
+                    val file = File(resolveSessionDir(id), SESSION_JSON)
+                    if (!file.isFile) return@withContext Result.failure(NoSuchElementException("There is no saved song called $id."))
+                    fresh = File(file.path + ".new")
+                    val old = json.parseToJsonElement(file.readText(Charsets.UTF_8)) as? JsonObject ?: throw IOException("not a song")
+                    if ((old["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1) > CURRENT_SCHEMA_VERSION) throw UnsupportedSchemaException("This song was saved by a newer version of Tomo and cannot be changed here.")
+                    val doc = json.decodeFromJsonElement(SessionDoc.serializer(), old).copy(name = name, about = about).let { it.copy(schemaVersion = maxOf(it.schemaVersion, versionFor(it))) }
+                    try {
+                        openOutputStream(fresh).use { out ->
+                            out.write(json.encodeToString(SessionDoc.serializer(), doc).toByteArray(Charsets.UTF_8))
+                            out.flush()
+                            (out as? FileOutputStream)?.fd?.sync()
+                        }
+                        moveDirAtomically(fresh, file)
+                    } finally {
+                        fresh.delete()
+                    }
+                    _sessions.update { it.orEmpty() + (id to doc.summary()) }
+                    Result.success(Unit)
+                } catch (e: UnsupportedSchemaException) {
+                    Result.failure(e)
+                } catch (e: IllegalArgumentException) {
+                    Result.failure(e)
+                } catch (e: IOException) {
+                    Result.failure(StorageException(buildSaveFailureMessage(e, hadOld = true), e))
+                }
+            }
+        }
+
     override suspend fun delete(id: String): Result<Unit> =
         mutex.withLock {
             withContext(ioDispatcher) {
+                look()
                 val liveDir = try {
                     resolveSessionDir(id)
                 } catch (e: IllegalArgumentException) {
@@ -290,7 +341,7 @@ class RealSessionStore internal constructor(
                         liveDir.deleteRecursively()
                     }
                 }
-                _sessions.value = scanSessions()
+                _sessions.update { it.orEmpty() - id }
                 Result.success(Unit)
             }
         }
@@ -348,9 +399,9 @@ class RealSessionStore internal constructor(
         }
     }
 
-    private fun scanSessions(): List<SessionSummary> {
-        if (!sessionsDir.isDirectory) return emptyList()
-        val entries = sessionsDir.listFiles() ?: return emptyList()
+    private fun scanSessions(): Map<String, SessionSummary> {
+        if (!sessionsDir.isDirectory) return emptyMap()
+        val entries = sessionsDir.listFiles() ?: return emptyMap()
         val out = mutableListOf<SessionSummary>()
         for (entry in entries) {
             if (!entry.isDirectory) continue
@@ -363,14 +414,13 @@ class RealSessionStore internal constructor(
                 val rootObj = json.parseToJsonElement(sessionFile.readText(Charsets.UTF_8)) as? JsonObject ?: return@runCatching null
                 val schemaVersion = rootObj["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
                 if (schemaVersion > CURRENT_SCHEMA_VERSION) return@runCatching null
-                val doc = json.decodeFromJsonElement(SessionDoc.serializer(), rootObj)
-                SessionSummary(doc.id, doc.name, doc.savedAtEpochMs)
+                json.decodeFromJsonElement(SessionDoc.serializer(), rootObj).summary()
             }.getOrNull()
             if (summary != null) {
                 out += summary
             }
         }
-        return out.sortedByDescending { it.savedAtEpochMs }
+        return out.associateBy { it.id }
     }
 
     private fun resolveSessionDir(id: String): File {
@@ -419,8 +469,8 @@ class RealSessionStore internal constructor(
     }
 
     companion object {
-        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves, 5 has a track with another step size or octave, or another amount of swing, 6 has a song, 7 has distortion or a sound he made himself, 8 has a track with a name of his own or a sound that he moved up or down, 9 has a progression or chords that may leave the key. */
-        const val CURRENT_SCHEMA_VERSION: Int = 9
+        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves, 5 has a track with another step size or octave, or another amount of swing, 6 has a song, 7 has distortion or a sound he made himself, 8 has a track with a name of his own or a sound that he moved up or down, 9 has a progression or chords that may leave the key, 10 is for his own drum kits, 11 has an artist or a note. */
+        const val CURRENT_SCHEMA_VERSION: Int = 11
         const val LAST_JAM_ID: String = "last-jam"
 
         /** The oldest version that knows all of [doc]. An older build then says so, and never opens a part of it. */
@@ -435,6 +485,7 @@ class RealSessionStore internal constructor(
                 parts.any { part -> part.patterns.any { pattern -> pattern.takes.any { take -> take.notes.any { (it.chord ?: ChordQuality.MAJOR) > ChordQuality.MINOR_SEVENTH } } } }
             val leavesTheKey = doc.groove?.chords.orEmpty().isNotEmpty() ||
                 parts.any { part -> part.patterns.any { pattern -> pattern.takes.any { take -> take.over.isNotEmpty() || take.notes.any { (it.chord ?: ChordQuality.MAJOR) > ChordQuality.MINOR_SUS } } } }
+            if (doc.about?.let { it.artist != null || it.note != null } == true) return 11
             if (leavesTheKey) return 9
             if (parts.any { it.name != null } || doc.samples.any { it.pitchCents != 0 || it.keepsLength }) return 8
             val dirty = { what: String -> what == DIRT || what.startsWith("track.") && what.endsWith(".$DIRT") }

@@ -20,7 +20,7 @@ fun createStorage(context: Context): TomoStorage {
     return TomoStorage(
         settings = RealSettingsStore(File(appFilesDir, "tomo")),
         sessions = RealSessionStore(File(appFilesDir, "sessions")),
-        exporter = RealWavExporter(MediaStoreShelf(context.applicationContext.contentResolver)),
+        exporter = RealWavExporter(MediaStoreShelf(context.applicationContext.contentResolver), scratch = { context.applicationContext.cacheDir }),
         own = RealOwnSoundStore(File(appFilesDir, "own-sounds")),
     )
 }

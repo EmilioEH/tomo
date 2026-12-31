@@ -2,11 +2,13 @@ package com.emilioeh.tomo.ui.theme
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.emilioeh.tomo.R
+import java.io.ByteArrayOutputStream
 
 // The only things in ui/ that need Android itself. Everything else is plain Compose.
 
@@ -21,3 +23,6 @@ val Gabarito = FontFamily(
 
 internal fun imageOf(pixels: IntArray, width: Int, height: Int): ImageBitmap =
     Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
+
+internal fun jpegOf(image: ImageBitmap): ByteArray =
+    ByteArrayOutputStream().also { image.asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()

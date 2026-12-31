@@ -1,6 +1,7 @@
 package com.emilioeh.tomo
 
 import kotlinx.coroutines.withContext
+import com.emilioeh.tomo.contracts.RecordingDoc
 import com.emilioeh.tomo.contracts.PartPlayer
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.Follow
@@ -91,6 +92,9 @@ data class Levels(val whole: Float = LEVEL) {
     companion object { const val LEVEL = .8f }
 }
 
+/** The song he is in now, saved or not. */
+const val THIS_SONG = ""
+
 data class TomoUi(
     val page: Page = Page.PLAY,
     val link: LinkState = LinkState.Unplugged,
@@ -111,6 +115,12 @@ data class TomoUi(
     val tracksHidden: Boolean = false,
     /** A tap on a track in that bar mutes it or brings it back, instead of picking it. */
     val tapMutes: Boolean = false,
+    /** On the page of songs, the one he looks at: [THIS_SONG] is the one he is in. Null is the list, and where there is room for both, his own. */
+    val song: String? = null,
+    /** All recordings, whatever song they are of. */
+    val recordings: Boolean = false,
+    /** What he calls himself. */
+    val artist: String = "",
     val over: Over? = null,
     val levels: Levels = Levels(),
     val route: OutputRoute? = null,
@@ -195,6 +205,8 @@ class TomoModel(
     private val nanos: () -> Long = System::nanoTime,
     private val work: CoroutineDispatcher = Dispatchers.Default,
     instruments: Instruments = Instruments { false },
+    /** The picture that goes along inside a file. */
+    cover: (RecordingDoc) -> ByteArray? = { null },
     /** Where performances are kept. Without a place there are none. */
     performanceFiles: PerformanceFiles? = null,
     io: CoroutineDispatcher = Dispatchers.IO,
@@ -288,7 +300,7 @@ class TomoModel(
     }
 
     val jams: JamKeeper = JamKeeper(
-        phone, tape, groove, sound, sessions, exporter, scope,
+        phone, tape, groove, sound, sessions, keepMix = { performances.keepMix(it) }, scope,
         bpm = { _ui.value.tempo },
         useBpm = ::openedWithBpm,
         useKey = { play.setKey(it); groove.useKey(it) },
@@ -304,7 +316,11 @@ class TomoModel(
     val performances = Performances(
         phone, performanceFiles, exporter, scope,
         hush = { groove.rest(); tape.pause(); setMetronome(false) },
-        onKept = { if (!_ui.value.kidLock) openPage(Page.SONGS) },
+        onKept = { if (!_ui.value.kidLock) { openPage(Page.SONGS); showSong(THIS_SONG) } },
+        song = { jams.aboutNow() },
+        nameOfSong = { id -> jams.state.value.run { if (open?.id == id) open.name else saved.firstOrNull { it.id == id }?.name } },
+        artist = { _ui.value.artist },
+        cover = cover,
         io = io,
     )
 
@@ -337,7 +353,7 @@ class TomoModel(
         fun follow(work: suspend () -> Unit) = scope.launch(start = CoroutineStart.UNDISPATCHED) { work() }
         follow {
             settings.settings.collect { saved ->
-                _ui.update { it.copy(chipInSettings = saved.flashChip, trims = saved.delayTrimMs, tracksHidden = saved.tracksHidden) }
+                _ui.update { it.copy(chipInSettings = saved.flashChip, trims = saved.delayTrimMs, tracksHidden = saved.tracksHidden, artist = saved.artist) }
                 sound.useXySets(saved.xyPresets)
                 useDelays()
                 if (!soundKnown) {
@@ -594,6 +610,43 @@ class TomoModel(
     }
 
     fun closeOver() = _ui.update { it.copy(over = null) }
+
+    // ---- his songs
+
+    fun showSong(id: String?) {
+        performances.stopHearing()
+        _ui.update { it.copy(song = id) }
+    }
+
+    fun showRecordings(on: Boolean) = _ui.update { it.copy(recordings = on, song = null) }
+
+    /** He goes on with it, right where he plays. */
+    fun jamOn(id: String) = jams.open(id) { _ui.update { it.copy(song = null) }; openPage(Page.PLAY) }
+
+    /** Plays a song from the list, or pauses the one that plays. */
+    fun hearSong(id: String) {
+        performances.stopHearing()
+        if (jams.state.value.open?.id == id) return groove.playOrPause()
+        jams.open(id) { groove.playOrPause() }
+    }
+
+    fun startSong() {
+        jams.startNew()
+        _ui.update { it.copy(song = THIS_SONG) }
+    }
+
+    /** A song goes, and with [recordings] what he made of it, too. */
+    fun deleteSong(id: String, recordings: Boolean) {
+        if (recordings) performances.delete(performances.ofSong(id).map { it.id })
+        jams.delete(id)
+        _ui.update { it.copy(song = null) }
+    }
+
+    /** His own name, for every song that has no other. */
+    fun setArtist(name: String) {
+        val clean = name.replace(Regex("\\s+"), " ").trim().take(JamKeeper.MOST_NAME)
+        scope.launch { settings.update { it.copy(artist = clean) } }
+    }
 
     /** Taps on the bar: the first picks a part, and one on the picked part opens its options, or closes them. */
     fun tapPart(part: GroovePart) = when {

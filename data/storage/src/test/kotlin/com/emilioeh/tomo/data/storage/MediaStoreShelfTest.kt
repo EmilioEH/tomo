@@ -8,6 +8,7 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import com.emilioeh.tomo.contracts.FileWords
 import com.emilioeh.tomo.fakes.TonePcmSource
 import java.io.File
 import java.nio.file.Files
@@ -81,7 +82,7 @@ class MediaStoreShelfTest {
 
     @Test
     fun export_fills_the_file_and_then_shows_it() = runBlocking<Unit> {
-        val wav = RealWavExporter(shelf).export("Jam", TonePcmSource(440.0, 2, 4_800)).getOrThrow()
+        val wav = RealWavExporter(shelf).export(FileWords("Jam"), TonePcmSource(440.0, 2, 4_800)).getOrThrow()
 
         val row = media.rows.getValue(1)
         assertEquals("Music/Tomo/", row.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
@@ -95,7 +96,7 @@ class MediaStoreShelfTest {
 
     @Test
     fun a_new_file_is_hidden_and_can_be_taken_away() {
-        val address = shelf.createHidden("Jam.wav")
+        val address = shelf.createHidden("Jam.wav", "audio/x-wav")
         assertEquals(1, media.rows.getValue(1).getAsInteger(MediaStore.MediaColumns.IS_PENDING))
         shelf.remove(address)
         assertNull(media.rows[1])
