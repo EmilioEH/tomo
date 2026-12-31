@@ -10,7 +10,7 @@ import com.emilioeh.tomo.contracts.KeyPlace
 import com.emilioeh.tomo.play.Key
 import com.emilioeh.tomo.play.Scale
 
-/** Fixed, curated musical starter patterns for "Try an idea". No AI and no randomness. */
+/** Fixed starter patterns for "Try an idea", for a song without a progression: they only know its key. With one, see [chordIdeas]. No AI and no randomness. */
 fun ideasFor(kind: GroovePart, key: Key, sounds: List<Int> = emptyList()): List<GroovePattern> = when (kind) {
     GroovePart.DRUMS -> DRUM_IDEAS
     GroovePart.BASS -> BASS_IDEAS

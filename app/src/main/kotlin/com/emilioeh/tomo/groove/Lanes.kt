@@ -112,7 +112,7 @@ fun padsOf(kind: GroovePart, key: Key, flavor: Flavor?, drumPads: List<String> =
 }
 
 /** A phone's speaker plays hardly anything below this G. */
-private const val LOWEST_BASS = 31
+internal const val LOWEST_BASS = 31
 
 /** How many strings lie under the pads of a part. */
 val GroovePart.stringCount: Int get() = if (this == GroovePart.RHYTHM) 16 else 12

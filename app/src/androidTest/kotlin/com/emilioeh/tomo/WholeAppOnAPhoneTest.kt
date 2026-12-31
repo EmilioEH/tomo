@@ -674,15 +674,23 @@ class WholeAppOnAPhoneTest {
         press("C six nine")
         press("F seventh, sharp eleven")
         until("his fingers move it on") { on { model.groove.state.value.progressionAt } == 1 }
-        on { model.groove.choose(GroovePart.BASS); model.groove.tryIdea(); model.groove.setFollows(true); model.groove.playOrPause() }
+        // Ideas for all of the tracks are made of these chords, and swing.
+        on { for (part in listOf(GroovePart.DRUMS, GroovePart.RHYTHM, GroovePart.LEAD, GroovePart.BASS)) { model.groove.choose(part); model.groove.tryIdea() } }
+        until("they all swing") { on { model.groove.state.value.swinging.size } == 4 }
+        val made = on { model.groove.state.value.of(GroovePart.BASS).book.now }
+        on { model.groove.setFollows(true); model.groove.playOrPause() }
         until("it plays") { tape.playing }
         SystemClock.sleep(5_000)
         shot("jazz-plays")
+        on { model.groove.openSteps(GroovePart.BASS) }
+        SystemClock.sleep(1_000)
+        shot("jazz-idea")
         on { model.jams.save("Stairs") }
         until("saved") { on { model.jams.state.value.open?.name } == "Stairs" }
         on { model.groove.setProgression(emptyList()) }
         on { model.jams.open(model.jams.state.value.saved.first { it.name == "Stairs" }.id) }
         until("it is back") { on { model.groove.state.value.run { feeling.size == 6 && follows } } }
+        assertEquals("the bass line is as it was", made, on { model.groove.state.value.of(GroovePart.BASS).book.now })
         on { model.groove.setProgression(emptyList()); model.jams.delete(model.jams.state.value.saved.first { it.name == "Stairs" }.id); model.jams.startNew() }
         until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Stairs" } } }
         SystemClock.sleep(3_000)
