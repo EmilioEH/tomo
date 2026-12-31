@@ -144,7 +144,7 @@ class KotlinDspEngine internal constructor(
         return queue.offer(command)
     }
 
-    override fun freezeTracks(): FrozenTracks = looper.freeze(notes.scores(), notes.sounds(), notes.onPhone(), notes.samples(), notes.shaped())
+    override fun freezeTracks(): FrozenTracks = looper.freeze(notes.scores(), notes.sounds(), notes.onPhone(), notes.samples(), notes.shaped(), notes.kits())
 
     override fun startFm1Bounce(bars: Int, bpm: Double): Boolean {
         if (bars !in 1..16 || !bpm.isFinite() || bpm <= 0.0) return false
@@ -539,11 +539,11 @@ class KotlinDspEngine internal constructor(
                 }
                 is PlayPart -> notes.touch(command.part, command.pitch, command.chord, command.velocity, command.octaves)
                 is SetPartSound -> {
-                    notes.use(command.part, command.sound, command.shaped)
+                    notes.use(command.part, command.sound, command.shaped, command.kit)
                     // Kid Lock and the old harp play with what the parts sound like.
                     if (command.part == GroovePart.DRUMS) {
-                        drums.use(command.sound.kit, command.shaped?.drums)
-                        beatDrums.use(command.sound.kit, command.shaped?.drums)
+                        drums.use(command.sound.kit, command.shaped?.drums, command.kit)
+                        beatDrums.use(command.sound.kit, command.shaped?.drums, command.kit)
                     } else if (command.part == GroovePart.RHYTHM) {
                         val shaped = command.shaped
                         if (shaped?.keys != null) synth.use(shaped.keys, shaped.strings ?: shaped.keys) else command.sound.keys?.let { synth.use(it, command.sound.strings ?: it) }

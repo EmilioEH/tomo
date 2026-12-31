@@ -37,6 +37,9 @@ class Sound internal constructor(internal val pcm: ShortBuffer, override val cha
         return count
     }
 
+    /** The same recording, though it may lie in another place in memory. */
+    fun isLike(other: Sound): Boolean = this === other || frames == other.frames && channels == other.channels && pcm.duplicate().rewind() == other.pcm.duplicate().rewind()
+
     /** [parts] values from 0 to 1, for a picture of it. */
     fun wave(parts: Int, first: Int = 0, end: Int = frames): FloatArray = FloatArray(parts) { part ->
         var most = 0
@@ -322,6 +325,59 @@ internal class SamplePlayer {
         const val VOICES = 6
         const val EDGE = 144 // 3 ms
         const val LEAVE = 480
+        const val LEVEL = .8f
+    }
+}
+
+/** One of his sounds, to be read frame by frame as it is heard: its piece, its height, its direction. Audio thread, and no memory taken. */
+internal class HitSource {
+    private var sound: Sound? = null
+    private var first = 0
+    private var length = 0
+    private var reversed = false
+    private var gain = 1f
+    private var step = 1.0
+    private var edge = 1
+
+    /** How long it is heard. */
+    var frames = 0
+        private set
+
+    fun use(edits: SampleEdits) {
+        val ready = edits.ready
+        sound = ready ?: edits.sound
+        first = if (ready != null) 0 else edits.start
+        length = edits.end - edits.start
+        reversed = edits.reversed
+        gain = edits.gain * LEVEL
+        step = if (ready != null || edits.pitchCents == 0) 1.0 else 2.0.pow(edits.pitchCents / 1_200.0)
+        frames = (length / step).toInt()
+        edge = minOf(EDGE, frames / 2).coerceAtLeast(1)
+    }
+
+    fun forget() {
+        sound = null
+    }
+
+    fun at(frame: Int, side: Int): Float {
+        val sound = sound ?: return 0f
+        if (frame < 0 || frame >= frames) return 0f
+        val position = frame * step
+        val whole = position.toInt()
+        val t = (position - whole).toFloat()
+        val value = if (t == 0f) one(sound, whole, side) else com.emilioeh.tomo.audio.curve(one(sound, whole - 1, side), one(sound, whole, side), one(sound, whole + 1, side), one(sound, whole + 2, side), t)
+        // A cut in the middle of a sound does not click. Its start is only softened by a hair, because it is a drum.
+        return value * gain * minOf(1f, (frame + 1f) / QUICK_EDGE, (frames - frame).toFloat() / edge)
+    }
+
+    private fun one(sound: Sound, frame: Int, side: Int): Float {
+        val inside = frame.coerceIn(0, length - 1)
+        return sound.pcm.get((first + if (reversed) length - 1 - inside else inside) * sound.channels + if (sound.channels == 1) 0 else side) / 32_768f
+    }
+
+    private companion object {
+        const val EDGE = 144
+        const val QUICK_EDGE = 24
         const val LEVEL = .8f
     }
 }

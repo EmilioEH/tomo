@@ -16,7 +16,14 @@ import com.emilioeh.tomo.contracts.GroovePart
 import kotlin.math.pow
 
 /** What the next notes of [part] have. A track he added becomes what the sound is for. Notes that are sounding keep theirs, so it is safe while playing. */
-data class SetPartSound(val sound: PartSound, val part: GroovePart = sound.part, /** How he shaped it. */ val shaped: ShapedSound? = null) : EngineCommand
+data class SetPartSound(
+    val sound: PartSound,
+    val part: GroovePart = sound.part,
+    /** How he shaped it. */
+    val shaped: ShapedSound? = null,
+    /** His own drums, in place of those of [sound]. Until the recordings of a pad are in memory, Tomo's own drum plays there. */
+    val kit: HisKit? = null,
+) : EngineCommand
 
 /** Where a sound comes from, so that a long list can be told apart. */
 enum class SoundFamily(val title: String) { TOMO("Tomo's own"), RECORDED("Recorded"), SYNTH("Synths"), MODELED("Modeled") }

@@ -21,6 +21,7 @@ import com.emilioeh.tomo.audio.ShapedSound
 import com.emilioeh.tomo.contracts.OwnSound
 import com.emilioeh.tomo.audio.groove.FirstTake
 import com.emilioeh.tomo.audio.groove.HeardNote
+import com.emilioeh.tomo.audio.groove.HisKit
 import com.emilioeh.tomo.audio.groove.LiveTake
 import com.emilioeh.tomo.audio.groove.NoteAt
 import com.emilioeh.tomo.audio.groove.PartScore
@@ -106,7 +107,13 @@ class PartNow(
     val own: OwnSound? = null,
 ) {
     /** What its sound is called. */
-    val soundName: String get() = own?.name?.ifEmpty { null } ?: sound.title
+    val soundName: String get() = own?.name?.ifEmpty { null } ?: if (isHisKit) "Your kit" else sound.title
+
+    /** Some of its drums are others than its kit has. */
+    val isHisKit: Boolean get() = own?.pads.orEmpty().isNotEmpty()
+
+    /** What lies where [drum] is, in a word. */
+    fun drumName(drum: DrumVoice): String = own?.pads?.firstOrNull { it.drum == drum }?.let { pad -> pad.sample?.name ?: PartSound.of(GroovePart.DRUMS).firstOrNull { it.name == pad.kit }?.pads?.get((pad.from ?: drum).ordinal) } ?: sound.pads[drum.ordinal]
 
     /** Which of the first five it is like, which its sound says. */
     val kind: GroovePart get() = sound.part
@@ -258,7 +265,7 @@ data class GrooveUi(
     fun isOnFm1(part: GroovePart): Boolean = of(part).player == PartPlayer.FM1 && part in fm1Channels
 
     /** What lies on the drum pads of a part, which depends on its kit. */
-    fun drumPads(part: GroovePart): List<String> = (if (isOnFm1(part)) PartSound.DRUM_KIT else of(part).sound).pads
+    fun drumPads(part: GroovePart): List<String> = if (isOnFm1(part)) PartSound.DRUM_KIT.pads else DrumVoice.entries.map(of(part)::drumName)
 }
 
 /** A part as it sounds now, with what he is just playing. */
@@ -299,6 +306,8 @@ class GrooveModel(
     private val onTempo: (Double) -> Unit = { },
     /** For what takes a moment. */
     private val work: CoroutineDispatcher = Dispatchers.Default,
+    /** The recordings in his kits. */
+    val padSounds: PadSounds = PadSounds(),
 ) {
     private val banks: MutableList<MutableList<PatternBook>> =
         MutableList(LETTERS) { GroovePart.entries.map { PatternBook(it) }.toMutableList() }
@@ -1312,9 +1321,9 @@ class GrooveModel(
         put(part) { it.with(sound = sound, own = own) }
         onKeep()
         _state.value = _state.value.copy(opening = sound.takeIf { it.pack?.ready == false })
-        fetch(sound) {
+        fetchAll(part) {
             if (_state.value.opening == sound) _state.value = _state.value.copy(opening = null)
-            if (_state.value.of(part).sound != sound) return@fetch // he is one further already
+            if (_state.value.of(part).let { it.sound != sound || it.own != own }) return@fetchAll // he is one further already
             sendSound(part)
             hearSound(part)
         }
@@ -1325,41 +1334,79 @@ class GrooveModel(
     // ---- shaping it
 
     /** What a part sounds like, as he shaped it. */
-    fun sendSound(part: GroovePart) = _state.value.of(part).let { phone.post(SetPartSound(it.sound, part, shaped(it))) }
+    fun sendSound(part: GroovePart) {
+        phone.post(made(part, _state.value.of(part)))
+        // Until its sounds are as high as he set them, they are like a tape.
+        if (padSounds.waits(_state.value.of(part).own)) make(part)
+    }
 
-    private fun shaped(now: PartNow): ShapedSound? = now.own?.let { ShapeKnob.moved(it.shape) }?.takeIf { it.isNotEmpty() }?.let { ShapedSound(now.sound, it) }
+    private fun made(part: GroovePart, now: PartNow): SetPartSound {
+        val kit = kitOf(now)
+        return SetPartSound(now.sound, part, now.own?.let { ShapeKnob.moved(it.shape) }?.takeIf { it.isNotEmpty() }?.let { ShapedSound(now.sound, it, kit) }, kit)
+    }
+
+    /** His own drums on this track. Null when all are those of its sound. */
+    fun kitOf(now: PartNow): HisKit? = now.own?.takeIf { it.pads.isNotEmpty() && now.kind == GroovePart.DRUMS }?.toKit(padSounds::edits)
+
+    /** All built-in sounds that a track plays with. */
+    fun soundsOf(now: PartNow): List<PartSound> = listOf(now.sound) + kitOf(now)?.sounds.orEmpty()
+
+    /** Runs [then] once all recordings that a track needs are there. */
+    private fun fetchAll(part: GroovePart, then: () -> Unit) {
+        fun next(left: List<PartSound>) { if (left.isEmpty()) then() else fetch(left[0]) { next(left.drop(1)) } }
+        next(soundsOf(_state.value.of(part)))
+    }
+
+    /** Waits until every track sounds as he set it, for what has to be exact. */
+    suspend fun allMade() = making.forEach { it?.join() }
 
     private val making = arrayOfNulls<Job>(GroovePart.entries.size)
     private var heardAt = 0L
+
+    /** While he slides and nothing plays, he hears a note now and then. */
+    fun mayTaste(): Boolean = (!phone.now.tape.playing && phone.nanos - heardAt > SHAPED_NANOS).also { if (it) heardAt = phone.nanos }
 
     /** He turns one of its sliders. What he put back where it began is gone. The jam plays on, and without one he hears a note now and then. */
     fun shape(part: GroovePart, knob: String, value: Float) {
         val now = _state.value.of(part)
         val shape = ShapeKnob.moved(now.own?.shape.orEmpty() + (knob to value.coerceIn(0f, 1f)))
         useOwn(part, (now.own ?: OwnSound(like = now.kind, sound = now.sound.name)).copy(shape = shape).takeUnless { it.id.isEmpty() && shape.isEmpty() && it.pads.isEmpty() })
-        if (!phone.now.tape.playing && phone.nanos - heardAt > SHAPED_NANOS) {
-            heardAt = phone.nanos
+        if (mayTaste()) {
             // Of one drum alone, that one.
             val drum = knob.substringBefore('.', "").toIntOrNull()
             if (drum == null) hearSound(part) else hearSound(part, drum)
         }
     }
 
-    /** The same sound with something else made of it. */
-    fun useOwn(part: GroovePart, own: OwnSound?) {
-        if (own == _state.value.of(part).own) return
-        set(part) { it.with(own = own) }
-        onKeep()
-        // Making one takes a moment, and while he slides there are many. So one after the other, and always the newest.
+    /** The same sound with something else made of it. He hears [drum] as soon as it is there. */
+    fun useOwn(part: GroovePart, own: OwnSound?, drum: DrumVoice? = null) {
+        if (drum != null) toHear[part.ordinal] = drum
+        if (own != _state.value.of(part).own) {
+            set(part) { it.with(own = own) }
+            onKeep()
+        } else if (drum == null) return
+        make(part)
+    }
+
+    /** The drum that he picked last, for as long as it is being made. */
+    private val toHear = arrayOfNulls<DrumVoice>(GroovePart.entries.size)
+
+    /** Making one takes a moment, and while he slides there are many. So one after the other, and always the newest. */
+    private fun make(part: GroovePart) {
         if (making[part.ordinal]?.isActive == true) return
         making[part.ordinal] = scope.launch {
             do {
                 val before = _state.value.of(part)
-                val made = withContext(work) { shaped(before) }
+                val made = withContext(work) {
+                    before.own?.let(padSounds::make)
+                    made(part, before)
+                }
                 val now = _state.value.of(part)
                 if (now.sound != before.sound) return@launch // that one comes by itself
-                phone.post(SetPartSound(now.sound, part, made))
+                phone.post(made)
             } while (now.own != before.own)
+            toHear[part.ordinal]?.let { hearSound(part, it.ordinal) }
+            toHear[part.ordinal] = null
         }
     }
 
@@ -1529,7 +1576,7 @@ class GrooveModel(
             )
         }
         sendSound(to)
-        fetch(old.sound) { if (_state.value.of(to).sound == old.sound) sendSound(to) }
+        fetchAll(to) { if (_state.value.of(to).sound == old.sound) sendSound(to) }
         phone.post(SetPartPlayer(to, true))
         send(to)
         requeue()
@@ -1671,7 +1718,7 @@ class GrooveModel(
             val partUi = _state.value.of(p)
             val activeOnFm1 = partUi.player == PartPlayer.FM1 && p in channels
             sendSound(p)
-            fetch(partUi.sound) {}
+            fetchAll(p) {}
             phone.post(SetPartPlayer(p, !activeOnFm1))
             onFm1Part(p, activeOnFm1)
             send(p)

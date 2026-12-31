@@ -1,8 +1,11 @@
 package com.emilioeh.tomo.audio
 
+import com.emilioeh.tomo.audio.groove.HisKit
 import com.emilioeh.tomo.audio.recorded.Pack
 import com.emilioeh.tomo.audio.recorded.Strip
 import com.emilioeh.tomo.audio.recorded.Strips
+import com.emilioeh.tomo.audio.sampler.HitSource
+import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.contracts.DrumVoice
 import kotlin.math.PI
 import kotlin.math.cos
@@ -22,6 +25,7 @@ internal class Kit(val pack: Pack, val level: Double)
  */
 internal class DrumVoices {
     private var kit: Kit? = null
+    private var his: HisKit? = null
     private var touches: Array<DrumTouch?>? = null
     private val sounds = SOUNDS
     private val nextVersion = IntArray(sounds.size)
@@ -29,31 +33,42 @@ internal class DrumVoices {
 
     fun hit(voice: DrumVoice, velocity: Int) {
         val drum = voice.ordinal
+        val his = his
+        val pad = his?.pads?.get(drum)
+        val kit = if (pad != null) pad.kit.kit else kit
         val strips = kit?.pack?.strips
+        val from = pad?.from?.ordinal ?: drum
+        val closes = his?.closes(drum) ?: (drum == CLOSED && strips?.chokes == true)
         var free: Hit? = null
         for (hit in hits) {
             if (hit.drum == drum) hit.stop(QUICK)
             // Closing a hi-hat ends the open one.
-            if (hit.drum == OPEN && drum == CLOSED && strips?.chokes == true) hit.stop(CHOKE)
+            if (hit.isOpenHat && closes) hit.stop(CHOKE)
             if (hit.drum < 0) free = hit
         }
+        free?.isOpenHat = pad?.isOpenHat ?: (drum == OPEN && strips?.chokes == true)
         val turn = nextVersion[drum]
         nextVersion[drum] = (turn + 1) % MOST_TURNS
-        val gain = (velocity.coerceIn(1, 127) / 100.0).pow(1.5)
-        val layers = strips?.pads?.getOrNull(drum)
+        val gain = (velocity.coerceIn(1, 127) / 100.0).pow(1.5) * (pad?.level ?: 1f)
+        if (pad?.sample != null) {
+            free?.start(drum, pad.sample, gain.toFloat(), touches?.get(drum))
+            return
+        }
+        val layers = strips?.pads?.getOrNull(from)
         if (layers == null || layers.isEmpty()) {
-            free?.start(drum, sounds[drum][turn % VERSIONS], gain.toFloat(), touches?.get(drum))
+            free?.start(drum, sounds[from][turn % VERSIONS], gain.toFloat(), touches?.get(drum))
             return
         }
         var layer = 0
         while (layer < layers.size - 1 && layers[layer][0].hardest < velocity) layer++
-        free?.start(drum, strips, layers[layer][turn % layers[layer].size], (gain * kit!!.level).toFloat(), touches?.get(drum))
+        free?.start(drum, strips, layers[layer][turn % layers[layer].size], (gain * kit.level).toFloat(), touches?.get(drum))
     }
 
-    /** What the next hits sound like. Null is Tomo's own. [touches] is how he shaped each drum. */
-    fun use(kit: Kit?, touches: Array<DrumTouch?>? = null) {
+    /** What the next hits sound like. Null is Tomo's own. [touches] is how he shaped each drum, and [his] has all drums of his own kit, in place of those of [kit]. */
+    fun use(kit: Kit?, touches: Array<DrumTouch?>? = null, his: HisKit? = null) {
         this.kit = kit
         this.touches = touches
+        this.his = his
     }
 
     fun stop(frames: Int) {
@@ -67,9 +82,12 @@ internal class DrumVoices {
     private class Hit {
         var drum = -1
             private set
+        var isOpenHat = false
         private var sound = NOTHING
         private var strips: Strips? = null
         private var strip: Strip? = null
+        private val his = HitSource()
+        private var isHis = false
         private var gain = 0f
         private var at = 0
         private var stopFrames = 0 // 0 while nobody stopped it
@@ -90,6 +108,7 @@ internal class DrumVoices {
             this.drum = drum
             this.sound = sound
             this.gain = gain
+            isHis = false
             at = 0
             stopFrames = 0
             stopAt = 0
@@ -101,6 +120,13 @@ internal class DrumVoices {
             this.strip = strip
         }
 
+        /** A sound of his, from start to end, however it is played on its own pad. */
+        fun start(drum: Int, sample: SampleEdits, gain: Float, touch: DrumTouch?) {
+            start(drum, NOTHING, gain, touch)
+            his.use(sample)
+            isHis = true
+        }
+
         fun stop(frames: Int) {
             if (stopFrames == 0) stopFrames = frames
         }
@@ -108,7 +134,7 @@ internal class DrumVoices {
         fun render(left: FloatArray, right: FloatArray, frames: Int) {
             val strips = strips
             val strip = strip
-            val size = strip?.frames ?: sound.size
+            val size = if (isHis) his.frames else strip?.frames ?: sound.size
             val touch = touch
             if (touch != null) return render(touch, size, left, right, frames)
             for (i in 0 until frames) {
@@ -116,10 +142,14 @@ internal class DrumVoices {
                     drum = -1
                     this.strips = null
                     this.strip = null
+                    his.forget()
                     return
                 }
                 val loud = gain * if (stopFrames == 0) 1f else softEnd(stopAt++.toFloat() / stopFrames)
-                if (strips != null && strip != null) {
+                if (isHis) {
+                    left[i] += his.at(at, 0) * loud
+                    right[i] += his.at(at, 1) * loud
+                } else if (strips != null && strip != null) {
                     left[i] += strips.at(strip, at, 0) * loud
                     right[i] += strips.at(strip, at, 1) * loud
                 } else {
@@ -133,13 +163,14 @@ internal class DrumVoices {
 
         /** The same for a drum that he shaped: faster or slower, darker or brighter, shorter or longer. */
         private fun render(touch: DrumTouch, size: Int, left: FloatArray, right: FloatArray, frames: Int) {
-            val stereo = (strips?.channels ?: 1) > 1
+            val stereo = isHis || (strips?.channels ?: 1) > 1
             for (i in 0 until frames) {
                 val at = place.toInt()
                 if (at >= size || stopFrames > 0 && stopAt >= stopFrames || shaped < 1e-4f) {
                     drum = -1
                     strips = null
                     strip = null
+                    his.forget()
                     return
                 }
                 val grown = if (shaped < MOST_GROWN) touch.growKeeps else 1f
@@ -160,7 +191,7 @@ internal class DrumVoices {
         private fun read(at: Int, side: Int): Float {
             val strips = strips
             val strip = strip
-            return if (strips != null && strip != null) strips.at(strip, at, side) else if (at in sound.indices) sound[at] else 0f
+            return if (isHis) his.at(at, side) else if (strips != null && strip != null) strips.at(strip, at, side) else if (at in sound.indices) sound[at] else 0f
         }
 
         private fun tone(touch: DrumTouch, side: Int, x: Float): Float {

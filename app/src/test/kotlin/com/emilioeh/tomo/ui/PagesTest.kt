@@ -25,6 +25,7 @@ import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.Fm1Readout
 import com.emilioeh.tomo.TrackTab
+import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.PlayGesture
@@ -434,6 +435,21 @@ class PagesTest {
                 tomo.noWordIsCut("$part with his own, $tab $name")
                 tomo.everyButtonIsFine()
             }
+            if (part == GroovePart.DRUMS) {
+                tomo.model.openTrack(part, TrackTab.SOUND)
+                tomo.model.kit.open(part)
+                for (drum in DrumVoice.entries) {
+                    tomo.model.kit.choose(drum)
+                    tomo.settle()
+                    tomo.noWordIsCut("kit, $drum $name")
+                    tomo.everyButtonIsFine()
+                }
+                tomo.model.kit.pick(com.emilioeh.tomo.groove.DrumOf(com.emilioeh.tomo.audio.groove.PartSound.DRUM_AND_BASS_KIT, DrumVoice.CLAP))
+                tomo.settle()
+                tomo.noWordIsCut("his kit $name")
+                tomo.everyButtonIsFine()
+                tomo.model.kit.close()
+            }
             for (sheet in listOf(com.emilioeh.tomo.Sheet.KEEP_SOUND, com.emilioeh.tomo.Sheet.RENAME_KEPT)) {
                 tomo.model.open(sheet)
                 tomo.settle()
@@ -639,6 +655,46 @@ class PagesTest {
         tap("As it was made")
         tomo.settle()
         assertNull(bass().own)
+    }
+
+    @Test
+    fun a_kit_is_put_together_with_a_finger() = makeAKit(OPEN)
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun a_kit_is_put_together_on_the_cover() = makeAKit(COVER)
+
+    private fun makeAKit(size: androidx.compose.ui.unit.DpSize) {
+        val tomo = OnScreen(compose, size).show(lessMotion = true)
+        tomo.beatRuns()
+        val model = tomo.model
+        fun drums() = model.groove.state.value.of(GroovePart.DRUMS)
+        fun press(what: String) { tap(what); tomo.settle() }
+        model.openTrack(GroovePart.DRUMS)
+        tomo.settle()
+        press("Make your own kit from ${drums().sound.title}")
+        press("Kick from Acoustic")
+        press("Change Hat")
+        press("Hat from Lo-fi")
+        assertEquals(listOf("ACOUSTIC_KIT", "LO_FI_KIT"), drums().own!!.pads.map { it.kit })
+        press("Keep my kit, for any song")
+        compose.onNodeWithText("Keep this kit").assertIsDisplayed()
+        tap("Keep it", true)
+        tomo.settle()
+        assertEquals("My kit", drums().soundName)
+        press("Back to all kits")
+        compose.onNodeWithContentDescription("My kit, your own").assertExists()
+        press("Change the drums of My kit")
+        press("All drums from ${drums().sound.title} again")
+        assertNull(drums().own)
+        press("Back to all kits")
+        press("Back to the sound from before")
+        assertEquals("My kit", drums().soundName)
+        // Another track's options, and it is closed.
+        press("Change the drums of My kit")
+        model.openTrack(GroovePart.BASS)
+        tomo.settle()
+        compose.onNodeWithContentDescription("Back to all kits").assertDoesNotExist()
     }
 
     @Test

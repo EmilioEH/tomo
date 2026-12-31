@@ -4,17 +4,22 @@ import com.emilioeh.tomo.audio.ShapeKnob
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.OwnKind
 import com.emilioeh.tomo.contracts.OwnSound
 import com.emilioeh.tomo.contracts.OwnSoundStore
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.fxsample.SoundModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class OwnUi(
     /** What he keeps for any song, the newest first. */
@@ -41,6 +46,7 @@ class OwnSounds(
     private val scope: CoroutineScope,
     private val tell: (String) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
+    private val work: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val _state = MutableStateFlow(OwnUi())
     val state: StateFlow<OwnUi> = _state
@@ -75,6 +81,7 @@ class OwnSounds(
 
     /** One of Tomo's sounds, or what he made of it a moment ago. */
     fun pick(sound: PartSound, part: GroovePart) {
+        reading[part.ordinal]?.cancel()
         val old = groove.state.value.of(part)
         if (old.sound == sound && old.own?.id.isNullOrEmpty()) return groove.setSound(sound, part, old.own)
         remember(part)
@@ -84,8 +91,22 @@ class OwnSounds(
         groove.setSound(sound, part, tried[part to sound])
     }
 
-    /** One that he keeps, with its distortion. */
+    /** A kept kit whose recordings are being read, for each track. */
+    private val reading = arrayOfNulls<Job>(GroovePart.entries.size)
+
+    /** One that he keeps, with its distortion. The recordings of a kit are read first, and the old sound plays until then. */
     fun pick(kept: OwnSound, part: GroovePart) {
+        reading[part.ordinal]?.cancel()
+        if (kept.pads.none { it.sample != null }) return use(kept, part)
+        reading[part.ordinal] = scope.launch {
+            val pcm = store.pcm(kept.id)
+            val here = withContext(work) { groove.padSounds.take(kept, pcm) }
+            if (here.pads.size < kept.pads.size) tell("One of your sounds in ${kept.name} could not be read, so another drum plays there.")
+            use(here, part)
+        }
+    }
+
+    private fun use(kept: OwnSound, part: GroovePart) {
         val old = groove.state.value.of(part)
         if (old.own?.id == kept.id && !changed(part)) return groove.setSound(old.sound, part, old.own)
         remember(part)
@@ -112,6 +133,13 @@ class OwnSounds(
         groove.useOwn(part, own.copy(id = "", name = "", shape = emptyMap()).takeIf { it.pads.isNotEmpty() })
     }
 
+    /** All drums are those of the first kit again. How he shaped them stays. */
+    fun plainDrums(part: GroovePart) {
+        val own = groove.state.value.of(part).own?.takeIf { it.pads.isNotEmpty() } ?: return
+        remember(part)
+        groove.useOwn(part, own.copy(id = "", name = "", kind = OwnKind.INSTRUMENT, pads = emptyList()).takeIf { it.shape.isNotEmpty() })
+    }
+
     private fun dirtIn(fx: Map<String, Float>) = (fx[FxKnob.DIRT.id] ?: 0f) to (fx[FxKnob.DIRT_KIND.id] ?: 0f)
 
     private fun fxOf(part: GroovePart): Map<String, Float> = dirtOf(part).let { (dirt, kind) -> if (dirt == 0f) emptyMap() else mapOf(FxKnob.DIRT.id to dirt, FxKnob.DIRT_KIND.id to kind) }
@@ -123,7 +151,7 @@ class OwnSounds(
     fun changed(part: GroovePart): Boolean {
         val own = groove.state.value.of(part).own ?: return false
         val kept = keptOne(own) ?: return false
-        return ShapeKnob.moved(own.shape) != ShapeKnob.moved(kept.shape) || own.pads != kept.pads || fxOf(part) != kept.fx
+        return ShapeKnob.moved(own.shape) != ShapeKnob.moved(kept.shape) || own.pads.withoutNames() != kept.pads.withoutNames() || fxOf(part) != kept.fx
     }
 
     /** There is something of his in it that is not on the phone yet. */
@@ -142,20 +170,19 @@ class OwnSounds(
         lastId = maxOf(this.now(), lastId + 1)
         val new = own.copy(id = old?.id ?: OwnSound.idAt(lastId), name = name.asName().ifEmpty { usualName(part) }, fx = fxOf(part), shape = ShapeKnob.moved(own.shape))
         scope.launch {
-            // A kit under another name takes its recordings along.
-            val pcm = if (new.pads.any { it.sample != null } && new.id != own.id && own.id.isNotEmpty()) store.pcm(own.id) else emptyMap()
-            store.save(new, pcm).onSuccess {
+            store.save(new, groove.padSounds.of(new)).onSuccess {
                 // He may have gone on to another sound by now.
                 if (groove.state.value.of(part).let { it.sound == now.sound && it.own?.id.orEmpty() == now.own?.id.orEmpty() }) groove.useOwn(part, groove.state.value.of(part).own.let { (it ?: own).copy(id = new.id, name = new.name) })
                 tried.remove(part to now.sound)
-                tell(if (old != null) "${new.name} is changed. Songs that use it already stay as they are." else "${new.name} is kept. You find it first in the sounds, in any song.")
+                tell(if (old != null) "${new.name} is changed. Songs that use it already stay as they are." else "${new.name} is kept. You find it first in the ${if (new.pads.isEmpty()) "sounds" else "kits"}, in any song.")
             }.onFailure { tell(it.message ?: "Tomo could not keep the sound.") }
         }
     }
 
     /** "My round bass", and "My round bass 2" when there is one. */
     fun usualName(part: GroovePart): String {
-        val name = "My ${groove.state.value.of(part).sound.title.replaceFirstChar { it.lowercase() }}".asName()
+        val now = groove.state.value.of(part)
+        val name = if (now.isHisKit) "My kit" else "My ${now.sound.title.replaceFirstChar { it.lowercase() }}".asName()
         val taken = _state.value.kept.map { it.name }
         return if (name in taken) nameOfCopy(name, taken) else name
     }
@@ -179,6 +206,7 @@ class OwnSounds(
 
     /** Another song is open, or this track is another one now. */
     fun forget(part: GroovePart? = null) {
+        if (part == null) reading.forEach { it?.cancel() } else reading[part.ordinal]?.cancel()
         if (part == null) { before.clear(); tried.clear() } else { before.remove(part); tried.keys.removeAll { it.first == part } }
         _state.update { it.copy(back = if (part == null) emptySet() else it.back - part) }
     }

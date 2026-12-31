@@ -125,16 +125,22 @@ class EverythingOnTest {
     @Test
     fun everything_on_leaves_plenty_of_time() {
         allOn()
-        // Only this thread's own work, and the calmest of three, because the check builds the app beside it.
+        // Only this thread's own work, and the calmest stretch, because the check builds the app beside it, which slows this down and
+        // keeps Java from working out its fast version of the engine. A slow engine has no calm stretch, however long this looks.
         val watch = ManagementFactory.getThreadMXBean()
         fun seconds(blocks: Int): Double { val from = watch.currentThreadCpuTime; repeat(blocks) { touch(it + 1); plugFm1(); step() }; return (watch.currentThreadCpuTime - from) / 1e9 }
         seconds(3_000)
-        val share = List(3) { seconds(3_750) / 10 }.min()
-        println("Everything on takes ${(share * 1_000).toInt() / 10.0}% of the time there is on this computer")
-        assertTrue(share < .5, "$share")
+        val shares = mutableListOf<Double>()
+        while (shares.size < 3 || shares.size < 12 && shares.min() >= MOST) shares += seconds(3_750) / 10
+        val all = shares.joinToString { "${(it * 1_000).toInt() / 10.0}%" }
+        println("Everything on takes ${(shares.min() * 1_000).toInt() / 10.0}% of the time there is on this computer, the calmest of $all")
+        assertTrue(shares.min() < MOST, all)
     }
 
     private companion object {
         const val BLOCK = 128
+
+        /** Of the time there is. Do not raise it: make the engine cheaper. */
+        const val MOST = .5
     }
 }

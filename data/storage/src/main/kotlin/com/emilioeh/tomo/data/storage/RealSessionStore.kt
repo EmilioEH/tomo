@@ -419,8 +419,8 @@ class RealSessionStore internal constructor(
     }
 
     companion object {
-        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves, 5 has a track with another step size or octave, or another amount of swing, 6 has a song, 7 has distortion or a sound he made himself, 8 has a track with a name of his own or a sound that he moved up or down, 9 has a progression or chords that may leave the key. */
-        const val CURRENT_SCHEMA_VERSION: Int = 9
+        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves, 5 has a track with another step size or octave, or another amount of swing, 6 has a song, 7 has distortion or a sound he made himself, 8 has a track with a name of his own or a sound that he moved up or down, 9 has a progression or chords that may leave the key, 10 has a drum kit he put together himself. */
+        const val CURRENT_SCHEMA_VERSION: Int = 10
         const val LAST_JAM_ID: String = "last-jam"
 
         /** The oldest version that knows all of [doc]. An older build then says so, and never opens a part of it. */
@@ -433,6 +433,7 @@ class RealSessionStore internal constructor(
                 }
             val movesAlong = (doc.fx["chords.follow"] ?: 0f) > 0 || doc.moves.isNotEmpty() ||
                 parts.any { part -> part.patterns.any { pattern -> pattern.takes.any { take -> take.notes.any { (it.chord ?: ChordQuality.MAJOR) > ChordQuality.MINOR_SEVENTH } } } }
+            if (parts.any { part -> part.own?.pads.orEmpty().isNotEmpty() }) return 10
             val leavesTheKey = doc.groove?.chords.orEmpty().isNotEmpty() ||
                 parts.any { part -> part.patterns.any { pattern -> pattern.takes.any { take -> take.over.isNotEmpty() || take.notes.any { (it.chord ?: ChordQuality.MAJOR) > ChordQuality.MINOR_SUS } } } }
             if (leavesTheKey) return 9
