@@ -28,8 +28,9 @@ fun SampleEdits.withLength(): SampleEdits {
 private fun keepLength(sound: Sound, start: Int, end: Int, pace: Double, attacks: List<Int>): Sound? {
     val length = end - start
     val wide = sound.channels
+    if (!hasRoom(length * wide * 4L)) return null
     val pcm = Sound.blank(length * wide) ?: return null
-    val source = Source(sound, start, length)
+    val source = try { Source(sound, start, length) } catch (_: OutOfMemoryError) { return null }
     val made = Array(wide) { FloatArray(BLOCK) } // a ring, because only the last grains still change
     var written = 0
 
@@ -69,6 +70,15 @@ private fun keepLength(sound: Sound, start: Int, end: Int, pace: Double, attacks
     }
     writeUntil(length)
     return Sound(pcm, wide, length)
+}
+
+/** For [bytes] more, with plenty left for everything else. On a phone, sounds count as Tomo's own memory. */
+private fun hasRoom(bytes: Long): Boolean {
+    val all = Runtime.getRuntime()
+    fun left() = all.maxMemory() - all.totalMemory() + all.freeMemory()
+    if (left() > bytes + LEAVES) return true
+    System.gc() // what he tried before may still lie around
+    return left() > bytes + LEAVES
 }
 
 private fun rise(i: Int, hop: Int): Float = (.5 - .5 * cos(PI * (i + .5) / hop)).toFloat()
@@ -133,6 +143,7 @@ private const val BEGIN = 48
 
 /** The sound before an attack rings on under it for so long. */
 private const val OVER = 240
+private const val LEAVES = 48L * 1024 * 1024
 private const val BLOCK = 1 shl 13
 private const val MASK = BLOCK - 1
 private const val MOST_ATTACKS = 512

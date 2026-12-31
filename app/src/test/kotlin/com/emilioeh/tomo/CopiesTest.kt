@@ -287,6 +287,24 @@ class CopiesTest {
     }
 
     @Test
+    fun a_song_opens_before_long_sounds_are_made_and_copies_share_one() = test {
+        rig.recordSound()
+        sound.setPitch(400)
+        sound.setKeepsLength(true)
+        later()
+        repeat(3) { sound.copySound() }
+        saved("Four")
+        model.jams.startNew()
+        repeat(4) { sound.choose(it); sound.erase() }
+        model.jams.open(store.sessions.first().first { it.name == "Four" }.id)
+        later()
+        val all = sounds.filterNotNull().map { it.edits }
+        assertEquals(4, all.size)
+        assertTrue(all.none { it.waitsForLength })
+        assertEquals(1, all.map { it.inLength }.distinct().size)
+    }
+
+    @Test
     fun split_cuts_a_moved_sound_where_he_hears_it_and_the_pieces_stay_moved() = test {
         for (keeps in listOf(false, true)) {
             rig.open(recording(3), "Beat $keeps")

@@ -553,7 +553,12 @@ class TomoModel(
     private fun copyLoop(from: Int, to: Int) {
         val heard = tape.state.value.heard[from]
         scope.launch {
-            withContext(work) { phone.copyTrack(from, to) }
+            // It can be turned away when much is on its way to the sound at once.
+            var tries = 0
+            while (!withContext(work) { phone.copyTrack(from, to) }) {
+                if (++tries == 20) return@launch tell("${groove.state.value.name(GroovePart.entries[to])} has no recording: that could not be copied. Take it out and copy the track again.")
+                delay(50)
+            }
             for (wait in 1..50) if (phone.now.tape.loops[to].bars == 0) delay(20)
             tape.look(phone.now.tape)
             tape.setHeard(tape.state.value.heard.toMutableList().also { it[to] = heard })

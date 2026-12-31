@@ -48,6 +48,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class MySound(
@@ -377,13 +379,21 @@ class SoundModel(
 
     private val making = arrayOfNulls<Job>(SLOTS)
 
-    /** Until it is there, the sound is like a tape. */
+    /** One after the other, because a long one takes a lot of memory for a moment. */
+    private val oneByOne = Mutex()
+
+    /** Waits until every sound is as he set it, for what has to be exact. */
+    suspend fun allMade() = making.forEach { it?.join() }
+
+    /** Until it is there, the sound is like a tape. Two pads with the same piece at the same height share it. */
     private fun makeLength(slot: Int, after: Long) {
         making[slot]?.cancel()
         val edits = _state.value.sounds[slot]?.edits?.takeIf { it.waitsForLength } ?: return
         making[slot] = scope.launch {
             delay(after)
-            val made = withContext(work) { edits.withLength() }
+            val made = oneByOne.withLock {
+                _state.value.sounds.firstNotNullOfOrNull { other -> other?.edits?.inLength?.let { edits.copy(inLength = it) }?.takeIf { !it.waitsForLength } } ?: withContext(work) { edits.withLength() }
+            }
             val now = _state.value.sounds[slot] ?: return@launch
             if (now.edits.copy(tuneCents = 0, inLength = null) != edits.copy(tuneCents = 0, inLength = null)) return@launch
             if (made.waitsForLength) return@launch say("Your phone has no room to keep this one's length, so it plays like a tape.")
@@ -584,7 +594,10 @@ class SoundModel(
         val ownFx = (0 until TRACKS).flatMap { track -> TRACK_KNOBS.map { (track to it) to (saved[it.idOn(track)] ?: 0f).coerceIn(0f, 1f) } }
         ownFx.forEach { (of, value) -> phone.post(SetTrackFx(of.first, of.second, value)) }
         _state.update { it.copy(sounds = sounds, message = null, split = null, filled = emptyList(), trackFx = ownFx.filter { (_, value) -> value > 0 }.toMap()) }
-        sounds.forEachIndexed { slot, sound -> phone.post(SetSample(slot, sound?.edits)) }
+        sounds.forEachIndexed { slot, sound ->
+            phone.post(SetSample(slot, sound?.edits))
+            makeLength(slot, after = 0) // he can play already
+        }
     }
 
     // ---- recording new ones

@@ -9,7 +9,6 @@ import com.emilioeh.tomo.audio.sampler.SLOTS
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.sampler.findNote
-import com.emilioeh.tomo.audio.sampler.withLength
 import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.FrozenTracks
 import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
@@ -229,6 +228,7 @@ class JamKeeper(
             val wasPlaying = phone.now.tape.playing
             val wasClick = isMetronomeOn()
             val result = try {
+                sound.allMade()
                 val extraTracks: List<ExtraTrack> = if (hearFm1) {
                     tape.pause()
                     if (wasClick) setMetronome(false)
@@ -393,7 +393,7 @@ class JamKeeper(
                 val pcm = opened.getOrPut(saved.pcm) { jam.pcm[saved.pcm]?.let(Sound::of) } ?: return@List null
                 val end = saved.endFrame.coerceIn(1, pcm.frames)
                 val tune = doc.fx["sound.$slot.tune"]?.toInt() ?: 0
-                val edits = SampleEdits(pcm, saved.startFrame.coerceIn(0, end - 1), end, saved.mode, saved.reversed, saved.normalized, tune, saved.pitchCents.coerceIn(-SoundModel.MOST_PITCH, SoundModel.MOST_PITCH), saved.keepsLength).withLength()
+                val edits = SampleEdits(pcm, saved.startFrame.coerceIn(0, end - 1), end, saved.mode, saved.reversed, saved.normalized, tune, saved.pitchCents.coerceIn(-SoundModel.MOST_PITCH, SoundModel.MOST_PITCH), saved.keepsLength)
                 MySound.saved(saved.name, edits, pcm.findNote(edits.start, edits.end))
             }
         }
