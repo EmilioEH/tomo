@@ -545,8 +545,8 @@ class TomoModel(
         groove.choose(to)
         _ui.update { it.copy(over = Over.TRACK) }
         happened(Moment.TOOK)
-        val fm1 = if (before.of(from).player == PartPlayer.FM1) " The FM-1 has only four tracks, so the phone plays this one." else ""
-        tell("${groove.state.value.name(to)} is a copy of ${before.name(from)}. Change one, and the other stays as it is.$fm1")
+        val fm1 = if (before.of(from).player == PartPlayer.FM1) " The phone plays it, because the FM-1 has only four tracks." else ""
+        tell("${groove.state.value.name(to)} is a copy of ${before.name(from)}. Each goes its own way.$fm1")
     }
 
     /** What was heard on it goes along, once the sound is there. */

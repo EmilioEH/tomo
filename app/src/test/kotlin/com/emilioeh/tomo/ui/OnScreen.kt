@@ -127,9 +127,12 @@ class OnScreen(
         val cut = nodes.mapNotNull { node ->
             val result = mutableListOf<TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(result)
-            result.firstOrNull()?.takeIf { it.hasVisualOverflow || it.layoutInput.run { with(density) { style.fontSize.toDp() } } < 10.dp || (0 until it.lineCount).any(it::isLineEllipsized) }
+            result.firstOrNull()?.takeIf { it.leavesItsPlace() || it.layoutInput.run { with(density) { style.fontSize.toDp() } } < 10.dp || (0 until it.lineCount).any(it::isLineEllipsized) }
                 ?.layoutInput?.takeIf { unlessName == null || unlessName !in it.text.text }?.run { "$text at ${style.fontSize}" }
         }
         assertEquals(emptyList(), cut, where)
     }
+
+    /** By where the words end. A line that was laid out in more room than it took says it overflows, though all of it is there. */
+    private fun TextLayoutResult.leavesItsPlace() = multiParagraph.height > size.height + 1 || (0 until lineCount).any { getLineRight(it) > size.width + 1 || getLineLeft(it) < -1 }
 }
