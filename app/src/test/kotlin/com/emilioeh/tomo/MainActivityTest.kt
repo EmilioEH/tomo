@@ -27,6 +27,7 @@ import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.data.storage.TomoStorage
 import com.emilioeh.tomo.fakes.FakeFm1Link
 import com.emilioeh.tomo.fakes.FakeMidiCheck
+import com.emilioeh.tomo.fakes.InMemoryOwnSoundStore
 import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.fakes.InMemorySettingsStore
 import com.emilioeh.tomo.profiles.Profiles
@@ -69,7 +70,7 @@ class TestApp : TomoApp() {
     val audio = FakeAudioHost(log = { sound += it })
 
     override fun makeGraph() = TomoGraph(
-        this, audio, TomoStorage(InMemorySettingsStore(), InMemorySessionStore(), NoExporter), fm1, Check(),
+        this, audio, TomoStorage(InMemorySettingsStore(), InMemorySessionStore(), NoExporter, InMemoryOwnSoundStore()), fm1, Check(),
         files = SoundFiles { FileSound.Problem("This file has no sound in it.") }, appSound = otherApp,
     )
 }
