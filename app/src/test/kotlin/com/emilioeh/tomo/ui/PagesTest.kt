@@ -898,8 +898,12 @@ class PagesTest {
         fun look(what: String) { tomo.settle(); tomo.noWordIsCut("$what $name", unlessName = LONG_SONG); tomo.everyButtonIsFine(); tomo.picture("catalog-$what-$name") }
         tomo.model.openPage(Page.SONGS)
         look("empty")
+        val how = { compose.onAllNodesWithText("it lands here", substring = true).fetchSemanticsNodes().size }
+        assertEquals(1, how())
         hit(0)
         tomo.model.jams.save(LONG_SONG)
+        tomo.settle()
+        assertEquals(0, how(), "it is there, so nothing tells him how to get it there")
         tomo.model.startSong()
         hit(1)
         tomo.model.jams.save("Kettle")

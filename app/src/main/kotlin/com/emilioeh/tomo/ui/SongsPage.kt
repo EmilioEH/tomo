@@ -218,7 +218,7 @@ private fun SongList(songs: Songs, wide: Boolean, modifier: Modifier) {
         }
         item("now") { NowRow(songs, wide) }
         val others = songs.jams.saved.filter { it.id != songs.jams.open?.id }
-        item("title") { if (others.isEmpty()) Notice("Save what you're jamming on, and it lands here, with every recording you make of it.", Modifier.fillMaxWidth().padding(top = 6.dp)) else Title("Your songs") }
+        if (songs.jams.saved.isEmpty() || others.isNotEmpty()) item("title") { if (others.isEmpty()) Notice("Save what you're jamming on, and it lands here, with every recording you make of it.", Modifier.fillMaxWidth().padding(top = 6.dp)) else Title("Your songs") }
         items(others, { it.id }) { SongRow(it, songs, wide) }
     }
 }
