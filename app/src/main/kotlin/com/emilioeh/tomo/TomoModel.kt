@@ -1,7 +1,12 @@
 package com.emilioeh.tomo
 
 import kotlinx.coroutines.withContext
+import com.emilioeh.tomo.contracts.OwnSound
+import com.emilioeh.tomo.contracts.OwnSoundStore
 import com.emilioeh.tomo.contracts.PartPlayer
+import com.emilioeh.tomo.groove.NothingKept
+import com.emilioeh.tomo.groove.OwnSounds
+import com.emilioeh.tomo.groove.KitModel
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.Follow
 import com.emilioeh.tomo.audio.SetDelays
@@ -73,10 +78,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { SETUP, TEMPO, TIMING, DEVICE, FIRMWARE, KEY, CHORDS, OUTPUT, LINE_UP, JAMS, SHARE, EFFECTS, XY, RENAME, RENAME_TRACK }
+enum class Sheet { SETUP, TEMPO, TIMING, DEVICE, FIRMWARE, KEY, CHORDS, OUTPUT, LINE_UP, JAMS, SHARE, EFFECTS, XY, RENAME, RENAME_TRACK, KEEP_SOUND, RENAME_KEPT }
 
 /** What lies over a page, or beside it on the open screen. The bar stays. */
 enum class Over { MIXER, TRACK, ADD }
+
+/** What he sees of a track's own options: which sound it has, how that is shaped, or its loudness and effects. */
+enum class TrackTab { SOUND, SHAPE, EFFECTS }
 
 /** What the red button keeps: what he plays, what he does with the sliders, or both where he sees both. */
 enum class Catches { NOTES, MOVES, BOTH }
@@ -110,6 +118,9 @@ data class TomoUi(
     /** Folded, Play shows the four parts and their steps instead of the pads. The open screen shows both. */
     val arrange: Boolean = false,
     val over: Over? = null,
+    val trackTab: TrackTab = TrackTab.SOUND,
+    /** He came to a track's options from the mixer, and goes back there. */
+    val fromMixer: Boolean = false,
     val levels: Levels = Levels(),
     val route: OutputRoute? = null,
     /** Where he wants the sound, and what is there. */
@@ -195,6 +206,8 @@ class TomoModel(
     instruments: Instruments = Instruments { false },
     /** Where performances are kept. Without a place there are none. */
     performanceFiles: PerformanceFiles? = null,
+    /** Where the sounds are that he keeps for any song. */
+    ownSounds: OwnSoundStore = NothingKept,
     io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val _ui = MutableStateFlow(TomoUi())
@@ -232,7 +245,7 @@ class TomoModel(
     val fm1IsHeard: Boolean get() = phone.now.fm1Heard
     private fun toldFm1(kind: GroovePart, low: Boolean = false) { if (!fm1IsHeard) dance.told(kind, low) }
 
-    private val packs = Packs(instruments, scope, inUse = { groove.state.value.parts.mapNotNull { it.sound.pack } }) {
+    private val packs = Packs(instruments, scope, inUse = { groove.state.value.parts.flatMap(groove::soundsOf).mapNotNull { it.pack } }) {
         tell("Those recordings didn't open, so a simpler sound plays instead.")
     }
 
@@ -260,9 +273,10 @@ class TomoModel(
         soundUp = { finger -> sound.up(finger) },
         pickedSound = { sound.state.value.chosen },
         onMoment = ::happened,
-        onAdded = { sound.clearTrackFx(it.ordinal) },
+        onAdded = { sound.clearTrackFx(it.ordinal); own.forget(it) },
         hisToLead = { !beatIsOn && !_ui.value.follow },
         onTempo = ::playedTempo,
+        work = work,
     )
 
     private val moves = MovesModel(phone, heardBeat = { groove.heardBeat() }, start = { if (groove.canPlay(phone.now.tape)) phone.post(StartJam(countIn = false)) }, onKeep = { jams.keepSoon() })
@@ -281,6 +295,12 @@ class TomoModel(
         work = work,
     )
 
+    /** The sounds he makes himself. */
+    val own = OwnSounds(groove, sound, ownSounds, scope, ::tell, work = work)
+
+    /** Drum by drum, a kit of his own. */
+    val kit = KitModel(groove, scope, work, packs::fetch) { sound.state.value.sounds }
+
     init {
         partMidi.moved = { track -> moves.now(levelOf(track)) }
     }
@@ -295,6 +315,7 @@ class TomoModel(
         levels = { _ui.value.levels },
         useLevels = ::useLevels,
         onMoment = ::happened,
+        onOpen = { own.forget() },
         work = work,
     )
 
@@ -535,13 +556,15 @@ class TomoModel(
     fun showMixer(on: Boolean) = _ui.update { it.copy(over = Over.MIXER.takeIf { on }) }
 
     /** What a part sounds like, its effects and its place in the mix. */
-    fun openTrack(part: GroovePart) {
+    fun openTrack(part: GroovePart, tab: TrackTab = _ui.value.trackTab) {
         groove.choose(part)
-        _ui.update { it.copy(over = Over.TRACK) }
+        _ui.update { it.copy(over = Over.TRACK, trackTab = tab, fromMixer = it.over == Over.MIXER || it.fromMixer && it.over == Over.TRACK) }
     }
 
+    fun showTrackTab(tab: TrackTab) = _ui.update { it.copy(trackTab = tab) }
+
     /** Which kinds of track he can add. */
-    fun openAdd() = _ui.update { it.copy(over = Over.ADD) }
+    fun openAdd() = _ui.update { it.copy(over = Over.ADD, fromMixer = false) }
 
     fun addTrack(like: GroovePart) {
         groove.add(like)
@@ -584,11 +607,15 @@ class TomoModel(
 
     fun removeTrack(part: GroovePart) {
         groove.removeTrack(part)
+        own.forget(part)
         sound.clearTrackFx(part.ordinal)
         closeOver()
     }
 
-    fun closeOver() = _ui.update { it.copy(over = null) }
+    fun closeOver() {
+        kit.close()
+        _ui.update { it.copy(over = Over.MIXER.takeIf { _ -> it.over == Over.TRACK && it.fromMixer }, fromMixer = false) }
+    }
 
     /** Taps on the bar: the first picks a part, and one on the picked part opens its options, or closes them. */
     fun tapPart(part: GroovePart) = when {
@@ -634,7 +661,28 @@ class TomoModel(
 
     /** What a part sounds like. Kid Lock and the old harp play with the Rhythm part's sound too. */
     fun setPartSound(sound: PartSound, part: GroovePart = sound.part) {
-        groove.setSound(sound, part)
+        own.pick(sound, part)
+        if (part == GroovePart.RHYTHM) followRhythmSound()
+    }
+
+    /** One of those he keeps. */
+    fun setPartSound(kept: OwnSound, part: GroovePart) {
+        own.pick(kept, part)
+        if (part == GroovePart.RHYTHM) followRhythmSound()
+    }
+
+    /** Back to the sound from before, with its distortion. */
+    fun takeSoundBack(part: GroovePart) {
+        own.takeBack(part)
+        if (part == GroovePart.RHYTHM) followRhythmSound()
+    }
+
+    /** All drums are from one kit again. */
+    fun plainDrums(part: GroovePart) = own.plainDrums(part)
+
+    /** As it was made, or as he kept it. */
+    fun resetSound(part: GroovePart) {
+        own.reset(part)
         if (part == GroovePart.RHYTHM) followRhythmSound()
     }
 
@@ -643,6 +691,8 @@ class TomoModel(
         soundKnown = true
         // Those that are only the part's reach the engine with it.
         SoundCharacter.entries.firstOrNull { it.name == name }?.let(::useSound)
+        // That was the sound as it was made.
+        if (groove.state.value.of(GroovePart.RHYTHM).own != null) groove.sendSound(GroovePart.RHYTHM)
         scope.launch { settings.update { it.copy(previewSound = name) } }
     }
 

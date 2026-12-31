@@ -91,6 +91,8 @@ class JamKeeper(
     private val levels: () -> Levels = { Levels() },
     private val useLevels: (Levels) -> Unit = {},
     private val onMoment: (Moment) -> Unit = {},
+    /** Another jam takes the place of this one. */
+    private val onOpen: () -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** Copying sound takes a while, so it happens here. */
@@ -183,7 +185,9 @@ class JamKeeper(
     fun startNew() = busy("One moment") {
         tape.pause()
         withContext(work) { for (track in 0 until TRACKS) phone.loadTrack(track, null, 0, 120.0, .8f, false, 1f, hasPhone = false, hasFm1 = false) }
+        onOpen()
         groove.load(null)
+        groove.padSounds.load(emptyMap())
         groove.useProgression(groove.state.value.progression) // the chords stay to play along with, but nothing follows them yet
         sound.moves.load(emptyList())
         phone.post(SetOnly(EVERYTHING))
@@ -229,6 +233,7 @@ class JamKeeper(
             val wasClick = isMetronomeOn()
             val result = try {
                 sound.allMade()
+                groove.allMade()
                 val extraTracks: List<ExtraTrack> = if (hearFm1) {
                     tape.pause()
                     if (wasClick) setMetronome(false)
@@ -363,18 +368,24 @@ class JamKeeper(
             pcm[key] = mine.edits.sound
             SampleDoc(slot, mine.name, key, mine.edits.start, mine.edits.end, mine.edits.mode, mine.edits.reversed, mine.edits.normalized, mine.edits.pitchCents, mine.edits.keepsLength && mine.edits.pitchCents != 0)
         }
+        // The recordings that the pads of his kits play. A pad without its own cannot be kept.
+        val notesOf = groove.describe()?.let { all -> all.copy(parts = all.parts.map { part -> part.copy(own = part.own?.let { own -> own.copy(pads = own.pads.filter { pad -> pad.sample.let { it == null || groove.padSounds[it.pcm] != null } }) }) }) }
+        notesOf?.parts.orEmpty().forEach { part -> part.own?.let { pcm += groove.padSounds.of(it) } }
         val tunes = ui.sounds.mapIndexedNotNull { slot, mine -> mine?.edits?.tuneCents?.takeIf { it != 0 }?.let { "sound.$slot.tune" to it.toFloat() } }
         val fx = ui.savedFx + more.mapKeys { "track.${it.key}" } + tunes + groove.state.value.progression.mapIndexed { i, pad -> "chords.$i" to pad.toFloat() } + listOf("chords.follow" to 1f).filter { groove.state.value.follows } +
             mapOf("level.whole" to levels().whole)
-        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe(), moves = sound.moves.describe()) to pcm
+        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = notesOf, moves = sound.moves.describe()) to pcm
     }
 
     private suspend fun put(jam: LoadedSession) {
         val doc = jam.doc
         keeping?.cancel()
         tape.pause()
+        onOpen()
         sound.moves.load(doc.moves)
+        val inPads = doc.groove?.parts.orEmpty().flatMap { it.own?.pads.orEmpty() }.mapNotNull { it.sample?.pcm }.toSet()
         val sounds = withContext(work) {
+            groove.padSounds.load(jam.pcm.filterKeys(inPads::contains))
             for (index in 0 until TRACKS) {
                 val track = doc.tracks.firstOrNull { it.index == index }
                 val source = track?.pcm?.let(jam.pcm::get)

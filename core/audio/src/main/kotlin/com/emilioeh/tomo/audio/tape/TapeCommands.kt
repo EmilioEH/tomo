@@ -2,6 +2,7 @@ package com.emilioeh.tomo.audio.tape
 
 import com.emilioeh.tomo.audio.EngineCommand
 import com.emilioeh.tomo.audio.groove.HisKit
+import com.emilioeh.tomo.audio.ShapedSound
 import com.emilioeh.tomo.audio.groove.PartScore
 import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.audio.sampler.SampleEdits
@@ -128,6 +129,8 @@ class FrozenPart internal constructor(
     val volume: Float,
     val muted: Boolean,
     val onPhone: Boolean = true,
+    /** How he shaped [sound]. */
+    internal val shaped: ShapedSound? = null,
     internal val kit: HisKit? = null,
 )
 

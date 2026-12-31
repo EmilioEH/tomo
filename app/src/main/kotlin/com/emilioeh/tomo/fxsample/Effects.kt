@@ -53,6 +53,8 @@ val FxPreset.words: String
         FxPreset.DREAMY_HARP -> "Dreamy harp"
         FxPreset.DUB_ECHO -> "Big echo"
         FxPreset.LO_FI_TOY -> "Toy radio"
+        FxPreset.BLOWN_AMP -> "Blown amp"
+        FxPreset.OLD_GAME -> "Old game"
     }
 
 val EchoTime.words: String
@@ -74,9 +76,9 @@ private val EchoTime.short: String
     }
 
 /** The knobs that have a slider of their own. The rest is one tap further away. */
-val SLIDERS = listOf(FxKnob.FILTER, FxKnob.WARMTH, FxKnob.PUNCH, FxKnob.ECHO, FxKnob.SPACE)
+val SLIDERS = listOf(FxKnob.FILTER, FxKnob.DIRT, FxKnob.WARMTH, FxKnob.PUNCH, FxKnob.ECHO, FxKnob.SPACE)
 
-/** Five sounds to start from, the X/Y pad and five sliders. */
+/** Some sounds to start from, the X/Y pad and the sliders. */
 @Composable
 fun Effects(model: SoundModel, ui: SoundUi, moves: MovesUi, playing: Boolean, onXy: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
     val closed = LocalSizes.current.air > 0.dp

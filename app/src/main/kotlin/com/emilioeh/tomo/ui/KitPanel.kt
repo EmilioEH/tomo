@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -24,13 +25,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.groove.KitPad
-import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.fxsample.MySound
 import com.emilioeh.tomo.groove.DrumOf
-import com.emilioeh.tomo.groove.KitModel
 import com.emilioeh.tomo.groove.KitUi
-import com.emilioeh.tomo.groove.OwnKit
+import com.emilioeh.tomo.tape.TapePage
+import com.emilioeh.tomo.tape.dim
+import com.emilioeh.tomo.Sheet
+import com.emilioeh.tomo.ui.parts.ButtonRow
 import com.emilioeh.tomo.groove.drumsFor
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
@@ -51,45 +53,54 @@ private fun KitPad.word(own: String?): String = title ?: own ?: "Your sound"
 
 /**
  * His own kit, drum by drum. On top the four drums, below them everything that can take the place of the one he picked: that drum of
- * every kit and his own sounds. A tap puts it in, and he hears it with the song. [kit] is null as long as it is all of [base].
+ * every kit and his own sounds. A tap puts it in, and he hears it with the song.
  */
 @Composable
-fun KitPanel(model: KitModel, ui: KitUi, kit: OwnKit?, base: PartSound, sounds: List<MySound?>, color: Color, onRename: () -> Unit, modifier: Modifier = Modifier) = Column(modifier, Arrangement.spacedBy(8.dp)) {
+fun KitPanel(page: TapePage, ui: KitUi, sounds: List<MySound?>, modifier: Modifier = Modifier) = Column(modifier, Arrangement.spacedBy(8.dp)) {
+    val model = page.model.kit
+    val color = page.color
+    val part = page.part
+    val now = page.groove.of(part)
     val drum = ui.drum
-    val pads = kit?.kit?.pads ?: DrumVoice.entries.map { KitPad(base, it) }
-    val names = DrumVoice.entries.map { voice -> pads[voice.ordinal].word(kit?.own?.pads?.firstOrNull { it.drum == voice }?.sample?.name) }
+    val pads = remember(now.own, now.sound) { page.model.groove.kitOf(now)?.pads ?: DrumVoice.entries.map { KitPad(now.sound, it) } }
+    val names = DrumVoice.entries.map { voice -> pads[voice.ordinal].word(now.own?.pads?.firstOrNull { it.drum == voice }?.sample?.name) }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        if (kit != null) {
-            NameToChange(kit.name, color, 20.sp, onRename, Modifier.weight(1f))
-            SoftButton("Copy", model::copy, Modifier.width(66.dp).height(48.dp), textSize = 15.sp, spoken = "Make a copy of ${kit.name}")
-        } else Line("From ${base.title}", 20.sp, 800, Modifier.weight(1f).padding(start = 4.dp), color)
+        Line(if (now.isHisKit) now.soundName else "Start with ${now.sound.title}", 20.sp, 800, Modifier.weight(1f).padding(start = 4.dp), color)
         SoftButton("All kits", model::close, Modifier.width(88.dp).height(48.dp), textSize = 15.sp, spoken = "Back to all kits")
     }
     Choices(names.map { Choice(it, spoken = "Change $it") }, drum.ordinal, { model.choose(DrumVoice.entries[it]) }, Modifier.fillMaxWidth(), color = color)
-    val now = pads[drum.ordinal]
+    val pad = pads[drum.ordinal]
     val word = names[drum.ordinal]
     val all = drumsFor(drum)
     val his = sounds.withIndex().filter { it.value != null }
     val state = rememberLazyGridState()
-    LaunchedEffect(drum) { state.scrollToItem((all.indexOfFirst { now.isOf(it) } / PER_ROW * PER_ROW - PER_ROW).coerceAtLeast(0)) }
+    val here = all.indexOfFirst { pad.isOf(it) }.takeIf { it >= 0 } ?: (all.size + his.indexOfFirst { pad.isOf(it.value!!) }.coerceAtLeast(0))
+    LaunchedEffect(drum) { state.scrollToItem((here / PER_ROW * PER_ROW - PER_ROW).coerceAtLeast(0)) }
     LazyVerticalGrid(GridCells.Fixed(PER_ROW), Modifier.fillMaxWidth().weight(1f), state) {
         items(all.size) { i ->
             val drumOf = all[i]
-            Place(drumOf.kit.title, drumOf.word.takeIf { it != all[0].word }, i, now.isOf(drumOf) || ui.opening == drumOf, color, "${drumOf.word} from ${drumOf.kit.title}") { model.pick(drumOf) }
+            Place(drumOf.kit.title, drumOf.word.takeIf { it != all[0].word }, i, pad.isOf(drumOf) || ui.opening == drumOf, color, "${drumOf.word} from ${drumOf.kit.title}") { model.pick(drumOf) }
         }
         items(his.size) { i ->
             val (slot, sound) = his[i]
-            val lies = now.sample?.let { it.sound === sound!!.edits.sound && it.start == sound.edits.start && it.end == sound.edits.end } == true
-            Place(sound!!.name, null, all.size + i, lies, Tomo.Sounds, "Your sound ${sound.name}", his = true) { model.pick(slot) }
+            Place(sound!!.name, null, all.size + i, pad.isOf(sound), Tomo.Sounds, "Your sound ${sound.name}", his = true) { model.pick(slot) }
         }
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Line("Loudness", 15.sp, 600, Modifier.padding(start = 4.dp), Tomo.QuietText)
         StringSlider((ui.loudness[drum] ?: 1f) / 2, { model.setLoudness(drum, it * 2) }, "Loudness of $word", Modifier.weight(1f), color = color)
     }
+    val worth = now.isHisKit && page.model.own.worthKeeping(part)
+    ButtonRow(Modifier.fillMaxWidth()) {
+        SoftButton("Start over", { model.startOver(page.model::plainDrums) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(!now.isHisKit), textSize = 15.sp, spoken = "All drums from ${now.sound.title} again")
+        SoftButton(if (now.isHisKit && !worth) "Kept" else "Keep my kit", { if (worth) page.model.open(Sheet.KEEP_SOUND) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(!worth), fill = if (worth) Tomo.Gold else Tomo.Control, textSize = 15.sp)
+    }
 }
 
 private const val PER_ROW = 3
+
+/** As it is now. Once he changes his sound, the one in the kit is another one. */
+private fun KitPad.isOf(his: MySound) = sample?.let { it.sound.isLike(his.edits.sound) && it.start == his.edits.start && it.end == his.edits.end && it.reversed == his.edits.reversed && it.pitchCents == his.edits.pitchCents } == true
 
 private fun KitPad.isOf(drum: DrumOf) = sample == null && kit == drum.kit && from == drum.from
 

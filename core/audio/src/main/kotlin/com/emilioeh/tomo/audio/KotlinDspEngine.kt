@@ -13,7 +13,6 @@ import com.emilioeh.tomo.audio.groove.PlayPart
 import com.emilioeh.tomo.audio.groove.QueuePartsAt
 import com.emilioeh.tomo.audio.groove.SetPartNotes
 import com.emilioeh.tomo.audio.groove.SetPartPlayer
-import com.emilioeh.tomo.audio.groove.SetPartKit
 import com.emilioeh.tomo.audio.groove.SetPartSound
 import com.emilioeh.tomo.audio.sampler.SampleOff
 import com.emilioeh.tomo.audio.sampler.SampleOn
@@ -146,7 +145,7 @@ class KotlinDspEngine internal constructor(
         return queue.offer(command)
     }
 
-    override fun freezeTracks(): FrozenTracks = looper.freeze(notes.scores(), notes.sounds(), notes.onPhone(), notes.samples(), notes.kits())
+    override fun freezeTracks(): FrozenTracks = looper.freeze(notes.scores(), notes.sounds(), notes.onPhone(), notes.samples(), notes.shaped(), notes.kits())
 
     override fun startFm1Bounce(bars: Int, bpm: Double): Boolean {
         if (bars !in 1..16 || !bpm.isFinite() || bpm <= 0.0) return false
@@ -541,20 +540,14 @@ class KotlinDspEngine internal constructor(
                 }
                 is PlayPart -> notes.touch(command.part, command.pitch, command.chord, command.velocity, command.octaves)
                 is SetPartSound -> {
-                    notes.use(command.part, command.sound)
+                    notes.use(command.part, command.sound, command.shaped, command.kit)
                     // Kid Lock and the old harp play with what the parts sound like.
                     if (command.part == GroovePart.DRUMS) {
-                        drums.use(command.sound.kit)
-                        beatDrums.use(command.sound.kit)
+                        drums.use(command.sound.kit, command.shaped?.drums, command.kit)
+                        beatDrums.use(command.sound.kit, command.shaped?.drums, command.kit)
                     } else if (command.part == GroovePart.RHYTHM) {
-                        command.sound.keys?.let { synth.use(it, command.sound.strings ?: it) }
-                    }
-                }
-                is SetPartKit -> {
-                    notes.use(command.part, command.kit)
-                    if (command.part == GroovePart.DRUMS) {
-                        drums.use(command.kit)
-                        beatDrums.use(command.kit)
+                        val shaped = command.shaped
+                        if (shaped?.keys != null) synth.use(shaped.keys, shaped.strings ?: shaped.keys) else command.sound.keys?.let { synth.use(it, command.sound.strings ?: it) }
                     }
                 }
                 is SetSample -> { samples.set(command.slot, command.sample); notes.setSample(command.slot, command.sample) }

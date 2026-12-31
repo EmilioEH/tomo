@@ -1,6 +1,7 @@
 package com.emilioeh.tomo.audio.groove
 
 import com.emilioeh.tomo.audio.DrumVoices
+import com.emilioeh.tomo.audio.ShapedSound
 import com.emilioeh.tomo.audio.peak
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.Sound
@@ -25,6 +26,7 @@ import java.nio.ShortBuffer
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -70,11 +72,11 @@ class HisKitTest {
     fun each_drum_is_from_where_he_took_it() {
         val his = kit(KitPad(PartSound.TRAP_KIT, KICK), KitPad(PartSound.JAZZ_KIT, CLAP), KitPad(tone(5_000.0)))
         for ((drum, wanted) in mapOf(KICK to 2_000, SNARE to 3_300, CLOSED_HAT to 5_000, CLAP to 1_300)) {
-            val drums = DrumVoices().apply { use(PartSound.ACOUSTIC_KIT.kit); use(his); hit(drum, 100) }
+            val drums = DrumVoices().apply { use(PartSound.ACOUSTIC_KIT.kit, his = his); hit(drum, 100) }
             val heard = drums.play()
             assertTrue(heard.has(wanted), "$drum")
             for (other in listOf(1_000, 1_100, 1_200, 1_300, 2_000, 3_300, 5_000) - wanted) assertTrue(!heard.has(other), "$drum has no $other")
-            drums.use(null as HisKit?)
+            drums.use(PartSound.ACOUSTIC_KIT.kit)
             drums.play(30_000)
             drums.hit(drum, 100)
             assertTrue(drums.play().has(1_000 + drum.ordinal * 100), "without his kit it is the plain one again")
@@ -85,7 +87,7 @@ class HisKitTest {
     fun a_closed_hat_ends_the_open_one_from_another_kit_and_nothing_else_does() {
         val open = KitPad(PartSound.TRAP_KIT, CLAP)
         fun rings(closer: KitPad, last: KitPad = open): Boolean {
-            val drums = DrumVoices().apply { use(kit(KitPad(PartSound.JAZZ_KIT, KICK), KitPad(PartSound.JAZZ_KIT, SNARE), closer, last)); hit(CLAP, 100); play(2_048); hit(CLOSED_HAT, 100); hit(KICK, 100) }
+            val drums = DrumVoices().apply { use(null, his = kit(KitPad(PartSound.JAZZ_KIT, KICK), KitPad(PartSound.JAZZ_KIT, SNARE), closer, last)); hit(CLAP, 100); play(2_048); hit(CLOSED_HAT, 100); hit(KICK, 100) }
             return drums.play().copyOfRange(4_096, 9_600).let { it.strengthAt(2_300.0, 0, 5_504) > .02 }
         }
         assertTrue(!rings(KitPad(PartSound.ACOUSTIC_KIT, CLOSED_HAT)))
@@ -102,8 +104,8 @@ class HisKitTest {
         for (new in listOf(KitPad(PartSound.TRAP_KIT, CLAP), KitPad(PartSound.DRUM_KIT, SNARE), KitPad(tone(700.0, loud = .05)), KitPad(tone(700.0, loud = .9)))) {
             val same = loudnessOf(new.at(wanted / loudnessOf(new)))
             val level = wanted / loudnessOf(new)
-            val drums = DrumVoices().apply { use(kit(new.at(level))); hit(KICK, 100) }
-            val before = DrumVoices().apply { use(kit(old)); hit(KICK, 100) }
+            val drums = DrumVoices().apply { use(null, his = kit(new.at(level))); hit(KICK, 100) }
+            val before = DrumVoices().apply { use(null, his = kit(old)); hit(KICK, 100) }
             fun DrumVoices.db() = play(24_000).let { s -> 10 * log10((0 until 21_600 step 480).maxOf { from -> (from until from + 2_400).sumOf { s[it].toDouble() * s[it] } }) }
             assertTrue(abs(drums.db() - before.db()) < 2.5, "${drums.db()} against ${before.db()}")
             assertTrue(same > 0)
@@ -114,7 +116,7 @@ class HisKitTest {
     @Test
     fun until_a_kit_is_open_its_drum_is_tomos_own() {
         PartSound.TRAP_KIT.pack!!.forget()
-        val drums = DrumVoices().apply { use(kit(KitPad(PartSound.TRAP_KIT, KICK))) }
+        val drums = DrumVoices().apply { use(null, his = kit(KitPad(PartSound.TRAP_KIT, KICK))) }
         drums.hit(KICK, 100)
         assertTrue(drums.play().let { it.peak() > .1f && !it.has(2_000) })
         fill()
@@ -127,7 +129,7 @@ class HisKitTest {
         for (part in listOf(GroovePart.DRUMS, GroovePart.SEVENTH)) {
             val desk = Desk()
             val hits = GroovePattern(1, listOf(GrooveTake(listOf(GrooveNote(0.0, .25, drum = KICK), GrooveNote(2.0, .25, drum = SNARE)))))
-            desk.post(SetPartSound(PartSound.ACOUSTIC_KIT, part), SetPartKit(part, kit(KitPad(PartSound.TRAP_KIT, KICK), KitPad(tone(5_000.0)))))
+            desk.post(SetPartSound(PartSound.ACOUSTIC_KIT, part, kit = kit(KitPad(PartSound.TRAP_KIT, KICK), KitPad(tone(5_000.0)))))
             desk.post(SetPartNotes(part, PartScore.of(GroovePart.DRUMS, hits, JamKey())), SetTapePlaying(true))
             desk.run(110_000)
             val from = desk.barOneFrame().toInt() + desk.limiter
@@ -156,12 +158,26 @@ class HisKitTest {
                 return frameCount
             }
         })!!
-        val drums = DrumVoices().apply { use(kit(KitPad(SampleEdits(grows, 24_000, 48_000, reversed = true, pitchCents = 1_200)))) }
+        val drums = DrumVoices().apply { use(null, his = kit(KitPad(SampleEdits(grows, 24_000, 48_000, reversed = true, pitchCents = 1_200)))) }
         drums.hit(KICK, 100)
         val heard = drums.play(14_000)
         assertTrue(heard.has(2_000) && !heard.has(1_000))
         assertTrue(heard.peak(100, 2_000) > 1.5 * heard.peak(10_000, 11_800))
         assertEquals(0f, heard.peak(12_001))
+    }
+
+    @Test
+    fun he_can_shape_a_drum_from_another_kit_and_a_sound_of_his() {
+        val his = kit(KitPad(PartSound.TRAP_KIT, KICK), KitPad(tone(4_000.0)))
+        val up = ShapedSound(PartSound.ACOUSTIC_KIT, mapOf("pitch" to 1f), his)
+        val short = ShapedSound(PartSound.ACOUSTIC_KIT, mapOf("length" to .1f), his)
+        for ((drum, hz) in mapOf(KICK to 2_000, SNARE to 4_000)) {
+            fun hit(shaped: ShapedSound) = DrumVoices().apply { use(PartSound.ACOUSTIC_KIT.kit, shaped.drums, his); hit(drum, 100) }.play(24_000)
+            val higher = (hz * 2.0.pow(10 / 12.0)).toInt()
+            assertTrue(hit(up).let { it.has(higher) && !it.has(hz) }, "$drum goes up")
+            assertTrue(hit(short).let { it.strengthAt(hz.toDouble(), 0, 2_000) > .02 && it.peak(100, 2_000) > 30 * it.peak(16_000, 20_000) }, "$drum is short")
+        }
+        assertNull(ShapedSound(PartSound.ACOUSTIC_KIT, mapOf("0.pitch" to 1f), his).drums!![1], "only the one he turned")
     }
 
     @Test

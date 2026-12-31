@@ -35,15 +35,15 @@ private val OwnSound.base get() = PartSound.named(GroovePart.DRUMS, sound)
 private fun drumKit(name: String?): PartSound? = PartSound.of(GroovePart.DRUMS).firstOrNull { it.name == name }
 
 /** What [drum] plays. A pad that this Tomo cannot read is the drum of the kit it began from. */
-fun OwnSound.padOf(drum: DrumVoice, sounds: (String) -> Sound?): KitPad {
+fun OwnSound.padOf(drum: DrumVoice, sounds: (SampleDoc) -> SampleEdits?): KitPad {
     val pad = pads.firstOrNull { it.drum == drum }
-    val edits = pad?.sample?.let { it.edits(sounds(it.pcm) ?: return@let null) }
+    val edits = pad?.sample?.let(sounds)
     if (edits != null) return KitPad(edits, pad.level)
     val kit = drumKit(pad?.kit)
     return if (pad != null && pad.sample == null && kit != null) KitPad(kit, pad.from ?: drum, pad.level) else KitPad(base, drum)
 }
 
-fun OwnSound.toKit(sounds: (String) -> Sound?) = HisKit(DrumVoice.entries.map { padOf(it, sounds) })
+fun OwnSound.toKit(sounds: (SampleDoc) -> SampleEdits?) = HisKit(DrumVoice.entries.map { padOf(it, sounds) })
 
 /** With something else where [pad] lies. What is just as in its first kit is not written down. */
 fun OwnSound.with(pad: OwnPad): OwnSound {
@@ -51,13 +51,8 @@ fun OwnSound.with(pad: OwnPad): OwnSound {
     return copy(pads = (pads.filter { it.drum != pad.drum } + listOfNotNull(pad.takeIf { !asBefore })).sortedBy { it.drum })
 }
 
-/** Its recordings under the names that [nameOf] gives them. The kit is what plays, so its sounds are there. A pad whose recording is lost stays without a word about it. */
-fun OwnSound.renamed(kit: HisKit, nameOf: (Sound) -> String): OwnSound = copy(
-    pads = pads.map { pad ->
-        val sound = kit.pads[pad.drum.ordinal].sample?.sound
-        if (pad.sample == null || sound == null) pad else pad.copy(sample = pad.sample!!.copy(pcm = nameOf(sound)))
-    },
-)
+/** Without the names of its recordings, which are others in every song. */
+fun List<OwnPad>.withoutNames(): List<OwnPad> = map { pad -> pad.copy(sample = pad.sample?.copy(pcm = "")) }
 
 /** All packs it needs, so that they stay in memory. */
 val HisKit.sounds: List<PartSound> get() = pads.filter { it.sample == null }.map { it.kit }.distinct()

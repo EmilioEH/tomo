@@ -5,6 +5,7 @@ import com.emilioeh.tomo.audio.LevelMeter
 import com.emilioeh.tomo.audio.PIECE
 import com.emilioeh.tomo.audio.PreviewSynth
 import com.emilioeh.tomo.audio.SAMPLE_RATE
+import com.emilioeh.tomo.audio.ShapedSound
 import com.emilioeh.tomo.audio.Transport
 import com.emilioeh.tomo.audio.fx.TrackFx
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
@@ -80,8 +81,7 @@ internal class NotePlayer(
     }
     fun samples(): List<SampleEdits?> = lanes[HIS_SOUNDS].sounds()
 
-    fun use(part: GroovePart, sound: PartSound) = lanes[part.ordinal].use(sound)
-    fun use(part: GroovePart, kit: HisKit?) = lanes[part.ordinal].use(kit)
+    fun use(part: GroovePart, sound: PartSound, shaped: ShapedSound? = null, kit: HisKit? = null) = lanes[part.ordinal].use(sound, shaped, kit)
 
     /** Played by hand, so it sounds at once. */
     fun touch(part: GroovePart, pitch: Int, chord: Chord?, velocity: Int, octaves: Int) = lanes[part.ordinal].touch(pitch, chord, velocity, octaves)
@@ -99,6 +99,7 @@ internal class NotePlayer(
     fun scores(): List<PartScore?> = lanes.map { it.score }
     fun sounds(): List<PartSound> = lanes.map { it.sound }
     fun kits(): List<HisKit?> = lanes.map { it.kit }
+    fun shaped(): List<ShapedSound?> = lanes.map { it.shaped }
     fun onPhone(): List<Boolean> = lanes.map { it.onPhone }
 
     /** Plays what is due now and says how many frames there are until the next note starts or ends. */
@@ -170,6 +171,11 @@ internal class NotePlayer(
         @Volatile var sound = PartSound.first(part)
             private set
 
+        /** How he shaped [sound]. */
+        @Volatile var shaped: ShapedSound? = null
+            private set
+
+        /** His own kit, in place of the drums of [sound]. */
         @Volatile var kit: HisKit? = null
             private set
 
@@ -211,23 +217,19 @@ internal class NotePlayer(
         }
         fun sounds(): List<SampleEdits?> = samples!!.sounds()
 
-        fun use(sound: PartSound) {
+        fun use(sound: PartSound, shaped: ShapedSound?, kit: HisKit?) {
             if (sound.part != this.sound.part) {
                 letGo()
                 letGoOfHand()
             }
             this.sound = sound
-            drums?.use(sound.kit)
-            handDrums?.use(sound.kit)
-            val keys = sound.keys ?: return
+            this.shaped = shaped
+            this.kit = kit
+            drums?.use(sound.kit, shaped?.drums, kit)
+            handDrums?.use(sound.kit, shaped?.drums, kit)
+            val keys = shaped?.keys ?: sound.keys ?: return
             synth?.use(keys, keys)
             hand?.use(keys, keys)
-        }
-
-        fun use(kit: HisKit?) {
-            this.kit = kit
-            drums?.use(kit)
-            handDrums?.use(kit)
         }
 
         fun start(beat: Double, loudness: Float, sounds: Float) {
@@ -366,6 +368,8 @@ internal class NotePlayer(
         }
 
         fun renderHand(loudness: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx, meter: LevelMeter?) {
+            // What he taps on Samples comes from elsewhere, and silence in between would tear the effects on it.
+            if (handDrums == null && hand == null && handSamples == null) return
             left.fill(0f, 0, frames)
             right.fill(0f, 0, frames)
             handDrums?.render(left, right, frames)

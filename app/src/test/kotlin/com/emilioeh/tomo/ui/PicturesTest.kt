@@ -5,11 +5,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.emilioeh.tomo.Sheet
+import com.emilioeh.tomo.TrackTab
+import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
 import com.emilioeh.tomo.open
 import com.emilioeh.tomo.recording
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.Fm1Readout
+import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.MoveDoc
 import com.emilioeh.tomo.contracts.OutputRoute
@@ -107,6 +110,72 @@ class PicturesTest {
             settle()
             picture("$name-$where")
         }
+    }
+
+    @Test
+    fun shaping_and_distortion() {
+        val tomo = groove()
+        val (model, groove) = tomo.model to tomo.model.groove
+        model.openTrack(GroovePart.BASS)
+        tomo.everywhere("shape-sound")
+        model.showTrackTab(TrackTab.SHAPE)
+        tomo.everywhere("shape-as-made")
+        for ((knob, value) in listOf("bright" to .8f, "length" to .2f, "thick" to .6f)) groove.shape(GroovePart.BASS, knob, value)
+        model.sound.setTrackFx(1, FxKnob.DIRT, .5f)
+        tomo.everywhere("shape-shaped")
+        model.open(Sheet.KEEP_SOUND)
+        tomo.everywhere("shape-keep")
+        model.closeSheet()
+        model.own.keep(GroovePart.BASS, "Angry whale")
+        tomo.everywhere("shape-kept")
+        model.showTrackTab(TrackTab.SOUND)
+        tomo.everywhere("shape-kept-sound")
+        model.setPartSound(com.emilioeh.tomo.audio.groove.PartSound.WARM_BASS, GroovePart.BASS)
+        tomo.everywhere("shape-other-sound")
+        model.setPartSound(model.own.state.value.kept.single(), GroovePart.BASS)
+        groove.shape(GroovePart.BASS, "bright", .1f)
+        model.showTrackTab(TrackTab.SHAPE)
+        tomo.everywhere("shape-changed")
+        model.open(Sheet.KEEP_SOUND)
+        tomo.everywhere("shape-keep-again")
+        model.closeSheet()
+        model.showTrackTab(TrackTab.EFFECTS)
+        tomo.everywhere("shape-effects")
+        model.setPartSound(com.emilioeh.tomo.audio.groove.PartSound.TRAP_KIT, GroovePart.DRUMS)
+        model.openTrack(GroovePart.DRUMS, TrackTab.SHAPE)
+        groove.shape(GroovePart.DRUMS, "pitch", .2f)
+        tomo.everywhere("shape-drums")
+        model.showMixer(true)
+        tomo.everywhere("shape-mixer")
+    }
+
+    @Test
+    fun a_kit_of_his() {
+        val tomo = groove()
+        val (model, groove) = tomo.model to tomo.model.groove
+        fun plays(kit: com.emilioeh.tomo.audio.groove.PartSound, drum: DrumVoice) = model.kit.pick(com.emilioeh.tomo.groove.DrumOf(kit, drum))
+        repeat(2) { tomo.rig.recordSound() }
+        model.setPartSound(com.emilioeh.tomo.audio.groove.PartSound.JAZZ_KIT, GroovePart.DRUMS)
+        model.openTrack(GroovePart.DRUMS, TrackTab.SOUND)
+        tomo.everywhere("kit-before")
+        model.kit.open(GroovePart.DRUMS)
+        tomo.everywhere("kit-new")
+        plays(com.emilioeh.tomo.audio.groove.PartSound.TRAP_KIT, DrumVoice.KICK)
+        model.kit.choose(DrumVoice.CLOSED_HAT)
+        plays(com.emilioeh.tomo.audio.groove.PartSound.HOUSE_KIT, DrumVoice.CLOSED_HAT)
+        model.kit.choose(DrumVoice.CLAP)
+        model.kit.pick(0)
+        model.kit.setLoudness(DrumVoice.CLAP, .6f)
+        tomo.everywhere("kit-his")
+        model.open(Sheet.KEEP_SOUND)
+        tomo.everywhere("kit-keep")
+        model.closeSheet()
+        model.own.keep(GroovePart.DRUMS, "Thump")
+        tomo.everywhere("kit-kept")
+        model.kit.close()
+        tomo.everywhere("kit-in-the-row")
+        model.showTrackTab(TrackTab.SHAPE)
+        tomo.everywhere("kit-shape")
     }
 
     /** One recording cut into pieces, and the pads after that. */

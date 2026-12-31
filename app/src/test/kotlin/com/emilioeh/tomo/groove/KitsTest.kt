@@ -13,7 +13,6 @@ import com.emilioeh.tomo.recording
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** How a kit of his is written down, and what it plays. */
@@ -46,14 +45,11 @@ class KitsTest {
     fun a_sound_of_his_is_as_it_was_when_he_put_it_in() {
         val door = SampleEdits(recording(2), 1_000, 40_000, SampleMode.LOOP, reversed = true, normalized = true, pitchCents = -300)
         val his = kitFrom(PartSound.DRUM_KIT).with(OwnPad(SNARE, sample = door.asPad("Door", "any"), level = 2f))
-        val kit = his.toKit { if (it == "any") door.sound else null }
+        val kit = his.toKit { sample -> door.sound.takeIf { sample.pcm == "any" }?.let(sample::edits) }
         val pad = kit.pads[1]
         assertEquals(door.copy(mode = SampleMode.ONE_SHOT), pad.sample)
         assertEquals(2f, pad.level)
         assertNull(pad.title)
-        val named = his.renamed(kit) { "own-7" }
-        assertEquals("own-7", named.pads.single().sample!!.pcm)
-        assertSame(door.sound, named.toKit { door.sound }.pads[1].sample!!.sound)
     }
 
     @Test
@@ -63,6 +59,5 @@ class KitsTest {
         val kit = his.toKit { null }
         assertEquals(List(4) { PartSound.LO_FI_KIT }, kit.pads.map { it.kit })
         assertEquals(DrumVoice.entries.toList(), kit.pads.map { it.from })
-        assertEquals(his, his.renamed(kit) { "own-1" }, "and it stays written down, for a Tomo that can")
     }
 }

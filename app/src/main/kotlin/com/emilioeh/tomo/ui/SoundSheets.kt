@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.LineUp
 import com.emilioeh.tomo.TomoModel
 import com.emilioeh.tomo.TomoUi
+import com.emilioeh.tomo.audio.fx.DirtKind
 import com.emilioeh.tomo.audio.fx.EchoTime
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.contracts.OutputRoute
@@ -114,7 +115,12 @@ fun LineUpSheet(model: TomoModel, ui: TomoUi, onClose: () -> Unit, modifier: Mod
 
 /** What is one tap further away than the sliders. */
 @Composable
-fun EffectsSheet(model: SoundModel, ui: SoundUi, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Echo and whistle", onClose, modifier) {
+fun EffectsSheet(model: SoundModel, ui: SoundUi, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Distortion, echo and whistle", onClose, modifier) {
+    Line("Kind of distortion", 16.sp, 700, color = Tomo.QuietText)
+    ButtonRow(Modifier.fillMaxWidth()) {
+        DirtKind.entries.forEach { kind -> SoftButton(kind.word, { model.setFx(FxKnob.DIRT_KIND, kind.knob) }, Modifier.weight(1f), on = kind == ui.dirtKind, textSize = 16.sp) }
+    }
+    if (ui.fx.getValue(FxKnob.DIRT) == 0f) Quiet("You hear it once Distortion is up.")
     Line("Echo repeats every", 16.sp, 700, color = Tomo.QuietText)
     EchoTime.entries.chunked(2).forEach { two ->
         ButtonRow(Modifier.fillMaxWidth()) {

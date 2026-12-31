@@ -1,169 +1,169 @@
 package com.emilioeh.tomo.groove
 
+import com.emilioeh.tomo.Rig
+import com.emilioeh.tomo.audio.groove.HisKit
 import com.emilioeh.tomo.audio.groove.PartSound
-import com.emilioeh.tomo.audio.sampler.SampleEdits
-import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.audio.groove.PlayPart
+import com.emilioeh.tomo.audio.groove.SetPartSound
 import com.emilioeh.tomo.contracts.DrumVoice.CLAP
 import com.emilioeh.tomo.contracts.DrumVoice.CLOSED_HAT
 import com.emilioeh.tomo.contracts.DrumVoice.KICK
 import com.emilioeh.tomo.contracts.DrumVoice.SNARE
 import com.emilioeh.tomo.contracts.GroovePart
-import com.emilioeh.tomo.contracts.OwnSound
-import com.emilioeh.tomo.fakes.InMemoryOwnSoundStore
-import com.emilioeh.tomo.fxsample.MySound
-import com.emilioeh.tomo.recording
+import com.emilioeh.tomo.contracts.GroovePart.DRUMS
+import com.emilioeh.tomo.contracts.OwnKind
+import com.emilioeh.tomo.data.audio.Instruments
+import com.emilioeh.tomo.fakes.InMemorySessionStore
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 
-private val PART = GroovePart.DRUMS
-
-/** He makes a kit, drum by drum. */
-@OptIn(ExperimentalCoroutinesApi::class)
+/** He puts a kit together, drum by drum: on its track, in a song, and kept for any song. */
 class KitModelTest {
-    private class All(val scope: TestScope) : KitPlace {
-        val store = InMemoryOwnSoundStore()
-        val on = mutableMapOf<GroovePart, OwnKit>()
-        val heard = mutableListOf<Pair<GroovePart, DrumVoice>>()
-        val said = mutableListOf<String>()
-        val sounds = MutableList<MySound?>(16) { null }
-        var base = PartSound.DRUM_KIT
-        var holds: (() -> Unit)? = null
-        var slow = false
-        var time = 1_000L
-        val model = KitModel(this, store, scope.backgroundScope, UnconfinedTestDispatcher(scope.testScheduler), { _, then -> if (slow) holds = then else then() }, { sounds }, { time }, said::add)
-        val ui get() = model.state.value
-        val his get() = assertNotNull(on[PART])
-        fun later() = scope.testScheduler.advanceTimeBy(5_000)
-        suspend fun kept(): List<OwnSound> { later(); return store.all.first() }
-        override fun kitOn(part: GroovePart) = on[part]
-        override fun baseOf(part: GroovePart) = on[part]?.let { PartSound.named(GroovePart.DRUMS, it.own.sound) } ?: base
-        override fun put(part: GroovePart, kit: OwnKit) { on[part] = kit }
-        override fun hear(part: GroovePart, drum: DrumVoice) { heard += part to drum }
-    }
+    private val sessions = InMemorySessionStore()
 
-    private fun test(body: suspend All.() -> Unit) = runTest(UnconfinedTestDispatcher()) { All(this).body() }
+    /** Recordings that take their time, one for each kit that is asked for. */
+    private var slow: MutableList<CompletableDeferred<Unit>>? = null
+    private val rig = Rig(CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, sessions, instruments = Instruments { slow?.let { all -> CompletableDeferred<Unit>().also { all += it }.await() }; true })
+    private val model = rig.model
+    private val kit = model.kit
+    private val groove = model.groove
+    private val own = model.own
+    private fun now(part: GroovePart = DRUMS) = groove.state.value.of(part)
+    private fun sent(part: GroovePart = DRUMS): HisKit? = rig.phone.posted.filterIsInstance<SetPartSound>().last { it.part == part }.kit
+    private fun kits(part: GroovePart = DRUMS) = sent(part)!!.pads.map { it.kit }
 
     @Test
-    fun this_hat_with_this_bass_drum() = test {
-        base = PartSound.HIP_HOP_KIT
-        model.open(PART)
-        assertTrue(kept().isEmpty() && on.isEmpty(), "looking changes nothing")
-        model.pick(DrumOf(PartSound.TRAP_KIT, KICK))
-        assertEquals(PART to KICK, heard.last())
-        model.choose(CLOSED_HAT)
-        model.pick(DrumOf(PartSound.JAZZ_KIT, CLOSED_HAT))
-        assertEquals(listOf(PartSound.TRAP_KIT, PartSound.HIP_HOP_KIT, PartSound.JAZZ_KIT, PartSound.HIP_HOP_KIT), his.kit.pads.map { it.kit })
-        assertEquals("Kit 1", his.name)
-        val kit = kept().single()
-        assertEquals(his.own, kit, "kept by itself, and once")
-        assertEquals(listOf(kit), ui.kept)
+    fun this_hat_with_this_bass_drum() {
+        model.setPartSound(PartSound.HIP_HOP_KIT, DRUMS)
+        kit.open(DRUMS)
+        assertNull(now().own, "looking changes nothing")
+        kit.pick(DrumOf(PartSound.TRAP_KIT, KICK))
+        assertTrue(rig.phone.posted.last() is PlayPart, "he hears it at once, after it is there")
+        assertEquals(PartSound.TRAP_KIT, kits()[0])
+        kit.choose(CLOSED_HAT)
+        kit.pick(DrumOf(PartSound.JAZZ_KIT, CLOSED_HAT))
+        assertEquals(listOf(PartSound.TRAP_KIT, PartSound.HIP_HOP_KIT, PartSound.JAZZ_KIT, PartSound.HIP_HOP_KIT), kits())
+        assertEquals("Your kit", now().soundName)
+        assertEquals("Ride", groove.state.value.drumPads(DRUMS)[2])
+        assertTrue(own.worthKeeping(DRUMS))
+        assertEquals("My kit", own.usualName(DRUMS))
+        own.keep(DRUMS, "Thump")
+        val kept = own.state.value.kept.single()
+        assertEquals(OwnKind.KIT to "Thump", kept.kind to kept.name)
+        assertEquals("Thump", now().soundName)
+        assertFalse(own.worthKeeping(DRUMS))
     }
 
     @Test
-    fun a_slow_kit_waits_and_the_last_pick_counts() = test {
-        model.open(PART)
-        slow = true
-        model.pick(DrumOf(PartSound.JAZZ_KIT, KICK))
-        assertEquals(DrumOf(PartSound.JAZZ_KIT, KICK), ui.opening)
-        assertNull(on[PART])
-        val first = holds!!
-        model.pick(DrumOf(PartSound.LO_FI_KIT, KICK))
-        val second = holds!!
-        first()
-        assertNull(on[PART])
-        second()
-        assertNull(ui.opening)
-        assertEquals(PartSound.LO_FI_KIT, his.kit.pads[0].kit)
+    fun a_slow_kit_waits_and_the_last_pick_counts() {
+        kit.open(DRUMS)
+        val all = mutableListOf<CompletableDeferred<Unit>>()
+        slow = all
+        kit.pick(DrumOf(PartSound.JAZZ_KIT, KICK))
+        assertEquals(DrumOf(PartSound.JAZZ_KIT, KICK), kit.state.value.opening)
+        kit.pick(DrumOf(PartSound.LO_FI_KIT, KICK))
+        all[0].complete(Unit)
+        assertNull(now().own)
+        all[1].complete(Unit)
+        assertNull(kit.state.value.opening)
+        assertEquals(PartSound.LO_FI_KIT, kits()[0])
     }
 
     @Test
-    fun his_sound_goes_in_as_it_is_and_is_kept_with_the_kit() = test {
-        val door = recording(2)
-        sounds[3] = MySound("Door", SampleEdits(door, 1_000, 30_000, pitchCents = 200))
-        model.open(PART)
-        model.choose(SNARE)
-        model.pick(3)
-        model.choose(CLAP)
-        model.pick(3)
-        sounds[3] = null // he erases it
-        val kit = kept().single()
-        assertEquals(listOf("own-1", "own-1"), kit.pads.map { it.sample!!.pcm }, "one recording for both")
-        assertEquals(listOf("Door", "Door"), kit.pads.map { it.sample!!.name })
-        assertEquals(setOf("own-1"), store.pcm(kit.id).keys)
+    fun his_sound_goes_in_as_it_is_and_every_song_can_have_it() = runBlocking {
+        rig.recordSound()
+        val slot = model.sound.state.value.sounds.indexOfFirst { it != null }
+        val name = model.sound.state.value.sounds[slot]!!.name
+        kit.open(DRUMS)
+        kit.choose(SNARE)
+        kit.pick(slot)
+        kit.choose(CLAP)
+        kit.pick(slot)
+        assertEquals(1, now().own!!.pads.map { it.sample!!.pcm }.toSet().size, "one recording for both")
+        assertEquals(name, groove.state.value.drumPads(DRUMS)[1])
+        own.keep(DRUMS, "Door kit")
+        val kept = own.state.value.kept.single()
+        assertEquals(1, rig.own.pcm(kept.id).size)
+        model.jams.save("Doors")
+        val id = model.jams.state.value.saved.single { it.name == "Doors" }.id
 
-        on.clear()
-        model.use(GroovePart.SIXTH, kit)
-        later()
-        val pad = on[GroovePart.SIXTH]!!.kit.pads[1].sample!!
-        assertEquals(listOf(1_000, 30_000, 200), listOf(pad.start, pad.end, pad.pitchCents))
+        model.sound.erase()
+        model.jams.startNew()
+        assertNull(now().own)
+        assertNull(sent())
+        model.addTrack(DRUMS)
+        val added = groove.part
+        model.setPartSound(kept, added)
+        assertNotNull(sent(added)!!.pads[1].sample)
+        assertNull(sent(added)!!.pads[0].sample)
+        assertFalse(own.changed(added))
+
+        own.delete(kept.id)
+        model.jams.open(id)
+        assertNotNull(sent()!!.pads[3].sample, "the song has its own copy")
+        assertEquals("Door kit", now().soundName)
+        assertTrue(own.worthKeeping(DRUMS), "and he can keep it again")
+        own.keep(DRUMS, "Door kit")
+        assertEquals(1, rig.own.pcm(own.state.value.kept.single().id).size)
     }
 
     @Test
-    fun a_drum_is_as_loud_as_the_one_it_replaces_and_he_can_change_that() = test {
-        sounds[0] = MySound("Quiet", SampleEdits(recording(1)))
-        model.open(PART)
-        model.choose(SNARE)
-        model.pick(0)
-        val even = his.kit.pads[1].level
-        model.setLoudness(SNARE, .5f)
-        assertEquals(even / 2, his.kit.pads[1].level, .01f)
-        assertEquals(even / 2, his.own.pads.single().level, .01f)
-        assertEquals(.5f, ui.loudness[SNARE])
-        model.pick(DrumOf(PartSound.DRUM_KIT, SNARE))
-        assertEquals(.5f, his.kit.pads[1].level, .01f, "how loud he made it goes for the next one, too")
-        model.close()
-        model.open(PART)
-        assertEquals(.5f, ui.loudness.getValue(SNARE), .02f, "and he finds it again")
+    fun a_drum_is_as_loud_as_the_one_it_replaces_and_he_can_change_that() {
+        rig.recordSound()
+        val slot = model.sound.state.value.sounds.indexOfFirst { it != null }
+        model.setPartSound(PartSound.DRUM_KIT, DRUMS)
+        kit.open(DRUMS)
+        kit.choose(SNARE)
+        kit.pick(slot)
+        val even = sent()!!.pads[1].level
+        kit.setLoudness(SNARE, .5f)
+        assertEquals(even / 2, sent()!!.pads[1].level, .01f)
+        assertEquals(.5f, kit.state.value.loudness[SNARE])
+        kit.pick(DrumOf(PartSound.DRUM_KIT, SNARE))
+        assertEquals(.5f, sent()!!.pads[1].level, .01f, "how loud he made it goes for the next one, too")
+        kit.close()
+        kit.open(DRUMS)
+        assertEquals(.5f, kit.state.value.loudness.getValue(SNARE), .02f, "and he finds it again")
+        kit.setLoudness(SNARE, 1f)
+        assertNull(now().own, "all as it was is no kit of his")
+        assertNull(sent())
     }
 
     @Test
-    fun copies_names_and_deleting() = test {
-        model.open(PART)
-        model.pick(DrumOf(PartSound.TRAP_KIT, KICK))
-        later()
-        model.rename("  Thump ")
-        assertEquals(listOf("Thump"), kept().map { it.name })
-        time = 2_000
-        model.copy()
-        assertEquals(listOf("Thump 2", "Thump"), kept().map { it.name })
-        model.pick(DrumOf(PartSound.LO_FI_KIT, KICK))
-        val (copy, first) = kept()
-        assertEquals("LO_FI_KIT", copy.pads.single().kit)
-        assertEquals("TRAP_KIT", first.pads.single().kit, "the first one is as it was")
-        model.delete(copy)
-        assertEquals(listOf(first), kept())
-        assertEquals(PartSound.LO_FI_KIT, his.kit.pads[0].kit, "the song still has it")
-        time = 3_000
-        model.choose(SNARE)
-        model.pick(DrumOf(PartSound.TRAP_KIT, SNARE))
-        assertEquals(listOf("Thump 2", "Thump"), kept().map { it.name }, "going on with it makes a new one")
+    fun all_from_one_kit_again_and_back() {
+        groove.shape(DRUMS, "pitch", .8f)
+        kit.open(DRUMS)
+        kit.pick(DrumOf(PartSound.TRAP_KIT, KICK))
+        assertEquals(mapOf("pitch" to .8f), now().own!!.shape)
+        kit.startOver(model::plainDrums)
+        assertNull(sent())
+        assertEquals(mapOf("pitch" to .8f), now().own!!.shape, "how he shaped them stays")
+        model.takeSoundBack(DRUMS)
+        assertEquals(PartSound.TRAP_KIT, kits()[0])
+        model.resetSound(DRUMS)
+        assertTrue(now().own!!.shape.isEmpty() && now().isHisKit, "and the sliders go back without the drums")
+        model.setPartSound(PartSound.JAZZ_KIT, DRUMS)
+        assertNull(sent(), "another kit is that kit")
     }
 
     @Test
-    fun a_song_that_went_another_way_never_changes_the_kept_one() = test {
-        model.open(PART)
-        model.pick(DrumOf(PartSound.TRAP_KIT, KICK))
-        val old = his
-        later()
-        model.pick(DrumOf(PartSound.JAZZ_KIT, KICK)) // in another song
-        val kept = kept().single()
-        assertEquals("JAZZ_KIT", kept.pads.single().kit)
-        on[PART] = old // back in the first song
-        time = 5_000
-        model.choose(CLAP)
-        model.pick(DrumOf(PartSound.LO_FI_KIT, CLAP))
-        val now = kept()
-        assertEquals(listOf("Kit 1b", "Kit 1"), now.map { it.name })
-        assertEquals(kept, now[1])
-        assertNotEquals(old.own.id, his.own.id)
+    fun a_copied_track_has_it_and_each_goes_its_own_way() {
+        kit.open(DRUMS)
+        kit.pick(DrumOf(PartSound.TRAP_KIT, KICK))
+        model.copyTrack(DRUMS)
+        val copy = groove.part
+        assertEquals(PartSound.TRAP_KIT, kits(copy)[0])
+        kit.open(copy)
+        kit.pick(DrumOf(PartSound.JAZZ_KIT, KICK))
+        assertEquals(PartSound.JAZZ_KIT, kits(copy)[0])
+        assertEquals(PartSound.TRAP_KIT, kits()[0])
     }
 }

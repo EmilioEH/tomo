@@ -1,11 +1,9 @@
 package com.emilioeh.tomo.audio.groove
 
 import com.emilioeh.tomo.audio.DrumVoices
-import com.emilioeh.tomo.audio.EngineCommand
 import com.emilioeh.tomo.audio.SAMPLE_RATE
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.contracts.DrumVoice
-import com.emilioeh.tomo.contracts.GroovePart
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sqrt
@@ -33,15 +31,12 @@ class HisKit(val pads: List<KitPad>) {
     internal fun closes(drum: Int) = pads[drum].isHat || pads[drum].sample != null && drum == DrumVoice.CLOSED_HAT.ordinal
 }
 
-/** The next drums of [part] are those of [kit], and with null those of its sound again. The recordings of all its pads have to be in memory first; until then Tomo's own drums play. */
-class SetPartKit(val part: GroovePart, val kit: HisKit?) : EngineCommand
-
 /**
  * How loud one hit of [pad] is to an ear, so that a drum can take the place of another and be as loud. 0 for silence. It plays the
  * hit to find out, so not on the main thread.
  */
 fun loudnessOf(pad: KitPad): Float {
-    val drums = DrumVoices().apply { use(HisKit(List(DrumVoice.entries.size) { pad.at(1f) })) }
+    val drums = DrumVoices().apply { use(null, his = HisKit(List(DrumVoice.entries.size) { pad.at(1f) })) }
     val left = FloatArray(PIECE_FRAMES)
     val right = FloatArray(PIECE_FRAMES)
     drums.hit(DrumVoice.KICK, 100)

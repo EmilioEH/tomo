@@ -37,6 +37,9 @@ class Sound internal constructor(internal val pcm: ShortBuffer, override val cha
         return count
     }
 
+    /** The same recording, though it may lie in another place in memory. */
+    fun isLike(other: Sound): Boolean = this === other || frames == other.frames && channels == other.channels && pcm.duplicate().rewind() == other.pcm.duplicate().rewind()
+
     /** [parts] values from 0 to 1, for a picture of it. */
     fun wave(parts: Int, first: Int = 0, end: Int = frames): FloatArray = FloatArray(parts) { part ->
         var most = 0

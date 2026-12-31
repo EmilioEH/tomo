@@ -334,6 +334,8 @@ private fun Sheets(now: Now, inside: Modifier) {
         Sheet.XY -> XySheet(model.sound, now.sound.ui, ui.profile?.displayName, model::closeSheet, inside)
         Sheet.RENAME -> RenameSheet(model.sound, now.sound.ui, model::closeSheet, inside)
         Sheet.RENAME_TRACK -> RenameTrackSheet(now.tape, model::closeSheet, inside)
+        Sheet.KEEP_SOUND -> KeepSoundSheet(now.tape, model::closeSheet, inside)
+        Sheet.RENAME_KEPT -> RenameKeptSheet(now.tape, model::closeSheet, inside)
         null -> Unit
     }
 }
