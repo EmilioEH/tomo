@@ -483,6 +483,12 @@ class PagesTest {
         tomo.settle()
         tomo.noWordIsCut("chords $name")
         tomo.everyButtonIsFine()
+        for (one in com.emilioeh.tomo.play.feelingsOf(com.emilioeh.tomo.play.Scale.MAJOR).filter { it.name in setOf("Paper kite", "Quick feet") }) {
+            tomo.model.groove.setFeeling(one.steps)
+            tomo.settle()
+            tomo.noWordIsCut("${one.name} $name")
+            tomo.everyButtonIsFine()
+        }
         tomo.model.open(com.emilioeh.tomo.Sheet.SETUP)
         tomo.settle()
         tomo.noWordIsCut("setup $name")

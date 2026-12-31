@@ -517,6 +517,43 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(3_000)
     }
 
+    /** Folded, with a finger: a jazz progression lies on the pads, a bass line of one bar goes along with it, and both are saved. */
+    @Test
+    fun a_jazz_progression_is_on_the_pads_and_is_saved() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(3_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
+        free()
+        press("Rhythm")
+        SystemClock.sleep(600)
+        on { model.open(Sheet.CHORDS) }
+        SystemClock.sleep(700)
+        press("Jazz progressions")
+        SystemClock.sleep(600)
+        shot("jazz-list")
+        press("Crooked stairs: Walks down in half steps and trips on purpose")
+        until("its chords") { on { model.groove.state.value.feeling.size } == 6 }
+        SystemClock.sleep(600)
+        shot("jazz-picked")
+        on { model.closeSheet() }
+        SystemClock.sleep(700)
+        press("C six nine")
+        press("F seventh, sharp eleven")
+        until("his fingers move it on") { on { model.groove.state.value.progressionAt } == 1 }
+        on { model.groove.choose(GroovePart.BASS); model.groove.tryIdea(); model.groove.setFollows(true); model.groove.playOrPause() }
+        until("it plays") { tape.playing }
+        SystemClock.sleep(5_000)
+        shot("jazz-plays")
+        on { model.jams.save("Stairs") }
+        until("saved") { on { model.jams.state.value.open?.name } == "Stairs" }
+        on { model.groove.setProgression(emptyList()) }
+        on { model.jams.open(model.jams.state.value.saved.first { it.name == "Stairs" }.id) }
+        until("it is back") { on { model.groove.state.value.run { feeling.size == 6 && follows } } }
+        on { model.groove.setProgression(emptyList()); model.jams.delete(model.jams.state.value.saved.first { it.name == "Stairs" }.id); model.jams.startNew() }
+        until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Stairs" } } }
+        SystemClock.sleep(3_000)
+    }
+
     /** Folded, with a finger: a flavor on the chords, a bass line that goes along with them, and a slider that repeats what he did. */
     @Test
     fun flavors_tracks_that_follow_and_a_slider_that_moves() {

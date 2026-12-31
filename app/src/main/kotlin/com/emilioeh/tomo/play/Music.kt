@@ -26,7 +26,10 @@ private val ROOT_NAMES = listOf("C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab",
 
 /** As written on a pad: `F`, `Fm`, `F7`, `Fm7`. */
 val Chord.name: String
-    get() = ROOT_NAMES[root] + when (quality) {
+    get() = ROOT_NAMES[root] + quality.written
+
+val ChordQuality.written: String
+    get() = when (this) {
         ChordQuality.MAJOR -> ""
         ChordQuality.MINOR -> "m"
         ChordQuality.SEVENTH -> "7"
@@ -36,6 +39,22 @@ val Chord.name: String
         ChordQuality.NINTH -> "9"
         ChordQuality.MINOR_NINTH -> "m9"
         ChordQuality.SUS, ChordQuality.MINOR_SUS -> "sus"
+        ChordQuality.MAJOR_SEVENTH -> "maj7"
+        ChordQuality.MAJOR_SEVENTH_NINTH -> "maj9"
+        ChordQuality.MAJOR_SHARP_ELEVENTH -> "maj7#11"
+        ChordQuality.SIXTH_NINTH -> "6/9"
+        ChordQuality.MINOR_SEVENTH_NINTH -> "m9"
+        ChordQuality.MINOR_ELEVENTH -> "m11"
+        ChordQuality.MINOR_SIXTH_NINTH -> "m6/9"
+        ChordQuality.HALF_DIMINISHED -> "m7b5"
+        ChordQuality.DIMINISHED -> "dim7"
+        ChordQuality.SEVENTH_NINTH -> "9"
+        ChordQuality.THIRTEENTH -> "13"
+        ChordQuality.SEVENTH_SUS -> "9sus"
+        ChordQuality.SEVENTH_SHARP_ELEVENTH -> "7#11"
+        ChordQuality.SEVENTH_SHARP_FIFTH -> "7#5"
+        ChordQuality.SEVENTH_FLAT_NINTH -> "7b9"
+        ChordQuality.ALTERED -> "7alt"
     }
 
 /** As read out loud. */
@@ -50,6 +69,22 @@ val Chord.spoken: String
         ChordQuality.NINTH -> " ninth"
         ChordQuality.MINOR_NINTH -> " minor ninth"
         ChordQuality.SUS, ChordQuality.MINOR_SUS -> " suspended"
+        ChordQuality.MAJOR_SEVENTH -> " major seventh"
+        ChordQuality.MAJOR_SEVENTH_NINTH -> " major ninth"
+        ChordQuality.MAJOR_SHARP_ELEVENTH -> " major seventh, sharp eleven"
+        ChordQuality.SIXTH_NINTH -> " six nine"
+        ChordQuality.MINOR_SEVENTH_NINTH -> " minor ninth"
+        ChordQuality.MINOR_ELEVENTH -> " minor eleventh"
+        ChordQuality.MINOR_SIXTH_NINTH -> " minor six nine"
+        ChordQuality.HALF_DIMINISHED -> " half diminished"
+        ChordQuality.DIMINISHED -> " diminished"
+        ChordQuality.SEVENTH_NINTH -> " ninth"
+        ChordQuality.THIRTEENTH -> " thirteenth"
+        ChordQuality.SEVENTH_SUS -> " ninth, suspended"
+        ChordQuality.SEVENTH_SHARP_ELEVENTH -> " seventh, sharp eleven"
+        ChordQuality.SEVENTH_SHARP_FIFTH -> " seventh, sharp five"
+        ChordQuality.SEVENTH_FLAT_NINTH -> " seventh, flat nine"
+        ChordQuality.ALTERED -> " altered seventh"
     }
 
 fun spokenNote(name: String): String = name.replace("b", " flat").replace("#", " sharp")
@@ -59,7 +94,7 @@ enum class Flavor(val word: String, val spoken: String) {
     SUS("sus", "Suspended flavor"), SIXTH("6", "Sixth flavor"), SEVENTH("7", "Seventh flavor"), NINTH("9", "Ninth flavor")
 }
 
-fun ChordQuality.with(flavor: Flavor?): ChordQuality = when (flavor) {
+fun ChordQuality.with(flavor: Flavor?): ChordQuality = if (flavor != null && isRich) richWith(flavor) else when (flavor) {
     null -> this
     Flavor.SUS -> if (minor) ChordQuality.MINOR_SUS else ChordQuality.SUS
     Flavor.SIXTH -> if (minor) ChordQuality.MINOR_SIXTH else ChordQuality.SIXTH

@@ -194,8 +194,8 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     val own = rememberSaveable { mutableStateOf(true) }
     val tab = rememberSaveable { mutableIntStateOf(0) }
     val chordNow = rememberChordNow(jam)
-    val chords = remember(groove.progression, groove.key, chordNow) {
-        groove.progressionChords.takeIf { it.isNotEmpty() }?.let { four -> ChordRow(four.map { it.name }, chordNow, four.joinToString(" ") { it.spoken }) }
+    val chords = remember(groove.progression, groove.feeling, groove.key, chordNow) {
+        groove.progressionChords.takeIf { it.isNotEmpty() }?.let { four -> ChordRow(four.map { it.name }, chordNow, four.joinToString(" ") { it.spoken }, long = groove.feeling.isNotEmpty()) }
     }
     val now = Now(
         model, ui, time,
