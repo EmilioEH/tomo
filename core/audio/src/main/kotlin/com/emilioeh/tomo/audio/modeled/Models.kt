@@ -5,6 +5,7 @@ import com.emilioeh.tomo.audio.recorded.Strip
 import com.emilioeh.tomo.audio.recorded.Strips
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.ShortBuffer
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -19,22 +20,30 @@ internal fun interface Model {
 /** One note or hit to be played in advance: for the notes [low] to [high], or the pad [low], and touches up to [hardest]. */
 internal class Take(val low: Int, val high: Int, val softest: Int, val hardest: Int, val root: Int, val seconds: Double, val gain: Double = 1.0, val model: () -> Model)
 
-/** A [Take] that was played. */
-internal class Played(val take: Take, val left: FloatArray, val right: FloatArray, val loudness: Double)
+/** How a [Take] came out: its loudest moment, and how loud it is to the ear. */
+internal class Played(val peak: Double, val loudness: Double)
 
 /**
  * Instruments that Tomo works out as real things that vibrate. That is far too much work to do while he plays, so every
  * few notes are played once when he picks the sound, and then they are used like recordings.
  */
 internal class Workshop(val takes: List<Take>, private val drums: Boolean = false) {
-    fun play(take: Take): Played {
-        val frames = (take.seconds * RATE).toInt()
+    private val places = IntArray(takes.size + 1).also { for (i in takes.indices) it[i + 1] = it[i] + (takes[i].seconds * RATE).toInt() }
+
+    /** Outside of the app's own memory from the start, because it is far more than an app may have there. */
+    private val pcm = ByteBuffer.allocateDirect(places.last() * 4).order(ByteOrder.nativeOrder()).asShortBuffer()
+
+    /** Any thread, and several of them at the same time. */
+    fun play(index: Int): Played {
+        val take = takes[index]
+        val frames = places[index + 1] - places[index]
         val left = FloatArray(frames)
         val right = FloatArray(frames)
         val model = take.model()
         val out = DoubleArray(2)
         // Nothing below 20 Hz: nobody hears it, and it takes room away.
         var x0 = 0.0; var x1 = 0.0; var y0 = 0.0; var y1 = 0.0
+        var peak = 1e-9
         val fade = (frames * .35).toInt()
         for (i in 0 until frames) {
             model.next(out)
@@ -46,27 +55,32 @@ internal class Workshop(val takes: List<Take>, private val drums: Boolean = fals
             val gain = if (gone <= 0) 1.0 else (.5 + .5 * cos(PI * gone / fade)).pow(1.5)
             left[i] = (y0 * gain).toFloat()
             right[i] = (y1 * gain).toFloat()
+            peak = maxOf(peak, abs(y0 * gain), abs(y1 * gain))
         }
-        return Played(take, left, right, loudness(left, right))
+        val most = FULL / peak
+        pcm.duplicate().position(places[index] * 2).let { it as ShortBuffer }.put(ShortArray(frames * 2) { ((if (it % 2 == 0) left[it / 2] else right[it / 2]) * most).toInt().toShort() })
+        return Played(peak, loudness(left, right))
     }
 
-    /** Puts them one after the other, all equally loud, or the pads as they are to each other. */
+    /** Makes them all equally loud, or the pads as they are to each other. [played] is what [play] gave for each. */
     fun pack(played: List<Played>): Strips {
-        val gains = played.map { if (drums) it.take.gain / it.peak else minOf(1 / it.loudness.coerceAtLeast(1e-9), PEAKS / it.peak) }
-        val most = played.indices.maxOf { played[it].peak * gains[it] }
-        val pcm = ByteBuffer.allocateDirect(played.sumOf { it.left.size } * 4).order(ByteOrder.nativeOrder()).asShortBuffer()
-        var at = 0
-        val strips = played.mapIndexed { n, one ->
-            val gain = gains[n] / most * 32_000
-            val both = ShortArray(one.left.size * 2) { ((if (it % 2 == 0) one.left[it / 2] else one.right[it / 2]) * gain).toInt().toShort() }
-            pcm.put(at * 2, both)
-            val take = one.take
-            Strip(take.low, take.high, take.softest, take.hardest, take.root.toDouble(), at, one.left.size).also { at += one.left.size }
+        // A click that is over at once may stay softer than the rest, or it would push all others down.
+        val peaks = takes.indices.map { if (drums) takes[it].gain else minOf(played[it].peak / played[it].loudness.coerceAtLeast(1e-9), PEAKS) }
+        val most = peaks.max()
+        val strips = takes.mapIndexed { n, take ->
+            val from = places[n]
+            val piece = ShortArray((places[n + 1] - from) * 2)
+            val gain = peaks[n] / most
+            val here = pcm.duplicate().position(from * 2) as ShortBuffer
+            here.mark()
+            here.get(piece)
+            for (i in piece.indices) piece[i] = (piece[i] * gain).toInt().toShort()
+            here.reset()
+            here.put(piece)
+            Strip(take.low, take.high, take.softest, take.hardest, take.root.toDouble(), from, places[n + 1] - from)
         }
         return Strips(pcm, 2, strips.toTypedArray(), chokes = drums)
     }
-
-    private val Played.peak get() = maxOf(left.maxOf { abs(it) }, right.maxOf { abs(it) }).toDouble().coerceAtLeast(1e-9)
 
     /** Of the first third of a second, with the highs counting more, as they do for the ear. */
     private fun loudness(left: FloatArray, right: FloatArray): Double {
@@ -85,9 +99,8 @@ internal class Workshop(val takes: List<Take>, private val drums: Boolean = fals
 
     private companion object {
         const val RATE = 48_000
-
-        /** A click that is over at once may stay softer than the rest, or it would push all others down. */
-        const val PEAKS = 7
+        const val FULL = 32_000
+        const val PEAKS = 7.0
     }
 }
 

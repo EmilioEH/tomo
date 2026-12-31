@@ -65,7 +65,7 @@ class Pack internal constructor(val file: String, private val workshop: (() -> W
      */
     suspend fun make(together: suspend (List<() -> Any>) -> List<Any>): Boolean {
         val shop = workshop?.invoke() ?: return false
-        strips = shop.pack(together(shop.takes.map { take -> { shop.play(take) } }).map { it as Played })
+        strips = shop.pack(together(shop.takes.indices.map { take -> { shop.play(take) } }).map { it as Played })
         return true
     }
 

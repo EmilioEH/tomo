@@ -72,7 +72,7 @@ class ModelsTest {
 
     @Test
     fun a_model_plays_the_same_every_time_and_its_hits_differ() {
-        val again = Models.HARD_KIT.let { shop -> shop.pack(shop.takes.map(shop::play)) }
+        val again = Models.HARD_KIT.let { shop -> shop.pack(shop.takes.indices.map(shop::play)) }
         val first = strips.getValue(PartSound.HARD_KIT)
         assertEquals(first.pcm.capacity(), again.pcm.capacity())
         assertTrue((0 until first.pcm.capacity()).all { first.pcm.get(it) == again.pcm.get(it) })
