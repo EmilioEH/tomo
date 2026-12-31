@@ -15,7 +15,7 @@ failed=0
 for step in ${STEPS:-reads_every_kind_of_sound_file every_instrument_opens_and_sounds plays_everything_at_once_saves_it_and_makes_a_mix a_saved_jam_is_still_there_the_next_time \
   the_jam_he_did_not_save_is_offered what_he_taps_loops_exactly_as_he_tapped_it the_groove_is_still_there_the_next_time \
   his_first_take_leads_and_the_loop_can_be_dragged his_sounds_have_a_track_and_there_can_be_more a_progression_lights_up_and_is_saved a_jazz_progression_is_on_the_pads_and_is_saved flavors_tracks_that_follow_and_a_slider_that_moves \
-  step_sizes_an_octave_and_swing a_song_and_a_performance names_copies_and_a_sound_that_goes_up tomo_dances_and_fills_the_screen \
+  step_sizes_an_octave_and_swing a_song_and_a_performance names_copies_and_a_sound_that_goes_up a_sound_he_shapes_and_keeps his_kept_sound_is_there_the_next_time tomo_dances_and_fills_the_screen \
   another_app_and_the_mic_can_be_recorded_but_never_tomo_itself}; do
   echo "== $step"
   timeout 300 adb shell am instrument -w -e class "$TEST#$step" $APP.test/androidx.test.runner.AndroidJUnitRunner | tee "$OUT/$step.txt"

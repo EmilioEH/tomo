@@ -4,6 +4,7 @@ import com.emilioeh.tomo.audio.EngineCommand
 import com.emilioeh.tomo.audio.Kit
 import com.emilioeh.tomo.audio.NoteSource
 import com.emilioeh.tomo.audio.Partial
+import com.emilioeh.tomo.audio.ShapedSound
 import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.audio.Timbre
 import com.emilioeh.tomo.audio.modeled.Models
@@ -15,7 +16,7 @@ import com.emilioeh.tomo.contracts.GroovePart
 import kotlin.math.pow
 
 /** What the next notes of [part] have. A track he added becomes what the sound is for. Notes that are sounding keep theirs, so it is safe while playing. */
-data class SetPartSound(val sound: PartSound, val part: GroovePart = sound.part) : EngineCommand
+data class SetPartSound(val sound: PartSound, val part: GroovePart = sound.part, /** How he shaped it. */ val shaped: ShapedSound? = null) : EngineCommand
 
 /** Where a sound comes from, so that a long list can be told apart. */
 enum class SoundFamily(val title: String) { TOMO("Tomo's own"), RECORDED("Recorded"), SYNTH("Synths"), MODELED("Modeled") }

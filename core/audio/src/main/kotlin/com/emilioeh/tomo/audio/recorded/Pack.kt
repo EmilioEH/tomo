@@ -1,7 +1,10 @@
 package com.emilioeh.tomo.audio.recorded
 
+import com.emilioeh.tomo.audio.After
 import com.emilioeh.tomo.audio.NoteSource
 import com.emilioeh.tomo.audio.Timbre
+import com.emilioeh.tomo.audio.Touch
+import com.emilioeh.tomo.audio.Turned
 import com.emilioeh.tomo.audio.modeled.Played
 import com.emilioeh.tomo.audio.modeled.Workshop
 import java.nio.ShortBuffer
@@ -125,4 +128,16 @@ internal class Recorded(
     /** Plays until the recordings are in memory, or if they cannot be read at all. */
     val spare: Timbre,
     override val chorus: Double = 0.0,
-) : NoteSource
+    override val glide: Double = 0.0,
+    override val touch: Touch? = null,
+    override val after: After? = null,
+    plain: Recorded? = null,
+) : NoteSource {
+    override val plain: Recorded = plain ?: this
+
+    /** A recording is what it is, so all of it is done to the sound that comes out. */
+    fun shaped(turned: Turned) = Recorded(
+        pack, level, (releaseFrames * turned.releases).toInt().coerceIn(minOf(releaseFrames, 1_200), 144_000), spare.shaped(turned), chorus + (1 - chorus) * .8 * turned.thick,
+        turned.glide, turned.touch(own = false), turned.after(turned.bright), plain,
+    )
+}

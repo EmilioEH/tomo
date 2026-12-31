@@ -401,6 +401,88 @@ class WholeAppOnAPhoneTest {
         on { model.jams.startNew() }
     }
 
+    /** Folded, with a finger: a bass gets fuzz and another shape, he keeps it, and seven tracks play with distortion on all of them. */
+    @Test
+    fun a_sound_he_shapes_and_keeps() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(3_000)
+        on { model.jams.startNew(); if (tape.playing) model.groove.playOrPause() }
+        on {
+            model.groove.openSteps(GroovePart.BASS)
+            repeat(8) { model.groove.tapSquare(it % 3, it * .5, .5) }
+            model.groove.close()
+            model.openTrack(GroovePart.BASS, TrackTab.EFFECTS)
+            if (!tape.playing) model.groove.playOrPause()
+        }
+        SystemClock.sleep(1_000)
+        press("Fuzz on Bass")
+        fun dirt() = on { model.sound.state.value.trackFx(1, FxKnob.DIRT) }
+        until("fuzz") { dirt() > .3f }
+        shot("track-effects")
+        press("Shape of Bass")
+        SystemClock.sleep(700)
+        press("Bright of Bass, same") // a tap in the middle of it, which is where it is
+        on { model.groove.shape(GroovePart.BASS, "bright", .9f); model.groove.shape(GroovePart.BASS, "length", .2f) }
+        SystemClock.sleep(700)
+        shot("track-shape")
+        press("Keep this sound, for any song")
+        SystemClock.sleep(1_500)
+        shot("keep-sound")
+        on { model.closeSheet(); model.own.keep(GroovePart.BASS, "Angry whale") }
+        until("it is kept") { on { model.own.state.value.kept.any { it.name == "Angry whale" } } }
+        press("Sound of Bass")
+        SystemClock.sleep(700)
+        press("Warm bass")
+        until("another sound, and clean") { on { model.groove.state.value.of(GroovePart.BASS).own } == null && dirt() == 0f }
+        press("Angry whale, your own")
+        until("his sound with its fuzz") { on { model.groove.state.value.of(GroovePart.BASS).soundName } == "Angry whale" && dirt() > .3f }
+        SystemClock.sleep(700)
+        shot("track-sounds")
+        // Seven tracks at once: as they are, with distortion, shaped, and with both.
+        on {
+            model.closeOver()
+            repeat(3) { model.addTrack(listOf(GroovePart.DRUMS, GroovePart.RHYTHM, GroovePart.LEAD)[it]) }
+            for (part in model.groove.state.value.tracks - GroovePart.SAMPLES) {
+                model.groove.openSteps(part)
+                repeat(8) { model.groove.tapSquare(it % 3, it * .5, .5) }
+            }
+            model.groove.close()
+        }
+        fun all(dirt: Float, shape: Float) = on {
+            for (part in model.groove.state.value.tracks - GroovePart.SAMPLES) {
+                if (model.groove.state.value.kind(part) == GroovePart.DRUMS) model.groove.shape(part, "tone", if (shape == 0f) .5f else shape) else model.groove.shape(part, "thick", shape)
+                model.sound.setTrackFx(part.ordinal, FxKnob.DIRT, dirt)
+            }
+        }
+        val gaps = StringBuilder("Seven tracks, 8 seconds each\n")
+        for ((words, dirt, shape) in listOf(Triple("plain", 0f, 0f), Triple("distortion", .6f, 0f), Triple("shaped", 0f, .8f), Triple("both", .6f, .8f))) {
+            all(dirt, shape)
+            SystemClock.sleep(2_000)
+            val before = graph.life.played()
+            SystemClock.sleep(8_000)
+            gaps.append("$words: $before to ${graph.life.played()}\n")
+        }
+        note("seven-tracks.txt", gaps.toString())
+        on { if (tape.playing) model.groove.playOrPause(); model.jams.save("Whale fuzz") }
+        until("it is saved") { on { model.jams.state.value.let { it.open?.name == "Whale fuzz" && it.busy == null } } }
+    }
+
+    /** Right after the one before it, with Tomo closed in between. */
+    @Test
+    fun his_kept_sound_is_there_the_next_time() {
+        until("what he kept") { on { model.own.state.value.kept.any { it.name == "Angry whale" } } }
+        val kept = on { model.own.state.value.kept.first { it.name == "Angry whale" } }
+        assertEquals(.9f, kept.shape.getValue("bright"), .001f)
+        assertTrue(kept.fx.getValue("dirt") > .3f)
+        on { model.own.delete(kept.id) }
+        until("it is gone") { on { model.own.state.value.kept.none { it.id == kept.id } } }
+        val id = on { model.jams.state.value.saved.first { it.name == "Whale fuzz" }.id }
+        on { model.jams.open(id) }
+        until("the song still has it") { on { model.groove.state.value.of(GroovePart.BASS).let { it.soundName == "Angry whale" && it.own?.shape?.get("bright") == .9f } } }
+        assertTrue(on { model.sound.state.value.trackFx(1, FxKnob.DIRT) } > .3f)
+        on { model.jams.startNew() }
+    }
+
     /** Folded, with a finger: four chords to follow light up, move on with his fingers and with the jam, and are saved. */
     @Test
     fun a_progression_lights_up_and_is_saved() {
@@ -498,7 +580,7 @@ class WholeAppOnAPhoneTest {
         press("Tracks follow the chords")
         until("it goes along") { on { model.groove.state.value.heard(GroovePart.BASS).timing.notes.size } == 8 }
         shot("ideas-follow")
-        on { model.closeSheet(); model.openTrack(GroovePart.BASS) }
+        on { model.closeSheet(); model.openTrack(GroovePart.BASS, TrackTab.EFFECTS) }
         SystemClock.sleep(700)
         press("Record slider moves")
         until("the jam starts by itself") { tape.playing && on { model.sound.moves.state.value.recording } }

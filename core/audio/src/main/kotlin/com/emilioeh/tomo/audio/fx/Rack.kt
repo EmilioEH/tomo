@@ -32,7 +32,7 @@ internal class Glide(start: Float, seconds: Double) {
 private const val TINY = 1e-18f
 
 /**
- * The effects on everything he hears, always in this order: filter, compressor, echo, space, tape. The tape comes last, as if
+ * The effects on everything he hears, always in this order: filter, distortion, compressor, echo, space, tape. The tape comes last, as if
  * all of it was recorded on one: then a note and its echoes drift together, and never against each other. What is at rest is
  * skipped, so with every knob at rest the sound comes out as it went in.
  */
@@ -42,6 +42,7 @@ internal class Rack {
     private val compressor = Compressor()
     private val echo = Echo()
     private val space = Space()
+    private val dirt = Dirt()
 
     fun set(knob: FxKnob, value: Float) {
         if (value.isNaN()) return
@@ -54,6 +55,8 @@ internal class Rack {
             FxKnob.ECHO -> echo.much.target = v
             FxKnob.ECHO_TIME -> echo.beats = EchoTime.of(v).beats
             FxKnob.SPACE -> space.much.target = v
+            FxKnob.DIRT -> dirt.much.target = v
+            FxKnob.DIRT_KIND -> dirt.kind = DirtKind.of(v)
         }
     }
 
@@ -66,10 +69,12 @@ internal class Rack {
         echo.much.jump()
         echo.settle(framesPerBeat)
         space.much.jump()
+        dirt.settle()
     }
 
     fun process(left: FloatArray, right: FloatArray, frames: Int, framesPerBeat: Double) {
         filter.process(left, right, frames)
+        dirt.process(left, right, frames)
         compressor.process(left, right, frames)
         echo.process(left, right, frames, framesPerBeat)
         space.process(left, right, frames)

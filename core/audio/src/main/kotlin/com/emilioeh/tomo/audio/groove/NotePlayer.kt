@@ -4,6 +4,7 @@ import com.emilioeh.tomo.audio.DrumVoices
 import com.emilioeh.tomo.audio.LevelMeter
 import com.emilioeh.tomo.audio.PIECE
 import com.emilioeh.tomo.audio.PreviewSynth
+import com.emilioeh.tomo.audio.ShapedSound
 import com.emilioeh.tomo.audio.Transport
 import com.emilioeh.tomo.audio.fx.TrackFx
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
@@ -16,6 +17,7 @@ import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.SampleMode
+import kotlin.math.abs
 import kotlin.math.floor
 
 /**
@@ -78,7 +80,7 @@ internal class NotePlayer(
     }
     fun samples(): List<SampleEdits?> = lanes[HIS_SOUNDS].sounds()
 
-    fun use(part: GroovePart, sound: PartSound) = lanes[part.ordinal].use(sound)
+    fun use(part: GroovePart, sound: PartSound, shaped: ShapedSound? = null) = lanes[part.ordinal].use(sound, shaped)
 
     /** Played by hand, so it sounds at once. */
     fun touch(part: GroovePart, pitch: Int, chord: Chord?, velocity: Int, octaves: Int) = lanes[part.ordinal].touch(pitch, chord, velocity, octaves)
@@ -95,6 +97,7 @@ internal class NotePlayer(
     /** What the parts play now. Any thread. */
     fun scores(): List<PartScore?> = lanes.map { it.score }
     fun sounds(): List<PartSound> = lanes.map { it.sound }
+    fun shaped(): List<ShapedSound?> = lanes.map { it.shaped }
     fun onPhone(): List<Boolean> = lanes.map { it.onPhone }
 
     /** Plays what is due now and says how many frames there are until the next note starts or ends. */
@@ -171,6 +174,10 @@ internal class NotePlayer(
         @Volatile var sound = PartSound.first(part)
             private set
 
+        /** How he shaped [sound]. */
+        @Volatile var shaped: ShapedSound? = null
+            private set
+
         private val drums = if (any || part == GroovePart.DRUMS) DrumVoices() else null
         private val synth = newSynth()
 
@@ -209,15 +216,16 @@ internal class NotePlayer(
         }
         fun sounds(): List<SampleEdits?> = samples!!.sounds()
 
-        fun use(sound: PartSound) {
+        fun use(sound: PartSound, shaped: ShapedSound?) {
             if (sound.part != this.sound.part) {
                 letGo()
                 letGoOfHand()
             }
             this.sound = sound
-            drums?.use(sound.kit)
-            handDrums?.use(sound.kit)
-            val keys = sound.keys ?: return
+            this.shaped = shaped
+            drums?.use(sound.kit, shaped?.drums)
+            handDrums?.use(sound.kit, shaped?.drums)
+            val keys = shaped?.keys ?: sound.keys ?: return
             synth?.use(keys, keys)
             hand?.use(keys, keys)
         }
@@ -358,6 +366,8 @@ internal class NotePlayer(
         }
 
         fun renderHand(loudness: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx, meter: LevelMeter?) {
+            // What he taps on Samples comes from elsewhere, and silence in between would tear the effects on it.
+            if (handDrums == null && hand == null && handSamples == null) return
             left.fill(0f, 0, frames)
             right.fill(0f, 0, frames)
             handDrums?.render(left, right, frames)
@@ -378,6 +388,8 @@ internal class NotePlayer(
             right.fill(0f, 0, frames)
             drums?.render(left, right, frames)
             synth?.render(left, right, frames)
+            // All the way down is silence, and silence costs its distortion nothing.
+            if (abs(loudness - loud) < 1e-6f) loud = loudness
             val loudBefore = loud
             for (i in 0 until frames) {
                 loud += (loudness - loud) * GLIDE

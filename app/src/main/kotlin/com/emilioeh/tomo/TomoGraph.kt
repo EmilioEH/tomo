@@ -64,6 +64,7 @@ class TomoGraph(
         link, EngineSound(engine), storage.settings, audio, restartSound = { audio.start(render) }, scope, storage.sessions, storage.exporter,
         instruments = InstrumentShelf(context),
         performanceFiles = PerformanceFiles(File(context.filesDir, "performances")),
+        ownSounds = storage.own,
     )
 
     /** The opening plays once each time Tomo starts, not when he folds or comes back. */
