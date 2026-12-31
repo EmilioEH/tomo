@@ -64,7 +64,8 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 16. Smaller when closed, step size, octave, swing | [The plan](plans/2026-12-31-smaller-steps-octave-swing.md). He on the closed screen: "Every thing is too big" | Done and merged (#66), out as `stage-17-build-22` |
 | 17. Every control in its step | [The plan](plans/2026-12-31-every-control-in-its-step.md). He on build 22: "I don't like the way you moved tape stop and record moves" | Done and merged (#67), out as `stage-18-build-23`. Sound to earbuds by itself: merged (#68), out as `stage-19-build-24` |
 | 18. From loop to song | [The plan](plans/2026-12-31-song-and-performance.md): letters in a row as a song, a performance that is kept, and both to share. He on performances: "Yes!" | Done and merged (#69), out as `stage-20-build-25` |
-| 19. Tomo dances | [The plan](plans/2026-12-31-tomo-dances.md). He: "Tomo should move and react to the music and if a user taps tomo it should go full screen", and "It would be great if the whole app moved or visually indicated quarter note pulse" | Built on `claude/tomo-dances-7nt66l`. No change to `core/contracts` or saving |
+| 19. Distortion and shaping sounds | He on build 25: "I found myself needing more distortion and the ability to configure instrument sounds" | In work on `claude/tomo-shape-sounds-gmct4v`. First the place for sounds he makes himself (`OwnSound`, `OwnSoundStore`, `PartDoc.own`), which his own drum kits use too |
+| 20. Tomo dances | [The plan](plans/2026-12-31-tomo-dances.md). He: "Tomo should move and react to the music and if a user taps tomo it should go full screen", and "It would be great if the whole app moved or visually indicated quarter note pulse" | Built on `claude/tomo-dances-7nt66l`. No change to `core/contracts` or saving |
 
 ## Handoff Log
 
@@ -207,6 +208,7 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - **A performance:** `Share` > `Record a performance` keeps what comes out of Tomo, with his mutes, Tape Stop, sliders and playing, as a sound file in Tomo's own folder (`Performances`, `PerformanceFiles`). A call, a full phone or a crash leaves what was played until then.
   - `PartMidiSender`: notes that are sent again after they were due go on from what was planned already, so none is played twice.
   - *Not tried on a real Fold or FM-1.*
+- **2026-12-31 (a place for sounds he makes himself):** `OwnSound` in `core/contracts` is one of Tomo's sounds that he shaped, or a drum kit of his own. `OwnSoundStore` keeps them for any jam, each in a folder of its own (`own-sounds/<id>/`), and leaves out, but never deletes, what it cannot read. A jam has a full copy in `PartDoc.own`, so changing or deleting the kept one changes nothing in it. Such a jam, or one with distortion (`dirt`, `track.N.dirt`), is saved as version 7. Nothing in the app uses this yet.
 - **2026-12-31 (Tomo dances, fills the screen, and the whole app has a pulse):** [the plan](plans/2026-12-31-tomo-dances.md).
   - **Every track by itself:** the engine measures how loud each track is, low, middle and high, about 90 times a second, with the time he hears it (`HeardLevels`, no lock and no memory). `Dance` turns that into Tomo's moves. The FM-1's own sound counts when it comes in over USB, and otherwise the notes Tomo sends it.
   - **Big Tomo:** `TomoUi.tomoBig`. Pages stay as they are under it and are not drawn meanwhile.
