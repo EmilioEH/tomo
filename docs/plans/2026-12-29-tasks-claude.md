@@ -252,7 +252,7 @@ data class SetPreviewAudible(val audible: Boolean) : EngineCommand // false fade
 ### C14. Effects
 
 **Files:** `core/audio/fx/`: `Rack.kt`, `Filter.kt`, `TapeCharacter.kt`, `Compressor.kt`, `TempoDelay.kt`, `Reverb.kt`, `Presets.kt`; tests.
-**Order, fixed by the spec:** filter, tape character, compressor, delay, reverb, limiter. The metronome skips the rack.
+**Order, fixed by the spec:** filter, compressor, delay, reverb, tape character (second until 2026-12-31), limiter. The metronome skips the rack.
 **Presets:** `Clean`, `Warm Cassette`, `Dreamy Harp`, `Dub Echo`, `Lo-Fi Toy`.
 
 **Tests:**

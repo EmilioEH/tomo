@@ -4,8 +4,14 @@ import com.emilioeh.tomo.audio.RATE
 import com.emilioeh.tomo.audio.peak
 import com.emilioeh.tomo.audio.rmsDb
 import kotlin.math.PI
+import com.emilioeh.tomo.audio.strengthAt
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.log10
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.test.Test
@@ -133,5 +139,77 @@ class RackTest {
         assertTrue(abs(through(.1f, 80.0) - through(.5f, 80.0)) < 3)
         assertTrue(through(.9f, 80.0) < through(.5f, 80.0) - 12)
         assertTrue(abs(through(.9f, 6_000.0) - through(.5f, 6_000.0)) < 3)
+    }
+
+    // ---- Emilio on build 20: "when I turn on a preset effect it sounds all warbly and messed up"
+
+    private fun tones(seconds: Double, vararg hz: Double, loud: Double = .5) = FloatArray((seconds * RATE).toInt()) { i -> (hz.sumOf { sin(2 * PI * it * i / RATE) } * loud / hz.size).toFloat() }
+
+    /** Pitch in cents beside [hz], and loudness, 50 times a second. */
+    private fun FloatArray.waver(hz: Double, from: Int, to: Int): List<Pair<Double, Double>> {
+        val hop = RATE / 50
+        val window = hop * 3
+        fun at(start: Int): Pair<Double, Double> {
+            var re = 0.0; var im = 0.0
+            for (i in 0 until window) {
+                val v = this[start + i] * (.5 - .5 * cos(2 * PI * i / window))
+                re += v * cos(2 * PI * hz * (start + i) / RATE); im -= v * sin(2 * PI * hz * (start + i) / RATE)
+            }
+            return hypot(re, im) to atan2(im, re)
+        }
+        val points = (from until to - window step hop).map(::at)
+        return points.zipWithNext { (_, before), (loud, now) ->
+            var turn = now - before
+            if (turn > PI) turn -= 2 * PI else if (turn < -PI) turn += 2 * PI
+            1_200 * ln(1 + turn / (2 * PI) * 50 / hz) / ln(2.0) to 20 * log10(loud)
+        }
+    }
+
+    @Test
+    fun a_held_note_stays_in_tune_and_steady_in_every_preset() {
+        for (preset in FxPreset.entries) {
+            val out = rack(preset).run(tones(14.0, 440.0))
+            val heard = out.waver(440.0, RATE * 9, RATE * 14 - 128)
+            val cents = heard.maxOf { abs(it.first) }
+            val swing = heard.maxOf { it.second } - heard.minOf { it.second }
+            assertTrue(cents < 4, "$preset bends it by $cents cents")
+            assertTrue(swing < 3, "$preset makes it swell by $swing dB")
+        }
+    }
+
+    /** Distortion puts new tones beside the ones that are played, and those are not in any key. The jam comes in as loud as it really does. */
+    @Test
+    fun notes_together_make_no_new_ones_in_any_preset() {
+        for (preset in FxPreset.entries) for ((low, high) in listOf(220.0 to 311.0, 65.0 to 392.0)) {
+            val out = rack(preset).run(tones(6.0, low, high, loud = 1.8))
+            fun at(hz: Double) = out.strengthAt(hz, RATE * 4, RATE * 6 - 128)
+            val new = listOf(high - low, high + low, 2 * high - low, 2 * high + low, high - 2 * low, high + 2 * low, 3 * low, 3 * high).filter { it > 30 }.map(::at)
+            val added = 20 * log10(new.max() / minOf(at(low), at(high)))
+            assertTrue(added < -40, "$preset adds a tone only ${-added} dB below $low and $high")
+        }
+    }
+
+    @Test
+    fun echoes_stay_in_tune_when_he_goes_to_another_preset() {
+        for (from in FxPreset.entries) for (to in FxPreset.entries) {
+            val rack = rack(from)
+            val sound = tones(6.0, 440.0).also { it.fill(0f, RATE * 2, it.size) }
+            for (i in 0 until 2_000) sound[RATE * 2 - 1 - i] *= i / 2_000f
+            val out = rack.run(sound) { at -> if (at == RATE * 2) to.knobs.forEach { (knob, value) -> rack.set(knob, value) } }
+            // What rings between 0.1 and 1.6 seconds later: the tone, and not some other one.
+            fun most(hz: Iterable<Int>) = hz.maxOf { out.strengthAt(it.toDouble(), RATE * 21 / 10, RATE * 36 / 10) }
+            val right = most(436..444)
+            if (right + most(200..900 step 10) > .004) assertTrue(most((200..400 step 2) + (480..900 step 2)) < right / 3, "$from to $to")
+        }
+    }
+
+    @Test
+    fun presets_sound_different_from_each_other() {
+        val sound = loop(8.0)
+        val all = FxPreset.entries.associateWith { rack(it).run(sound) }
+        for ((a, x) in all) for ((b, y) in all) if (a < b) {
+            val off = FloatArray(x.size) { x[it] - y[it] }.rmsDb(2 * RATE, 8 * RATE) - x.rmsDb(2 * RATE, 8 * RATE)
+            assertTrue(off > -14, "$a and $b differ by only $off dB")
+        }
     }
 }

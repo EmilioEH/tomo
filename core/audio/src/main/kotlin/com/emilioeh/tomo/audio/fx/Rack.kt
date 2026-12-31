@@ -32,8 +32,9 @@ internal class Glide(start: Float, seconds: Double) {
 private const val TINY = 1e-18f
 
 /**
- * The effects on everything he hears, always in this order: filter, tape, compressor, echo, space. What is at rest
- * is skipped, so with every knob at rest the sound comes out as it went in.
+ * The effects on everything he hears, always in this order: filter, compressor, echo, space, tape. The tape comes last, as if
+ * all of it was recorded on one: then a note and its echoes drift together, and never against each other. What is at rest is
+ * skipped, so with every knob at rest the sound comes out as it went in.
  */
 internal class Rack {
     private val filter = Filter()
@@ -69,10 +70,10 @@ internal class Rack {
 
     fun process(left: FloatArray, right: FloatArray, frames: Int, framesPerBeat: Double) {
         filter.process(left, right, frames)
-        tape.process(left, right, frames)
         compressor.process(left, right, frames)
         echo.process(left, right, frames, framesPerBeat)
         space.process(left, right, frames)
+        tape.process(left, right, frames)
     }
 }
 
@@ -128,7 +129,11 @@ internal class Filter {
     }
 }
 
-/** An old cassette: rounder peaks, less sparkle, and a pitch that is never quite still. */
+/**
+ * A good old cassette: less sparkle, slightly rounder peaks, and a pitch that moves a hair. Whole jams come in here far over
+ * full scale, because only the limiter at the very end brings them down. So it has to have room for that: it leans on loud
+ * parts and never flattens them, and it plays no louder than what comes in.
+ */
 internal class TapeCharacter {
     val much = Glide(0f, .03)
     private val waitingLeft = FloatArray(SIZE)
@@ -150,17 +155,17 @@ internal class TapeCharacter {
                 quick += QUICK
                 if (slow > 2 * PI) slow -= 2 * PI
                 if (quick > 2 * PI) quick -= 2 * PI
-                val behind = w * (66.0 + 56 * sin(slow) + 5.5 * sin(quick))
+                // 2 cents of slow drift and less than 1 of flutter at the most. More than that is heard as out of tune.
+                val behind = w * (20.0 + 16 * sin(slow) + .6 * sin(quick))
                 val whole = behind.toInt()
                 val t = (behind - whole).toFloat()
-                val warm = w * (1.6f - .6f * w)
-                val drive = 1 + 3.2f * w
-                val soft = .62f * w.coerceAtMost(1f)
-                topLeft += (round(read(waitingLeft, whole, t) * drive) / (1 + 1.5f * w) - topLeft) * (1 - soft) + TINY
-                topRight += (round(read(waitingRight, whole, t) * drive) / (1 + 1.5f * w) - topRight) * (1 - soft) + TINY
-                val mix = minOf(1f, warm * 4)
-                left[i] += (topLeft - left[i]) * mix
-                right[i] += (topRight - right[i]) * mix
+                // Nothing of the sound goes past it: two copies that drift against each other would swirl.
+                val lean = maxOf(LEAN * w, 1e-3f)
+                val open = 1 - .66f * w
+                topLeft += (round(read(waitingLeft, whole, t) * lean) / lean - topLeft) * open + TINY
+                topRight += (round(read(waitingRight, whole, t) * lean) / lean - topRight) * open + TINY
+                left[i] = topLeft
+                right[i] = topRight
             } else {
                 topLeft = left[i]
                 topRight = right[i]
@@ -184,6 +189,9 @@ internal class TapeCharacter {
         const val SIZE = 512
         const val SLOW = 2 * PI * .55 / SAMPLE_RATE
         const val QUICK = 2 * PI * 6.1 / SAMPLE_RATE
+
+        /** At full warmth a peak 10 dB over full scale loses about 3 dB, and one at full scale half a decibel. */
+        const val LEAN = .4f
     }
 }
 
@@ -207,11 +215,13 @@ internal class Compressor {
             if (count-- <= 0) {
                 count = STEP - 1
                 val db = 20 * log10(level + 1e-6f)
-                val from = -8 - 20 * p
+                // A whole jam peaks around full scale and above, long before the limiter, so this is where its loud parts are.
+                val from = -2 - 12 * p
                 val over = db - from
-                val squeezed = if (over <= 0) 0f else over * (1 - 1 / (1 + 4 * p))
-                // Brings back most of what a normal loop loses.
-                val back = (16 * p) * (1 - 1 / (1 + 4 * p)) * .4f
+                val much = 1 - 1 / (1 + 4 * p)
+                val squeezed = if (over <= 0) 0f else over * much
+                // Brings back most of what such a jam loses, so that it comes out about as loud as it went in.
+                val back = -from * much * .5f
                 val wanted = 10f.pow((back - squeezed) / 20)
                 step = (wanted - gain) / STEP
             }
@@ -228,7 +238,10 @@ internal class Compressor {
     }
 }
 
-/** Repeats that stay on the beat and walk from side to side. */
+/**
+ * Repeats that stay on the beat and walk from side to side. For another time between them it goes over to another place on
+ * its tape within a moment, so what still rings keeps its pitch. Speeding the tape up or down would bend it.
+ */
 internal class Echo {
     val much = Glide(0f, .03)
     var beats = EchoTime.DOTTED_EIGHTH.beats
@@ -236,18 +249,22 @@ internal class Echo {
     private val waitingRight = FloatArray(SIZE)
     private var at = 0
     private var wait = 0.0
+    private var waitBefore = 0.0
+    private var going = 0 // frames until it is all the way over
     private var darkLeft = 0f
     private var darkRight = 0f
     private var ringing = 0
 
     fun settle(framesPerBeat: Double) {
         wait = beats * framesPerBeat
+        going = 0
     }
 
     fun process(left: FloatArray, right: FloatArray, frames: Int, framesPerBeat: Double) {
         val wanted = (beats * framesPerBeat).coerceIn(100.0, SIZE - 1_000.0)
         if (much.now == 0f && much.target == 0f && ringing <= 0) {
             wait = wanted
+            going = 0
             return
         }
         for (i in 0 until frames) {
@@ -266,11 +283,25 @@ internal class Echo {
     /** One frame: what comes back now, and what goes in to come back later. */
     private fun turn(left: Float, right: Float, e: Float, wanted: Double) {
         val off = wanted - wait
-        wait = if (abs(off) < .01) wanted else wait + (off * TAPE_GLIDE).coerceIn(-.5, .5)
+        if (going == 0 && abs(off) > NEAR) {
+            waitBefore = wait
+            wait = wanted
+            going = GOING
+        } else if (off != 0.0 && going == 0) {
+            wait = if (abs(off) < .01) wanted else wait + (off * TAPE_GLIDE).coerceIn(-SLOWLY, SLOWLY)
+        }
         val whole = wait.toInt()
         val t = (wait - whole).toFloat()
         heardLeft = read(waitingLeft, whole, t)
         heardRight = read(waitingRight, whole, t)
+        if (going > 0) {
+            val before = waitBefore.toInt()
+            val u = (waitBefore - before).toFloat()
+            val old = going.toFloat() / GOING
+            heardLeft += (read(waitingLeft, before, u) - heardLeft) * old
+            heardRight += (read(waitingRight, before, u) - heardRight) * old
+            going--
+        }
         val again = .22f + .5f * e
         darkLeft += (heardLeft - darkLeft) * .42f
         darkRight += (heardRight - darkRight) * .42f
@@ -283,6 +314,7 @@ internal class Echo {
         val wanted = (beats * framesPerBeat).coerceIn(100.0, SIZE - 1_000.0)
         if (!sending && ringing <= 0) {
             wait = wanted
+            going = 0
             return
         }
         for (i in 0 until frames) {
@@ -304,6 +336,11 @@ internal class Echo {
         const val SIZE = 1 shl 17
         const val SHARED = .5f
         const val TAPE_GLIDE = 1.0 / (SAMPLE_RATE * .12)
+
+        /** So little off, as when it follows another clock, that it can get there by gliding, less than 4 cents out of tune meanwhile. */
+        const val NEAR = 240
+        const val SLOWLY = .002
+        const val GOING = SAMPLE_RATE / 20
     }
 }
 
