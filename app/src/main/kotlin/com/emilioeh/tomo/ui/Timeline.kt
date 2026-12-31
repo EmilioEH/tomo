@@ -50,8 +50,7 @@ import com.emilioeh.tomo.groove.lines
 import com.emilioeh.tomo.groove.nameOf
 import com.emilioeh.tomo.groove.shown
 import com.emilioeh.tomo.groove.soundingBeats
-import com.emilioeh.tomo.play.PROGRESSION_CHORDS
-import com.emilioeh.tomo.play.chordOnBeat
+import com.emilioeh.tomo.play.chordOn
 import com.emilioeh.tomo.play.name
 import com.emilioeh.tomo.play.progressionChords
 import com.emilioeh.tomo.tape.TapePage
@@ -158,9 +157,8 @@ private fun Music(page: TapePage, wide: Boolean, modifier: Modifier) {
         val steps = stepsThatFit(beat / density, his.steps)
         // Never taller than its row, however big his words are.
         fun small(size: Float) = minOf(size * fontScale, 14f).div(fontScale).sp
-        val each = minOf(4.0, tape.loopBars * 4.0 / PROGRESSION_CHORDS)
-        val names = if (chords.isEmpty()) (0 until bars).map { it * 4.0 to measurer.oneLine("${it + 1}", words(small(11f), 600, Tomo.QuietText), 4 * beat) }
-        else (0 until (beats / each).toInt()).map { it * each to measurer.oneLine(chords[chordOnBeat(it * each, tape.loopBars)], words(small(13f), 700, Tomo.QuietText), (each * beat).toFloat() * .84f) }
+        val spans = if (chords.isEmpty()) (0 until bars).map { Triple(it * 4.0, it * 4.0 + 4, "${it + 1}") } else chordSpans(groove, tape.loopBars, beats).map { (from, to, which) -> Triple(from, to, chords[which]) }
+        val names = spans.map { (from, to, word) -> Triple(from, to, measurer.oneLine(word, words(small(if (chords.isEmpty()) 11f else 13f), 700, Tomo.QuietText), ((to - from) * beat).toFloat() * .86f)) }
         val marks = if (page.holdsSound) emptyList() else marks(page, beats, rows, ::x, measurer)
         val behind = if (page.kind == GroovePart.DRUMS) emptyList() else groove.lines(part)
             .filter { it.part != part && it.sounds.isNotEmpty() && !tape.isQuiet(it.part.ordinal) && tape.loops[it.part.ordinal].bars == 0 }
@@ -178,8 +176,8 @@ private fun Music(page: TapePage, wide: Boolean, modifier: Modifier) {
                 bar(if (at < 0 || m.beat <= at) m.color else mix(m.color, Tomo.Panel, .5f), m.x, m.y, m.w, m.h, if (m.word != null) m.h * .28f else minOf(m.w, m.h) / 2)
                 if (m.word != null) drawWord(m.word, m.x + m.w / 2, m.y + m.h / 2)
             }
-            for ((from, name) in names) {
-                val here = chords.isNotEmpty() && at >= from && at < from + each
+            for ((from, to, name) in names) {
+                val here = chords.isNotEmpty() && at >= from && at < to
                 drawWord(name, x(from) + 5 * thin + name.size.width / 2f, rows.top / 2 + thin, if (here) Tomo.Gold else Tomo.QuietText)
             }
             if (at >= 0) {
@@ -189,6 +187,21 @@ private fun Music(page: TapePage, wide: Boolean, modifier: Modifier) {
         }
     })
 }
+
+/** From which beat to which beat each chord of the progression goes on, over all of the timeline. */
+internal fun chordSpans(groove: GrooveUi, loopBars: Int, beats: Int): List<Triple<Double, Double, Int>> {
+    val spans = ArrayList<Triple<Double, Double, Int>>()
+    for (i in 0 until beats * GRAIN) {
+        val from = i / GRAIN.toDouble()
+        val which = groove.chordOn(from + 1e-6, loopBars)
+        val last = spans.lastOrNull()
+        if (last == null || last.third != which) spans += Triple(from, from + 1.0 / GRAIN, which) else spans[spans.lastIndex] = last.copy(second = from + 1.0 / GRAIN)
+    }
+    return spans
+}
+
+/** Sixteen beats of chords in the shortest loop of two bars: each beat of them takes half a one. */
+private const val GRAIN = 8
 
 /** The smallest marks, in so many for each beat, that can still be told apart when a beat is so many dp wide. */
 internal fun stepsThatFit(beatWide: Float, size: StepSize): Int = when (size) {

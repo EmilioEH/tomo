@@ -79,14 +79,34 @@ data class SampleEdits(
     val mode: SampleMode = SampleMode.ONE_SHOT,
     val reversed: Boolean = false,
     val normalized: Boolean = false,
-    /** Moves every key by this many cents, so that the C key really plays a C. Its pad stays as it was. */
+    /** Moves every key by this many cents more than [pitchCents], so that the C key really plays a C. Its pad does not have it. */
     val tuneCents: Int = 0,
+    /** How much higher it is than it was recorded, on its pad and on the keys. Like a tape, higher is also shorter. */
+    val pitchCents: Int = 0,
+    /** Only higher or lower, and as long as before. That needs [inLength]; until it is there, it is like a tape. */
+    val keepsLength: Boolean = false,
+    val inLength: InLength? = null,
 ) {
     init {
         require(start in 0..<end && end <= sound.frames) { "it has to start before it ends" }
     }
 
     val seconds: Float get() = (end - start) / SAMPLE_RATE.toFloat()
+
+    /** How fast its pad goes through the recording: 2 is an octave higher and half as long. */
+    val pace: Double get() = if (keepsLength) 1.0 else 2.0.pow(pitchCents / 1_200.0)
+
+    /** How long he hears it. */
+    val heardSeconds: Float get() = (seconds / pace).toFloat()
+
+    /** What to play instead of the recording, when it fits these edits. */
+    internal val ready: Sound? = inLength?.takeIf { keepsLength && it.of === sound && it.start == start && it.end == end && it.pitchCents == pitchCents }?.sound
+
+    /** It should keep its length, and what that takes is not made yet. */
+    val waitsForLength: Boolean get() = keepsLength && pitchCents != 0 && ready == null
+
+    /** The same piece of the same recording, played the same way, but for how high it is. */
+    internal fun isAs(other: SampleEdits) = sound === other.sound && start == other.start && end == other.end && mode == other.mode && reversed == other.reversed && normalized == other.normalized
 
     /** Both from 0 to 1. Keeps at least a tenth of a second, or all of a shorter sound. */
     fun trimmed(from: Float, to: Float): SampleEdits {
@@ -127,7 +147,18 @@ internal class SamplePlayer {
     fun set(slot: Int, sample: SampleEdits?) {
         if (slot !in slots.indices) return
         slots[slot] = sample
-        for (voice in voices) if (voice.sample != null && voice.slot == slot) voice.end()
+        // Only higher or lower: he hears that in what sounds already.
+        for (voice in voices) {
+            val old = voice.sample
+            if (old == null || voice.slot != slot || voice.ending) continue
+            if (sample == null || !sample.isAs(old)) voice.end()
+            else if (sample.ready === old.ready) voice.follow(sample)
+            else {
+                val free = freeVoice()
+                if (free != null && free !== voice) free.takeOver(voice, sample)
+                voice.end()
+            }
+        }
     }
 
     /** What is in the slots now. Any thread. */
@@ -152,10 +183,13 @@ internal class SamplePlayer {
         } else if (count >= VOICES) {
             oldest?.end()
         }
-        var free: Voice? = null
-        for (voice in voices) if (voice.sample == null) free = voice
-        if (free == null) for (voice in voices) if (voice.ending) free = voice
-        free?.start(sample, slot, note, velocity.coerceIn(1, 127), starts++, once)
+        freeVoice()?.start(sample, slot, note, velocity.coerceIn(1, 127), starts++, once)
+    }
+
+    private fun freeVoice(): Voice? {
+        for (voice in voices) if (voice.sample == null) return voice
+        for (voice in voices) if (voice.ending) return voice
+        return null
     }
 
     /** How his sound in [slot] is played. */
@@ -193,7 +227,12 @@ internal class SamplePlayer {
         private var step = 1.0
         private var loud = 0f
         private var leaving = 1f
+        private var arriving = 1f
         private var once = false
+
+        // What it reads: the recording, or that in its length.
+        private var from: Sound? = null
+        private var first = 0
 
         fun start(sample: SampleEdits, slot: Int, note: Int, velocity: Int, order: Long, once: Boolean) {
             this.once = once
@@ -203,10 +242,35 @@ internal class SamplePlayer {
             this.order = order
             ending = false
             leaving = 1f
+            arriving = 1f
             position = 0.0
-            step = if (note == ITS_PAD) 1.0 else 2.0.pow((note - HOME_NOTE) / 12.0 + sample.tuneCents / 1_200.0)
+            follow(sample)
             val v = velocity / 100f
             loud = sample.gain * v * LEVEL
+        }
+
+        /** The same sound at another height, from where it is. */
+        fun follow(sample: SampleEdits) {
+            this.sample = sample
+            val ready = sample.ready
+            from = ready ?: sample.sound
+            first = if (ready != null) 0 else sample.start
+            val cents = (if (ready != null) 0 else sample.pitchCents) + if (note == ITS_PAD) 0 else (note - HOME_NOTE) * 100 + sample.tuneCents
+            step = if (cents == 0) 1.0 else 2.0.pow(cents / 1_200.0)
+        }
+
+        /** Goes on where [other] is, which ends, but reads something else. */
+        fun takeOver(other: Voice, sample: SampleEdits) {
+            once = other.once
+            slot = other.slot
+            note = other.note
+            order = other.order
+            ending = false
+            leaving = 1f
+            arriving = 0f
+            position = other.position
+            loud = other.loud
+            follow(sample)
         }
 
         fun end() {
@@ -216,8 +280,9 @@ internal class SamplePlayer {
         fun render(left: FloatArray, right: FloatArray, frames: Int) {
             val sample = sample ?: return
             val length = sample.end - sample.start
-            val pcm = sample.sound.pcm
-            val wide = sample.sound.channels
+            val source = from ?: return
+            val pcm = source.pcm
+            val wide = source.channels
             val edge = minOf(EDGE, length / 2)
             for (i in 0 until frames) {
                 if (position >= length) {
@@ -227,25 +292,27 @@ internal class SamplePlayer {
                     leaving -= 1f / LEAVE
                     if (leaving <= 0) return stop()
                 }
+                if (arriving < 1) arriving = minOf(1f, arriving + 1f / LEAVE)
                 val whole = position.toInt()
                 val t = (position - whole).toFloat()
                 // Both ends are softened a little, so a cut in the middle of a sound does not click.
                 val near = minOf(position + 1, length - position)
-                val now = loud * leaving * if (near < edge) (near / edge).toFloat() else 1f
-                left[i] += now * at(pcm, wide, sample, length, whole, t, 0)
-                right[i] += now * at(pcm, wide, sample, length, whole, t, wide - 1)
+                val now = loud * leaving * arriving * if (near < edge) (near / edge).toFloat() else 1f
+                left[i] += now * at(pcm, wide, sample.reversed, length, whole, t, 0)
+                right[i] += now * at(pcm, wide, sample.reversed, length, whole, t, wide - 1)
                 position += step
             }
         }
 
         private fun stop() {
             sample = null
+            from = null
         }
 
-        private fun at(pcm: ShortBuffer, wide: Int, sample: SampleEdits, length: Int, frame: Int, t: Float, side: Int): Float {
+        private fun at(pcm: ShortBuffer, wide: Int, reversed: Boolean, length: Int, frame: Int, t: Float, side: Int): Float {
             fun one(f: Int): Float {
                 val inside = f.coerceIn(0, length - 1)
-                return pcm.get((if (sample.reversed) sample.end - 1 - inside else sample.start + inside) * wide + side) / 32_768f
+                return pcm.get((first + if (reversed) length - 1 - inside else inside) * wide + side) / 32_768f
             }
             return if (t == 0f) one(frame) else com.emilioeh.tomo.audio.curve(one(frame - 1), one(frame), one(frame + 1), one(frame + 2), t)
         }

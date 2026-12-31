@@ -34,6 +34,7 @@ import com.emilioeh.tomo.ui.Tip
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.Line
+import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
@@ -64,12 +65,16 @@ class SoundPage(
 
 /** Where a new sound comes from. It stands beside Tomo. */
 @Composable
-fun SoundHead(page: SoundPage, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
-    Line("New from", 14.sp, 600, Modifier.padding(end = 2.dp).semantics { heading() }, Tomo.QuietText)
+fun SoundHead(page: SoundPage, modifier: Modifier = Modifier, /** Which pads there are to play stands here too, where all sixteen have no room. */ closed: Boolean = false) = Row(modifier.height(50.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+    if (closed) Column(Modifier.width(30.dp).fitsHeight(5.dp).semantics { heading() }) {
+        Line("New", 13.sp, 600, color = Tomo.QuietText)
+        Line("from", 13.sp, 600, color = Tomo.QuietText)
+    } else Line("New from", 14.sp, 600, Modifier.padding(end = 2.dp).semantics { heading() }, Tomo.QuietText)
     val each = Modifier.weight(1f)
-    SoftButton("Mic", page.actions.onMic, each.height(48.dp), fill = Tomo.Sounds, glyph = Glyph.MIC, textSize = 15.sp, glyphSize = 16.dp, spoken = "Record from the mic")
+    SoftButton("Mic", page.actions.onMic, each.height(48.dp), fill = Tomo.Sounds, glyph = Glyph.MIC.takeIf { !closed }, textSize = 15.sp, glyphSize = 16.dp, spoken = "Record from the mic")
     SoftButton("App", page.actions.onApp, each.height(48.dp), textSize = 15.sp, spoken = "Record from another app")
     SoftButton("File", page.actions.onFile, each.height(48.dp), textSize = 15.sp, spoken = "Take a sound from a file")
+    if (closed && page.ui.split == null) PadsOrKeys(page, all = false, Modifier.width(148.dp))
 }
 
 /** Only his own sounds: playing them, and changing the chosen one. On the open screen that lies beside them, in [SoundPanel]. */
@@ -80,14 +85,18 @@ fun SoundScreen(page: SoundPage, layout: Layout, modifier: Modifier = Modifier) 
     val split = page.ui.split
     if (split != null && layout != Layout.UNFOLDED) return@Column SplitView(page, split, if (layout == Layout.COVER) Modifier.weight(1f) else Modifier.height(470.dp))
     when (layout) {
-        Layout.UNFOLDED -> SoundsToPlay(page, all = true, Modifier.weight(1f).padding(top = 10.dp))
+        Layout.UNFOLDED -> {
+            PadsOrKeys(page, all = true, Modifier.padding(top = 8.dp).align(Alignment.End).width(150.dp))
+            SoundsToPlay(page, all = true, Modifier.weight(1f).padding(top = 6.dp))
+        }
         Layout.COVER -> {
             SoundsToPlay(page, all = false, Modifier.weight(1f))
-            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp, allPads = false)
+            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp)
         }
         Layout.COVER_SIDEWAYS -> {
+            PadsOrKeys(page, all = false, Modifier.align(Alignment.End).width(200.dp))
             SoundsToPlay(page, all = false, Modifier.height(190.dp))
-            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp, allPads = false)
+            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp)
         }
     }
 }
@@ -97,7 +106,7 @@ fun SoundScreen(page: SoundPage, layout: Layout, modifier: Modifier = Modifier) 
 fun SoundPanel(page: SoundPage, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
     page.ui.split?.let { return@BoxWithConstraints SplitView(page, it, Modifier.fillMaxSize().padding(vertical = 4.dp)) }
     val wave = (maxHeight - 300.dp).coerceIn(92.dp, 260.dp)
-    Column(Modifier.verticalScroll(rememberScrollState())) { SoundEditor(page, Modifier.fillMaxWidth(), wave, allPads = true) }
+    Column(Modifier.verticalScroll(rememberScrollState())) { SoundEditor(page, Modifier.fillMaxWidth(), wave) }
 }
 
 /** The effects on all that the phone plays, in the mixer. [named] says so where nothing else does. */

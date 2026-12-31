@@ -1,5 +1,11 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.groove.LONGEST_NAME
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,6 +82,28 @@ fun NameField(name: String, onName: (String) -> Unit, spoken: String, onDone: ()
     cursorBrush = SolidColor(Tomo.Gold),
     decorationBox = { words -> Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) { words() } }, // the whole field takes a tap
 )
+
+/** A short name to type over: the old one is picked already, and the keyboard is up. */
+@Composable
+fun RenameField(name: String, onName: (String) -> Unit, spoken: String, onDone: () -> Unit) {
+    var field by remember { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    BasicTextField(
+        value = field,
+        onValueChange = {
+            // A little more than fits, so that nothing he is still changing gets lost.
+            if (it.text.length <= 2 * LONGEST_NAME) { field = it; onName(it.text) }
+        },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Tomo.Control, RoundedCornerShape(24.dp)).focusRequester(focus).semantics { contentDescription = spoken },
+        textStyle = words(LocalSizes.current.words(19.sp), 700),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        cursorBrush = SolidColor(Tomo.Gold),
+        decorationBox = { words -> Box(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) { words() } },
+    )
+}
 
 /** The last step: one file of his song to send, and all songs that he kept. */
 @Composable

@@ -18,13 +18,12 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.emilioeh.tomo.audio.groove.midiNotes
 import com.emilioeh.tomo.audio.groove.timing
-import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.play.Key
+import com.emilioeh.tomo.play.isRich
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.beatsIn
 import com.emilioeh.tomo.ui.theme.Tomo
@@ -44,6 +43,7 @@ class LineNote(val part: GroovePart, /** One of the first five. */ val kind: Gro
         kind == GroovePart.SAMPLES || kind == GroovePart.DRUMS || lane.drum != null || lane.sound != null -> own == part && lane plays note && (note.sound == null || note.place == null)
         lane.strings == null || lane.pitch(key.jam).mod(12) != pitch.mod(12) -> false
         chord == null -> own != part || lane.chord == null
+        chord.isRich || lane.strings.isRich -> chord == lane.strings // there can be two on one root
         else -> minor == lane.strings.minor
     }
 
@@ -51,7 +51,7 @@ class LineNote(val part: GroovePart, /** One of the first five. */ val kind: Gro
     fun lightsString(pitch: Int, own: GroovePart, allNotes: Boolean): Boolean = when {
         kind == GroovePart.DRUMS || note.sound != null && (note.place == null || part != own) -> false
         chord == null -> if (part == own) pitch == this.pitch else pitch.mod(12) == this.pitch.mod(12)
-        else -> allNotes && Chord(this.pitch.mod(12), chord).midiNotes().any { it.mod(12) == pitch.mod(12) }
+        else -> allNotes && chord.steps.any { (this.pitch + it - pitch).mod(12) == 0 }
     }
 }
 
@@ -152,7 +152,7 @@ fun StringLights(page: TapePage, pitches: List<Int>, letters: List<String>?, mod
     val others = remember(groove, own) { groove.others(own) }
     val lit = rememberLit(page, pitches.size, remember(pitches, own, all) { { one, i -> one.lightsString(pitches[i], own, all) } })
     // With all notes on the strings, those of the chord to follow have a gold ring.
-    val chords = remember(groove.progression, groove.key) { groove.progressionChords.map { chord -> chord.midiNotes().map { it.mod(12) }.toSet() } }
+    val chords = remember(groove.progression, groove.feeling, groove.key) { groove.progressionChords.map { chord -> chord.quality.steps.map { (chord.root + it) % 12 }.toSet() } }
     val chordNow = rememberChordNow(page)
     val measurer = rememberTextMeasurer()
     Spacer(modifier.drawWithCache {

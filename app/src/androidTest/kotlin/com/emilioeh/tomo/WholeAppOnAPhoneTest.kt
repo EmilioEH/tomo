@@ -346,6 +346,60 @@ class WholeAppOnAPhoneTest {
         shot("in-tune")
     }
 
+    /** Folded, with a finger: a sound goes up, keeps its length and gets a copy. So does a track with his name on it, and it is all saved. */
+    @Test
+    fun names_copies_and_a_sound_that_goes_up() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(3_000)
+        on { model.jams.startNew(); if (tape.playing) model.groove.playOrPause() }
+        val file = File(context.cacheDir, "tone.wav").apply { writeBytes(wav(48_000)) }
+        on { graph.openFile(Uri.fromFile(file)) }
+        until("the note of his sound") { on { model.sound.state.value.sound?.note } != null }
+        fun edits() = on { model.sound.state.value.sound!!.edits }
+        page(Page.SAMPLE)
+        SystemClock.sleep(1_000)
+        press("Pitch: as recorded. Change it")
+        SystemClock.sleep(700)
+        repeat(3) { press("A half step higher"); SystemClock.sleep(300) }
+        until("three half steps up") { edits().pitchCents == 300 }
+        shot("pitch")
+        val began = SystemClock.uptimeMillis()
+        press("Keep its length")
+        until("it keeps its length") { edits().keepsLength && !edits().waitsForLength }
+        note("pitch.txt", "${edits().seconds} seconds kept their length after ${SystemClock.uptimeMillis() - began} ms, the tap too\n")
+        shot("pitch-keeps-length")
+        val name = on { model.sound.state.value.sound!!.name }
+        press("Put a copy of $name on an empty pad")
+        until("a copy") { on { model.sound.state.value.sounds.count { it != null } } == 2 }
+
+        free()
+        on {
+            model.groove.rename(GroovePart.BASS, "Whale song")
+            model.groove.openSteps(GroovePart.BASS)
+            model.groove.tapSquare(0, 0.0, .25)
+            model.groove.close()
+            model.openTrack(GroovePart.BASS)
+        }
+        SystemClock.sleep(1_000)
+        press("Make a copy of Whale song")
+        until("a copied track") { on { model.groove.state.value.let { it.tracks.size == 6 && it.name(GroovePart.SIXTH) == "Whale song 2" && it.of(GroovePart.SIXTH).hasNotes } } }
+        SystemClock.sleep(700)
+        shot("track-copied")
+        press("Whale song 2. Rename")
+        SystemClock.sleep(1_500)
+        shot("track-rename")
+        on { model.closeSheet(); model.closeOver(); model.jams.save("Whales") }
+        until("it is saved") { on { model.jams.state.value.let { it.open?.name == "Whales" && it.busy == null } } }
+        val id = on { model.jams.state.value.open!!.id }
+        on { model.jams.startNew() }
+        until("nothing is left") { on { model.groove.state.value.tracks.size } == 5 }
+        on { model.jams.open(id) }
+        until("it is back") { on { model.groove.state.value.tracks.size == 6 && model.groove.state.value.name(GroovePart.BASS) == "Whale song" } }
+        assertEquals(listOf(300, 300), on { model.sound.state.value.sounds.mapNotNull { it?.edits?.pitchCents } })
+        assertTrue(on { model.sound.state.value.sounds.filterNotNull().all { it.edits.keepsLength && !it.edits.waitsForLength } })
+        on { model.jams.startNew() }
+    }
+
     /** Folded, with a finger: four chords to follow light up, move on with his fingers and with the jam, and are saved. */
     @Test
     fun a_progression_lights_up_and_is_saved() {
@@ -384,6 +438,43 @@ class WholeAppOnAPhoneTest {
         until("it is back") { on { model.groove.state.value.progression } == listOf(1, 2, 5, 0) }
         on { model.groove.setProgression(emptyList()); model.jams.delete(model.jams.state.value.saved.first { it.name == "Four" }.id); model.jams.startNew() }
         until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Four" } } }
+        SystemClock.sleep(3_000)
+    }
+
+    /** Folded, with a finger: a jazz progression lies on the pads, a bass line of one bar goes along with it, and both are saved. */
+    @Test
+    fun a_jazz_progression_is_on_the_pads_and_is_saved() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(3_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
+        free()
+        press("Rhythm")
+        SystemClock.sleep(600)
+        on { model.open(Sheet.CHORDS) }
+        SystemClock.sleep(700)
+        press("Jazz progressions")
+        SystemClock.sleep(600)
+        shot("jazz-list")
+        press("Crooked stairs: Walks down in half steps and trips on purpose")
+        until("its chords") { on { model.groove.state.value.feeling.size } == 6 }
+        SystemClock.sleep(600)
+        shot("jazz-picked")
+        on { model.closeSheet() }
+        SystemClock.sleep(700)
+        press("C six nine")
+        press("F seventh, sharp eleven")
+        until("his fingers move it on") { on { model.groove.state.value.progressionAt } == 1 }
+        on { model.groove.choose(GroovePart.BASS); model.groove.tryIdea(); model.groove.setFollows(true); model.groove.playOrPause() }
+        until("it plays") { tape.playing }
+        SystemClock.sleep(5_000)
+        shot("jazz-plays")
+        on { model.jams.save("Stairs") }
+        until("saved") { on { model.jams.state.value.open?.name } == "Stairs" }
+        on { model.groove.setProgression(emptyList()) }
+        on { model.jams.open(model.jams.state.value.saved.first { it.name == "Stairs" }.id) }
+        until("it is back") { on { model.groove.state.value.run { feeling.size == 6 && follows } } }
+        on { model.groove.setProgression(emptyList()); model.jams.delete(model.jams.state.value.saved.first { it.name == "Stairs" }.id); model.jams.startNew() }
+        until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Stairs" } } }
         SystemClock.sleep(3_000)
     }
 

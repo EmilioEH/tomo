@@ -1,5 +1,8 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.ui.theme.GlyphIcon
+import androidx.compose.ui.unit.TextUnit
+import com.emilioeh.tomo.Sheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -78,10 +81,24 @@ import kotlin.math.abs
 @Composable
 fun TrackHead(page: TapePage, modifier: Modifier = Modifier, /** The button that closes it stands here too. */ done: Boolean = true) = Row(modifier.height(50.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     val adds = page.ui.over == Over.ADD
-    Line(if (adds) "Add a track" else page.name, 25.sp, 800, Modifier.semantics { heading() }, if (adds) Tomo.Text else page.color)
-    if (adds) Spacer(Modifier.weight(1f)) else Line("Only this track", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
+    if (adds) Line("Add a track", 25.sp, 800, Modifier.weight(1f).semantics { heading() })
+    else {
+        NameToChange(page.name, page.color, 25.sp, { page.model.open(Sheet.RENAME_TRACK) }, Modifier.weight(1f).semantics { heading() })
+        SoftButton("Copy", page.model::copyTrack, Modifier.width(74.dp).height(48.dp), textSize = 16.sp, spoken = "Make a copy of ${page.name}")
+    }
     if (done) SoftButton(if (adds) "Not now" else "Done", page.model::closeOver, Modifier.width(86.dp).height(48.dp), textSize = 16.sp)
 }
+
+/** A name with a pen beside it: a tap changes it. [after] is what else he should know, in small words. */
+@Composable
+fun NameToChange(name: String, color: Color, size: TextUnit, onChange: () -> Unit, modifier: Modifier = Modifier, after: String? = null) =
+    Pressable(onChange, modifier, spoken = listOfNotNull(name, after).joinToString(", ") + ". Rename") {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Line(name, size, 800, Modifier.weight(1f, fill = false), color)
+            GlyphIcon(Glyph.PEN, LocalSizes.current.glyph(17.dp), Tomo.QuietText)
+            if (after != null) Line(after, 14.sp, 500, color = Tomo.QuietText)
+        }
+    }
 
 /** Below [TrackHead]. The jam plays on, so every change is heard at once. */
 @Composable
@@ -98,20 +115,25 @@ fun TrackOptions(page: TapePage, modifier: Modifier = Modifier) = BoxWithConstra
 private fun ColumnScope.Kinds(page: TapePage, low: Boolean) {
     val left = GroovePart.entries.size - page.groove.tracks.size
     Line("It gets a sound, effects and a loudness of its own.", 15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Tomo.QuietText)
-    val grain = LocalGrain.current
-    for ((kind, what) in KINDS) Pressable(
-        { page.model.addTrack(kind) }, Modifier.fillMaxWidth().padding(vertical = 4.dp).then(if (low) Modifier.height(64.dp) else Modifier.weight(1f).heightIn(max = 92.dp)), spoken = "Add ${kind.word}: $what",
-    ) {
-        Spacer(Modifier.matchParentSize().drawWithCache {
-            val shape = lozenge(0f, 0f, size.width, size.height)
-            onDrawBehind { print(shape, kind.color, grain) }
-        })
-        Row(Modifier.fillMaxWidth().padding(horizontal = 26.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            Line(kind.word, 21.sp, 800, color = Tomo.Ink)
-            Line(what, 15.sp, 600, Modifier.weight(1f), Tomo.Ink)
-        }
-    }
+    val each = Modifier.fillMaxWidth().padding(vertical = 4.dp).then(if (low) Modifier.height(64.dp) else Modifier.weight(1f).heightIn(max = 92.dp))
+    for ((kind, what) in KINDS) Kind(kind.word, what, kind.color, "Add ${kind.word}: $what", each) { page.model.addTrack(kind) }
+    Kind("A copy of ${page.name}", "with all that is on it", Tomo.Control, "Add a copy of ${page.name}", each) { page.model.copyTrack() }
     Line(if (left == 1) "This is the last one that fits." else "$left more fit.", 14.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Tomo.QuietText)
+}
+
+@Composable
+private fun Kind(word: String, what: String, color: Color, spoken: String, modifier: Modifier, onAdd: () -> Unit) = Pressable(onAdd, modifier, spoken = spoken) {
+    val grain = LocalGrain.current
+    val plain = color == Tomo.Control
+    val ink = if (plain) Tomo.Text else Tomo.Ink
+    Spacer(Modifier.matchParentSize().drawWithCache {
+        val shape = lozenge(0f, 0f, size.width, size.height)
+        onDrawBehind { print(shape, color, grain.takeIf { !plain }) }
+    })
+    Row(Modifier.fillMaxWidth().padding(horizontal = 26.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Line(word, 21.sp, 800, Modifier.weight(1f, fill = false), ink)
+        Line(what, 15.sp, 600, color = ink)
+    }
 }
 
 private val KINDS = listOf(

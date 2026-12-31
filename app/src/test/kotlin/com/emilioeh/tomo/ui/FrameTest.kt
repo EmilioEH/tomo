@@ -79,6 +79,16 @@ class FrameTest {
     }
 
     @Test
+    fun the_timeline_has_every_chord_where_it_is_heard() {
+        val groove = OnScreen(compose, OPEN).model.groove
+        groove.setProgression(listOf(1, 2, 5, 0))
+        assertEquals(listOf(Triple(0.0, 4.0, 0), Triple(4.0, 8.0, 1), Triple(8.0, 12.0, 2), Triple(12.0, 16.0, 3)), chordSpans(groove.state.value, 4, 16))
+        // In two bars they go by twice as fast, and in eight they come round again.
+        assertEquals(listOf(0.0, 2.0, 4.0, 6.0), chordSpans(groove.state.value, 2, 8).map { it.first })
+        assertEquals(listOf(0, 1, 2, 3, 0, 1, 2, 3), chordSpans(groove.state.value, 8, 32).map { it.third })
+    }
+
+    @Test
     fun tracks_are_brought_in_and_out_from_beside_the_pads() {
         val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
         tomo.model.groove.openSteps(GroovePart.BASS)

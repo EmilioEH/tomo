@@ -44,8 +44,9 @@ fun soundPlace(slot: Int) = KeyPlace(slot % 7, SOUND_OCTAVE + slot / 7)
 val KeyPlace.soundSlot: Int? get() = ((octave - SOUND_OCTAVE) * 7 + step).takeIf { it in 0 until SLOTS && !halfUp }
 private const val SOUND_OCTAVE = 100
 
-/** The MIDI notes of a chord near middle C, matching PlayModel's voicing, or some [octaves] away. */
+/** The MIDI notes of a chord near middle C, matching PlayModel's voicing, or some [octaves] away. A jazz one lies as a hand plays it. */
 fun Chord.midiNotes(octaves: Int = 0): IntArray {
+    leanHand()?.let { hand -> return IntArray(hand.size) { hand[it] + 12 * octaves } }
     val lowest = (if (root > 6) 48 + root else 60 + root) + 12 * octaves
     // A ninth lies on top, where it rings instead of rubbing.
     val steps = quality.steps.map { if (it in 1..2) it + 12 else it }.sorted()

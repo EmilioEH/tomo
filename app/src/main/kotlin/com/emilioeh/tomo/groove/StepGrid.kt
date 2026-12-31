@@ -140,7 +140,7 @@ class StepBar(/** One of the first five. */ val kind: GroovePart, val now: PartN
             val now = groove.shown(part)
             val rhythm = groove.of(GroovePart.RHYTHM)
             val kind = groove.kind(part)
-            val offered = lanesOf(kind, groove.key, groove.drumPads(part), groove.soundNames)
+            val offered = lanesOf(kind, groove.key, groove.drumPads(part), groove.soundNames, groove.padChords)
             // Whatever else is in the part gets a row too, so that nothing sounds that cannot be seen.
             val more = now.timing.notes.map { it.note }.filter { note -> offered.none { it plays note } }.distinctBy { Triple(it.sound, it.place.takeIf { _ -> it.sound == null }, it.chord) }
                 .map { nameOf(it, groove.key, groove.soundNames).let { name -> Lane(name, name, it.drum, it.place.takeIf { _ -> it.sound == null }, it.chord, it.sound ?: it.place?.soundSlot) } }

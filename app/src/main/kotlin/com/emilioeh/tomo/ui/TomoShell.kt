@@ -184,8 +184,8 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     val own = rememberSaveable { mutableStateOf(true) }
     val tab = rememberSaveable { mutableIntStateOf(0) }
     val chordNow = rememberChordNow(jam)
-    val chords = remember(groove.progression, groove.key, chordNow) {
-        groove.progressionChords.takeIf { it.isNotEmpty() }?.let { four -> ChordRow(four.map { it.name }, chordNow, four.joinToString(" ") { it.spoken }) }
+    val chords = remember(groove.progression, groove.feeling, groove.key, chordNow) {
+        groove.progressionChords.takeIf { it.isNotEmpty() }?.let { four -> ChordRow(four.map { it.name }, chordNow, four.joinToString(" ") { it.spoken }, long = groove.feeling.isNotEmpty()) }
     }
     val now = Now(
         model, ui, time,
@@ -317,6 +317,7 @@ private fun Sheets(now: Now, inside: Modifier) {
         Sheet.EFFECTS -> EffectsSheet(model.sound, now.sound.ui, model::closeSheet, inside)
         Sheet.XY -> XySheet(model.sound, now.sound.ui, ui.profile?.displayName, model::closeSheet, inside)
         Sheet.RENAME -> RenameSheet(model.sound, now.sound.ui, model::closeSheet, inside)
+        Sheet.RENAME_TRACK -> RenameTrackSheet(now.tape, model::closeSheet, inside)
         null -> Unit
     }
 }
@@ -338,7 +339,7 @@ private fun Tools(now: Now, layout: Layout, modifier: Modifier) {
             else PlayTools(page, layout, Modifier.weight(1f), named = wide || !now.hasOwnPads && (layout == Layout.COVER || page.kind == GroovePart.DRUMS))
         }
         ui.page == Page.ARRANGE -> if (page.groove.steps && !wide) StepsHead(page, modifier) else LettersRow(page, modifier)
-        ui.page == Page.SAMPLE -> SoundHead(now.sound, modifier)
+        ui.page == Page.SAMPLE -> SoundHead(now.sound, modifier, closed = layout == Layout.COVER)
         ui.page == Page.SONGS -> Row(modifier, verticalAlignment = Alignment.CenterVertically) {
             val open = now.jams.open
             Column(Modifier.weight(1f).padding(start = 4.dp)) {

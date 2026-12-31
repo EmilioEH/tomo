@@ -60,7 +60,7 @@ import com.emilioeh.tomo.ui.theme.words
 import kotlin.math.ceil
 
 /** The chords to follow, and which one it is now. */
-class ChordRow(val names: List<String>, val now: State<Int>, val spoken: String)
+class ChordRow(val names: List<String>, val now: State<Int>, val spoken: String, /** Jazz: more of them, with longer names. */ val long: Boolean = false)
 
 /** What counts for the whole jam, at the foot of every page: play, record, key, progression, tempo and the mixer. */
 @Composable
@@ -108,13 +108,15 @@ private fun Button(onClick: () -> Unit, spoken: String, modifier: Modifier, on: 
     }
 }
 
-/** The four that matter now, the one he hears in gold. With more than four, the row goes on when the music does. */
+/** The four that matter now, the one he hears in gold. Of more than four, or of long names where it is narrow, it shows this one and what comes next. */
 @Composable
 private fun Chords(row: ChordRow, wide: Boolean) = Row(Modifier.fillMaxWidth().padding(horizontal = if (wide) 10.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
     val now = row.now.value
-    val from = now.coerceAtLeast(0) / 4 * 4
+    val many = if (row.long && !wide) 2 else 4
+    val at = now.coerceAtLeast(0)
+    val shown = if (row.long && !wide) listOf(at, (at + 1) % row.names.size).distinct() else (at / many * many until minOf(at / many * many + many, row.names.size)).toList()
     val size: TextUnit = if (wide) 19.sp else 16.sp
-    for (i in from until minOf(from + 4, row.names.size)) Box(Modifier.weight(1f), Alignment.Center) { Line(row.names[i], size, if (i == now) 800 else 600, color = if (i == now) Tomo.Gold else Tomo.Text) }
+    for (i in shown) Box(Modifier.weight(1f), Alignment.Center) { Line(row.names[i], size, if (i == now) 800 else 600, color = if (i == now) Tomo.Gold else Tomo.Text) }
 }
 
 @Composable

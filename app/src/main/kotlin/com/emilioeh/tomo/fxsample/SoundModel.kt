@@ -7,6 +7,7 @@ import com.emilioeh.tomo.audio.fx.FxPreset
 import com.emilioeh.tomo.audio.fx.SetFx
 import com.emilioeh.tomo.audio.fx.SetTrackFx
 import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
+import com.emilioeh.tomo.audio.fx.MOVABLE
 import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.fx.levelOf
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
@@ -24,6 +25,8 @@ import com.emilioeh.tomo.audio.sampler.SetSample
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.sampler.findNote
 import com.emilioeh.tomo.audio.sampler.tuneFor
+import com.emilioeh.tomo.audio.sampler.withLength
+import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.contracts.FirmwareProfile
 import com.emilioeh.tomo.contracts.KnobSpec
@@ -33,6 +36,8 @@ import com.emilioeh.tomo.contracts.XyPreset
 import com.emilioeh.tomo.data.audio.CaptureOwner
 import com.emilioeh.tomo.data.audio.FileSound
 import com.emilioeh.tomo.data.audio.SoundCatcher
+import com.emilioeh.tomo.groove.asName
+import com.emilioeh.tomo.groove.nameOfCopy
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +48,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class MySound(
@@ -53,12 +60,15 @@ data class MySound(
     /** The keys play in tune, as soon as there is a note. His pad always sounds as it was recorded. */
     val inTune: Boolean = true,
 ) {
-    fun tuned(note: Double? = this.note, inTune: Boolean = this.inTune) =
-        MySound(name, edits.copy(tuneCents = if (inTune && note != null) tuneFor(note) else 0), note, inTune)
+    fun tuned(note: Double? = this.note, inTune: Boolean = this.inTune, edits: SampleEdits = this.edits) =
+        MySound(name, edits.copy(tuneCents = if (inTune && note != null) tuneFor(note + edits.pitchCents / 100.0) else 0), note, inTune)
+
+    /** The note its pad plays, wherever he has moved it. */
+    val noteNow: Double? get() = note?.plus(edits.pitchCents / 100.0)
 
     companion object {
         /** A jam from before sounds were tuned stays as he knows it, until he turns that on. */
-        fun saved(name: String, edits: SampleEdits, note: Double?) = MySound(name, edits, note, inTune = note == null || edits.tuneCents != 0 || tuneFor(note) == 0)
+        fun saved(name: String, edits: SampleEdits, note: Double?) = MySound(name, edits, note, inTune = note == null || edits.tuneCents != 0 || tuneFor(note + edits.pitchCents / 100.0) == 0)
     }
 }
 
@@ -105,6 +115,8 @@ data class SoundUi(
     val split: Split? = null,
     /** The pads that the last split filled, as long as it can be taken back. */
     val filled: List<Int> = emptyList(),
+    /** How high the chosen sound is can be changed now, in place of its ends and how it is played. */
+    val pitching: Boolean = false,
     /** The chosen sound is laid out over piano keys instead of pads. */
     val keys: Boolean = false,
     val pressed: Set<Int> = emptySet(),
@@ -192,6 +204,14 @@ class SoundModel(
         onKeep()
     }
 
+    /** What only one track has, its slider moves too, for the one that is its copy. */
+    fun copyTrackFx(from: Int, to: Int) {
+        val his = _state.value.trackFx.filterKeys { (of, _) -> of == from }.mapKeys { it.key.second }
+        for (knob in (TRACK_KNOBS + his.keys).distinct()) setTrackFx(to, knob, his[knob] ?: 0f)
+        val start = "track.$from."
+        moves.copy(MOVABLE.filter { it.startsWith(start) }.associateWith { "track.$to." + it.removePrefix(start) } + (levelOf(from) to levelOf(to)))
+    }
+
     /** A track that he adds has none yet. */
     fun clearTrackFx(track: Int) {
         moves.forget(TRACK_KNOBS.map { it.idOn(track) } + levelOf(track))
@@ -260,9 +280,12 @@ class SoundModel(
 
     private val fingers = HashMap<Long, Pair<Int, Int>>() // finger to slot and note
 
-    fun choose(slot: Int) = _state.update {
-        val inside = slot.coerceIn(0, SLOTS - 1)
-        it.copy(chosen = inside, secondEight = inside >= 8, split = it.split?.takeIf { split -> split.slot == inside })
+    fun choose(slot: Int) {
+        if (slot != _state.value.chosen) endTaste()
+        _state.update {
+            val inside = slot.coerceIn(0, SLOTS - 1)
+            it.copy(chosen = inside, secondEight = inside >= 8, split = it.split?.takeIf { split -> split.slot == inside })
+        }
     }
     fun setKeys(on: Boolean) = _state.update { it.copy(keys = on) }
     fun showEight(second: Boolean) = _state.update { it.copy(secondEight = second, keys = false) }
@@ -283,7 +306,10 @@ class SoundModel(
         showPressed()
     }
 
-    fun letGo() = fingers.keys.toList().forEach(::up)
+    fun letGo() {
+        fingers.keys.toList().forEach(::up)
+        endTaste()
+    }
 
     private fun showPressed() = _state.update { it.copy(pressed = fingers.values.map { (slot, note) -> if (note == ITS_PAD) slot else note }.toSet()) }
 
@@ -304,6 +330,90 @@ class SoundModel(
     fun setInTune(on: Boolean) {
         val ui = _state.value
         put(ui.chosen, ui.sound?.tuned(inTune = on) ?: return)
+    }
+
+    // ---- higher and lower
+
+    fun setPitching(on: Boolean) {
+        endTaste()
+        _state.update { it.copy(pitching = on) }
+    }
+
+    /** A hundred for each half step. Every note that is played with this sound goes along. */
+    fun setPitch(cents: Int) {
+        val ui = _state.value
+        val sound = ui.sound ?: return
+        val inside = cents.coerceIn(-MOST_PITCH, MOST_PITCH)
+        if (inside == sound.edits.pitchCents) return
+        put(ui.chosen, sound.tuned(edits = sound.edits.copy(pitchCents = inside)))
+        taste(ui.chosen)
+    }
+
+    /** Higher is also shorter, like a tape, or it stays as long as it was. */
+    fun setKeepsLength(on: Boolean) {
+        change { it.copy(keepsLength = on) }
+        if (_state.value.sound?.edits?.pitchCents != 0) taste(_state.value.chosen)
+    }
+
+    private var tasting: Job? = null
+
+    /** Once, so that he hears what he did. Not over the same sound that rings already, and not into a recording. */
+    private fun taste(slot: Int) {
+        val now = phone.now
+        if (now.soundsPlaying and (1 shl slot) != 0 || now.tape.loops.any { it.overdub || it.state == LoopState.RECORDING }) return
+        tasting?.cancel()
+        tasting = scope.launch {
+            making[slot]?.join()
+            val edits = _state.value.sounds[slot]?.edits ?: return@launch
+            phone.post(SetSample(TRY_SLOT, edits.copy(mode = SampleMode.ONE_SHOT)))
+            phone.post(SampleOn(TRY_SLOT))
+            onPlayed()
+        }
+    }
+
+    private fun endTaste() {
+        tasting?.cancel()
+        if (tasting != null && _state.value.split == null) phone.post(SetSample(TRY_SLOT, null))
+        tasting = null
+    }
+
+    private val making = arrayOfNulls<Job>(SLOTS)
+
+    /** One after the other, because a long one takes a lot of memory for a moment. */
+    private val oneByOne = Mutex()
+
+    /** Waits until every sound is as he set it, for what has to be exact. */
+    suspend fun allMade() = making.forEach { it?.join() }
+
+    /** Until it is there, the sound is like a tape. Two pads with the same piece at the same height share it. */
+    private fun makeLength(slot: Int, after: Long) {
+        making[slot]?.cancel()
+        val edits = _state.value.sounds[slot]?.edits?.takeIf { it.waitsForLength } ?: return
+        making[slot] = scope.launch {
+            delay(after)
+            val made = oneByOne.withLock {
+                _state.value.sounds.firstNotNullOfOrNull { other -> other?.edits?.inLength?.let { edits.copy(inLength = it) }?.takeIf { !it.waitsForLength } } ?: withContext(work) { edits.withLength() }
+            }
+            val now = _state.value.sounds[slot] ?: return@launch
+            if (now.edits.copy(tuneCents = 0, inLength = null) != edits.copy(tuneCents = 0, inLength = null)) return@launch
+            if (made.waitsForLength) return@launch say("Your phone has no room to keep this one's length, so it plays like a tape.")
+            val done = now.copy(edits = now.edits.copy(inLength = made.inLength))
+            _state.update { it.copy(sounds = it.sounds.toMutableList().also { all -> all[slot] = done }) }
+            phone.post(SetSample(slot, done.edits))
+        }
+    }
+
+    // ---- one more of the same
+
+    /** On the next empty pad, with everything he did to it. Both share one recording. */
+    fun copySound() {
+        val ui = _state.value
+        val sound = ui.sound ?: return
+        val slot = (ui.sounds.indices.drop(ui.chosen) + ui.sounds.indices).firstOrNull { ui.sounds[it] == null }
+            ?: return say("All $SLOTS pads are full. Erase one first, and the copy has somewhere to go.")
+        letGo()
+        put(slot, sound.copy(name = nameOfCopy(sound.name, ui.sounds.map { it?.name })))
+        choose(slot)
     }
 
     private val looking = arrayOfNulls<Job>(SLOTS)
@@ -364,13 +474,13 @@ class SoundModel(
             onPlayed()
             _state.update { it.copy(split = split.copy(tapFrom = phone.nanos)) }
             tapEnd = scope.launch {
-                delay((split.whole.end - split.whole.start) / 48L + 250)
+                delay(((split.whole.end - split.whole.start) / 48 / split.whole.pace).toLong() + 250)
                 _state.update { ui -> ui.copy(split = ui.split?.copy(tapping = false, tapFrom = null)) }
             }
             return
         }
         // A finger is always a little late. Where a sound begins close by, that is what he meant.
-        val heard = split.whole.start + ((nanos - from) * 48 / 1_000_000).toInt() - FINGER_LATE
+        val heard = split.whole.start + (((nanos - from) * 48 / 1_000_000 - FINGER_LATE) * split.whole.pace).toInt()
         val frame = starts.minByOrNull { abs(it - heard) }?.takeIf { abs(it - heard) < CLOSE_BY } ?: split.whole.restNear(heard.coerceIn(split.whole.start, split.whole.end - 1), 480)
         val edges = listOf(split.whole.start) + split.cuts + split.whole.end
         if (split.cuts.size + 1 >= split.room || edges.any { abs(it - frame) < SHORTEST_PIECE }) return
@@ -388,9 +498,13 @@ class SoundModel(
         val split = _state.value.split ?: return
         val edits = split.pieces.getOrNull(piece) ?: return
         _state.update { it.copy(split = split.copy(picked = piece)) }
-        phone.post(SetSample(TRY_SLOT, edits.copy(mode = SampleMode.ONE_SHOT)))
-        phone.post(SampleOn(TRY_SLOT))
-        onPlayed()
+        tasting?.cancel()
+        tasting = scope.launch {
+            val ready = if (edits.waitsForLength) withContext(work) { edits.withLength() } else edits
+            phone.post(SetSample(TRY_SLOT, ready.copy(mode = SampleMode.ONE_SHOT)))
+            phone.post(SampleOn(TRY_SLOT))
+            onPlayed()
+        }
     }
 
     /** Pulls a cut to [frame], but never past its neighbors. */
@@ -422,6 +536,7 @@ class SoundModel(
 
     fun closeSplit() {
         stopTapping()
+        tasting?.cancel()
         phone.post(SetSample(TRY_SLOT, null))
         _state.update { it.copy(split = null) }
     }
@@ -457,16 +572,18 @@ class SoundModel(
     fun rename(name: String) {
         val ui = _state.value
         val sound = ui.sound ?: return
-        val clean = name.trim().take(24)
+        val clean = name.asName()
         if (clean.isNotEmpty()) put(ui.chosen, sound.copy(name = clean))
     }
 
     private fun put(slot: Int, sound: MySound?) {
         val before = _state.value.sounds[slot]
         // A piece he changed or replaced himself is his, so there is nothing to take back any more.
-        val sameSound = before != null && sound != null && before.edits.copy(tuneCents = 0) == sound.edits.copy(tuneCents = 0) && before.name == sound.name
+        val sameSound = before != null && sound != null && before.edits.copy(tuneCents = 0, inLength = null) == sound.edits.copy(tuneCents = 0, inLength = null) && before.name == sound.name
         _state.update { it.copy(sounds = it.sounds.toMutableList().also { all -> all[slot] = sound }, filled = if (slot in it.filled && !sameSound) emptyList() else it.filled) }
         if (before?.edits != sound?.edits) phone.post(SetSample(slot, sound?.edits))
+        // While he pulls at its ends, not for every bit of the way.
+        makeLength(slot, after = if (before != null && sound != null && (before.edits.start != sound.edits.start || before.edits.end != sound.edits.end)) 300 else 60)
         onKeep()
     }
 
@@ -477,7 +594,10 @@ class SoundModel(
         val ownFx = (0 until TRACKS).flatMap { track -> TRACK_KNOBS.map { (track to it) to (saved[it.idOn(track)] ?: 0f).coerceIn(0f, 1f) } }
         ownFx.forEach { (of, value) -> phone.post(SetTrackFx(of.first, of.second, value)) }
         _state.update { it.copy(sounds = sounds, message = null, split = null, filled = emptyList(), trackFx = ownFx.filter { (_, value) -> value > 0 }.toMap()) }
-        sounds.forEachIndexed { slot, sound -> phone.post(SetSample(slot, sound?.edits)) }
+        sounds.forEachIndexed { slot, sound ->
+            phone.post(SetSample(slot, sound?.edits))
+            makeLength(slot, after = 0) // he can play already
+        }
     }
 
     // ---- recording new ones
@@ -514,8 +634,9 @@ class SoundModel(
         if (sound == null || sound.peak < .002f) {
             return say(if (catching.from == SoundFrom.APP) "There was nothing to hear. Some apps don't allow recording." else "Tomo heard nothing. Try again a little closer to the phone.")
         }
-        val number = _state.value.sounds.count { it?.name?.startsWith(catching.from.short) == true } + 1
-        put(catching.slot, MySound("${catching.from.short} $number", sound.withoutSilentStart()))
+        val names = _state.value.sounds.map { it?.name }
+        val name = (1..SLOTS + 1).map { "${catching.from.short} $it" }.first { it !in names }
+        put(catching.slot, MySound(name, sound.withoutSilentStart()))
         findNoteOf(catching.slot)
     }
 
@@ -555,6 +676,9 @@ class SoundModel(
 
     companion object {
         const val PHONE_ONLY = "PHONE"
+
+        /** Two octaves either way. */
+        const val MOST_PITCH = 2_400
 
         // In frames: how late a finger is on average, how far off it may be, and how many sounds are worth finding.
         private const val FINGER_LATE = 48 * 70
