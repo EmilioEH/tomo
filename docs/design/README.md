@@ -22,7 +22,7 @@ Emilio approved this look on 2026-12-29, and its change to one jam with a living
 
 ## The idea in one line
 
-Pick a part once, and every page is about that part. Tomo is alive in the corner of all of them.
+Pick a part once, and every page is about that part. Tomo is alive beside the tabs on all of them.
 
 ## Tomo
 
@@ -34,7 +34,7 @@ Tomo is the character from the icon: two soft forms that melt into one, with a b
 
 | What happens | What Tomo does |
 |---|---|
-| Tomo starts | Unfolds in the middle, then glides to its corner |
+| Tomo starts | Unfolds in the middle, then glides to its place beside the tabs |
 | Quiet | Melts like a lava lamp, with now and then a catch, a see-saw or a peek |
 | No FM-1 | The two wait apart and look out for each other |
 | FM-1 plugged in | Snap |
@@ -134,9 +134,9 @@ These are from before the change to one jam, so colors and the bar differ.
 
 **Where a control goes.** In the step of making a jam where he reaches for it: set up, play and record, fix the notes, shape the sound, perform, finish and share. Never where there is room ([every control](../plans/2026-12-31-every-control-in-its-step.md)).
 
-**The frame.** The same on every page ([how](../plans/2026-12-31-one-frame.md)): the tabs at the top, the tracks at the left, one timeline over the full width, and right under it the bar with play, record, key, progression, tempo and the mixer. Record keeps what is on the screen: a dot in it means notes, sliders mean moves. Notes go into the chosen track, and a take goes on when he changes page. Choosing another track ends the take and keeps it.
+**The frame.** The same on every page ([how](../plans/2026-12-31-one-frame.md)): the tabs at the top with a small Tomo in line with them, every heading at the left edge, the tracks in a row, one timeline under it, and right under that the bar with play, record, key, progression, tempo and the mixer. Record keeps what is on the screen: a dot in it means notes, sliders mean moves. Notes go into the chosen track, and a take goes on when he changes page. Choosing another track ends the take and keeps it.
 
-**The tracks.** All of them, one above the other, with `Add` and `Mute` below. The arrow at the foot puts them away. Then a slim strip in the picked track's color stays, with its name standing upright.
+**The tracks.** All of them in one row over the timeline, each with its shape, color and name, and `Add` at the end. The picked one is filled with its color, a muted one is crossed out, an empty one is dotted. Swiped down, a thin line of their colors stays, and the picked one is thicker. Sliding along the line shows the names above the finger. [All of it](../plans/2026-12-31-one-frame.md#his-tracks).
 
 **The timeline.** Tall marks for bars, shorter ones for beats, short ones for steps, along its foot. Chords on top, the picked track's notes in its color, the others faint, and a gold pick where the music is.
 
@@ -154,11 +154,11 @@ These are from before the change to one jam, so colors and the bar differ.
 
 **Sliders that move.** In the mixer and a track's options the red button keeps what he does with a slider, and the slider he holds is red. Beside them are an undo and `Forget moves`. A slider with a move goes up and down by itself while the jam plays ([how](../plans/2026-12-31-playing-ideas.md)).
 
-**Folded and open.** Folded, the tabs and one row of tools stand beside Tomo. Sideways they share one row. Open, `Play` has the big tracks beside the pads, `Arrange` the squares of the picked track beside the big tracks, and Kid Lock is beside the tabs. Folded, Kid Lock is in the setup sheet, behind the bars at the end of the timeline.
+**Folded and open.** Folded, the tabs stand beside Tomo, with one row of tools under them. Sideways they share one row. Open, `Play` has the squares of the picked track beside the pads, `Arrange` has them over the full width, and Kid Lock is beside the tabs. Folded, Kid Lock is in the setup sheet, behind the bars at the end of the timeline.
 
 **Play: play it.** The pads of the chosen part: drums and his sounds, notes, or chords with strings. On the cover a switch says `Chords` or `Notes`, and with `Notes` the strings get all the height. Chords sit in two rows, `F C G Bb` over `Dm Am Em G7`, so each of the first three has its minor partner right below it. Firmwares without a channel for each part keep their own pads behind a switch.
 
-**Arrange: see and build it.** One big living shape for each track, the four parts and their order. Dots, bars or chord names inside a shape are notes, a wave is a recording. How it works: the [Groove plan](../plans/2026-12-30-groove.md).
+**Arrange: see and build it.** The four parts and their order, and the squares of the track that is picked in the row. How it works: the [Groove plan](../plans/2026-12-30-groove.md).
 
 **Sample: his own sounds.** Sixteen of them, how one is cut and played, playing it on the keys, and `Split`, which puts the pieces of one sound on several pads. Recording a sound fills the page with one big shape and two buttons, `Keep it` and `Throw away`.
 
@@ -266,4 +266,4 @@ All of these are built now (2026-12-30), by the rules above. Emilio has not seen
 | Filter resonance | Whistle |
 | Delay calibration | Line up my recordings |
 
-**The opening.** Once each time Tomo starts: Tomo unfolds in the middle and glides to its corner while the page appears. It never takes a touch, and with less motion it is not there.
+**The opening.** Once each time Tomo starts: Tomo unfolds in the middle and glides to its place while the page appears. It never takes a touch, and with less motion it is not there.

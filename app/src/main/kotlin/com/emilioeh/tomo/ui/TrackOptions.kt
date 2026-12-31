@@ -110,7 +110,7 @@ fun NameToChange(name: String, color: Color, size: TextUnit, onChange: () -> Uni
 @Composable
 fun TrackOptions(page: TapePage, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
     // With big words there is no room for the sliders either, so then it all slides.
-    val low = maxHeight < 370.dp || LocalDensity.current.fontScale > 1.5f
+    val low = maxHeight < (if (page.ui.over == Over.ADD) 412.dp else 370.dp) || LocalDensity.current.fontScale > 1.5f
     Column(if (low) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
         if (page.ui.over == Over.ADD) Kinds(page, low) else PartOptions(page, low)
     }

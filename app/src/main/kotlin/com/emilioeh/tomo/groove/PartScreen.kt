@@ -36,6 +36,7 @@ import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.play.soundWord
 import com.emilioeh.tomo.play.tryIdea
+import com.emilioeh.tomo.play.undoes
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.dim
 import com.emilioeh.tomo.tape.lengthChoices
@@ -64,10 +65,10 @@ import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.words
 import kotlin.math.roundToInt
 
-/** The squares of the picked track. The row over the timeline picks which one that is. */
+/** The squares of the picked track. The row over the timeline picks which one that is. [beside] its pads, which have the way back and the first idea. */
 @Composable
-fun StepsScreen(page: TapePage, layout: Layout, modifier: Modifier) = Box(modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-    if (page.recorded) RecordingInTheWay(page, Modifier.fillMaxSize()) else Steps(page, layout, Modifier.fillMaxSize())
+fun StepsScreen(page: TapePage, layout: Layout, modifier: Modifier, beside: Boolean = false) = Box(modifier.fillMaxSize().padding(horizontal = 4.dp)) {
+    if (page.recorded) RecordingInTheWay(page, Modifier.fillMaxSize()) else Steps(page, layout, Modifier.fillMaxSize(), beside)
 }
 
 /** Whose squares these are, something good to start from, and the way back from a mistake. */
@@ -78,7 +79,7 @@ private fun StepsHead(page: TapePage, modifier: Modifier) = Row(modifier.height(
         Line(page.soundWord(), 14.sp, 500, color = Tomo.QuietText)
     }
     if (page.parts.hasIdeas) SoftButton(if (page.triesBeats) "Try a beat" else "Try an idea", page::tryIdea, Modifier.height(48.dp), textSize = 15.sp)
-    SoftButton("", page::undo, Modifier.width(54.dp).height(48.dp).dim(!page.canUndo && !page.groove.recording), glyph = Glyph.UNDO, glyphSize = 18.dp, spoken = "Undo")
+    SoftButton("", page::undo, Modifier.width(54.dp).height(48.dp).dim(!page.canUndo && !page.groove.recording), glyph = Glyph.UNDO, glyphSize = 18.dp, spoken = page.undoes)
 }
 
 private val TapePage.triesBeats get() = kind == GroovePart.DRUMS || kind == GroovePart.SAMPLES
@@ -103,7 +104,7 @@ private val TapePage.recorded get() = tape.loop.state != LoopState.EMPTY && tape
 // ---- tapping steps
 
 @Composable
-private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
+private fun Steps(page: TapePage, layout: Layout, modifier: Modifier, beside: Boolean) {
     val groove = page.groove
     val part = page.part
     val bar = remember(groove.parts, groove.live, groove.key, groove.bar, part) { StepBar.of(part, groove) }
@@ -118,7 +119,8 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
             grid(Modifier.weight(1.25f).fillMaxHeight().padding(vertical = 4.dp))
             Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
                 StepsHead(page, Modifier.fillMaxWidth())
-                HintRow(page, bar, Modifier.fillMaxWidth())
+                HintRow(page, bar, Modifier.fillMaxWidth(), lengthBelow = true)
+                if (groove.picked != null && page.kind != GroovePart.DRUMS) LengthRow(page, Modifier.fillMaxWidth())
                 val columns = if (bar.lanes.size > 8) (bar.lanes.size + 1) / 2 else 4
                 Box(Modifier.fillMaxWidth().weight(1f), Alignment.Center) { LaneRow(page, bar.lanes, lane, columns, Modifier.fillMaxWidth().heightIn(max = if (bar.lanes.size > columns) 200.dp else 100.dp)) }
                 BarsRow(page, Modifier.fillMaxWidth())
@@ -131,12 +133,8 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
             grid(Modifier.weight(1.15f).fillMaxHeight())
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                 HintRow(page, bar, Modifier.fillMaxWidth(), narrow = true, headed = true)
-                if (groove.picked != null && page.kind != GroovePart.DRUMS) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
-                    SoftButton("Shorter", { page.parts.longer(.5) }, Modifier.weight(1f).height(48.dp), textSize = 14.sp)
-                    SoftButton("Longer", { page.parts.longer(2.0) }, Modifier.weight(1f).height(48.dp), textSize = 14.sp)
-                }
                 LaneRow(page, bar.lanes, lane, if (bar.lanes.size > 4) (bar.lanes.size + 1) / 2 else 4, Modifier.fillMaxWidth().weight(1f))
-                BarsRow(page, Modifier.fillMaxWidth())
+                if (groove.picked != null && page.kind != GroovePart.DRUMS) LengthRow(page, Modifier.fillMaxWidth()) else BarsRow(page, Modifier.fillMaxWidth())
             }
         }
         return
@@ -146,7 +144,7 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
         val needs = if (bar.lanes.any { it.label.length > 4 }) 74.dp else 48.dp
         val columns = if (maxWidth / bar.lanes.size >= needs) maxOf(4, bar.lanes.size) else maxOf(4, (bar.lanes.size + 1) / 2)
         Column(Modifier.fillMaxSize()) {
-            HintRow(page, bar, Modifier.fillMaxWidth(), headed = true)
+            HintRow(page, bar, Modifier.fillMaxWidth(), headed = true, beside = beside)
             grid(Modifier.fillMaxWidth().weight(1f).padding(vertical = 2.dp))
             LaneRow(page, bar.lanes, lane, columns, Modifier.fillMaxWidth().height(if (bar.lanes.size > columns) 100.dp else 50.dp))
             BarsRow(page, Modifier.fillMaxWidth())
@@ -154,9 +152,16 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
     }
 }
 
+/** How long the picked note is, where the row of the picked note has no room for it. */
+@Composable
+private fun LengthRow(page: TapePage, modifier: Modifier) = Row(modifier, Arrangement.spacedBy(6.dp)) {
+    SoftButton("Shorter", { page.parts.longer(.5) }, Modifier.weight(1f).height(48.dp), textSize = 14.sp)
+    SoftButton("Longer", { page.parts.longer(2.0) }, Modifier.weight(1f).height(48.dp), textSize = 14.sp)
+}
+
 /** One line of help. While he holds on to a note, what can be done with it. */
 @Composable
-private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Boolean = false, /** It says whose squares these are, too, and has what [StepsHead] has where there is room for both. */ headed: Boolean = false) = Row(modifier.height(48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Boolean = false, /** It says whose squares these are, too, and has what [StepsHead] has where there is room for both. */ headed: Boolean = false, beside: Boolean = false, lengthBelow: Boolean = false) = Row(modifier.height(48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     val groove = page.groove
     val beat = groove.pickedBeat
     val steps = bar.now.steps
@@ -173,7 +178,7 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
         val each = Modifier.weight(1f).height(48.dp)
         SoftButton("Softer", { page.parts.louder(-20) }, each, textSize = 14.sp)
         SoftButton("Louder", { page.parts.louder(20) }, each, textSize = 14.sp)
-        if (page.kind != GroovePart.DRUMS && !narrow) {
+        if (page.kind != GroovePart.DRUMS && !narrow && !lengthBelow) {
             SoftButton("Shorter", { page.parts.longer(.5) }, each, textSize = 14.sp)
             SoftButton("Longer", { page.parts.longer(2.0) }, each, textSize = 14.sp)
         }
@@ -204,11 +209,12 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
         if (!narrow) Line(second, 14.sp, 500, color = Tomo.QuietText)
     }
     if (headed) {
-        if (page.parts.hasIdeas && !page.has(page.part)) SoftButton("", page::tryIdea, Modifier.width(50.dp).height(48.dp), fill = page.color, glyph = Glyph.IDEA, glyphSize = 20.dp, spoken = if (page.triesBeats) "Try a beat" else "Try an idea")
-        if (page.canUndo && !page.recording) SoftButton("", page::undo, Modifier.width(50.dp).height(48.dp), glyph = Glyph.UNDO, glyphSize = 18.dp, spoken = "Undo")
+        val empty = !page.has(page.part)
+        if (page.parts.hasIdeas && if (narrow) empty else !(beside && empty)) SoftButton("", page::tryIdea, Modifier.width(50.dp).height(48.dp), fill = if (empty) page.color else Tomo.Control, glyph = Glyph.IDEA, glyphSize = 20.dp, spoken = if (page.triesBeats) "Try a beat" else "Try an idea")
+        if (page.canUndo && !page.recording && !beside) SoftButton("", page::undo, Modifier.width(50.dp).height(48.dp), glyph = Glyph.UNDO, glyphSize = 18.dp, spoken = page.undoes)
     }
     val swings = page.part in groove.swinging
-    SoftButton(if (swings) "Swing ${(groove.swing * 100).roundToInt()}%" else "Swing", { page.model.open(Sheet.TIMING) }, Modifier.width(if (swings) 88.dp else 70.dp).height(48.dp), on = swings, fill = if (swings) page.color else Tomo.Control, textSize = 15.sp, spoken = "Swing and timing of ${page.name}")
+    SoftButton(if (swings) "Swing ${(groove.swing * 100).roundToInt()}%" else "Swing", { page.model.open(Sheet.TIMING) }, Modifier.width(if (swings) 102.dp else 70.dp).height(48.dp), on = swings, fill = if (swings) page.color else Tomo.Control, textSize = 15.sp, spoken = "Swing and timing of ${page.name}")
     SoftButton(steps.title, { choosing = true }, Modifier.width(78.dp).height(48.dp), textSize = 15.sp, spoken = "Step size: ${steps.title}, ${steps.count}. Change")
 }
 

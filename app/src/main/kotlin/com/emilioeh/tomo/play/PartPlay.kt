@@ -128,8 +128,11 @@ fun PlayTools(page: TapePage, layout: Layout, modifier: Modifier = Modifier, nam
         return@Row
     }
     page.playedTake?.let { TimingButton(page, it.feel, Modifier.width(button + 8.dp).height(48.dp)) }
-    if (page.canUndo && !page.recording) SoftButton("", page::undo, Modifier.width(button).height(48.dp), glyph = Glyph.UNDO, glyphSize = 20.dp, spoken = if (page.groove.fresh == page.part) "Undo take" else "Undo")
+    if (page.canUndo && !page.recording) SoftButton("", page::undo, Modifier.width(button).height(48.dp), glyph = Glyph.UNDO, glyphSize = 20.dp, spoken = page.undoes)
 }
+
+/** What the way back takes back, for a screen reader. */
+val TapePage.undoes get() = if (groove.fresh == part) "Undo take" else "Undo"
 
 /** An idea is for listening, so the jam runs. */
 fun TapePage.tryIdea() {
@@ -201,7 +204,7 @@ private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifi
             kind == GroovePart.SAMPLES -> if (low) Row(modifier.asIfShown(spare), Arrangement.spacedBy(10.dp)) {
                 grid(lanes, 0, page.color, 15.sp, 8, Modifier.weight(1f).fillMaxHeight())
                 ToSounds(page, Modifier.width(112.dp).height(60.dp).align(Alignment.CenterVertically), narrow = true)
-            } else if (open) PadsOverStrings(.54f, spare, modifier, { grid(lanes, 0, page.color, 17.sp, 4, Modifier) }) {
+            } else if (open) PadsOverStrings(.56f, spare, modifier, { grid(lanes, 0, page.color, 17.sp, 4, Modifier) }) {
                 Column {
                     TuneOf(page)
                     Strings(page, Modifier.fillMaxWidth().weight(1f))

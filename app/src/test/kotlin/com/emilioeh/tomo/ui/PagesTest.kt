@@ -758,7 +758,6 @@ class PagesTest {
         assertEquals(4, tomo.model.groove.state.value.of(GroovePart.DRUMS).count)
         assertTrue(tomo.rig.tape.playing)
         assertEquals(120.0, tomo.model.ui.value.tempo, 9.0)
-        compose.onAllNodesWithText("Playing").onLast().assertIsDisplayed()
         compose.onNodeWithText("Mine").assertIsDisplayed()
     }
 

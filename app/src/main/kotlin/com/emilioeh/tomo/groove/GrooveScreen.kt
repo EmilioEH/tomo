@@ -80,7 +80,7 @@ fun ArrangeScreen(page: TapePage, layout: Layout, modifier: Modifier = Modifier)
 @Composable
 fun ArrangeBeside(page: TapePage) = Column(Modifier.fillMaxSize()) {
     LettersRow(page, Modifier.fillMaxWidth())
-    StepsScreen(page, Layout.COVER, Modifier.weight(1f))
+    StepsScreen(page, Layout.COVER, Modifier.weight(1f), beside = true)
 }
 
 /** The four parts of a song. A new one begins as a copy of the one he comes from. A tap goes to one, which swaps in at the next Bar 1 while it plays. It also ends a song that plays. */

@@ -876,9 +876,10 @@ class GrooveModel(
         clicks = false
         val (bars, notes) = done.finish(heardBeat(nanos) ?: lastBeat)
         val under = _state.value.chordsNow?.under(done.firstBar(bars)) ?: Under.NOTHING
-        _state.update { it.copy(recording = false, live = null, fresh = if (notes.isEmpty()) null else part) }
+        _state.update { it.copy(recording = false, live = null, fresh = null) }
         if (notes.isEmpty()) return send(part)
         change { it.played(notes, bars, under) }
+        _state.update { it.copy(fresh = part) } // until he changes something
         onMoment(Moment.TOOK)
     }
 

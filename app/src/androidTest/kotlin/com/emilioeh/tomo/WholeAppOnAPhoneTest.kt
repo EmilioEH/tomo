@@ -850,7 +850,7 @@ class WholeAppOnAPhoneTest {
         press("Set up the song: ${on { model.tape.state.value.now.loopBars }} bars")
         SystemClock.sleep(900)
         shot("his-setup")
-        on { model.closeSheet(); model.openSteps(GroovePart.BASS) }
+        on { model.closeSheet(); model.openPage(Page.ARRANGE); model.groove.choose(GroovePart.BASS) }
         SystemClock.sleep(900)
         press("Swing and timing of Bass")
         SystemClock.sleep(900)
@@ -876,12 +876,17 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(2_000)
         shot("his-play-now")
         // The tracks go and come back, and the music plays on.
-        press("Hide the tracks")
+        val row = where("Rhythm")
+        draw(row.exactCenterX(), row.exactCenterY(), row.exactCenterX(), row.exactCenterY() + 260)
         until("they are away") { on { model.ui.value.tracksHidden } }
         SystemClock.sleep(900)
         shot("his-tracks-hidden")
+        assertEquals("the swipe picks nothing", GroovePart.BASS, on { model.groove.part })
+        val line = where("Show the tracks. Bass is picked")
+        draw(line.left + line.width() * .1f, line.exactCenterY(), line.left + line.width() * .7f, line.exactCenterY())
+        until("the lead, and the row stays away") { on { model.groove.part == GroovePart.LEAD && model.ui.value.tracksHidden } }
         assertTrue(tape.playing)
-        press("Show the tracks. Bass is picked")
+        draw(line.exactCenterX(), line.exactCenterY(), line.exactCenterX(), line.exactCenterY() - 220)
         until("they are back") { on { !model.ui.value.tracksHidden } }
         press("Pause the song")
         press("Songs")
@@ -1084,6 +1089,20 @@ class WholeAppOnAPhoneTest {
             touch.source = InputDevice.SOURCE_TOUCHSCREEN
             assertTrue(here.uiAutomation.injectInputEvent(touch, true))
             SystemClock.sleep(60)
+        }
+    }
+
+    /** One finger, from here to there. */
+    private fun draw(x: Float, y: Float, toX: Float, toY: Float) {
+        val began = SystemClock.uptimeMillis()
+        val steps = 14
+        for (i in 0..steps + 1) {
+            val at = minOf(i, steps) / steps.toFloat()
+            val action = if (i == 0) MotionEvent.ACTION_DOWN else if (i > steps) MotionEvent.ACTION_UP else MotionEvent.ACTION_MOVE
+            val touch = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, x + (toX - x) * at, y + (toY - y) * at, 0)
+            touch.source = InputDevice.SOURCE_TOUCHSCREEN
+            assertTrue(here.uiAutomation.injectInputEvent(touch, true))
+            SystemClock.sleep(16)
         }
     }
 
