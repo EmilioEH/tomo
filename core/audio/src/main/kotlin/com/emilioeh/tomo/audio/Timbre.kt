@@ -49,11 +49,14 @@ internal class Timbre(
         val rings = if (turned.length < 0) 1.0 else 4.0.pow(turned.long)
         val tilt = turned.bright * if (turned.bright > 0) 1.0 else 1.7
         val tones = partials.map { Partial(it.ratio, it.level * it.ratio.pow(tilt), it.ring * rings, it.hardness) }
-        // Copies a little off, and for what is no bass a tone an octave below.
-        val more = if (turned.thick == 0.0) emptyList() else tones.take(4).map { Partial(it.ratio * 1.0055, it.level * .75 * turned.thick, it.ring, it.hardness) } +
+        // One with hardly any overtones gets some, or there would be nothing to be brighter.
+        val overtones = if (turned.bright <= 0 || partials.size > 6) emptyList() else
+            (2..5).map { Partial(it + .003, tones[0].level * .5 * turned.bright / it.toDouble().pow(.7), tones[0].ring * .7, .3) }
+        // Copies a little off to both sides, so that it stays in tune, and for what is no bass a tone an octave below.
+        val more = if (turned.thick == 0.0) emptyList() else tones.take(3).flatMap { listOf(1.0042, .9962).map { off -> Partial(it.ratio * off, it.level * .45 * turned.thick, it.ring, it.hardness) } } +
             if (turned.low) emptyList() else listOf(Partial(.5, tones[0].level * .5 * turned.thick, tones[0].ring))
         return Timbre(
-            tones + more, level, maxOf(minOf(attackFrames, 24), (attackFrames * (1 - .9 * turned.snappy)).toInt()), evenness, pitchRing, lowRich, width,
+            tones + overtones + more, level, maxOf(minOf(attackFrames, 24), (attackFrames * (1 - .9 * turned.snappy)).toInt()), evenness, pitchRing, lowRich, width,
             (releaseFrames * turned.releases).toInt().coerceIn(minOf(releaseFrames, 1_200), 144_000), chorus + .7 * turned.thick, turned.glide, turned.touch(own = turned.length > 0),
             turned.after(0.0), plain,
         )

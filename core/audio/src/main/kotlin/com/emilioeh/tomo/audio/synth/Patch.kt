@@ -123,7 +123,7 @@ internal class Patch(
             oscillators + more, struck + moreStruck, hiss, filter, loudness.shaped(1.0), level, drop, dropTime, vibrato, vibratoRate, vibratoAfter, maxOf(glide, turned.glide),
             // Without a filter and without shaking, being pushed is what makes it bright.
             if (filter == null && shaken.isEmpty()) drive * 2.0.pow(turned.bright * 1.9) + 1.5 * maxOf(0.0, turned.bright) else drive,
-            chorus + (1 - chorus) * .6 * thick, steps, turned.touch(own = true), turned.after(if (filter == null) turned.bright * .5 else 0.0), plain,
+            chorus + (1 - chorus) * .6 * thick, steps, turned.touch(own = true), turned.after(if (filter == null || turned.bright > 0 && brightness!!.hz > 2_500) turned.bright * .5 else 0.0), plain,
         )
     }
 }

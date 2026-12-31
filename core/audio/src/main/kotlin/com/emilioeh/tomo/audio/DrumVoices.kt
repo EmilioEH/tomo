@@ -22,7 +22,7 @@ internal class Kit(val pack: Pack, val level: Double)
  */
 internal class DrumVoices {
     private var kit: Kit? = null
-    private var touches: Array<DrumTouch>? = null
+    private var touches: Array<DrumTouch?>? = null
     private val sounds = SOUNDS
     private val nextVersion = IntArray(sounds.size)
     private val hits = Array(16) { Hit() }
@@ -51,7 +51,7 @@ internal class DrumVoices {
     }
 
     /** What the next hits sound like. Null is Tomo's own. [touches] is how he shaped each drum. */
-    fun use(kit: Kit?, touches: Array<DrumTouch>? = null) {
+    fun use(kit: Kit?, touches: Array<DrumTouch?>? = null) {
         this.kit = kit
         this.touches = touches
     }
@@ -179,8 +179,8 @@ internal class DrumVoices {
     }
 
     private companion object {
-        /** 15 dB, for what he makes longer. */
-        const val MOST_GROWN = 5.6f
+        /** 10 dB, for what he makes longer. */
+        const val MOST_GROWN = 3.2f
         val SPARKLE = (1 - exp(-2 * PI * 1_800 / SAMPLE_RATE)).toFloat()
         const val VERSIONS = 4
         const val QUICK = 288

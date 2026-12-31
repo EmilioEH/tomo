@@ -12,6 +12,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -194,6 +195,8 @@ private class Voice {
     private val last = DoubleArray(MOST_TONES)
     private val before = DoubleArray(MOST_TONES)
     private val turns = DoubleArray(MOST_TONES) // where a tone is on its way to, while it slides
+    private val still = DoubleArray(MOST_TONES) // how much louder a tone still has to become after he shaped it, as a logarithm
+    private var changes = false
     private var tones = 0
     private var centre = 0
     private var wait = 0
@@ -252,9 +255,9 @@ private class Voice {
         val new = to.keys[note]
         if (old.start.size != new.start.size || tones != new.start.size || off != 1.0) return
         for (k in 0 until tones) {
-            val louder = if (old.start[k] == 0.0) 1.0 else new.start[k] / old.start[k]
-            last[k] *= louder
-            before[k] *= louder
+            if (old.start[k] == 0.0 || new.start[k] == 0.0) continue
+            still[k] += ln(abs(new.start[k] / old.start[k]))
+            changes = true
         }
     }
 
@@ -318,9 +321,11 @@ private class Voice {
             turn[k] = from.turn[k]
             fade[k] = from.fade[k]
             turns[k] = from.turns[k]
+            still[k] = 0.0
             last[k] = 0.0
             before[k] = from.start[k] * loud * force.pow(from.hardness[k])
         }
+        changes = false
         if (off != 1.0) slideTones(1.0, off)
         life = from.lifeFrames
         attack = timbre.attackFrames
@@ -368,6 +373,7 @@ private class Voice {
                 slideTones(off, slideOn())
             }
             if (done < count) for (k in 0 until tones) ring(k, if (k < centre) middle else side, done, count)
+            if (changes) changes = changed()
         }
         val touch = touch
         for (i in 0 until count) {
@@ -388,7 +394,8 @@ private class Voice {
         var gain = fading * growing * (1 + accent)
         if (age < touch.attack) gain *= 1 - softEnd(age.toFloat() / touch.attack)
         accent *= touch.accentKeeps
-        fading *= touch.fadeKeeps
+        // It is there first, and then it goes.
+        if (age >= touch.attack && age >= attack) fading *= touch.fadeKeeps
         if (growing < MOST_GROWN) growing *= touch.growKeeps
         return gain
     }
@@ -445,12 +452,13 @@ private class Voice {
         return ((bend * x - w - bend) * x + slope) * x + b
     }
 
-    /** A fading sine wave from two multiplications a frame. */
+    /** A fading sine wave from two multiplications a frame. One that he shapes gets louder or softer a little with each frame. */
     private fun ring(k: Int, into: FloatArray, from: Int, to: Int) {
-        val turn = turn[k]
-        val fade = fade[k]
+        val more = if (changes && still[k] != 0.0) exp(still[k] / CHANGE) else 1.0
+        val turn = turn[k] * more
+        val fade = fade[k] * more * more
         var last = last[k]
-        var before = before[k]
+        var before = before[k] / more
         for (i in from until to) {
             into[i] += last.toFloat()
             val next = turn * last + fade * before
@@ -458,12 +466,21 @@ private class Voice {
             last = next
         }
         this.last[k] = last
-        this.before[k] = before
+        this.before[k] = before * more
+        if (more != 1.0) still[k] -= still[k] / CHANGE * (to - from)
+    }
+
+    /** False once all tones are as loud as they should be. */
+    private fun changed(): Boolean {
+        var on = false
+        for (k in 0 until tones) if (abs(still[k]) < 1e-5) still[k] = 0.0 else on = true
+        return on
     }
 
     private companion object {
         const val MOST_TONES = 24
         const val SLIDE_STEP = 32
+        const val CHANGE = 960.0
 
         /** 12 dB. */
         const val MOST_GROWN = 4f
