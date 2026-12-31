@@ -101,8 +101,9 @@ private val ROUNDS = listOf(1, 2, 4, 8)
 
 /** The last step: one file with everything he hears, or the jam itself kept in Tomo. */
 @Composable
-fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, somethingToSave: Boolean, seconds: (Int) -> Int, onSend: (ExportedWav) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Share or save", onClose, modifier) {
+fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, somethingToSave: Boolean, song: Int, onSend: (ExportedWav) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Share or save", onClose, modifier) {
     var rounds by remember { mutableStateOf(2) }
+    var wholeSong by remember(song > 0) { mutableStateOf(song > 0) }
     var name by remember(ui.open) { mutableStateOf(jams.suggestedName()) }
     val mixed = ui.mixed
     val mixing = ui.mixing
@@ -124,13 +125,15 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, somethingToSave: 
         }
         else -> {
             Line("Send it as music", 16.sp, 700, color = Tomo.QuietText)
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (song > 0) Choices(listOf(Choice("The song"), Choice("Just this loop")), if (wholeSong) 0 else 1, { wholeSong = it == 0 }, Modifier.fillMaxWidth())
+            if (!wholeSong) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Line("Rounds", 16.sp, 700)
                 Choices(ROUNDS.map { Choice("$it", spoken = if (it == 1) "Once" else "$it times") }, ROUNDS.indexOf(rounds), { rounds = ROUNDS[it] }, Modifier.weight(1f), textSize = 19.sp)
             }
-            val long = seconds(rounds)
-            Notice("That makes ${if (long >= 60) "${long / 60} min ${long % 60} s" else "$long seconds"} of music, with your effects.", Modifier.fillMaxWidth())
-            SoftButton("Make the mix", { jams.mix(rounds) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, textSize = 20.sp)
+            val long = if (wholeSong) jams.secondsOfSong() else jams.secondsOf(rounds)
+            val fits = long <= JamKeeper.LONGEST_MIX_SECONDS
+            Notice(if (fits) "That makes ${if (long >= 60) "${long / 60} min ${long % 60} s" else "$long seconds"} of music, with your effects." else "A mix can be 15 minutes at most, and this is longer.", Modifier.fillMaxWidth())
+            if (fits) SoftButton("Make the mix", { jams.mix(rounds, wholeSong) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, textSize = 20.sp)
         }
     }
     if (!somethingToSave || mixing != null || mixed != null) return@SheetFrame

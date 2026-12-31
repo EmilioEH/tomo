@@ -478,7 +478,9 @@ class TomoModel(
             return
         }
         if (moving) return moves.record(false)
-        if (what == Catches.MOVES) {
+        val inSong = groove.state.value.songOn
+        if (inSong && what == Catches.NOTES) return tell("Turn Song off to record. Then what you play stays in one letter.")
+        if (what == Catches.MOVES || inSong) {
             if (groove.canPlay(phone.now.tape)) moves.record(true) else tell("Make a part first. Then the red button keeps what you do with the sliders.")
             return
         }

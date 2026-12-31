@@ -96,6 +96,7 @@ fun TapePage.inWords(countingIn: Boolean, moving: Boolean = false): String {
         now.pulled -> "Moving the tape"
         now.braking -> "Slowing down"
         letter != null -> "$letter is next"
+        now.playing && groove.songOn && groove.song.isNotEmpty() -> groove.songAt?.let { "Song, ${it + 1} of ${groove.song.size}" } ?: "Song starts at bar 1"
         now.playing -> "Playing"
         canPlay -> "Paused"
         else -> "New jam"
@@ -186,14 +187,16 @@ private fun RecordButton(page: TapePage, catches: Catches, moving: Boolean, coun
     val takes = page.recording
     val on = takes || moving
     val sliders = catches == Catches.MOVES
-    val idle = sliders && !on && !page.canPlay && !page.tape.now.playing
+    // In a song the letter would change under his fingers.
+    val locked = page.groove.songOn && catches == Catches.NOTES
+    val idle = !on && (locked || sliders && !page.canPlay && !page.tape.now.playing)
     val what = if (takes || !moving && !sliders) page.name else "slider moves"
     val air = LocalSizes.current.air
     // He aims with the touch, and the click comes a moment after it.
     val touched = remember { longArrayOf(0) }
     Pressable(
         { page.model.record(catches, touched[0].takeIf { it != 0L } ?: page.model.phone.nanos); touched[0] = 0 }, modifier.dim(idle).touchedAt { touched[0] = it },
-        spoken = if (on) "Stop recording $what" else "Record $what", state = if (idle) "Nothing to go with yet" else null,
+        spoken = if (on) "Stop recording $what" else "Record $what", state = if (!idle) null else if (locked) "Off while Song is on" else "Nothing to go with yet",
     ) {
         Spacer(Modifier.matchParentSize().drawWithCache {
             val shape = pebble(Side.RIGHT, 5f, size.width / 2, size.height / 2, size.width, size.height * .96f - 2 * air.toPx())

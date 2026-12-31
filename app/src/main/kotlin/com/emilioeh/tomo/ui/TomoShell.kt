@@ -276,7 +276,7 @@ private fun Sheets(now: Now, inside: Modifier) {
         Sheet.OUTPUT -> OutputSheet(model, ui, { model.open(Sheet.LINE_UP) }, model::closeSheet, inside)
         Sheet.LINE_UP -> LineUpSheet(model, ui, model::closeSheet, inside)
         Sheet.JAMS -> JamsSheet(model.jams, now.jams, now.hasAnything, model::closeSheet, inside)
-        Sheet.SHARE -> ShareSheet(model.jams, now.jams, now.tape.hasMusic, now.hasAnything, model.jams::secondsOf, now.actions.onSend, model::closeSheet, inside)
+        Sheet.SHARE -> ShareSheet(model.jams, now.jams, now.tape.hasMusic, now.hasAnything, now.tape.groove.song.size, now.actions.onSend, model::closeSheet, inside)
         Sheet.EFFECTS -> EffectsSheet(model.sound, now.sound.ui, model::closeSheet, inside)
         Sheet.XY -> XySheet(model.sound, now.sound.ui, ui.profile?.displayName, model::closeSheet, inside)
         Sheet.RENAME -> RenameSheet(model.sound, now.sound.ui, model::closeSheet, inside)

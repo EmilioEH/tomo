@@ -42,6 +42,7 @@ import com.emilioeh.tomo.audio.tape.SetTrack
 import com.emilioeh.tomo.audio.tape.SetTrackLength
 import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.audio.tape.StartJam
+import com.emilioeh.tomo.audio.tape.StopTapeAt
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.TapeMemory
 import com.emilioeh.tomo.audio.tape.Undo
@@ -206,7 +207,8 @@ class KotlinDspEngine internal constructor(
         var done = 0
         while (done < frames) {
             // A piece ends where the next drum or beat falls, so each one starts on its exact frame.
-            val hits = minOf(beatLoop.play(transport, beatDrums), notes.play(transport, looper))
+            val untilEnd = framesUntilTheEnd()
+            val hits = minOf(beatLoop.play(transport, beatDrums), notes.play(transport, looper), untilEnd)
             val count = minOf(minOf(PIECE, frames - done), minOf(hits, transport.framesToNextBeat(), looper.framesToNextChange))
             makePiece(count)
             for (i in 0 until count) {
@@ -219,6 +221,20 @@ class KotlinDspEngine internal constructor(
         }
         val sinceBarOne = beatsInAtStart * paceAtStart * 1e9 / SAMPLE_RATE - limiter.delayFrames * 1e9 / SAMPLE_RATE
         publish(heardAtNanos - sinceBarOne.toLong(), levelLeft, levelRight)
+    }
+
+    private var songEnd = Double.POSITIVE_INFINITY
+
+    /** Stops where the song ends, before anything of the next round is heard. */
+    private fun framesUntilTheEnd(): Int {
+        if (songEnd == Double.POSITIVE_INFINITY) return Int.MAX_VALUE
+        if (looper.playing && transport.running) {
+            val left = transport.framesUntil(songEnd)
+            if (left > 0) return left
+            stopTheTape()
+        }
+        songEnd = Double.POSITIVE_INFINITY
+        return Int.MAX_VALUE
     }
 
     private fun makePiece(frames: Int) {
@@ -516,6 +532,7 @@ class KotlinDspEngine internal constructor(
                 } else {
                     stopTheTape()
                 }
+                is StopTapeAt -> songEnd = command.beat
                 is StartJam -> if (looper.begin(transport) && !transport.running) {
                     transport.start(countIn = if (command.countIn) 4 else 0)
                     beatLoop.restart()
