@@ -533,6 +533,29 @@ class WholeAppOnAPhoneTest {
         shot("kit-in-the-row")
         on { if (tape.playing) model.groove.playOrPause(); model.closeOver(); model.jams.save("Door song") }
         until("it is saved") { on { model.jams.state.value.let { it.open?.name == "Door song" && it.busy == null } } }
+        // His kit on two of seven tracks, all with distortion and shaped.
+        on {
+            model.copyTrack(GroovePart.DRUMS)
+            repeat(2) { model.addTrack(listOf(GroovePart.RHYTHM, GroovePart.LEAD)[it]) }
+            model.closeOver()
+        }
+        until("a copy of his kit") { on { model.groove.state.value.let { ui -> ui.tracks.size == 8 && ui.tracks.count { ui.of(it).isHisKit } == 2 } } }
+        on {
+            for (part in model.groove.state.value.tracks - GroovePart.SAMPLES) {
+                val drums = model.groove.state.value.kind(part) == GroovePart.DRUMS
+                if (!drums) { model.groove.openSteps(part); repeat(8) { model.groove.tapSquare(it % 3, it * .5, .5) } }
+                model.groove.shape(part, if (drums) "tone" else "thick", .8f)
+                model.sound.setTrackFx(part.ordinal, FxKnob.DIRT, .6f)
+            }
+            model.groove.close()
+            model.groove.playOrPause()
+        }
+        until("they play") { tape.playing }
+        SystemClock.sleep(2_000)
+        val seven = graph.life.played()
+        SystemClock.sleep(8_000)
+        note("kit-in-seven-tracks.txt", "8 seconds of seven tracks, two with his kit, all shaped and with distortion\nbefore: $seven\nafter: ${graph.life.played()}\n")
+        on { model.groove.playOrPause(); model.jams.startNew() }
     }
 
     /** Right after the one before it, with Tomo closed in between. */
