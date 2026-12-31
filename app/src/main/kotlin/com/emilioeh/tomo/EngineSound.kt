@@ -13,6 +13,7 @@ class EngineSound(private val engine: TomoAudioEngine) : PhoneSound, PlayTarget 
     override val fm1Levels get() = engine.fm1Levels
     override fun post(command: EngineCommand) = engine.post(command)
     override fun freezeTracks() = engine.freezeTracks()
+    override fun copyTrack(from: Int, to: Int) = engine.copyTrack(from, to)
     override fun loadTrack(index: Int, source: PcmSource?, bars: Int, bpm: Double, volume: Float, muted: Boolean, times: Float, hasPhone: Boolean, hasFm1: Boolean) =
         engine.loadTrack(index, source, bars, bpm, volume, muted, times, hasPhone, hasFm1)
     override fun startFm1Bounce(bars: Int, bpm: Double): Boolean = engine.startFm1Bounce(bars, bpm)

@@ -190,6 +190,13 @@ class KotlinDspEngine internal constructor(
         return false
     }
 
+    override fun copyTrack(from: Int, to: Int): Boolean {
+        val order = looper.copyFor(from, to) ?: return false
+        if (queue.offer(order)) return true
+        order.take?.reel?.users?.decrementAndGet()
+        return false
+    }
+
     override fun perform(gesture: PlayGesture): Boolean = when (gesture) {
         is PlayGesture.PlayChord -> send(gesture, letsGo = gesture.chord == null)
         is PlayGesture.Strum -> gesture.zone in 0 until STRINGS && send(gesture, letsGo = false)

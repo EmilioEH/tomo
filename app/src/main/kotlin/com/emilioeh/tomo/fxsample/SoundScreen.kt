@@ -80,14 +80,18 @@ fun SoundScreen(page: SoundPage, layout: Layout, modifier: Modifier = Modifier) 
     val split = page.ui.split
     if (split != null && layout != Layout.UNFOLDED) return@Column SplitView(page, split, if (layout == Layout.COVER) Modifier.weight(1f) else Modifier.height(470.dp))
     when (layout) {
-        Layout.UNFOLDED -> SoundsToPlay(page, all = true, Modifier.weight(1f).padding(top = 10.dp))
+        Layout.UNFOLDED -> {
+            PadsOrKeys(page, all = true, Modifier.padding(top = 8.dp).align(Alignment.End).width(150.dp))
+            SoundsToPlay(page, all = true, Modifier.weight(1f).padding(top = 6.dp))
+        }
         Layout.COVER -> {
             SoundsToPlay(page, all = false, Modifier.weight(1f))
-            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp, allPads = false)
+            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp)
         }
         Layout.COVER_SIDEWAYS -> {
+            PadsOrKeys(page, all = false, Modifier.align(Alignment.End).width(200.dp))
             SoundsToPlay(page, all = false, Modifier.height(190.dp))
-            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp, allPads = false)
+            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp)
         }
     }
 }
@@ -97,7 +101,7 @@ fun SoundScreen(page: SoundPage, layout: Layout, modifier: Modifier = Modifier) 
 fun SoundPanel(page: SoundPage, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
     page.ui.split?.let { return@BoxWithConstraints SplitView(page, it, Modifier.fillMaxSize().padding(vertical = 4.dp)) }
     val wave = (maxHeight - 300.dp).coerceIn(92.dp, 260.dp)
-    Column(Modifier.verticalScroll(rememberScrollState())) { SoundEditor(page, Modifier.fillMaxWidth(), wave, allPads = true) }
+    Column(Modifier.verticalScroll(rememberScrollState())) { SoundEditor(page, Modifier.fillMaxWidth(), wave) }
 }
 
 /** The effects on all that the phone plays, in the mixer. [named] says so where nothing else does. */

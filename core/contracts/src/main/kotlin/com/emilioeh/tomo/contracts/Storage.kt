@@ -18,7 +18,11 @@ interface PcmSource {
 
 @Serializable data class TrackDoc(val index: Int, val pcm: String?, val bars: Int, val recordedBpm: Double, val volume: Float, val muted: Boolean)
 @Serializable enum class SampleMode { ONE_SHOT, LOOP, GATE }
-@Serializable data class SampleDoc(val slot: Int, val name: String, val pcm: String, val startFrame: Int, val endFrame: Int, val mode: SampleMode, val reversed: Boolean, val normalized: Boolean)
+@Serializable data class SampleDoc(
+    val slot: Int, val name: String, val pcm: String, val startFrame: Int, val endFrame: Int, val mode: SampleMode, val reversed: Boolean, val normalized: Boolean,
+    val pitchCents: Int = 0, // how much higher he hears it than it was recorded, a hundred for each half step
+    val keepsLength: Boolean = false, // higher or lower it is still as long as it was, not like a tape
+)
 /**
  * A knob or slider that he moved while the jam went round. [what] is its name in `SessionDoc.fx`, or `level.N` for the loudness of
  * track N. [values] go evenly around [bars] bars and are from 0 to 1; a negative one is where he did not touch it.

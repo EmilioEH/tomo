@@ -1,5 +1,7 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.groove.LONGEST_NAME
+import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -147,9 +149,23 @@ fun XySheet(model: SoundModel, ui: SoundUi, firmware: String?, onClose: () -> Un
 
 /** The name on a sound's pad. */
 @Composable
-fun RenameSheet(model: SoundModel, ui: SoundUi, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Name this sound", onClose, modifier) {
-    var name by remember(ui.chosen) { mutableStateOf(ui.sound?.name.orEmpty()) }
-    val done = { model.rename(name); onClose() }
-    NameField(name, { name = it.take(18) }, "Name of the sound", done)
-    SoftButton("Save", done, Modifier.fillMaxWidth(), fill = Tomo.Gold)
+fun RenameSheet(model: SoundModel, ui: SoundUi, onClose: () -> Unit, modifier: Modifier = Modifier) =
+    NameSheet("Name this sound", ui.sound?.name.orEmpty(), "Name of the sound", null, model::rename, onClose, modifier)
+
+/** What a track is called, wherever it is named. */
+@Composable
+fun RenameTrackSheet(page: TapePage, onClose: () -> Unit, modifier: Modifier = Modifier) =
+    NameSheet("Name this track", page.name, "Name of the track", page.groove.usualName(page.part), { page.parts.rename(page.part, it) }, onClose, modifier)
+
+/** [usual] is what it is called without a name of his own. */
+@Composable
+private fun NameSheet(title: String, now: String, spoken: String, usual: String?, onName: (String) -> Unit, onClose: () -> Unit, modifier: Modifier) = SheetFrame(title, onClose, modifier) {
+    var name by remember { mutableStateOf(now) }
+    val done = { onName(name); onClose() }
+    RenameField(name, { name = it }, spoken, done)
+    if (name.trim().length > LONGEST_NAME) Quiet("Tomo keeps the first $LONGEST_NAME letters.")
+    ButtonRow(Modifier.fillMaxWidth()) {
+        if (usual != null && usual != now) SoftButton("Back to $usual", { onName(""); onClose() }, Modifier.weight(1f))
+        SoftButton("Save", done, Modifier.weight(1f), fill = Tomo.Gold)
+    }
 }

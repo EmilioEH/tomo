@@ -902,6 +902,14 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         }
     }
 
+    /** The loop of [from] for the empty track [to]. Null when there is none. */
+    fun copyFor(from: Int, to: Int): PutTake? {
+        val track = tracks.getOrNull(from) ?: return null
+        if (to !in tracks.indices || to == from) return null
+        val take = keep(track) ?: return null
+        return PutTake(to, take, track.volume, track.muted, track.times)
+    }
+
     private fun keep(track: Track): Take? {
         while (true) {
             val take = track.take ?: return null
