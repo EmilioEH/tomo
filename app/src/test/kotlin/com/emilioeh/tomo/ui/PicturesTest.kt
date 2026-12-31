@@ -111,6 +111,35 @@ class PicturesTest {
 
     /** One recording cut into pieces, and the pads after that. */
     @Test
+    fun names_copies_and_pitch() {
+        val tomo = groove()
+        val (model, groove) = tomo.model to tomo.model.groove
+        groove.rename(GroovePart.BASS, "Whale song")
+        model.copyTrack(GroovePart.BASS)
+        tomo.everywhere("track-copied")
+        model.openAdd()
+        tomo.everywhere("track-add")
+        model.copyTrack(GroovePart.DRUMS)
+        groove.rename(groove.part, "WWWWWWWWWWWWWWWWWW")
+        model.copyTrack(GroovePart.DRUMS)
+        tomo.everywhere("track-long-name")
+        model.open(Sheet.RENAME_TRACK)
+        tomo.everywhere("track-rename")
+        model.closeSheet()
+        model.closeOver()
+        tomo.everywhere("tracks-with-names")
+        repeat(2) { tomo.rig.recordSound() }
+        model.openPage(Page.SOUND)
+        model.sound.choose(0)
+        tomo.everywhere("sound-chosen")
+        model.sound.setPitching(true)
+        model.sound.setPitch(-300)
+        tomo.everywhere("sound-pitch")
+        model.sound.setKeys(true)
+        tomo.everywhere("sound-pitch-keys")
+    }
+
+    @Test
     fun split() {
         val tomo = OnScreen(compose, OPEN)
         tomo.rig.open(recording(5), "Mic 1")

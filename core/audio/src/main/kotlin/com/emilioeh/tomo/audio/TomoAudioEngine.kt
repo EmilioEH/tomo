@@ -25,6 +25,12 @@ interface TomoAudioEngine : PlayTarget {
      */
     fun loadTrack(index: Int, source: PcmSource?, bars: Int, bpm: Double, volume: Float, muted: Boolean, times: Float, hasPhone: Boolean, hasFm1: Boolean): Boolean
 
+    /**
+     * Track [to] gets the same loop as [from], as loud, as long and as muted. Both share the tape, because nothing ever changes a
+     * finished recording. Any thread but the audio thread. False when there is no loop.
+     */
+    fun copyTrack(from: Int, to: Int): Boolean
+
     /** Audio thread only. Fills [output] with [frames] of left and right; the first of them is heard at [heardAtNanos]. */
     fun renderBlock(output: FloatArray, frames: Int, heardAtNanos: Long)
 

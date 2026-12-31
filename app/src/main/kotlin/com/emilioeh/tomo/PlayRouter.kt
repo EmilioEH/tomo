@@ -33,6 +33,7 @@ interface PhoneSound : PlayTarget {
     /** Both take a while, so not on the main thread. */
     fun freezeTracks(): FrozenTracks
     fun loadTrack(index: Int, source: PcmSource?, bars: Int, bpm: Double, volume: Float, muted: Boolean, times: Float, hasPhone: Boolean, hasFm1: Boolean): Boolean
+    fun copyTrack(from: Int, to: Int): Boolean
 
     fun setTempo(bpm: Double) { post(SetTempo(bpm)) }
     fun setRunning(running: Boolean) { post(SetRunning(running)) }

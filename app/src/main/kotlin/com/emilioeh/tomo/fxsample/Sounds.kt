@@ -1,5 +1,10 @@
 package com.emilioeh.tomo.fxsample
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import kotlin.math.roundToInt
+import com.emilioeh.tomo.ui.parts.StringSlider
+import com.emilioeh.tomo.ui.NameToChange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -85,21 +90,23 @@ fun SoundsToPlay(page: SoundPage, all: Boolean, modifier: Modifier) {
     else SoundPads(page.ui, page.model::choose, page::down, page::up, 4, if (all) SLOTS else 8, modifier.fillMaxWidth(), first = if (page.ui.secondEight && !all) 8 else 0, onEmpty = page.actions.onMic)
 }
 
-/** What the big area shows: pads, eight at a time or [all], or keys. */
+/** What the big area shows: pads, eight at a time or [all], or keys. Folded, it stands where Play has its two halves. */
 @Composable
-private fun PadsOrKeys(page: SoundPage, all: Boolean, modifier: Modifier) {
+fun PadsOrKeys(page: SoundPage, all: Boolean, modifier: Modifier) {
     val model = page.model
-    if (all) return Choices(listOf(Choice("Pads"), Choice("Keys")), if (page.ui.keys) 1 else 0, { model.setKeys(it == 1) }, modifier.width(122.dp), color = Tomo.Sounds, tall = 48.dp, textSize = 15.sp)
+    val keys = page.ui.keys && page.ui.sound != null
+    fun showKeys() = if (page.ui.sound == null) model.say("Pick one of your sounds first. Then the keys play it.") else model.setKeys(true)
+    if (all) return Choices(listOf(Choice("Pads"), Choice("Keys")), if (keys) 1 else 0, { if (it == 1) showKeys() else model.setKeys(false) }, modifier, color = Tomo.Sounds, tall = 48.dp, textSize = 15.sp)
     Choices(
         listOf(Choice("1-8", spoken = "Pads 1 to 8"), Choice("9-16", spoken = "Pads 9 to 16"), Choice("Keys")),
-        if (page.ui.keys && page.ui.sound != null) 2 else if (page.ui.secondEight) 1 else 0,
-        { if (it == 2) model.setKeys(true) else model.showEight(it == 1) }, modifier.width(186.dp), color = Tomo.Sounds, tall = 48.dp, textSize = 15.sp,
+        if (keys) 2 else if (page.ui.secondEight) 1 else 0,
+        { if (it == 2) showKeys() else model.showEight(it == 1) }, modifier, color = Tomo.Sounds, tall = 48.dp, textSize = 15.sp,
     )
 }
 
-/** What can be done with the chosen sound. */
+/** What can be done with the chosen sound: its name and copies of it, where it is cut, and how it sounds. */
 @Composable
-fun SoundEditor(page: SoundPage, modifier: Modifier, waveTall: Dp, allPads: Boolean) = Column(modifier, Arrangement.spacedBy(9.dp)) {
+fun SoundEditor(page: SoundPage, modifier: Modifier, waveTall: Dp) = Column(modifier, Arrangement.spacedBy(9.dp)) {
     val model = page.model
     val sound = page.ui.sound
     if (page.ui.filled.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -107,33 +114,78 @@ fun SoundEditor(page: SoundPage, modifier: Modifier, waveTall: Dp, allPads: Bool
         SoftButton("Undo", model::undoSplit, Modifier.width(84.dp).height(48.dp), textSize = 15.sp, spoken = "Take the pieces off their pads again")
     }
     if (sound == null) {
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            EmptyWords(Modifier.weight(1f))
-            if (!allPads) PadsOrKeys(page, false, Modifier)
-        }
+        EmptyWords(Modifier)
     } else {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Pressable(page.actions.onRename, Modifier.weight(1f), spoken = "${sound.name}, ${sound.edits.seconds.inWords()}. Rename") {
-                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Line(sound.name, 20.sp, 800, Modifier.weight(1f, fill = false), Tomo.Sounds)
-                    Line(sound.edits.seconds.inWords(), 14.sp, 500, color = Tomo.QuietText)
-                }
-            }
+            NameToChange(sound.name, Tomo.Sounds, 20.sp, page.actions.onRename, Modifier.weight(1f), after = sound.edits.heardSeconds.inWords())
+            SoftButton("Copy", model::copySound, Modifier.width(66.dp).height(48.dp), textSize = 15.sp, spoken = "Put a copy of ${sound.name} on an empty pad")
             SoftButton("Split", model::startSplit, Modifier.width(66.dp).height(48.dp), textSize = 15.sp, spoken = "Split it over several pads")
-            PadsOrKeys(page, allPads, Modifier)
         }
-        TrimWave(sound, page.ui.chosen, model::trim, Modifier.fillMaxWidth().height(waveTall))
-        Choices(listOf(Choice("Play once"), Choice("Repeat"), Choice("While held")), MODES.indexOf(sound.edits.mode), { model.setMode(MODES[it]) }, Modifier.fillMaxWidth())
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            SoftButton("Backwards", { model.setBackwards(!sound.edits.reversed) }, Modifier.weight(1f).height(48.dp), on = sound.edits.reversed, textSize = 15.sp)
-            // The keys play it at its own pitch, or as it was recorded.
-            sound.note?.let { note -> SoftButton("In tune: ${noteWord(note)}", { model.setInTune(!sound.inTune) }, Modifier.weight(1.1f).height(48.dp), on = sound.inTune, textSize = 15.sp, spoken = "Keys in tune. This sound is ${noteWord(note)}") }
-            SoftButton("Louder", { model.setLouder(!sound.edits.normalized) }, Modifier.weight(1f).height(48.dp), on = sound.edits.normalized, textSize = 15.sp)
-            HoldButton("Hold to erase", model::erase, Modifier.weight(1.1f).height(48.dp), textSize = 14.sp)
+        if (page.ui.pitching && waveTall < 170.dp) PitchPanel(page, sound, Modifier.fillMaxWidth().heightIn(min = waveTall + 114.dp))
+        else if (page.ui.pitching) {
+            // The open screen has room for both.
+            TrimWave(sound, page.ui.chosen, model::trim, Modifier.fillMaxWidth().height(waveTall - 78.dp))
+            PitchPanel(page, sound, Modifier.fillMaxWidth())
+        } else {
+            TrimWave(sound, page.ui.chosen, model::trim, Modifier.fillMaxWidth().height(waveTall))
+            Choices(listOf(Choice("Play once"), Choice("Repeat"), Choice("While held")), MODES.indexOf(sound.edits.mode), { model.setMode(MODES[it]) }, Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                val pitch = sound.edits.pitchCents
+                SoftButton(if (pitch == 0) "Pitch" else "Pitch ${pitch.halfSteps()}", { model.setPitching(true) }, Modifier.weight(1f).height(48.dp), on = pitch != 0, textSize = 15.sp, spoken = "Pitch: ${pitch.pitchWords()}. Change it")
+                SoftButton("Backwards", { model.setBackwards(!sound.edits.reversed) }, Modifier.weight(1f).height(48.dp), on = sound.edits.reversed, textSize = 15.sp)
+                SoftButton("Louder", { model.setLouder(!sound.edits.normalized) }, Modifier.weight(.85f).height(48.dp), on = sound.edits.normalized, textSize = 15.sp)
+                HoldButton("Hold to erase", model::erase, Modifier.weight(1.1f).height(48.dp), textSize = 14.sp)
+            }
         }
-        if (page.ui.keys && sound.note == null) Line("No clear note in it, so the keys play it as recorded.", 14.sp, 500, Modifier.padding(start = 4.dp), Tomo.QuietText)
     }
     if (page.fm1Ready) KeysSwitch(page.strums, page.keysPlaySounds, sound != null, page.actions.onKeysPlaySounds)
+}
+
+/** "+3", "-0.5": how many half steps higher. */
+internal fun Int.halfSteps(): String {
+    val sign = if (this > 0) "+" else if (this < 0) "-" else ""
+    val much = kotlin.math.abs(this)
+    return sign + if (much % 100 == 0) "${much / 100}" else String.format(Locale.US, "%.1f", much / 100.0)
+}
+
+internal fun Int.pitchWords(): String = if (this == 0) "as recorded" else "${halfSteps()} half step${if (kotlin.math.abs(this) == 100) "" else "s"}"
+
+/**
+ * How high the chosen sound is. It lies where its ways of playing are, on a small screen its ends too, so the pads stay where they
+ * are and he can go from one to the next. Every change is heard at once.
+ */
+@Composable
+private fun PitchPanel(page: SoundPage, sound: MySound, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+    val model = page.model
+    val edits = sound.edits
+    val pitch = edits.pitchCents
+    val steps = 2 * SoundModel.MOST_PITCH / 100
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Line(pitch.pitchWords().replaceFirstChar(Char::uppercase), 20.sp, 800, Modifier.weight(1f).padding(start = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, if (pitch == 0) Tomo.Text else Tomo.Sounds)
+        if (pitch != 0) SoftButton("Back to 0", { model.setPitch(0) }, Modifier.width(92.dp).height(48.dp), textSize = 15.sp, spoken = "Back to how it was recorded")
+        SoftButton("Done", { model.setPitching(false) }, Modifier.width(72.dp).height(48.dp), textSize = 15.sp)
+    }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        SoftButton("-1", { model.setPitch(pitch - 100) }, Modifier.width(56.dp).height(48.dp), spoken = "A half step lower")
+        StringSlider((pitch + SoundModel.MOST_PITCH) / (2f * SoundModel.MOST_PITCH), { model.setPitch(((it * steps).roundToInt() - steps / 2) * 100) }, "Pitch in half steps", Modifier.weight(1f), color = Tomo.Sounds)
+        SoftButton("+1", { model.setPitch(pitch + 100) }, Modifier.width(56.dp).height(48.dp), spoken = "A half step higher")
+    }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        SoftButton("-0.1", { model.setPitch(pitch - 10) }, Modifier.width(56.dp).height(48.dp), textSize = 15.sp, spoken = "A tenth of a half step lower")
+        SoftButton("+0.1", { model.setPitch(pitch + 10) }, Modifier.width(56.dp).height(48.dp), textSize = 15.sp, spoken = "A tenth of a half step higher")
+        // The keys play the notes that are written on them, or as far from its pad as they are from the middle.
+        sound.noteNow?.let { note -> SoftButton("In tune: ${noteWord(note)}", { model.setInTune(!sound.inTune) }, Modifier.weight(1f).height(48.dp), on = sound.inTune, textSize = 15.sp, spoken = "Keys in tune. This sound is ${noteWord(note)}") }
+        SoftButton("Keep length", { model.setKeepsLength(!edits.keepsLength) }, Modifier.weight(1f).height(48.dp), on = edits.keepsLength, textSize = 15.sp, spoken = "Keep its length")
+    }
+    Line(
+        when {
+            edits.waitsForLength -> "One moment, Tomo is making it."
+            edits.keepsLength -> "It stays as long as it was. Small steps sound best."
+            else -> "Higher is also shorter, and lower is longer, like a tape."
+        },
+        14.sp, 500, Modifier.padding(start = 4.dp), Tomo.QuietText,
+    )
+    if (page.ui.keys && sound.note == null) Line("No clear note in it, so the keys play it as recorded.", 14.sp, 500, Modifier.padding(start = 4.dp), Tomo.QuietText)
 }
 
 private val MODES = listOf(SampleMode.ONE_SHOT, SampleMode.LOOP, SampleMode.GATE)

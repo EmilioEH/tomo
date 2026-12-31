@@ -124,6 +124,15 @@ class MovesModel(
         if (gone.isNotEmpty()) onKeep()
     }
 
+    /** What moves on one track moves on its copy too: [to] gives for each knob the one that gets the same. It is no step for undo. */
+    fun copy(to: Map<String, String>) {
+        val new = _state.value.moves.filterKeys { it in to }.mapKeys { to.getValue(it.key) }
+        if (new.isEmpty()) return
+        past.indices.forEach { past[it] = past[it] + new } // or going back would take them away
+        new.forEach(::put)
+        onKeep()
+    }
+
     private fun remember() {
         past.addLast(_state.value.moves)
         if (past.size > MOST_UNDO) past.removeFirst()

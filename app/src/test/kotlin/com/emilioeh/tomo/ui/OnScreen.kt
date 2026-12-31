@@ -120,15 +120,15 @@ class OnScreen(
         }
     }
 
-    /** Every word fits where it is, and was not shrunk to a crumb for that. */
-    fun noWordIsCut(where: String) {
+    /** Every word fits where it is, and was not shrunk to a crumb for that. Only a long name of his own may end in dots. */
+    fun noWordIsCut(where: String, unlessName: String? = null) {
         val nodes = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()
         assertTrue(nodes.isNotEmpty())
         val cut = nodes.mapNotNull { node ->
             val result = mutableListOf<TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(result)
             result.firstOrNull()?.takeIf { it.hasVisualOverflow || it.layoutInput.run { with(density) { style.fontSize.toDp() } } < 10.dp || (0 until it.lineCount).any(it::isLineEllipsized) }
-                ?.layoutInput?.run { "$text at ${style.fontSize}" }
+                ?.layoutInput?.takeIf { unlessName == null || unlessName !in it.text.text }?.run { "$text at ${style.fontSize}" }
         }
         assertEquals(emptyList(), cut, where)
     }
