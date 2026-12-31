@@ -31,10 +31,10 @@ class Rig(
     exporter: WavExporter = NoExporter,
     firmware: FirmwareId? = null,
     instruments: Instruments = Instruments { true },
+    val audio: FakeAudioHost = FakeAudioHost(running = true),
 ) {
     val link = FakeFm1Link().apply { start() }
     val phone = FakePhoneSound()
-    val audio = FakeAudioHost(running = true)
     var restarts = 0
     val model = TomoModel(link, phone, settings, audio, { restarts++ }, scope, sessions, exporter, nanos = { phone.nanos }, work = work, instruments = instruments)
     val tape get() = phone.now.tape

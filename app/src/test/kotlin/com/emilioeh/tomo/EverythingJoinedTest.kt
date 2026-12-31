@@ -177,7 +177,7 @@ class EverythingJoinedTest {
 
     @Test
     fun fm1_return_and_monitor_never_together() = test(FirmwareId.MELODEE) { tomo ->
-        tomo.audio.plug(OutputRoute.FM1_RETURN, OutputRoute.BLUETOOTH)
+        tomo.audio.plug(OutputRoute.FM1_RETURN)
         tomo.model.setMonitor(true)
         assertTrue(tomo.model.ui.value.monitor)
         tomo.model.useOutput(OutputRoute.FM1_RETURN)
@@ -200,9 +200,8 @@ class EverythingJoinedTest {
 
     @Test
     fun bluetooth_warns_once_and_keeps_monitor_off() = test(FirmwareId.MELODEE) { tomo ->
-        tomo.audio.plug(OutputRoute.BLUETOOTH)
         tomo.model.setMonitor(true)
-        tomo.model.useOutput(OutputRoute.BLUETOOTH)
+        tomo.audio.plug(OutputRoute.BLUETOOTH)
         assertTrue("late" in tomo.model.ui.value.message.orEmpty())
         assertFalse(tomo.model.ui.value.monitor || tomo.model.ui.value.mayMonitor)
         tomo.model.tell(null)

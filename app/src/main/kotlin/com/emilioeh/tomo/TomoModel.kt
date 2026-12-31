@@ -278,6 +278,13 @@ class TomoModel(
     private val taps = TapTempo()
     private var soundKnown = false
     private var partMidiTicker: Job? = null
+    private var bluetoothTold = false
+
+    /** The headphones that were there the last time anything changed. */
+    private var earsBefore = emptySet<OutputRoute>()
+
+    /** Where the sound goes once nothing is being recorded any more. */
+    private var waitingOutput: OutputRoute? = null
 
     private val partKeyInput = object : Fm1KeyListener {
         override fun onNote(channel: Int, note: Int, velocity: Int, nanos: Long) {
@@ -355,15 +362,26 @@ class TomoModel(
             )
         }
         if (movedTo) useDelays()
-        val lost = now.lostOutput ?: return
+        val ears = now.outputs intersect FOR_EARS
+        val came = FOR_EARS.firstOrNull { it in ears - earsBefore }
+        earsBefore = ears
+        if (waitingOutput?.let { it in now.outputs } == false) waitingOutput = null
+        val lost = now.lostOutput ?: return when {
+            // It went while Tomo was closed, so there was no music to stop.
+            !now.running && now.wanted !in now.outputs -> audio.useOutput(came ?: ears.firstOrNull() ?: OutputRoute.SPEAKER)
+            // Like in every music app. Whoever sent the sound to the FM-1 meant that, and picking the speaker holds until something new comes.
+            came != null && came != now.wanted && now.wanted != OutputRoute.FM1_RETURN -> moveSound(came)
+            else -> Unit
+        }
         // Never blast out of the speaker what was meant for his ears or for the FM-1.
         groove.rest()
         tape.pause()
         setMetronome(false)
         play.letGo()
         setMonitor(false)
-        audio.useOutput(OutputRoute.SPEAKER)
-        tell("${lost.inWords().replaceFirstChar(Char::uppercase)} is gone, so Tomo stopped the music. The phone's speaker is on again.")
+        val next = FOR_EARS.firstOrNull { it in ears } ?: OutputRoute.SPEAKER
+        audio.useOutput(next)
+        tell("${lost.inWords().replaceFirstChar(Char::uppercase)} is gone, so Tomo stopped the music. " + if (next == OutputRoute.SPEAKER) "The phone's speaker is on again." else "It comes out of ${next.inWords()} now.")
     }
 
     // ---- many times a second
@@ -384,6 +402,7 @@ class TomoModel(
             moves.record(false)
         }
         moves.look()
+        waitingOutput?.let { if (!takesSomething) moveSound(it) }
         sound.look()
         if (now.clock.running != _ui.value.beatRuns) _ui.update { it.copy(beatRuns = now.clock.running) }
         if (now.tape.changes != seenChanges) {
@@ -608,15 +627,27 @@ class TomoModel(
 
     // ---- where the sound goes
 
-    private var bluetoothTold = false
+    /** Moving the sound takes a moment, and from there on he hears everything earlier or later. In the middle of a take his notes would shift. */
+    private val takesSomething: Boolean
+        get() = groove.isRecording || phone.now.tape.loops.any { it.overdub } || moves.state.value.recording || sound.state.value.catching != null ||
+            jams.state.value.mixing != null || _ui.value.lineUp?.let { it.trimMs == null && !it.failed } == true
 
     fun useOutput(route: OutputRoute) {
         if (route == OutputRoute.FM1_RETURN && !_ui.value.mayPlayThroughFm1) return
+        moveSound(route)
+    }
+
+    private fun moveSound(route: OutputRoute) {
+        waitingOutput = null
+        if (route != _ui.value.output && takesSomething) {
+            waitingOutput = route
+            return tell("Tomo's sound moves to ${route.inWords()} as soon as this recording ends.")
+        }
         if (route == OutputRoute.FM1_RETURN || route == OutputRoute.BLUETOOTH) setMonitor(false)
         audio.useOutput(route)
         if (route == OutputRoute.BLUETOOTH && !bluetoothTold) {
             bluetoothTold = true
-            tell("Bluetooth plays a little late. That's fine for listening. If your loops land off the beat, line them up under Sound comes out of.")
+            tell("Tomo's sound goes to Bluetooth now, which plays a little late. If your loops land off the beat, line them up under Sound out.")
         }
     }
 
@@ -821,6 +852,9 @@ class TomoModel(
     companion object {
         /** What Emilio's Fold measured for its speaker (docs/hardware/fold8-results.md). */
         fun startTrim(route: OutputRoute) = if (route == OutputRoute.SPEAKER) 22 else 0
+
+        /** Where the sound goes by itself, the first one first. */
+        private val FOR_EARS = listOf(OutputRoute.BLUETOOTH, OutputRoute.OTHER)
 
         /** Melodee's sound is this much older than Android says, from the same measurements. */
         private const val MELODEE_HIDDEN_MS = 11.6

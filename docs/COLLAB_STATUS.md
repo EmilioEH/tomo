@@ -62,7 +62,7 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 14. Playing ideas | [Playing ideas plan](plans/2026-12-31-playing-ideas.md): chord flavors, tracks that follow the progression, sliders that repeat what he did | Done and merged (#64), out as `stage-15-build-20`. He: "Dude this is awesome!" |
 | 15. Presets that sound right | He on build 20: "when I turn on a preset effect it sounds all warbly and messed up", "like all the effects are peaking or over signal" | Done and merged (#65), out as `stage-16-build-21`. He: "Sounds great." |
 | 16. Smaller when closed, step size, octave, swing | [The plan](plans/2026-12-31-smaller-steps-octave-swing.md). He on the closed screen: "Every thing is too big" | Done and merged (#66), out as `stage-17-build-22` |
-| 17. Every control in its step | [The plan](plans/2026-12-31-every-control-in-its-step.md). He on build 22: "I don't like the way you moved tape stop and record moves" | Built on `claude/one-jam-design-4lhjk5`; see the log |
+| 17. Every control in its step | [The plan](plans/2026-12-31-every-control-in-its-step.md). He on build 22: "I don't like the way you moved tape stop and record moves" | Done and merged (#67), out as `stage-18-build-23` |
 | 18. From loop to song | Letters in a row as a song, a performance that is kept, and both to share | Its shape is agreed on before it is built, because it changes saved jams |
 
 ## Handoff Log
@@ -194,3 +194,9 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - **The red button keeps what is on the screen** (`TomoUi.catches`, `TomoModel.record`): notes on the pads, moves in the mixer and a track's options, both where the options lie beside the pads. `Record moves` is gone. Moves have an undo of their own (`MovesModel.undo`), which is not saved.
   - `core/contracts`, saving, the sound engine and everything that talks to the FM-1 are untouched.
   - *Not tried on a real Fold or FM-1.*
+- **2026-12-31 (earbuds and headphones):** Emilio: "why does tomo not work with Bluetooth earbuds". Tomo always started on the phone's speaker, and only `Set up the jam` > `Sound out` moved the sound. Now it goes to Bluetooth or headphones by itself, at the start and when they come while Tomo is open (`TomoModel.onAudio`).
+  - **The FM-1 is never picked by itself.** A USB headset counts as the FM-1 when a USB device of that name, or one without a name, also takes MIDI (`routeOf`).
+  - The speaker he picks by hand stays until the earbuds go and come again. When they go, the music stops, as before.
+  - While anything is recorded the sound stays where it is, and moves when the take ends, so no note shifts.
+  - For Bluetooth and headphones the output keeps more sound in hand (`AndroidAudioBackend.openOutput`): the few blocks that are enough for the speaker may be less than Android takes at once there.
+  - *Not tried on real earbuds. Short list for the Fold: put the earbuds in while a jam plays; open Tomo with them in; take them out; put them in during a take.*
