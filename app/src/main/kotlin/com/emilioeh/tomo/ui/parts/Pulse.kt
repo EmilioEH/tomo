@@ -60,7 +60,7 @@ fun PulseLight(pulse: State<Float>, color: Color, modifier: Modifier = Modifier,
             scaleY = size
         }.drawWithCache {
             val r = size.width / 2
-            val glow = Brush.radialGradient(.42f to color.copy(alpha = 0f), .72f to color.copy(alpha = .6f), 1f to color, center = Offset(r, r), radius = r * 1.42f)
+            val glow = Brush.radialGradient(.42f to color.copy(alpha = 0f), .72f to color.copy(alpha = .6f), 1f to color, center = Offset(r, r), radius = (r * 1.42f).coerceAtLeast(1f))
             onDrawBehind {
                 withTransform({ scale(1f, size.height / size.width, Offset.Zero) }) { drawRect(glow, size = androidx.compose.ui.geometry.Size(size.width, size.width)) }
             }
