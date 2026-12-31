@@ -46,6 +46,8 @@ import com.emilioeh.tomo.groove.Moment
 import com.emilioeh.tomo.play.PlayModel
 import com.emilioeh.tomo.tape.Heard
 import com.emilioeh.tomo.tape.JamKeeper
+import com.emilioeh.tomo.tape.PerformanceFiles
+import com.emilioeh.tomo.tape.Performances
 import com.emilioeh.tomo.tape.TapeModel
 import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.being.Being
@@ -184,6 +186,9 @@ class TomoModel(
     private val nanos: () -> Long = System::nanoTime,
     work: CoroutineDispatcher = Dispatchers.Default,
     instruments: Instruments = Instruments { false },
+    /** Where performances are kept. Without a place there are none. */
+    performanceFiles: PerformanceFiles? = null,
+    io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val _ui = MutableStateFlow(TomoUi())
     val ui: StateFlow<TomoUi> = _ui
@@ -274,6 +279,14 @@ class TomoModel(
         work = work,
     )
 
+    /** What he does while it plays, to share. */
+    val performances = Performances(
+        phone, performanceFiles, exporter, scope,
+        hush = { groove.rest(); tape.pause(); setMetronome(false) },
+        onKept = { if (!_ui.value.kidLock) open(Sheet.SHARE) },
+        io = io,
+    )
+
     private val keys = KeyRouter(phone::post)
     private val taps = TapTempo()
     private var soundKnown = false
@@ -362,6 +375,8 @@ class TomoModel(
             )
         }
         if (movedTo) useDelays()
+        // A call or lost headphones end the music, and what he played so far is kept.
+        if (now.stoppedReason != null || now.lostOutput != null) performances.stop()
         val ears = now.outputs intersect FOR_EARS
         val came = FOR_EARS.firstOrNull { it in ears - earsBefore }
         earsBefore = ears
@@ -402,6 +417,7 @@ class TomoModel(
             moves.record(false)
         }
         moves.look()
+        if (now.tape.playing) performances.stopHearing()
         waitingOutput?.let { if (!takesSomething) moveSound(it) }
         sound.look()
         if (now.clock.running != _ui.value.beatRuns) _ui.update { it.copy(beatRuns = now.clock.running) }
@@ -489,6 +505,12 @@ class TomoModel(
             movesGoWithTake = true
             moves.record(true, starts = false)
         }
+    }
+
+    /** Everything he does from now on is kept as one piece of music, until he presses the same button again. */
+    fun perform() {
+        closeSheet()
+        performances.start()
     }
 
     fun showMixer(on: Boolean) = _ui.update { it.copy(over = Over.MIXER.takeIf { on }) }
@@ -632,7 +654,7 @@ class TomoModel(
     /** Moving the sound takes a moment, and from there on he hears everything earlier or later. In the middle of a take his notes would shift. */
     private val takesSomething: Boolean
         get() = groove.isRecording || phone.now.tape.loops.any { it.overdub } || moves.state.value.recording || sound.state.value.catching != null ||
-            jams.state.value.mixing != null || _ui.value.lineUp?.let { it.trimMs == null && !it.failed } == true
+            jams.state.value.mixing != null || performances.state.value.on && _ui.value.fm1Ready || _ui.value.lineUp?.let { it.trimMs == null && !it.failed } == true
 
     fun useOutput(route: OutputRoute) {
         if (route == OutputRoute.FM1_RETURN && !_ui.value.mayPlayThroughFm1) return
@@ -786,6 +808,8 @@ class TomoModel(
 
     /** Tomo is going away. */
     fun allQuiet() {
+        performances.stop()
+        performances.stopHearing()
         sound.keep()
         sound.letGo()
         groove.rest()

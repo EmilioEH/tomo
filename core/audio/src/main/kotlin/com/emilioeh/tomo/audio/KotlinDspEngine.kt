@@ -100,6 +100,10 @@ class KotlinDspEngine internal constructor(
     private val wholeLevel = Glide(1f, .01)
     private val limiter = Limiter()
 
+    private var performing: Performing? = null
+    private var otherSound: SoundRing? = null
+    private val otherLevel = Glide(1f, .005)
+
     private val left = FloatArray(PIECE)
     private val right = FloatArray(PIECE)
     private val insideLeft = FloatArray(PIECE)
@@ -322,11 +326,20 @@ class KotlinDspEngine internal constructor(
             if ((metronomeOn && !looper.braking) || countIn) metronome.tick(beat, firstOfBar = transport.beat == 0)
         }
         transport.advance(frames)
+        val performing = performing
+        performing?.hear(left, right, frames)
         metronome.render(left, right, frames)
         for (i in 0 until frames) {
             val loud = wholeLevel.next()
             left[i] *= loud
             right[i] *= loud
+            performing?.loud(i, loud)
+        }
+        if (performing != null && !performing.keep(fm1Left, fm1Right, monitor.target > 0, frames)) this.performing = null
+        val other = otherSound
+        if (other != null) {
+            other.addTo(left, right, frames, otherLevel)
+            if (other.done || otherLevel.target == 0f && otherLevel.now == 0f) otherSound = null
         }
         limiter.process(left, right, frames)
     }
@@ -531,6 +544,16 @@ class KotlinDspEngine internal constructor(
                     if (looper.play(transport) && !transport.running) startTheBeat()
                 } else {
                     stopTheTape()
+                }
+                is StartPerformance -> {
+                    performing?.stop() // there is one at a time, and nobody asks for two
+                    performing = command.taking.also { it.begin(if (fm1Frames < 0) 0 else fm1Behind, monitor.target > 0) }
+                }
+                StopPerformance -> performing?.stop()
+                is PlaySound -> if (command.ring == null) otherLevel.target = 0f else {
+                    otherSound = command.ring
+                    otherLevel.target = 1f
+                    otherLevel.jump()
                 }
                 is StopTapeAt -> songEnd = command.beat
                 is StartJam -> if (looper.begin(transport) && !transport.running) {

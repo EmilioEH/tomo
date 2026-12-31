@@ -13,6 +13,7 @@ import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.fakes.InMemorySettingsStore
 import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.profiles.Profiles
+import com.emilioeh.tomo.tape.PerformanceFiles
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -32,11 +33,12 @@ class Rig(
     firmware: FirmwareId? = null,
     instruments: Instruments = Instruments { true },
     val audio: FakeAudioHost = FakeAudioHost(running = true),
+    performances: PerformanceFiles? = null,
 ) {
     val link = FakeFm1Link().apply { start() }
     val phone = FakePhoneSound()
     var restarts = 0
-    val model = TomoModel(link, phone, settings, audio, { restarts++ }, scope, sessions, exporter, nanos = { phone.nanos }, work = work, instruments = instruments)
+    val model = TomoModel(link, phone, settings, audio, { restarts++ }, scope, sessions, exporter, nanos = { phone.nanos }, work = work, instruments = instruments, performanceFiles = performances, io = work)
     val tape get() = phone.now.tape
 
     init {

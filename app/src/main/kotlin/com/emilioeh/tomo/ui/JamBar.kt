@@ -82,7 +82,7 @@ import com.emilioeh.tomo.ui.theme.words
 import kotlin.math.ceil
 
 /** What goes on, in a few words, as the bar says it. */
-fun TapePage.inWords(countingIn: Boolean, moving: Boolean = false): String {
+fun TapePage.inWords(countingIn: Boolean, moving: Boolean = false, performing: Int? = null): String {
     val now = tape.now
     val loop = now.loops[part.ordinal]
     val letter = groove.queuedLetter?.let { "ABCD"[it] }
@@ -93,6 +93,7 @@ fun TapePage.inWords(countingIn: Boolean, moving: Boolean = false): String {
         loop.overdub -> "Adding to $name"
         recording -> "Recording $name"
         moving -> "Keeping slider moves"
+        performing != null -> "Performing ${performing / 60}:${"%02d".format(performing % 60)}"
         now.pulled -> "Moving the tape"
         now.braking -> "Slowing down"
         letter != null -> "$letter is next"
@@ -110,6 +111,7 @@ fun TapePage.inWords(countingIn: Boolean, moving: Boolean = false): String {
 @Composable
 fun JamBar(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout, onMixer: () -> Unit, modifier: Modifier = Modifier) {
     val moves by page.model.sound.moves.state.collectAsState()
+    val performing = page.model.performances.state.collectAsState().value.running
     val catches = page.ui.catches(beside = layout == Layout.UNFOLDED)
     val less = LocalLessMotion.current
     val countingIn by remember(page) { derivedStateOf { page.tape.now.playing && page.time.beats.doubleValue < page.tape.now.zeroBeat } }
@@ -125,11 +127,11 @@ fun JamBar(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout,
             TapeStopButton(page, Modifier.size(62.dp, 48.dp), small = true)
             RecordButton(page, catches, moves.recording, countingIn, less, each)
             Column(Modifier.weight(1f).padding(start = 4.dp, end = 2.dp)) {
-                WhatGoesOn(page, countingIn, moves.recording, Modifier.height(18.dp))
+                WhatGoesOn(page, countingIn, moves.recording, performing, Modifier.height(18.dp))
                 Bars(page, Modifier.fillMaxWidth().height(24.dp))
             }
             MixerButton(page, onMixer, Modifier.size(52.dp, 48.dp), small = true)
-            ShareButton(page, Modifier.size(52.dp, 48.dp), small = true)
+            ShareButton(page, performing != null, Modifier.size(52.dp, 48.dp), small = true)
         }
         Parts(page, forms, frame, less, Modifier.fillMaxWidth().weight(1f))
     } else Row(back.height(((if (wide) 80 else 68) * big).dp), Arrangement.spacedBy(if (wide) 8.dp else 5.dp), Alignment.CenterVertically) {
@@ -139,19 +141,19 @@ fun JamBar(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout,
         RecordButton(page, catches, moves.recording, countingIn, less, each)
         Column(Modifier.weight(1f).padding(start = 2.dp)) {
             Row(Modifier.fillMaxWidth().height(if (wide) 25.dp else 19.dp).padding(start = 6.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                WhatGoesOn(page, countingIn, moves.recording, Modifier)
+                WhatGoesOn(page, countingIn, moves.recording, performing, Modifier)
                 Bars(page, Modifier.weight(1f).fillMaxHeight())
             }
             Parts(page, forms, frame, less, Modifier.fillMaxWidth().weight(1f))
         }
         MixerButton(page, onMixer, Modifier.size(if (wide) 58.dp else 54.dp, if (wide) 66.dp else 56.dp), small = !wide)
-        ShareButton(page, Modifier.size(if (wide) 58.dp else 54.dp, if (wide) 66.dp else 56.dp), small = !wide)
+        ShareButton(page, performing != null, Modifier.size(if (wide) 58.dp else 54.dp, if (wide) 66.dp else 56.dp), small = !wide)
     }
 }
 
 @Composable
-private fun WhatGoesOn(page: TapePage, countingIn: Boolean, moving: Boolean, modifier: Modifier) =
-    Line(page.inWords(countingIn, moving), 14.sp, 700, modifier.semantics { liveRegion = LiveRegionMode.Polite }, if (page.recording || moving) mix(Tomo.Record, Color.White, .35f) else Tomo.QuietText)
+private fun WhatGoesOn(page: TapePage, countingIn: Boolean, moving: Boolean, performing: Int?, modifier: Modifier) =
+    Line(page.inWords(countingIn, moving, performing), 14.sp, 700, modifier.semantics { if (performing == null) liveRegion = LiveRegionMode.Polite }, if (page.recording || moving || performing != null) mix(Tomo.Record, Color.White, .35f) else Tomo.QuietText)
 
 /** Where the music is, to see and to drag like tape. */
 @Composable
@@ -308,10 +310,18 @@ private fun MixerButton(page: TapePage, onMixer: () -> Unit, modifier: Modifier,
     }
 }
 
-/** The last step of a jam, one tap away from everywhere. */
+/** The last step of a jam, one tap away from everywhere. While he performs it ends that. */
 @Composable
-private fun ShareButton(page: TapePage, modifier: Modifier, small: Boolean) = Pressable({ page.model.open(Sheet.SHARE) }, modifier, spoken = "Share or save") {
-    Column(Modifier.fitsHeight(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (small) 1.dp else 6.dp)) {
+private fun ShareButton(page: TapePage, performing: Boolean, modifier: Modifier, small: Boolean) = Pressable(
+    { if (performing) page.model.performances.stop() else page.model.open(Sheet.SHARE) }, modifier, spoken = if (performing) "End the performance" else "Share or save",
+) {
+    if (performing) {
+        Spacer(Modifier.matchParentSize().padding(vertical = LocalSizes.current.air).drawBehind { drawRoundRect(Tomo.Record, cornerRadius = CornerRadius(18.dp.toPx())) })
+        Column(Modifier.fitsHeight(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (small) 1.dp else 6.dp)) {
+            GlyphIcon(Glyph.STOP, if (small) 17.dp else 24.dp, Tomo.Ink, Tomo.Record)
+            Line("End", 14.sp, 700, color = Tomo.Ink)
+        }
+    } else Column(Modifier.fitsHeight(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (small) 1.dp else 6.dp)) {
         GlyphIcon(Glyph.SHARE, if (small) 17.dp else 24.dp, Tomo.Text, Tomo.Bar)
         Line("Share", 14.sp, 700)
     }
