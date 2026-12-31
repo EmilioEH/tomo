@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
@@ -43,10 +45,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -57,6 +61,7 @@ import com.emilioeh.tomo.Over
 import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.TomoModel
 import com.emilioeh.tomo.TomoUi
+import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.KeyStyle
@@ -95,7 +100,9 @@ import com.emilioeh.tomo.tape.beatsIn
 import com.emilioeh.tomo.ui.being.Around
 import com.emilioeh.tomo.ui.being.Spot
 import com.emilioeh.tomo.ui.being.TomoOnTop
+import com.emilioeh.tomo.ui.parts.LocalPulse
 import com.emilioeh.tomo.ui.parts.Pressable
+import com.emilioeh.tomo.ui.parts.PulseLight
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.parts.SongTime
 import com.emilioeh.tomo.ui.parts.rememberSongTime
@@ -168,8 +175,10 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     val jams by model.jams.state.collectAsState()
     val moving by model.sound.moves.state.collectAsState()
     val less = LocalLessMotion.current
-    val time = rememberSongTime(ui.beatRuns || ui.metronome || (playing.rhythm && !ui.fm1Ready), { model.phone.nanos }, { model.phone.now.tape.beatsBehind }) { model.phone.clock }
+    val time = rememberSongTime(ui.beatRuns || ui.metronome || (playing.rhythm && !ui.fm1Ready), { model.phone.nanos }, { model.phone.now.tape.beatsBehind }, { model.lateNanos }, { model.phone.now.tape.let { if (it.playing) it.zeroBeat else 0.0 } }) { model.phone.clock }
     val forms = remember { PartForms() }
+    // What the FM-1 plays by itself. Where Tomo hears it, that says it already.
+    forms.onNote = { part, note -> if (groove.isOnFm1(part) && !model.fm1IsHeard) model.dance.told(groove.kind(part), low = note.drum == DrumVoice.KICK) }
     var open by remember { mutableStateOf(false) }
     val frame = rememberPartFrames(forms, groove, tape, time, less, always = ui.page == Page.PLAY && (open || ui.arrange) && !groove.steps)
     val soundActions = SoundActions(
@@ -222,11 +231,16 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             return@BoxWithConstraints
         }
         val sizes = if (layout == Layout.UNFOLDED) Sizes.OPEN else Sizes.CLOSED
-        CompositionLocalProvider(LocalSizes provides sizes) {
-            when (layout) {
-                Layout.UNFOLDED -> Unfolded(now, bars)
-                Layout.COVER -> Cover(now, bars)
-                Layout.COVER_SIDEWAYS -> Sideways(now, bars)
+        // Under a Tomo that fills the screen nothing of the pages is drawn, and a screen reader does not find them.
+        var covered by remember { mutableStateOf(false) }
+        Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }.then(if (ui.tomoBig) Modifier.clearAndSetSemantics { } else Modifier)) {
+            if (layout != Layout.UNFOLDED) PulseLight(time.pulse, now.color)
+            CompositionLocalProvider(LocalSizes provides sizes, LocalPulse provides time.pulse) {
+                when (layout) {
+                    Layout.UNFOLDED -> Unfolded(now, bars)
+                    Layout.COVER -> Cover(now, bars)
+                    Layout.COVER_SIDEWAYS -> Sideways(now, bars)
+                }
             }
         }
 
@@ -243,18 +257,56 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             Layout.COVER_SIDEWAYS -> if (waits) Spot(LOW_RAIL + (across - LOW_RAIL) * .27f, (down - 84) / 2, minOf(230f, down - 100)) else Spot(LOW_RAIL / 2 - 1, 33f, 56f)
         }
         val bpm = ui.tempo
+        val wide = maxWidth.value
+        val tall = maxHeight.value
         TomoOnTop(
-            being,
+            being, model.dance,
             Spot(home.x + left, home.y + top, home.big),
             Spot(maxWidth.value / 2, maxHeight.value / 2, minOf(maxWidth.value, maxHeight.value) * .62f),
             Around(
                 together = ui.fm1Ready, recording = jam.recording || moving.recording, braking = tape.now.braking,
                 beat = { model.tape.state.value.now.beatsIn(time.tape.doubleValue) ?: -1.0 },
                 swapIn = { model.groove.swapBeat.takeIf { it.isFinite() }?.let { (it - time.beats.doubleValue) * 60 / bpm } },
+                listen = { dance ->
+                    val phone = model.phone
+                    dance.listen(phone.levels, phone.fm1Levels, phone.nanos - model.lateNanos) { track -> GroovePart.entries.getOrNull(track)?.let { model.groove.state.value.kind(it) } }
+                },
             ),
             opening, onOpened,
-        )
+            filling = ui.tomoBig,
+            stage = Spot(wide / 2, top + down * .48f, minOf(wide * 1.06f, down * .94f)),
+            onTap = { if (!less) being.bounce(.6f); model.showTomo(true) },
+            onCovered = { covered = it },
+            light = { much -> PulseLight(time.pulse, now.color, much = much) },
+        ) { BigTomoControls(jam, beside = wide > tall, Modifier.padding(bars)) }
         CompositionLocalProvider(LocalSizes provides sizes) { Sheets(now, Modifier.padding(bars)) }
+    }
+}
+
+/** What he needs while Tomo fills the screen: the way back, and play. Small and quiet, and [beside] Tomo where there is room. */
+@Composable
+private fun BoxScope.BigTomoControls(page: TapePage, beside: Boolean, modifier: Modifier) = Box(modifier.matchParentSize().padding(10.dp)) {
+    val ui = page.ui
+    val model = page.model
+    Pressable({ model.showTomo(false) }, Modifier.align(Alignment.TopEnd).size(56.dp), spoken = "Close") {
+        Spacer(Modifier.size(44.dp).drawBehind { drawCircle(Tomo.Control, alpha = .8f) })
+        GlyphIcon(Glyph.CLOSE, 17.dp, Tomo.QuietText, Tomo.Control)
+    }
+    Column(Modifier.align(if (beside) Alignment.BottomEnd else Alignment.BottomCenter).widthIn(max = 520.dp), horizontalAlignment = if (beside) Alignment.End else Alignment.CenterHorizontally) {
+        val problem = ui.soundProblem
+        if (problem != null) {
+            if (ui.soundNeedsATap) Tip(problem, Modifier.padding(bottom = 8.dp), "Sound on", model::startSoundAgain) else Tip(problem, Modifier.padding(bottom = 8.dp))
+        } else if (ui.message != null) {
+            Tip(ui.message, Modifier.padding(bottom = 8.dp), onClose = { model.tell(null) })
+        }
+        val playing = page.tape.now.playing
+        if (playing || page.canPlay) Pressable(page.parts::playOrPause, Modifier.size(64.dp), spoken = if (playing) "Pause the jam" else "Play the jam") {
+            Spacer(Modifier.size(56.dp).drawWithCache {
+                val shape = pebble(Side.LEFT, 3f, size.width / 2, size.height / 2, size.width, size.height)
+                onDrawBehind { drawPath(shape, Tomo.Control, alpha = .8f) }
+            })
+            GlyphIcon(if (playing) Glyph.PAUSE else Glyph.PLAY, 21.dp, Tomo.QuietText, Tomo.Control)
+        }
     }
 }
 
@@ -362,6 +414,7 @@ private fun Unfolded(now: Now, bars: PaddingValues) {
     val covered = now.coversPage(Layout.UNFOLDED)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (right > 0 && !covered) SidePanel(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width((maxWidth - RAIL.dp) * (right / (left + right)) + 14.dp))
+        PulseLight(now.time.pulse, now.color) // over the panel and under everything on it
         Row(Modifier.fillMaxSize().padding(bars)) {
             Rail(now, Modifier.width(RAIL.dp).fillMaxHeight())
             Column(Modifier.weight(1f).fillMaxHeight().padding(end = 10.dp, bottom = 10.dp)) {

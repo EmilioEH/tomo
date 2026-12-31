@@ -119,7 +119,7 @@ fun JamBar(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout,
     // Room for bigger words, once they are bigger than these are small.
     val big = (LocalDensity.current.fontScale * (if (sizes.air > 0.dp) .86f else 1f)).coerceIn(1f, 1.2f)
     val wide = layout == Layout.UNFOLDED
-    val back = modifier.fillMaxWidth().drawBehind { drawRoundRect(Tomo.Bar, cornerRadius = CornerRadius((if (wide) 30 else 26).dp.toPx())) }.padding(horizontal = if (wide) 8.dp else 5.dp)
+    val back = modifier.fillMaxWidth().drawBehind { drawRoundRect(mix(Tomo.Bar, page.color, .2f * page.time.pulse.floatValue), cornerRadius = CornerRadius((if (wide) 30 else 26).dp.toPx())) }.padding(horizontal = if (wide) 8.dp else 5.dp)
     if (layout == Layout.COVER) Column(back.height((98 * big).dp).padding(vertical = 1.dp)) {
         Row(Modifier.fillMaxWidth().height(48.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             val each = Modifier.size(54.dp, 48.dp)
