@@ -388,7 +388,14 @@ class JamKeeper(
         settling = scope.launch { delay(SETTLES_MS) }
     }
 
-    private fun newId() = "jam-${now()}"
+    private var lastId = 0L
+
+    /** Never the same twice, not even for two jams within one moment: the second would take the place of the first. */
+    private fun newId(): String {
+        lastId = maxOf(now(), lastId + 1)
+        return "jam-$lastId"
+    }
+
     private fun dayAndTime(ms: Long) = DateTimeFormatter.ofPattern("MMM d, h.mm a", Locale.US).withZone(zone).format(Instant.ofEpochMilli(ms))
 
     companion object {

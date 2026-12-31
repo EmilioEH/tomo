@@ -213,4 +213,11 @@ class MoreTracksTest {
         assertTrue(!ui.hasNotes && !rig.phone.now.tape.loops[4].muted)
         assertEquals(.8f, rig.phone.now.tape.loops[4].volume)
     }
+
+    @Test
+    fun jams_saved_within_one_moment_are_all_there() = test {
+        repeat(30) { model.jams.save("Jam $it", asNew = true) }
+        later()
+        assertEquals(List(30) { "Jam $it" }.toSet(), model.jams.state.value.saved.map { it.name }.toSet())
+    }
 }
