@@ -821,6 +821,70 @@ class WholeAppOnAPhoneTest {
         on { model.groove.playOrPause(); model.jams.startNew() }
     }
 
+    /** Both things that he can try, with fingers: seven tracks pulled up into Live, everyone out and in, Tomo's turn, and a recording of it. */
+    @Test
+    fun live_with_tomo_and_friendlier_words() {
+        shell("wm size 1247x1971")
+        shell("settings put system font_scale 1.15")
+        SystemClock.sleep(4_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause(); model.setBpm(96); model.tape.setBars(4) }
+        SystemClock.sleep(500)
+        on {
+            model.addTrack(GroovePart.DRUMS); model.addTrack(GroovePart.RHYTHM)
+            for (part in model.groove.state.value.tracks - GroovePart.SAMPLES) { model.groove.choose(part); model.groove.tryIdea() }
+            model.groove.choose(GroovePart.RHYTHM)
+        }
+        page(Page.PLAY)
+        press("Set up the song: 4 bars")
+        SystemClock.sleep(900)
+        press("Live, your tracks as big shapes")
+        until("Live is on") { on { model.ui.value.tries.live } }
+        shot("tries-setup")
+        press("Close")
+        press("Play the song")
+        until("it plays") { tape.playing }
+        SystemClock.sleep(600)
+        val row = where("Lead")
+        draw(row.exactCenterX(), row.exactCenterY(), row.exactCenterX(), row.exactCenterY() - 800)
+        until("the shapes are up") { on { model.ui.value.live } }
+        SystemClock.sleep(1_500)
+        shot("live-cover")
+        shell("dumpsys gfxinfo ${context.packageName} reset")
+        SystemClock.sleep(4_000)
+        note("frames-live.txt", frames())
+        press("All out")
+        until("silence") { on { model.groove.state.value.tracks.all { tape.isQuiet(it.ordinal) || it == GroovePart.SAMPLES } } }
+        SystemClock.sleep(900)
+        shot("live-out")
+        press("Lead")
+        until("the lead alone") { !tape.isQuiet(GroovePart.LEAD.ordinal) }
+        press("All in")
+        until("everyone") { on { model.groove.state.value.tracks.none { tape.isQuiet(it.ordinal) } } }
+        press("Record your song live")
+        until("it is recorded") { on { model.performances.state.value.on } }
+        val before = tape.loops.map { it.volume to it.muted }
+        press("Tomo")
+        until("Tomo's turn") { tape.turnIsOn }
+        SystemClock.sleep(500)
+        shot("live-turn")
+        until("everyone is back") { tape.turn == null }
+        assertEquals("nothing of his has changed", before, tape.loops.map { it.volume to it.muted })
+        press("End the recording")
+        until("it is kept") { on { model.performances.state.value.fresh } != null }
+        on { model.performances.delete(model.performances.state.value.fresh!!); model.openPage(Page.PLAY); model.tryWords(true) }
+        SystemClock.sleep(900)
+        shot("words-cover")
+        shell("wm size 2448x1848")
+        SystemClock.sleep(4_000)
+        shot("words-open")
+        on { model.showLive() }
+        SystemClock.sleep(1_500)
+        shot("live-open")
+        shell("wm size 1247x1971")
+        SystemClock.sleep(4_000)
+        on { model.closeOver(); model.tryLive(false); model.tryWords(false); if (tape.playing) model.groove.playOrPause(); model.jams.startNew() }
+    }
+
     /** Folded, with words as big as on his phone: other squares, a track an octave up, and how much it swings. */
     @Test
     fun step_sizes_an_octave_and_swing() {

@@ -1,0 +1,46 @@
+# Live and friendlier words: two switches to try
+
+On 2026-12-31, on build 30, Emilio wrote: "in the pursuit of making this a more robust music app we started introducing alot of technical jargon and may have lost some of the child like play". He wanted to begin with "the words and the ui", without "massive changes". The moment that felt most like play to him was "Live arrangement". To the sketches: "I'm curious to try it. Is there a non destructive way we can set that up".
+
+**So both are switches that start off.** They stand at the end of `Set up the song` (the button at the end of the timeline), under `Try it`. With both off, Tomo looks and works as in `stage-25-build-30`. **This branch is not merged until he says that he wants to keep it.**
+
+`Tries` holds both, in a small file of its own on the phone (`TriesOnPhone`). They are no part of a song, of `TomoSettings` or of anything that is saved with a song, so no saving version changes and nothing has to be cleaned up when an idea goes again.
+
+## Live
+
+His tracks as big shapes around Tomo (`live/`, `Over.LIVE`).
+
+- **Up and down:** pulling the row of tracks up turns it into Live, and the shapes fly out of the row under his finger. Pulling down beside the shapes, a tap on the handle, Back or any tab goes back. When the row is put away, a swipe up brings the row back first, as before.
+- **One Tomo:** "it feels redundant to have tomo in the top right and in the middle. I love the idea of jamming with tomo though". So the one in the corner goes along to the middle and grows with every track that is in. The tabs stay where they are.
+- **A shape:** a tap brings it in or takes it out. A slide up or down is its loudness, and so is its size. One that is out fades in from nothing. For as long as he holds one, there is only that one. Holding a track in the row still mutes it: there is no loudness and no Only down there.
+- **An empty track** leads to its pads. The plus is `Add`.
+- **The foot:** Part A to D, play, `Record it live` (the same recording as from the mixer), `All out` and `All in`.
+- **It is the mixer:** `LiveModel` only sends the mixer's own Mute, Only and loudness. Whoever comes from the mixer with Only on goes on with what he hears: the others are simply out.
+- **Tomo's turn:** "Give him a turn". A tap on Tomo leaves one of the tracks that are in for the next bar, and with the bar after it all are back. Which one stays is a surprise and never the same twice. The engine does it (`SetTurn`, `TakeTurn`), exactly on the bar line, for the FM-1's tracks too, and without touching a mute or a loudness, so it leaves nothing behind and is in the recording as he hears it. His finger wins: a track that he takes hold of joins in at once. With one track in, Tomo spins, and with none it jumps.
+
+## Friendlier words
+
+Only what is drawn changes (`ui/words/Say.kt`). A screen reader always hears the real names too. Holding a pad or a button for a moment shows its real name, and letting go is no tap then.
+
+| Today | Friendlier |
+|---|---|
+| The eight chord pads, in major | Lift, Home, Reach, Bold over Drift, Sigh, Hush, Almost |
+| The same in minor | Lift, Bright, Reach, Bold over Drift, Home, Hush, Lean |
+| sus, 6, 7, 9 | Floaty, Sweet, Bluesy, Sparkly |
+| Octave − + | Lower, Higher |
+| G major, G minor | Sunny in G, Moody in G |
+| Progression | Path. The one called Sunny is Sunbeam, because the key says Sunny already |
+| 96 | Stroll, with 96 under it. Sleepy, Stroll, Walk, Dance, Run |
+| 4 bars | Loop of 4 |
+| 4ths, 8ths, 16ths, 32nds, Triplets | Big, Medium, Small, Tiny, Threes |
+| Swing | Bounce |
+| copies A | same as A |
+| Kick, Snare, Hat, Open hat | Boom, Crack, Tss, Tsss. Clap stays |
+
+- **Jazz and Warm paths keep their chord names**, on the pads and everywhere else: their chords come from outside the key and these words don't fit them.
+- **Distortion stays Distortion.** Its kinds are Crunch, Fuzz and Crushed already.
+- Single notes keep their letters, and so do the FM-1's own pads.
+
+## Not in here
+
+"Grows with you" and "Toy first" from the sketches wait. Open: whether a tap in Live should land on the next bar, and which words feel wrong.

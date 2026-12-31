@@ -115,7 +115,7 @@ class OnScreen(
             val least = if (button.config.any { ", square " in it.value.toString() }) 44f else 47.5f
             // Put away, his tracks are a line that he slides along, over the whole width. And only a screen reader has a button for the swipe that does it.
             val isLine = wide > 300 && tall > 27 && button.config.any { "Show the tracks" in it.value.toString() }
-            val isSwiped = button.config.any { "Hide the tracks" in it.value.toString() }
+            val isSwiped = button.config.any { e -> listOf("Hide the tracks", "Live: your tracks").any { it in e.value.toString() } }
             assertTrue(isString || isLine || isSwiped || (wide > least && tall > least), "$wide by $tall dp: ${button.config}")
             assertTrue(button.config.any { it.key.name in listOf("Text", "ContentDescription", "EditableText") }, "says nothing: ${button.config}")
         }
