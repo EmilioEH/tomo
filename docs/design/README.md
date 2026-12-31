@@ -29,7 +29,7 @@ Pick a part once, and every page is about that part. Tomo is alive in the corner
 Tomo is the character from the icon: two soft forms that melt into one, with a bright overlap and small triangles. The left form is him or the FM-1, the right form is Tomo. No face, no drops, triangles and never circles.
 
 - **Tomo is the only thing with two forms, and the only thing whose colors wander.** Everything else is one form with one fixed color.
-- It stands at the top left of every page, 108 dp on the cover and 114 dp unfolded, with nothing of a page beside or under it. A tap bounces it, a swipe stirs it. The words beside it name the FM-1 and open its details.
+- It stands at the top left of every page, 92 dp on the cover and 114 dp unfolded, with nothing of a page beside or under it. A tap bounces it, a swipe stirs it. The words beside it name the FM-1 and open its details.
 - It never delays a touch or a sound, and it is never the only sign of anything: a word always stands beside it.
 
 | What happens | What Tomo does |
@@ -205,6 +205,10 @@ Still, on the night background, always coral, mint and gold. Picture: [17](scree
 - The one-color layer is cut into pieces with gaps, so it reads with no color at all.
 - `foreground-with-grain-1024.png` is the same front layer with the print grain, if the flat vector looks too plain. `tomo-icon-512.png` is for store or web use.
 - When these move into `app/`, `ic_launcher_background.xml` goes in `res/values/`, `ic_launcher.xml` in `res/mipmap-anydpi/`, and the other two in `res/drawable/`.
+
+## Sizes
+
+Since 2026-12-31 there is one set of sizes for the open screen and one for the closed one ([`Sizes.kt`](../../app/src/main/kotlin/com/emilioeh/tomo/ui/theme/Sizes.kt), [why](../plans/2026-12-31-smaller-steps-octave-swing.md)). No page has its own. Closed, a button looks 40 dp tall inside a touch area of 48, words are a seventh smaller but never under 12 sp, and the phone's own text size always counts on top. Kid Lock stays big. Check the closed screen with Android's bars on it and with words 15 percent bigger, as on Emilio's phone.
 
 ## Known limits of the pictures
 

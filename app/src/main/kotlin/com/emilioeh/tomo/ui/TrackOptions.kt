@@ -1,5 +1,8 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.ui.theme.fitsHeight
+import androidx.compose.ui.platform.LocalDensity
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.parts.HoldButton
 import com.emilioeh.tomo.contracts.GroovePart
@@ -47,6 +50,7 @@ import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
 import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.fx.levelOf
 import com.emilioeh.tomo.audio.groove.PartSound
+import com.emilioeh.tomo.audio.groove.octavesOf
 import com.emilioeh.tomo.contracts.PartPlayer
 import com.emilioeh.tomo.fxsample.word
 import com.emilioeh.tomo.groove.color
@@ -73,17 +77,18 @@ import kotlin.math.abs
 
 /** One part's own options: what it sounds like, who plays it, its effects and its place in the mix. Or what can be added. */
 @Composable
-fun TrackHead(page: TapePage, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+fun TrackHead(page: TapePage, modifier: Modifier = Modifier, /** The button that closes it stands here too. */ done: Boolean = true) = Row(modifier.height(50.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     val adds = page.ui.over == Over.ADD
     Line(if (adds) "Add a track" else page.name, 25.sp, 800, Modifier.semantics { heading() }, if (adds) Tomo.Text else page.color)
     if (adds) Spacer(Modifier.weight(1f)) else Line("Only this track", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
-    SoftButton(if (adds) "Not now" else "Done", page.model::closeOver, Modifier.width(86.dp).height(48.dp), textSize = 16.sp)
+    if (done) SoftButton(if (adds) "Not now" else "Done", page.model::closeOver, Modifier.width(86.dp).height(48.dp), textSize = 16.sp)
 }
 
 /** Below [TrackHead]. The jam plays on, so every change is heard at once. */
 @Composable
 fun TrackOptions(page: TapePage, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
-    val low = maxHeight < 400.dp
+    // With big words there is no room for the sliders either, so then it all slides.
+    val low = maxHeight < 400.dp || LocalDensity.current.fontScale > 1.5f
     Column(if (low) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
         if (page.ui.over == Over.ADD) Kinds(page, low) else PartOptions(page, low)
     }
@@ -134,9 +139,18 @@ private fun ColumnScope.PartOptions(page: TapePage, low: Boolean) {
         15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Tomo.QuietText,
     )
     if (his) ToSounds(page, Modifier.fillMaxWidth().padding(top = 10.dp).height(64.dp))
-    else SoundChoice(page, Modifier.fillMaxWidth().then(if (low) Modifier.height(96.dp) else Modifier.weight(if (PartSound.of(page.kind).size > ONE_ROW) 1.35f else .7f)))
+    else SoundChoice(page, Modifier.fillMaxWidth().then(
+        when {
+            // Folded, the sliders get the room.
+            LocalSizes.current.air > 0.dp -> Modifier.height(((if (PartSound.of(page.kind).size > ONE_ROW) 114 else 58) * (LocalDensity.current.fontScale * .86f).coerceIn(1f, 1.5f)).dp)
+            low -> Modifier.height(96.dp)
+            else -> Modifier.weight(if (PartSound.of(page.kind).size > ONE_ROW) 1.35f else .7f)
+        },
+    ))
     // The FM-1 has four tracks, for the first four.
     if (part.ordinal < GroovePart.SAMPLES.ordinal) PlayerRow(page, Modifier.fillMaxWidth().padding(top = 8.dp))
+    // A recording keeps the pitch it has.
+    if (!page.holdsSound && octavesOf(page.kind) != 0..0) OctaveRow(page, Modifier.fillMaxWidth().padding(top = 8.dp))
     Sliders(page, part.ordinal, loop.volume, { page.model.setPartVolume(part, it) }, page.color, page.name, byFm1, if (low) Modifier.height(190.dp) else Modifier.weight(1.4f))
     if (part == GroovePart.SAMPLES) Line("On the Sound page and under your drums, too.", 14.sp, 500, Modifier.padding(start = 4.dp, top = 6.dp), Tomo.QuietText)
     MuteAndOnly(page, TRACK_KNOBS.map { it.idOn(part.ordinal) } + levelOf(part.ordinal), loop.muted, { page.parts.setMuted(part, !loop.muted) }, now.only == part.ordinal, { page.model.setOnly(part.ordinal) }, page.name)
@@ -178,7 +192,7 @@ private fun SoundPebble(sound: PartSound, i: Int, on: Boolean, color: Color, mod
                 print(shape, if (on) color else Tomo.Control, grain.takeIf { on })
             }
         })
-        Column(Modifier.padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fitsHeight(6.dp).padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             sound.title.inTwoLines().forEach { Line(it, 17.sp, 800, color = if (on) Tomo.Ink else Tomo.Text) }
         }
     }
@@ -211,6 +225,17 @@ private fun PlayerRow(page: TapePage, modifier: Modifier) = Column(modifier) {
     if (wanted == PartPlayer.FM1 && !can) Line(
         if (page.ui.fm1Ready) "${page.ui.profile?.displayName} has no separate parts, so the phone plays it." else "The phone plays it until the FM-1 is plugged in.",
         14.sp, 500, Modifier.padding(start = 6.dp, top = 4.dp), Tomo.QuietText,
+    )
+}
+
+/** The whole track lower or higher: what is in it, the pads and the strings. */
+@Composable
+private fun OctaveRow(page: TapePage, modifier: Modifier) = Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    val all = octavesOf(page.kind).toList()
+    Line("Octave", 15.sp, 700, Modifier.padding(start = 6.dp))
+    Choices(
+        all.map { by -> Choice(if (by > 0) "+$by" else "$by", spoken = if (by == 0) "Its own octave" else "${abs(by)} ${if (abs(by) == 1) "octave" else "octaves"} ${if (by > 0) "up" else "down"}") },
+        all.indexOf(page.groove.of(page.part).octave), { page.parts.setOctave(all[it]) }, Modifier.weight(1f), color = page.color, tall = 48.dp,
     )
 }
 

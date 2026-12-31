@@ -433,6 +433,80 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(3_000)
     }
 
+    /** Folded, with words as big as on his phone: other squares, a track an octave up, and how much it swings. */
+    @Test
+    fun step_sizes_an_octave_and_swing() {
+        shell("wm size 1247x1971")
+        shell("settings put system font_scale 1.15")
+        SystemClock.sleep(4_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
+        free()
+        shot("his-play")
+        arrange()
+        on { model.groove.openSteps(GroovePart.DRUMS) }
+        SystemClock.sleep(700)
+        press("Step size: 16ths, 4 a beat. Change")
+        SystemClock.sleep(600)
+        shot("his-step-sizes")
+        press("32nds, 8 a beat")
+        SystemClock.sleep(600)
+        press("Kick, beat 1, square 5")
+        press("Kick, beat 1, square 6")
+        press("Kick, beat 2, square 3")
+        fun beats(part: GroovePart) = on { model.groove.state.value.of(part).timing.notes.map { it.beat }.sorted() }
+        until("three kicks") { beats(GroovePart.DRUMS) == listOf(.5, .625, 1.25) }
+        shot("his-32nds")
+        press("Step size: 32nds, 8 a beat. Change")
+        SystemClock.sleep(600)
+        press("4ths, 1 a beat")
+        SystemClock.sleep(600)
+        shot("his-4ths")
+        assertEquals("no note moved", listOf(.5, .625, 1.25), beats(GroovePart.DRUMS))
+        on { model.closeOver(); model.groove.openSteps(GroovePart.BASS); model.groove.tapSquare(0, .5, .25); model.openTrack(GroovePart.BASS) }
+        SystemClock.sleep(900)
+        press("1 octave up")
+        until("an octave up") { on { model.groove.state.value.of(GroovePart.BASS).octave } == 1 }
+        shot("his-options")
+        on { model.closeOver() }
+        SystemClock.sleep(700)
+        press("Setup: C major, ${on { model.ui.value.bpm }} beats a minute")
+        SystemClock.sleep(900)
+        shot("his-setup")
+        press("How much the jam swings")
+        SystemClock.sleep(900)
+        press("Swing Drums")
+        press("Swing Bass")
+        val slider = where("How much swing")
+        touch(Rect(slider.left + slider.width() * 3 / 4, slider.top, slider.right, slider.bottom))
+        until("a lot of swing") { on { model.groove.state.value.swing } > .65 }
+        shot("his-swing")
+        val swing = on { model.groove.state.value.swing }
+        assertEquals("the second half of the beat comes late", swing, beats(GroovePart.BASS).single(), 1e-9)
+        on { model.closeSheet(); model.showMixer(true) }
+        SystemClock.sleep(900)
+        press("Effects")
+        SystemClock.sleep(700)
+        shot("his-effects")
+        press("Loudness")
+        SystemClock.sleep(700)
+        shot("his-loudness")
+        on { model.showMixer(false) }
+        press("Play the jam")
+        until("it plays") { tape.playing }
+        SystemClock.sleep(3_000)
+        press("Pause the jam")
+        on { model.jams.save("Swings") }
+        until("saved") { on { model.jams.state.value.open?.name } == "Swings" }
+        on { model.jams.startNew() }
+        until("a new jam has none") { on { model.groove.state.value.let { it.swing == .6 && it.of(GroovePart.BASS).octave == 0 } } }
+        on { model.jams.open(model.jams.state.value.saved.first { it.name == "Swings" }.id) }
+        until("all of it is back") { on { model.groove.state.value.let { it.swing == swing && it.of(GroovePart.BASS).octave == 1 && it.of(GroovePart.DRUMS).steps.squares == 1 } } }
+        on { model.jams.delete(model.jams.state.value.saved.first { it.name == "Swings" }.id); model.jams.startNew() }
+        until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Swings" } } }
+        shell("settings put system font_scale 1.0")
+        SystemClock.sleep(3_000)
+    }
+
     /** Folded, with a finger: his sound cut into pieces, played into the jam on the Samples track, and a second bass. */
     @Test
     fun his_sounds_have_a_track_and_there_can_be_more() {

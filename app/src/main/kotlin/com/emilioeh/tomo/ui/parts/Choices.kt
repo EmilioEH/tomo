@@ -1,7 +1,10 @@
 package com.emilioeh.tomo.ui.parts
 
+import com.emilioeh.tomo.ui.theme.fitsHeight
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,7 +29,7 @@ import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.print
 
-class Choice(val label: String, val glyph: Glyph? = null, val spoken: String = label)
+class Choice(val label: String, val glyph: Glyph? = null, val spoken: String = label, /** A few small words below it. */ val under: String? = null)
 
 /** One of a few, side by side. The chosen one lies on a pebble. [tall] is how it looks; the touch is never lower than 48 dp. */
 @Composable
@@ -41,9 +44,10 @@ fun Choices(
     textSize: TextUnit = 16.sp,
 ) {
     val grain = LocalGrain.current
+    val air = LocalSizes.current.air
     Row(
         modifier.height(maxOf(tall, 48.dp)).drawWithCache {
-            val h = tall.toPx()
+            val h = minOf(tall.toPx(), size.height - 2 * air.toPx())
             val top = (size.height - h) / 2
             val each = size.width / choices.size
             val edge = 3.dp.toPx()
@@ -58,9 +62,12 @@ fun Choices(
         choices.forEachIndexed { i, choice ->
             val ink = if (i == chosen) Tomo.Ink else Tomo.QuietText
             Pressable({ onChoose(i) }, Modifier.weight(1f).fillMaxHeight().semantics { selected = i == chosen }, spoken = choice.spoken) {
-                Row(Modifier.padding(horizontal = 7.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Row(Modifier.padding(horizontal = if (air > 0.dp) 5.dp else 7.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                     if (choice.glyph != null) GlyphIcon(choice.glyph, (textSize.value * 1.1f).dp, ink, if (i == chosen) color else base)
-                    if (choice.label.isNotEmpty()) Line(choice.label, textSize, 700, Modifier.weight(1f, fill = false), ink)
+                    if (choice.under != null) Column(Modifier.fitsHeight(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Line(choice.label, textSize, 700, color = ink)
+                        Line(choice.under, 12.sp, 500, color = ink)
+                    } else if (choice.label.isNotEmpty()) Line(choice.label, textSize, 700, Modifier.weight(1f, fill = false), ink)
                 }
             }
         }

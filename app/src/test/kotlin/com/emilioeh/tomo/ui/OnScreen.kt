@@ -44,6 +44,9 @@ val OPEN = DpSize(933.dp, 704.dp)
 val COVER = DpSize(475.dp, 751.dp)
 val SIDEWAYS = DpSize(751.dp, 475.dp)
 
+/** Android's own, over and under the closed screen. */
+val HIS_BARS = PaddingValues(top = 43.dp, bottom = 15.dp)
+
 /** All of Tomo's screens with a pretend FM-1 and a phone that nobody hears. */
 class OnScreen(
     private val compose: ComposeContentTestRule,
@@ -122,7 +125,7 @@ class OnScreen(
         val cut = nodes.mapNotNull { node ->
             val result = mutableListOf<TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(result)
-            result.firstOrNull()?.takeIf { it.hasVisualOverflow || it.layoutInput.style.fontSize.value < 10 || (0 until it.lineCount).any(it::isLineEllipsized) }
+            result.firstOrNull()?.takeIf { it.hasVisualOverflow || it.layoutInput.run { with(density) { style.fontSize.toDp() } } < 10.dp || (0 until it.lineCount).any(it::isLineEllipsized) }
                 ?.layoutInput?.run { "$text at ${style.fontSize}" }
         }
         assertEquals(emptyList(), cut, where)

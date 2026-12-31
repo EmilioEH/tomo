@@ -1,5 +1,7 @@
 package com.emilioeh.tomo.groove
 
+import com.emilioeh.tomo.ui.theme.fitsHeight
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,7 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -56,15 +61,15 @@ import com.emilioeh.tomo.ui.theme.words
 /** The squares of the chosen part. The bar below still picks which one that is. */
 @Composable
 fun StepsScreen(page: TapePage, layout: Layout, modifier: Modifier) = Column(modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-    StepsHead(page, Modifier.fillMaxWidth())
+    if (layout != Layout.COVER) StepsHead(page, Modifier.fillMaxWidth())
     if (page.recorded) RecordingInTheWay(page, Modifier.weight(1f)) else Steps(page, layout, Modifier.weight(1f))
 }
 
 /** Back to all of them, whose squares these are, something good to start from, and the way back from a mistake. */
 @Composable
-private fun StepsHead(page: TapePage, modifier: Modifier = Modifier) = Row(modifier.height(52.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+fun StepsHead(page: TapePage, modifier: Modifier = Modifier) = Row(modifier.height(52.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     Pressable(page.parts::close, Modifier.size(48.dp), spoken = "All tracks") { GlyphIcon(Glyph.BACK, 20.dp, Tomo.QuietText) }
-    Column(Modifier.weight(1f)) {
+    Column(Modifier.weight(1f).fitsHeight(start = true)) {
         Line("${page.name} steps", 19.sp, 800, Modifier.semantics { heading() }, page.color)
         Line(page.soundWord(), 14.sp, 500, color = Tomo.QuietText)
     }
@@ -100,7 +105,7 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
         onSquare = page.parts::tapSquare, onNote = page.parts::remove, onHold = page.parts::pick, onHoldBeat = page.parts::pickBeat,
         onDraw = page.parts::drawNote, onStretch = page.parts::stretch, onMove = page.parts::move,
     )
-    val grid: @Composable (Modifier) -> Unit = { m -> StepGrid(bar, lane, folded = true, groove.picked, page.tape, page.time, Tomo.Gold, touch, m, partColor = page.color) }
+    val grid: @Composable (Modifier) -> Unit = { m -> StepGrid(bar, lane, groove.picked, page.tape, page.time, Tomo.Gold, touch, m, partColor = page.color) }
     if (layout == Layout.COVER_SIDEWAYS) {
         Row(modifier, Arrangement.spacedBy(12.dp)) {
             grid(Modifier.weight(1.25f).fillMaxHeight())
@@ -118,9 +123,10 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
     }
     Column(modifier) {
         grid(Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp))
-        HintRow(page, bar, Modifier.fillMaxWidth().padding(vertical = 2.dp))
+        val sizes = LocalSizes.current
+        HintRow(page, bar, Modifier.fillMaxWidth().padding(vertical = if (sizes.air > 0.dp) 0.dp else 2.dp))
         val columns = if (bar.lanes.size > 8) (bar.lanes.size + 1) / 2 else 4
-        LaneRow(page, bar.lanes, lane, columns, Modifier.fillMaxWidth().height(if (bar.lanes.size > columns) 112.dp else 60.dp).padding(bottom = 4.dp))
+        LaneRow(page, bar.lanes, lane, columns, Modifier.fillMaxWidth().height(if (sizes.air > 0.dp) (if (bar.lanes.size > columns) 100.dp else 48.dp) else if (bar.lanes.size > columns) 112.dp else 60.dp).padding(bottom = if (sizes.air > 0.dp) 0.dp else 4.dp))
         BarsRow(page, Modifier.fillMaxWidth())
     }
 }
@@ -130,11 +136,13 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
 private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Boolean = false) = Row(modifier.height(48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     val groove = page.groove
     val beat = groove.pickedBeat
+    val steps = bar.now.steps
     if (beat != null) {
         val three = bar.now.timing.squares.getOrNull(beat) == 3
         Line("Beat ${beat % 4 + 1}", 16.sp, 700, Modifier.padding(horizontal = 6.dp))
-        if (three && beat !in bar.now.book.now.beatsInThrees) Line("You played this one in threes", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
-        else Choices(listOf(Choice("4 squares"), Choice("3 squares")), if (three) 1 else 0, { page.parts.setThrees(beat, it == 1) }, Modifier.weight(1f), textSize = 15.sp)
+        if (steps == StepSize.TRIPLETS) Line("All beats have three here", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
+        else if (three && beat !in bar.now.book.now.beatsInThrees) Line("You played this one in threes", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
+        else Choices(listOf(Choice(if (steps.squares == 1) "1 square" else "${steps.squares} squares"), Choice("3 squares")), if (three) 1 else 0, { page.parts.setThrees(beat, it == 1) }, Modifier.weight(1f), textSize = 15.sp)
         SoftButton("", { page.parts.pickBeat(null) }, Modifier.width(48.dp).height(48.dp), glyph = Glyph.CHECK, glyphSize = 16.dp, spoken = "Done with this beat")
         return@Row
     }
@@ -150,6 +158,15 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
         SoftButton("", { page.parts.pick(null) }, Modifier.width(48.dp).height(48.dp), glyph = Glyph.CHECK, glyphSize = 16.dp, spoken = "Done with this note")
         return@Row
     }
+    // Opened from the button at the end of this row, and closed by his pick, a note or another track.
+    var choosing by remember(page.part, groove.picked, groove.pickedBeat) { mutableStateOf(false) }
+    if (choosing) {
+        Choices(
+            StepSize.entries.map { Choice(it.title, spoken = "${it.title}, ${it.count}", under = it.count) }, steps.ordinal,
+            { page.parts.setSteps(StepSize.entries[it]); choosing = false }, Modifier.weight(1f), textSize = 14.sp, tall = 48.dp,
+        )
+        return@Row
+    }
     val own = bar.now.book.now.takes.any { !it.tapped }
     val lit = page.kind in listOf(GroovePart.BASS, GroovePart.LEAD) && groove.of(GroovePart.RHYTHM).hasNotes
     val (first, second) = when {
@@ -157,11 +174,14 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
         page.kind == GroovePart.DRUMS -> "Pick a drum, tap where it goes" to "Hold one to change it"
         else -> "Pick a ${if (page.kind == GroovePart.RHYTHM) "chord" else if (page.kind == GroovePart.SAMPLES) "sound" else "note"}, tap where it goes" to if (lit) "Lighter squares fit the chord" else "Hold one to change it"
     }
-    Column(Modifier.weight(1f).padding(start = 4.dp)) {
+    Column(Modifier.weight(1f).padding(start = 4.dp).fitsHeight(start = true)) {
         Line(first, 15.sp, 700)
         Line(second, 14.sp, 500, color = Tomo.QuietText)
     }
+    SoftButton(steps.title, { choosing = true }, Modifier.width(78.dp).height(48.dp), textSize = 15.sp, spoken = "Step size: ${steps.title}, ${steps.count}. Change")
 }
+
+private val StepSize.count get() = "$squares a beat"
 
 /** What the next tap puts in. */
 @Composable
@@ -196,7 +216,7 @@ private fun LaneRow(page: TapePage, lanes: List<Lane>, chosen: Int, columns: Int
 
 /** Which bar the squares are of, more or fewer of them, and starting over. */
 @Composable
-private fun BarsRow(page: TapePage, modifier: Modifier) = Row(modifier.height(52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+private fun BarsRow(page: TapePage, modifier: Modifier) = Row(modifier.height(LocalSizes.current.tall(52.dp)), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     val groove = page.groove
     val bars = groove.of(page.part).bars
     val names = (1..bars).map { Choice(if (bars > 1) "$it" else "Bar 1", spoken = "Bar $it") }

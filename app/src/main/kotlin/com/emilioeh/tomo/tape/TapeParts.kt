@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.tape
 
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.groove.shown
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +89,7 @@ class TapePage(val model: TomoModel, val ui: TomoUi, val tape: TapeUi, val groov
 fun TapeStopButton(page: TapePage, modifier: Modifier, small: Boolean = false) {
     val held = page.tape.now.braking
     val down = remember { booleanArrayOf(false) }
+    val air = LocalSizes.current.air
     val grain = LocalGrain.current
     val fill = if (held) Tomo.Gold else Tomo.Control
     val ink = if (held) Tomo.Ink else Tomo.Text
@@ -104,15 +106,15 @@ fun TapeStopButton(page: TapePage, modifier: Modifier, small: Boolean = false) {
                 onClick { page.loops.tapeStop(!held); true }
             }
             .drawWithCache {
-                val shape = lozenge(0f, 0f, size.width, size.height)
+                val shape = lozenge(0f, air.toPx(), size.width, size.height - 2 * air.toPx())
                 onDrawBehind { print(shape, fill, grain.takeIf { held }) }
             },
         Alignment.Center,
     ) {
-        Column(Modifier.padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                GlyphIcon(Glyph.TAPE, if (small) 24.dp else 29.dp, ink, fill)
-                Line("Tape Stop", if (small) 17.sp else 20.sp, 700, Modifier.weight(1f, fill = false), ink)
+        Column(Modifier.padding(horizontal = if (small) 8.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (small) 5.dp else 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlyphIcon(Glyph.TAPE, if (small) 20.dp else 29.dp, ink, fill)
+                Line("Tape Stop", if (small) 15.sp else 20.sp, 700, Modifier.weight(1f, fill = false), ink)
             }
             if (!small) Line("Hold to slow it down", 14.sp, 500, color = if (held) Tomo.Ink else Tomo.QuietText)
         }

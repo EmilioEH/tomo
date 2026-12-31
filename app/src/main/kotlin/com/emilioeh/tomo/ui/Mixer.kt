@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.runtime.key
 import androidx.compose.foundation.horizontalScroll
@@ -66,15 +67,12 @@ fun Mixer(page: TapePage, effects: SoundPage, layout: Layout, tab: Int, modifier
             Loudness(page, wide = true, Modifier.weight(1.25f))
             EffectsPane(effects, Modifier.weight(1f), named = true)
         }
-        Moves(page, LEVELS + WHOLE, Modifier.fillMaxWidth().padding(top = 8.dp))
     }
     Layout.COVER -> Column(modifier.fillMaxSize()) {
         if (tab == 0) Loudness(page, wide = false, Modifier.weight(1f)) else EffectsPane(effects, Modifier.weight(1f).padding(horizontal = 4.dp))
-        Moves(page, if (tab == 0) LEVELS else WHOLE, Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp))
     }
     Layout.COVER_SIDEWAYS -> if (tab == 0) Loudness(page, wide = false, modifier) else Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        EffectsPane(effects, Modifier.height(560.dp))
-        Moves(page, WHOLE, Modifier.fillMaxWidth().padding(top = 8.dp))
+        EffectsPane(effects, Modifier.height(420.dp))
     }
 }
 
@@ -87,6 +85,14 @@ private fun Moves(page: TapePage, these: List<String>, modifier: Modifier) {
     val ui by moves.state.collectAsState()
     MovesRow(moves, ui, these, modifier)
 }
+
+/** It stands at the top, where it costs the sliders nothing. Without a [tab] it is for all of them. */
+@Composable
+fun MixerMoves(page: TapePage, tab: Int?, modifier: Modifier) = Moves(page, when (tab) { null -> LEVELS + WHOLE; 0 -> LEVELS; else -> WHOLE }, modifier)
+
+@Composable
+fun MixerTabs(tab: Int, onTab: (Int) -> Unit, modifier: Modifier) =
+    Choices(listOf(Choice("Loudness"), Choice("Effects")), tab, onTab, modifier, color = if (tab == 1) Tomo.Gold else Tomo.Chosen, tall = 48.dp)
 
 /** One slider for each track. The whole jam's stays at the end, and the others slide when there are more than fit. */
 @Composable
@@ -125,8 +131,9 @@ fun MixerHead(page: TapePage, tab: Int, onTab: (Int) -> Unit, wide: Boolean, mod
         Line("Mixer", 25.sp, 800, Modifier.semantics { heading() })
         Line(if (only == EVERYTHING) "Tap a name for that track's own options" else "Only ${GroovePart.entries.getOrNull(only)?.let(page.groove::name).orEmpty()}", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
     } else {
-        Choices(listOf(Choice("Loudness"), Choice("Effects")), tab, onTab, Modifier.weight(1f), color = if (tab == 1) Tomo.Gold else Tomo.Chosen, tall = 48.dp)
+        MixerTabs(tab, onTab, Modifier.weight(1f))
     }
+    MixerMoves(page, if (wide) null else tab, if (wide) Modifier.width(212.dp) else Modifier.weight(.6f))
     SoftButton("Done", { page.model.showMixer(false) }, Modifier.width(78.dp).height(48.dp), textSize = 16.sp)
 }
 
@@ -148,16 +155,16 @@ private fun Strip(
     onName: (() -> Unit)? = null,
     slider: @Composable (value: Float, put: (Float) -> Unit, color: Color, fat: Dp, modifier: Modifier) -> Unit = { now, put, ink, fat, fit -> TallSlider(now, put, "Loudness of $spoken", fit, ink, fat) },
 ) = Column(
-    modifier.fillMaxHeight().padding(horizontal = 3.dp).drawBehind { if (onMute == null) drawRoundRect(mix(Tomo.Control, Tomo.Line, .3f), cornerRadius = CornerRadius(26.dp.toPx())) }.padding(vertical = 8.dp),
+    modifier.fillMaxHeight().padding(horizontal = 3.dp).drawBehind { if (onMute == null) drawRoundRect(mix(Tomo.Control, Tomo.Line, .3f), cornerRadius = CornerRadius(26.dp.toPx())) }.padding(vertical = if (wide) 8.dp else 3.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     // The engine answers a moment later, so the slider shows the finger until then.
     var moving by remember { mutableStateOf<Float?>(null) }
     if (moving != null && abs(moving!! - value) < .004f) moving = null
-    Box(Modifier.height(26.dp), Alignment.Center) {
+    Box(Modifier.height(if (wide) 26.dp else 20.dp), Alignment.Center) {
         if (fm1) Line("FM-1", 13.sp, 800, Modifier.drawBehind { drawPath(lozenge(-9.dp.toPx(), -3.dp.toPx(), size.width + 18.dp.toPx(), size.height + 6.dp.toPx()), Tomo.Mint) }, Tomo.Ink)
     }
-    slider(moving ?: value, { moving = it; onValue(it) }, if (quiet) mix(color, Tomo.Panel, .62f) else color, if (wide) 46.dp else 38.dp, Modifier.fillMaxWidth().widthIn(max = 72.dp).weight(1f))
+    slider(moving ?: value, { moving = it; onValue(it) }, if (quiet) mix(color, Tomo.Panel, .62f) else color, if (wide) 46.dp else LocalSizes.current.slider, Modifier.fillMaxWidth().widthIn(max = 72.dp).weight(1f))
     val ink = if (quiet) Tomo.QuietText else Tomo.Text
     if (onName == null) Box(Modifier.height(48.dp), Alignment.Center) { Line(name, if (wide) 17.sp else 16.sp, 800, color = ink) }
     else Pressable(onName, Modifier.fillMaxWidth().height(48.dp), spoken = "Options for $spoken") {
@@ -167,7 +174,7 @@ private fun Strip(
         }
     }
     if (onMute == null || onOnly == null) {
-        Column(Modifier.height(102.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Column(Modifier.height(if (wide) 102.dp else 96.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Line("Whole", 14.sp, 600, color = Tomo.QuietText)
             Line("jam", 14.sp, 600, color = Tomo.QuietText)
         }
@@ -175,6 +182,6 @@ private fun Strip(
     }
     val fit = Modifier.widthIn(max = 112.dp).fillMaxWidth().height(48.dp)
     SoftButton("", onMute, fit, on = muted, glyph = if (muted) Glyph.MUTE else Glyph.SOUND, glyphSize = 18.dp, textSize = 15.sp, spoken = "Mute $spoken")
-    Spacer(Modifier.height(6.dp))
+    if (wide) Spacer(Modifier.height(6.dp))
     SoftButton("Only", onOnly, fit, on = only, fill = if (only) color else Tomo.Control, textSize = 15.sp, spoken = "Hear only $spoken")
 }

@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,7 +53,7 @@ fun NameField(name: String, onName: (String) -> Unit, spoken: String, onDone: ()
     value = name,
     onValueChange = { onName(it.take(60)) },
     modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).background(Tomo.Control, RoundedCornerShape(24.dp)).semantics { contentDescription = spoken },
-    textStyle = words(19.sp, 700),
+    textStyle = words(LocalSizes.current.words(19.sp), 700),
     singleLine = true,
     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
     keyboardActions = KeyboardActions(onDone = { onDone() }),
@@ -117,7 +118,7 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, seconds: (Int) ->
         mixed != null -> {
             Line(mixed.fileName, 18.sp, 700)
             ui.message?.let { Notice(it) }
-            SoftButton("Send it", { onSend(mixed) }, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Gold, glyph = Glyph.SHARE, textSize = 20.sp)
+            SoftButton("Send it", { onSend(mixed) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, glyph = Glyph.SHARE, textSize = 20.sp)
             SoftButton("Make another", jams::forgetMix, Modifier.fillMaxWidth())
         }
         else -> {
@@ -126,7 +127,7 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, seconds: (Int) ->
             val long = seconds(rounds)
             Notice("That makes ${if (long >= 60) "${long / 60} min ${long % 60} s" else "$long seconds"} of music, with your effects.")
             ui.message?.let { Notice(it) }
-            SoftButton("Make the mix", { jams.mix(rounds) }, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Gold, textSize = 20.sp)
+            SoftButton("Make the mix", { jams.mix(rounds) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, textSize = 20.sp)
         }
     }
 }

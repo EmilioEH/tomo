@@ -43,7 +43,7 @@ fun DrawScope.drawWord(measured: TextLayoutResult, cx: Float, cy: Float, color: 
 @Composable
 fun Line(text: String, size: TextUnit, weight: Int, modifier: Modifier = Modifier, color: Color = Tomo.Text) {
     val measurer = rememberTextMeasurer()
-    val style = words(size, weight, color)
+    val style = words(LocalSizes.current.words(size), weight, color)
     val now = remember { arrayOfNulls<TextLayoutResult>(1) }
     Spacer(
         modifier

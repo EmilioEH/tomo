@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.groove
 
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -111,12 +112,13 @@ fun PadLights(page: TapePage, lanes: List<Lane>, columns: Int, labelSize: TextUn
     val key = groove.key
     val others = remember(groove, own) { groove.others(own) }
     val names = lanes.map { it.label }
+    val sizes = LocalSizes.current
     val lit = rememberLit(page, lanes.size, remember(names, own, key) { { one, i -> one.lights(lanes[i], own, key) } })
     val measurer = rememberTextMeasurer()
     Spacer(modifier.drawWithCache {
         val wide = size.width / columns
         val high = size.height / ((lanes.size + columns - 1) / columns)
-        val words = names.map { if (it.isEmpty()) null else measurer.oneLine(it, words(labelSize, 800, Tomo.Ink), wide * .72f) }
+        val words = names.map { if (it.isEmpty()) null else measurer.oneLine(it, words(sizes.words(labelSize), 800, Tomo.Ink), wide * .72f) }
         val r = 7.dp.toPx()
         onDrawBehind {
             lit.value.forEachIndexed { i, parts ->

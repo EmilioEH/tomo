@@ -22,9 +22,10 @@ class QueuePartsAt(val atBeat: Double, val scores: List<PartScore?>?) : EngineCo
 /**
  * A note played by hand with the part's own sound: [pitch] is a MIDI note, or for Drums the drum's place in `DrumVoice`,
  * or for Samples what [soundPitch] says.
- * Velocity 0 lets go. It is heard whatever the part's own notes do, and Tape Stop leaves it alone.
+ * Velocity 0 lets go. It is heard whatever the part's own notes do, and Tape Stop leaves it alone. Only a chord wants to know
+ * the track's [octaves], because it finds its own place.
  */
-class PlayPart(val part: GroovePart, val pitch: Int, val chord: Chord?, val velocity: Int) : EngineCommand
+class PlayPart(val part: GroovePart, val pitch: Int, val chord: Chord?, val velocity: Int, val octaves: Int = 0) : EngineCommand
 
 /** In a [PartScore]: the first of his own sounds. The number goes on with [KEY_STEP] for each key it can be played on. */
 internal const val SOUND_PITCH = 1_000
@@ -43,16 +44,16 @@ fun soundPlace(slot: Int) = KeyPlace(slot % 7, SOUND_OCTAVE + slot / 7)
 val KeyPlace.soundSlot: Int? get() = ((octave - SOUND_OCTAVE) * 7 + step).takeIf { it in 0 until SLOTS && !halfUp }
 private const val SOUND_OCTAVE = 100
 
-/** The MIDI notes of a chord near middle C, matching PlayModel's voicing. */
-fun Chord.midiNotes(): IntArray {
-    val lowest = if (root > 6) 48 + root else 60 + root
+/** The MIDI notes of a chord near middle C, matching PlayModel's voicing, or some [octaves] away. */
+fun Chord.midiNotes(octaves: Int = 0): IntArray {
+    val lowest = (if (root > 6) 48 + root else 60 + root) + 12 * octaves
     // A ninth lies on top, where it rings instead of rubbing.
     val steps = quality.steps.map { if (it in 1..2) it + 12 else it }.sorted()
     return IntArray(steps.size) { lowest + steps[it] }
 }
 
 /** A pattern worked out for the audio thread: plain numbers, in the order in which they are heard. Never changes. */
-class PartScore private constructor(/** One of the first five. */ val kind: GroovePart, internal val beats: Double, heard: List<HeardNote>, key: JamKey) {
+class PartScore private constructor(/** One of the first five. */ val kind: GroovePart, internal val beats: Double, heard: List<HeardNote>, key: JamKey, /** How far the whole track is moved. */ internal val octaves: Int) {
     private val notes = heard.map { it.note }
     val size = notes.size
     internal val at = DoubleArray(size) { heard[it].beat }
@@ -65,7 +66,7 @@ class PartScore private constructor(/** One of the first five. */ val kind: Groo
         when (kind) {
             GroovePart.DRUMS -> note.drum?.ordinal ?: soundPitch(note.place!!.soundSlot!!)
             GroovePart.SAMPLES -> soundPitch(note.sound!!, note.place?.let { key.note(it).coerceIn(0, 127) } ?: ITS_PAD)
-            else -> key.note(note.place!!).coerceIn(0, 127)
+            else -> heardIn(octaves, key.note(note.place!!)).coerceIn(0, 127)
         }
     }
 
@@ -95,10 +96,10 @@ class PartScore private constructor(/** One of the first five. */ val kind: Groo
         }
 
         /** Any thread but the audio thread. [kind] is one of the first five, and notes that make no sense for it are left out. */
-        fun of(kind: GroovePart, pattern: GroovePattern, key: JamKey): PartScore {
+        fun of(kind: GroovePart, pattern: GroovePattern, key: JamKey, octaves: Int = 0, swing: Double = SWING): PartScore {
             val beats = pattern.bars * 4.0
-            val notes = pattern.timing().notes.filter { (_, note) -> note.beat >= 0 && note.beat < beats && note.fits(kind) }
-            return PartScore(kind, beats, notes.sortedBy { it.beat }, key)
+            val notes = pattern.timing(swing).notes.filter { (_, note) -> note.beat >= 0 && note.beat < beats && note.fits(kind) }
+            return PartScore(kind, beats, notes.sortedBy { it.beat }, key, octaves.coerceIn(octavesOf(kind)))
         }
     }
 }

@@ -1,5 +1,14 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.groove.ArrangeHead
+import com.emilioeh.tomo.groove.StepsHead
+import com.emilioeh.tomo.play.Strip
+import com.emilioeh.tomo.play.NotesButton
+import com.emilioeh.tomo.ui.parts.SoftButton
+import com.emilioeh.tomo.Over
+import com.emilioeh.tomo.ui.theme.Sizes
+import com.emilioeh.tomo.ui.theme.LocalSizes
+import androidx.compose.runtime.CompositionLocalProvider
 import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.play.name
 import com.emilioeh.tomo.play.progressionChords
@@ -210,10 +219,13 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             CatchingScreen(it, model.sound::keep, model.sound::throwAway, model.sound::startNow, bars = bars)
             return@BoxWithConstraints
         }
-        when (layout) {
-            Layout.UNFOLDED -> Unfolded(now, bars)
-            Layout.COVER -> Cover(now, bars)
-            Layout.COVER_SIDEWAYS -> Sideways(now, bars)
+        val sizes = if (layout == Layout.UNFOLDED) Sizes.OPEN else Sizes.CLOSED
+        CompositionLocalProvider(LocalSizes provides sizes) {
+            when (layout) {
+                Layout.UNFOLDED -> Unfolded(now, bars)
+                Layout.COVER -> Cover(now, bars)
+                Layout.COVER_SIDEWAYS -> Sideways(now, bars)
+            }
         }
 
         val way = LocalLayoutDirection.current
@@ -225,7 +237,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         val waits = ui.page == Page.FM1 && ui.profile == null && ui.over == null
         val home = when (layout) {
             Layout.UNFOLDED -> if (waits) Spot(RAIL + (across - RAIL) / 2, down * .32f, 400f) else Spot(74f, 68f, 114f)
-            Layout.COVER -> if (waits) Spot(across / 2, 112 + (down - 112 - 130) * .37f, minOf(330f, (down - 242) * .66f)) else Spot(72f, 64f, 108f)
+            Layout.COVER -> if (waits) Spot(across / 2, 100 + (down - 100 - 110) * .37f, minOf(330f, (down - 210) * .62f)) else Spot(62f, 50f, 92f)
             Layout.COVER_SIDEWAYS -> if (waits) Spot(LOW_RAIL + (across - LOW_RAIL) * .27f, (down - 84) / 2, minOf(230f, down - 100)) else Spot(LOW_RAIL / 2 - 1, 33f, 56f)
         }
         val bpm = ui.tempo
@@ -240,7 +252,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             ),
             opening, onOpened,
         )
-        Sheets(now, Modifier.padding(bars))
+        CompositionLocalProvider(LocalSizes provides sizes) { Sheets(now, Modifier.padding(bars)) }
     }
 }
 
@@ -254,6 +266,7 @@ private fun Sheets(now: Now, inside: Modifier) {
     when (ui.sheet) {
         Sheet.SETUP -> SetupSheet(model, ui, now.tape.groove, inside)
         Sheet.TEMPO -> TempoSheet(model, ui, now.time.beat, inside)
+        Sheet.SWING -> SwingSheet(model, now.tape.groove, inside)
         Sheet.DEVICE -> DeviceSheet(ui, { model.open(Sheet.FIRMWARE) }, { model.open(Sheet.OUTPUT) }, { model.closeSheet(); now.actions.onCheckSetup() }, model::closeSheet, inside)
         Sheet.FIRMWARE -> FirmwareSheet(ui.link, model::chooseFirmware, model::closeSheet, inside)
         Sheet.KEY -> KeySheet(now.play.state.key, model.play::setKey, model::closeSheet, inside)
@@ -389,18 +402,52 @@ private fun fm1Page(now: Now): Fm1Page {
 }
 
 /** Tomo has the corner to itself: nothing of a page begins further left than this. */
-private const val BESIDE_TOMO = 134
+private const val BESIDE_TOMO = 112
 
 @Composable
 private fun Cover(now: Now, bars: PaddingValues) = Column(Modifier.fillMaxSize().padding(bars).padding(horizontal = 8.dp)) {
     val places = now.places(Layout.COVER)
     // Two rows share their height with Tomo, so its size costs the pages nothing.
-    TopRow(now.ui, now.tape.groove.key, now.chords, now.time.beat, now.status, Modifier.padding(start = BESIDE_TOMO.dp, top = 4.dp))
-    Head(now, wide = false, places, Modifier.fillMaxWidth().padding(start = BESIDE_TOMO.dp, top = 3.dp))
-    Spacer(Modifier.height(5.dp))
+    val beside = Modifier.fillMaxWidth().padding(start = BESIDE_TOMO.dp)
+    TopRow(now.ui, now.tape.groove.key, now.chords, now.time.beat, now.status, beside.padding(top = 2.dp)) { CoverChoices(now, places) }
+    CoverHead(now, places, beside.height(48.dp))
+    Spacer(Modifier.height(4.dp))
     Tips(now)
-    PageOrOver(now, Layout.COVER, places, Modifier.fillMaxWidth().weight(1f).padding(bottom = 8.dp)) { Body(now, Layout.COVER, places, Modifier.fillMaxSize()) }
-    JamBar(now.tape, now.forms, now.frame, Layout.COVER, { now.model.showMixer(!now.ui.mixer) }, Modifier.padding(bottom = 6.dp))
+    PageOrOver(now, Layout.COVER, places, Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp)) { Body(now, Layout.COVER, places, Modifier.fillMaxSize()) }
+    JamBar(now.tape, now.forms, now.frame, Layout.COVER, { now.model.showMixer(!now.ui.mixer) }, Modifier.padding(bottom = 2.dp))
+}
+
+/** At the end of the first row: which half of the page he sees, or the way out of what lies over it. */
+@Composable
+private fun CoverChoices(now: Now, places: Places) {
+    val page = now.tape
+    when {
+        now.ui.mixer -> SoftButton("Done", { now.model.showMixer(false) }, Modifier.width(72.dp).height(48.dp), textSize = 16.sp)
+        now.ui.track -> SoftButton(if (now.ui.over == Over.ADD) "Not now" else "Done", now.model::closeOver, Modifier.width(72.dp).height(48.dp), textSize = 16.sp)
+        now.ui.page != Page.PLAY -> Unit
+        else -> {
+            ViewSwitch(page, places.view, now.hasOwnPads, wide = false, places.onView, Modifier.width(if (now.hasOwnPads) 158.dp else 130.dp))
+            if (places.view == PlayView.FREE && page.kind != GroovePart.DRUMS) NotesButton(page, Modifier.width(62.dp).height(48.dp))
+        }
+    }
+}
+
+/** The second row: what the page is about, or what is in the loop. */
+@Composable
+private fun CoverHead(now: Now, places: Places, modifier: Modifier) {
+    val page = now.tape
+    when {
+        now.ui.mixer -> Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            MixerTabs(places.tab, places.onTab, Modifier.weight(1.5f))
+            MixerMoves(page, places.tab, Modifier.weight(1f))
+        }
+        now.ui.track -> TrackHead(page, modifier, done = false)
+        now.ui.page == Page.SOUND -> SoundHead(now.sound, modifier)
+        now.ui.page == Page.FM1 -> Fm1Head(fm1Page(now), modifier)
+        places.view == PlayView.FREE -> Strip(page, modifier, tall = 48.dp)
+        places.view == PlayView.ARRANGE -> if (page.groove.steps) StepsHead(page, modifier) else ArrangeHead(page, modifier)
+        else -> Row(modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) { Line("The FM-1 plays these pads", 15.sp, 500, color = Tomo.QuietText) }
+    }
 }
 
 /** On its side the screen is low, so the page buttons go beside the page. */

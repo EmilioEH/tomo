@@ -39,8 +39,8 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
         this.plucked = plucked
     }
 
-    /** Lets go of the last chord and plays the next. Null only lets go, and the strings stay where they are. */
-    fun chord(chord: Chord?, velocity: Int, audible: Boolean) {
+    /** Lets go of the last chord and plays the next, some [octaves] from where it lies best. Null only lets go, and the strings stay where they are. */
+    fun chord(chord: Chord?, velocity: Int, audible: Boolean, octaves: Int = 0) {
         for (voice in voices) if (voice.kind == CHORD) if (chord == null) voice.letGo() else voice.letGo(maxOf(CHANGE, minOf(voice.releaseFrames, LONGEST_CHANGE)))
         if (chord == null) return
         strings = chord
@@ -48,11 +48,12 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
         for (voice in voices) if (voice.kind == STRING && !chord.has(voice.note)) voice.letGo(DAMP)
         if (!audible) return
         val root = chord.root.mod(12)
-        start(CHORD, lowNote(root), lowNote(root), velocity * 2 / 3, keys, wait = 0)
+        val up = 12 * octaves
+        start(CHORD, lowNote(root) + up, lowNote(root) + up, velocity * 2 / 3, keys, wait = 0)
         // The notes above it are the ones nearest to the middle, so hands and ears never have to jump.
         var wait = ROLL
         for (note in CHORD_LOW until CHORD_LOW + 12) if (chord.has(note)) {
-            start(CHORD, note, note, velocity, keys, wait)
+            start(CHORD, note + up, note + up, velocity, keys, wait)
             wait += ROLL
         }
     }

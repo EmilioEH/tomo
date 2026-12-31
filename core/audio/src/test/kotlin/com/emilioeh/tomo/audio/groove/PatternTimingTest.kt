@@ -63,6 +63,24 @@ class PatternTimingTest {
         assertBeats(listOf(0.0, .3, .8, 1 + 1 / 3.0, 2.6), tapped(Feel.SWUNG))
     }
 
+    /** Whatever squares they were tapped on. The first is what a jam from an older build has. */
+    @Test
+    fun more_or_less_swing_moves_what_swings_and_leaves_thirds() {
+        val steps = listOf(0.0, .125, .25, .5, .75, .875, 1 + 1 / 3.0, 1 + 2 / 3.0, 2.0, 3.5)
+        fun of(swing: Double, feel: Feel = Feel.SWUNG) = GroovePattern(1, listOf(take(steps, feel, tapped = true))).timing(swing).notes
+        assertBeats(listOf(0.0, .15, .3, .6, .8, .9, 1 + 1 / 3.0, 1 + 2 / 3.0, 2.0, 3.6), of(.6).map { it.beat })
+        assertBeats(steps, of(.5).map { it.beat })
+        assertBeats(listOf(0.0, .1875, .375, .75, .875, .9375, 1 + 1 / 3.0, 1 + 2 / 3.0, 2.0, 3.75), of(.75).map { it.beat })
+        assertBeats(steps, of(.75, Feel.AS_PLAYED).map { it.beat })
+        // They stay on their squares, however late they come, and a place that is heard finds its square.
+        assertBeats(steps, of(.75).map { it.drawn })
+        for (at in listOf(0.0, .1, .5, .7, .99)) assertEquals(at, straight(GroovePattern(1, listOf(take(listOf(at), Feel.SWUNG, tapped = true))).timing(.7).notes.single().beat, .7), 1e-9)
+        // What he played swings from the squares it was meant for.
+        val played = GroovePattern(1, listOf(take(listOf(.01, .51, 1.0, 1.49, 2.01, 2.5, 3.0, 3.51), Feel.SWUNG))).timing(.7).notes
+        assertBeats(listOf(0.0, .7, 1.0, 1.7, 2.0, 2.7, 3.0, 3.7), played.map { it.beat })
+        assertBeats(listOf(0.0, .5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5), played.map { it.drawn })
+    }
+
     @Test
     fun a_beat_played_in_threes_is_drawn_with_three_squares() {
         val timing = GroovePattern(1, listOf(take(listOf(0.0, .26, .51, 1.01, 1.34, 1.65, 2.0, 2.35, 2.66, 3.0)))).timing()

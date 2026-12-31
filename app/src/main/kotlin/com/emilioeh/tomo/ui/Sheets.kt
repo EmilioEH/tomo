@@ -1,5 +1,12 @@
 package com.emilioeh.tomo.ui
 
+import androidx.compose.ui.unit.em
+import androidx.compose.foundation.layout.Spacer
+import com.emilioeh.tomo.groove.KeepsButton
+import com.emilioeh.tomo.ui.parts.StringSlider
+import kotlin.math.roundToInt
+import com.emilioeh.tomo.audio.groove.SWINGS
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.lozenge
 import androidx.compose.ui.draw.drawBehind
 import com.emilioeh.tomo.play.spoken
@@ -90,7 +97,7 @@ fun SheetFrame(title: String, onClose: () -> Unit, modifier: Modifier = Modifier
             .fillMaxWidth()
             .background(Tomo.Panel, RoundedCornerShape(44.dp))
             .pointerInput(Unit) { detectTapGestures { } } // a tap on the panel itself is not a tap beside it
-            .padding(start = 26.dp, end = 14.dp, top = 14.dp, bottom = 26.dp),
+            .then(if (LocalSizes.current.air > 0.dp) Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 14.dp) else Modifier.padding(start = 26.dp, end = 14.dp, top = 14.dp, bottom = 26.dp)),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Line(title, 24.sp, 800, Modifier.weight(1f).semantics { heading() })
@@ -98,18 +105,18 @@ fun SheetFrame(title: String, onClose: () -> Unit, modifier: Modifier = Modifier
         }
         Column(
             Modifier.padding(top = 6.dp, end = 12.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(if (LocalSizes.current.air > 0.dp) 4.dp else 14.dp),
         ) { content() }
     }
 }
 
 @Composable
 fun Notice(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier, style = words(16.sp, 500), lineHeight = 22.sp)
+    Text(text, modifier, style = words(LocalSizes.current.words(16.sp), 500), lineHeight = 1.45.em)
 
 @Composable
 fun Quiet(text: String, modifier: Modifier = Modifier) =
-    Text(text, modifier, style = words(15.sp, 500, Tomo.QuietText), lineHeight = 21.sp)
+    Text(text, modifier, style = words(LocalSizes.current.words(15.sp), 500, Tomo.QuietText), lineHeight = 1.45.em)
 
 @Composable
 fun TempoSheet(model: TomoModel, ui: TomoUi, beat: State<Float>, modifier: Modifier = Modifier) = SheetFrame("Tempo", model::closeSheet, modifier) {
@@ -117,8 +124,8 @@ fun TempoSheet(model: TomoModel, ui: TomoUi, beat: State<Float>, modifier: Modif
     if (asked != null) {
         Notice("Your loops are like a tape: faster also makes them higher, slower makes them lower. Go to $asked?")
         ButtonRow(Modifier.fillMaxWidth()) {
-            SoftButton("Go to $asked", { model.answerNewBpm(true) }, Modifier.weight(1f).height(64.dp), fill = Tomo.Gold, textSize = 19.sp)
-            SoftButton("Stay at ${ui.bpm}", { model.answerNewBpm(false) }, Modifier.weight(1f).height(64.dp), textSize = 19.sp)
+            SoftButton("Go to $asked", { model.answerNewBpm(true) }, Modifier.weight(1f).height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, textSize = 19.sp)
+            SoftButton("Stay at ${ui.bpm}", { model.answerNewBpm(false) }, Modifier.weight(1f).height(LocalSizes.current.tall(64.dp)), textSize = 19.sp)
         }
         return@SheetFrame
     }
@@ -132,8 +139,8 @@ fun TempoSheet(model: TomoModel, ui: TomoUi, beat: State<Float>, modifier: Modif
     }
     BeatDots(beat, Tomo.Gold, Modifier.align(Alignment.CenterHorizontally).width(176.dp).height(44.dp))
     ButtonRow(Modifier.fillMaxWidth()) {
-        if (!ui.follow) SoftButton("Tap the beat", { model.tapTempo(System.nanoTime()) }, Modifier.weight(1f).height(72.dp), fill = Tomo.Gold, textSize = 20.sp)
-        SoftButton("Click", { model.setMetronome(!ui.metronome) }, Modifier.weight(.7f).height(72.dp), on = ui.metronome, textSize = 20.sp, spoken = "Metronome click")
+        if (!ui.follow) SoftButton("Tap the beat", { model.tapTempo(System.nanoTime()) }, Modifier.weight(1f).height(LocalSizes.current.tall(72.dp)), fill = Tomo.Gold, textSize = 20.sp)
+        SoftButton("Click", { model.setMetronome(!ui.metronome) }, Modifier.weight(.7f).height(LocalSizes.current.tall(72.dp)), on = ui.metronome, textSize = 20.sp, spoken = "Metronome click")
     }
     if (ui.fm1Ready) {
         Line("Who keeps time", 16.sp, 700, color = Tomo.QuietText)
@@ -149,11 +156,37 @@ fun TempoSheet(model: TomoModel, ui: TomoUi, beat: State<Float>, modifier: Modif
     } else {
         Quiet("Tap four times in time with a song and Tomo finds its tempo.")
     }
+    SoftButton("Swing", { model.open(Sheet.SWING) }, Modifier.fillMaxWidth(), spoken = "How much the jam swings")
+}
+
+/** How much, for the whole jam, and which tracks go along. */
+@Composable
+fun SwingSheet(model: TomoModel, groove: GrooveUi, modifier: Modifier = Modifier) = SheetFrame("Swing", model::closeSheet, modifier) {
+    val wide = SWINGS.endInclusive - SWINGS.start
+    val percent = (groove.swing * 100).roundToInt()
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        Line("Straight", 15.sp, 600, color = Tomo.QuietText)
+        Line("$percent%", 18.sp, 800, color = Tomo.Gold)
+        Line("A lot", 15.sp, 600, color = Tomo.QuietText)
+    }
+    StringSlider(((groove.swing - SWINGS.start) / wide).toFloat(), { model.groove.setSwing(SWINGS.start + it * wide) }, "How much swing", Modifier.fillMaxWidth(), color = Tomo.Gold)
+    val full = groove.tracks.filter { it in groove.withNotes }
+    if (full.isEmpty()) return@SheetFrame Quiet("Swing makes every second note come late. Put some notes in, then pick which tracks swing.")
+    Line("Which tracks swing", 16.sp, 700, color = Tomo.QuietText)
+    full.chunked(3).forEach { some ->
+        ButtonRow(Modifier.fillMaxWidth()) {
+            for (part in some) (part in groove.swinging).let { on ->
+                SoftButton(groove.name(part), { model.groove.letSwing(part, !on) }, Modifier.weight(1f), on = on, fill = if (on) groove.color(part) else Tomo.Control, textSize = 16.sp, spoken = "Swing ${groove.name(part)}")
+            }
+            repeat(3 - some.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    Quiet("Every second note comes a little late. Triplets stay as they are.")
 }
 
 @Composable
 private fun StepButton(glyph: Glyph, spoken: String, onClick: () -> Unit) =
-    SoftButton("", onClick, Modifier.width(76.dp).height(60.dp), glyph = glyph, spoken = spoken, glyphSize = 22.dp)
+    SoftButton("", onClick, Modifier.width(76.dp).height(LocalSizes.current.tall(60.dp)), glyph = glyph, spoken = spoken, glyphSize = 22.dp)
 
 /** The number itself can be typed over. */
 @Composable
@@ -172,7 +205,7 @@ private fun BpmField(bpm: Int, onBpm: (Int) -> Unit) {
             .heightIn(min = 56.dp)
             .semantics { contentDescription = "Beats a minute" }
             .onFocusChanged { if (it.isFocused) typing = "" else done() },
-        textStyle = words(52.sp, 800).copy(textAlign = TextAlign.Center),
+        textStyle = words(LocalSizes.current.words(52.sp), 800).copy(textAlign = TextAlign.Center),
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
@@ -185,7 +218,7 @@ private fun BpmField(bpm: Int, onBpm: (Int) -> Unit) {
 fun SetupSheet(model: TomoModel, ui: TomoUi, groove: GrooveUi, modifier: Modifier = Modifier) = SheetFrame("Set up the jam", model::closeSheet, modifier) {
     val key = groove.key
     val marks = groove.marks
-    val each = Modifier.weight(1f).height(72.dp)
+    val each = Modifier.weight(1f).height(LocalSizes.current.tall(72.dp))
     ButtonRow(Modifier.fillMaxWidth()) {
         SoftButton(key.name, { model.open(Sheet.KEY) }, each, glyph = Glyph.NOTE, spoken = "Key: ${key.spoken}")
         SoftButton("${ui.bpm} a minute", { model.open(Sheet.TEMPO) }, each, spoken = "Tempo ${ui.bpm} beats a minute")
@@ -196,7 +229,11 @@ fun SetupSheet(model: TomoModel, ui: TomoUi, groove: GrooveUi, modifier: Modifie
         on = chords.isNotEmpty(), spoken = "Progression: ${if (chords.isEmpty()) "none" else progressionName(chords, key.scale)}",
     )
     ButtonRow(Modifier.fillMaxWidth()) {
+        SoftButton("Swing", { model.open(Sheet.SWING) }, each, on = groove.swinging.isNotEmpty(), spoken = "How much the jam swings")
         SoftButton("Click", { model.setMetronome(!ui.metronome) }, each, on = ui.metronome, spoken = "Metronome click")
+    }
+    ButtonRow(Modifier.fillMaxWidth()) {
+        KeepsButton(groove, model.groove, each, textSize = 17.sp)
         SoftButton("Show others", { model.groove.setMarks(!marks) }, each, on = marks, glyph = Glyph.MARKS, spoken = "Show what the other tracks play")
     }
     Quiet("The marks on the pads and strings are what your other tracks play right now.")
@@ -281,13 +318,13 @@ fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modif
     if (pads.isEmpty()) Quiet("Pick a feeling. The chord to play gets a gold ring on the pads, and the next one gold dots.") else {
         Quiet(if (change == null) "A bar each. Tap one to change it." else "Now pick the chord that goes there.", Modifier.fillMaxWidth())
         ButtonRow(Modifier.fillMaxWidth()) {
-            pads.forEachIndexed { i, pad -> SoftButton(chords[pad].name, { change = if (change == i) null else i }, Modifier.weight(1f).height(60.dp), fill = if (change == i) Tomo.Text else Tomo.Gold, textSize = 20.sp, spoken = "Chord ${i + 1}: ${chords[pad].spoken}. Change it") }
+            pads.forEachIndexed { i, pad -> SoftButton(chords[pad].name, { change = if (change == i) null else i }, Modifier.weight(1f).height(LocalSizes.current.tall(60.dp)), fill = if (change == i) Tomo.Text else Tomo.Gold, textSize = 20.sp, spoken = "Chord ${i + 1}: ${chords[pad].spoken}. Change it") }
         }
     }
     val slot = change?.takeIf { it in pads.indices }
     if (slot != null) chords.indices.chunked(4).forEach { four ->
         ButtonRow(Modifier.fillMaxWidth()) {
-            four.forEach { pad -> SoftButton(chords[pad].name, { change = null; pick(pads.toMutableList().also { it[slot] = pad }) }, Modifier.weight(1f).height(60.dp), on = pads[slot] == pad, textSize = 20.sp, spoken = "Put ${chords[pad].spoken} there") }
+            four.forEach { pad -> SoftButton(chords[pad].name, { change = null; pick(pads.toMutableList().also { it[slot] = pad }) }, Modifier.weight(1f).height(LocalSizes.current.tall(60.dp)), on = pads[slot] == pad, textSize = 20.sp, spoken = "Put ${chords[pad].spoken} there") }
         }
     } else {
         progressionsOf(key.scale).chunked(2).forEach { two ->
@@ -295,7 +332,7 @@ fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modif
                 two.forEach { one ->
                     val names = one.pads.joinToString(" ") { chords[it].name }
                     val on = one.pads == pads
-                    Pressable({ pick(one.pads) }, Modifier.weight(1f).height(60.dp).drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), if (on) Tomo.Chosen else Tomo.Control) }, "${one.name}: $names", if (on) "On" else "Off") {
+                    Pressable({ pick(one.pads) }, Modifier.weight(1f).height(LocalSizes.current.tall(60.dp)).drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), if (on) Tomo.Chosen else Tomo.Control) }, "${one.name}: $names", if (on) "On" else "Off") {
                         Column(Modifier.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Line(one.name, 17.sp, 700, color = if (on) Tomo.Ink else Tomo.Text)
                             Line(names, 14.sp, 600, color = if (on) Tomo.Ink else Tomo.QuietText)
@@ -318,7 +355,7 @@ fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modif
 fun SoundSheet(sound: SoundCharacter, onSound: (SoundCharacter) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) =
     SheetFrame("Your phone's sound", onClose, modifier) {
         SoundCharacter.entries.forEach { one ->
-            SoftButton(one.title, { onSound(one) }, Modifier.fillMaxWidth().height(64.dp), on = one == sound, textSize = 20.sp)
+            SoftButton(one.title, { onSound(one) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), on = one == sound, textSize = 20.sp)
         }
         Quiet("Tap one to hear it. With an FM-1 plugged in, the FM-1 makes the sound.")
     }

@@ -83,10 +83,13 @@ import kotlinx.serialization.Serializable
     val sound: String? = null, // a sound's name from :core:audio; null is the part's first one
     val patterns: List<GroovePattern> = emptyList(), // A, B, C, D; a missing letter is empty
     val like: GroovePart? = null, // what a track he added is like; null for one that is not there, and for the first five
+    val squares: Int = 4, // how many steps a beat has for him to tap: 1, 2, 4, 8 or 3; it says nothing about the notes
+    val octave: Int = 0, // how many octaves higher the whole part is heard than its notes say
 )
 
 @Serializable data class GrooveDoc(
     val key: JamKey = JamKey(),
     val letter: Int = 0, // 0 = A .. 3 = D
     val parts: List<PartDoc> = GroovePart.entries.map { PartDoc(it) },
+    val swing: Double = .6, // where in a beat its second half starts, for the takes that are Swung
 )

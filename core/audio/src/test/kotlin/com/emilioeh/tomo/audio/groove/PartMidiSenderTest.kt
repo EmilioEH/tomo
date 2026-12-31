@@ -131,6 +131,24 @@ class PartMidiSenderTest {
     }
 
     @Test
+    fun a_track_that_is_an_octave_up_is_so_on_the_fm1() {
+        val link = FakeFm1Link().apply { start(); plugIn(standInProfile(FirmwareId.MELODEE)) }
+        fun up(part: GroovePart, note: GrooveNote) = PartScore.of(part, GroovePattern(1, listOf(GrooveTake(listOf(note)))), JamKey(), octaves = 1)
+        val sender = PartMidiSender(link).apply {
+            setChannels(standInProfile(FirmwareId.MELODEE).partChannels)
+            for (p in listOf(GroovePart.BASS, GroovePart.RHYTHM)) setFm1Part(p, true)
+            setScore(GroovePart.BASS, up(GroovePart.BASS, GrooveNote(0.0, 0.5, 100, place = KeyPlace(0, -2))))
+            setScore(GroovePart.RHYTHM, up(GroovePart.RHYTHM, GrooveNote(0.0, 0.5, 90, place = KeyPlace(0, 0), chord = ChordQuality.MAJOR)))
+        }
+        for (ms in -30L..600L step 10) sender.advance(barOneNanos + ms * 1_000_000, snap())
+        for (loud in listOf(true, false)) {
+            fun notes(part: GroovePart) = link.partNotes.filter { it.part == part && (it.velocity > 0) == loud }.map { it.note }.toSet()
+            assertEquals(setOf(48), notes(GroovePart.BASS))
+            assertEquals(setOf(72, 76, 79), notes(GroovePart.RHYTHM), "what begins also ends")
+        }
+    }
+
+    @Test
     fun monophonic_overlap_releases_previous_note_and_silence_handles_pause_and_brake() {
         val link = FakeFm1Link().apply { start(); plugIn(standInProfile(FirmwareId.MELODEE)) }
         val sender = PartMidiSender(link).apply {

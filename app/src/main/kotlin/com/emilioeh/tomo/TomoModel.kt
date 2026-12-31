@@ -66,7 +66,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { SETUP, TEMPO, DEVICE, FIRMWARE, KEY, CHORDS, OUTPUT, LINE_UP, JAMS, SHARE, EFFECTS, XY, RENAME }
+enum class Sheet { SETUP, TEMPO, SWING, DEVICE, FIRMWARE, KEY, CHORDS, OUTPUT, LINE_UP, JAMS, SHARE, EFFECTS, XY, RENAME }
 
 /** What lies over a page, or beside it on the open screen. The bar stays. */
 enum class Over { MIXER, TRACK, ADD }

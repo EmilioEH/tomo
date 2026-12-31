@@ -1,5 +1,8 @@
 package com.emilioeh.tomo.fxsample
 
+import com.emilioeh.tomo.ui.theme.fitsHeight
+import androidx.compose.foundation.layout.RowScope
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,14 +66,24 @@ val EchoTime.words: String
         EchoTime.HALF -> "two beats"
     }
 
+private val EchoTime.short: String
+    get() = when (this) {
+        EchoTime.EIGHTH -> "1/2 beat"
+        EchoTime.DOTTED_EIGHTH -> "3/4 beat"
+        EchoTime.QUARTER -> "beat"
+        EchoTime.DOTTED_QUARTER -> "1 1/2 beats"
+        EchoTime.HALF -> "2 beats"
+    }
+
 /** The knobs that have a slider of their own. The rest is one tap further away. */
 val SLIDERS = listOf(FxKnob.FILTER, FxKnob.WARMTH, FxKnob.PUNCH, FxKnob.ECHO, FxKnob.SPACE)
 
 /** Five sounds to start from, the X/Y pad and five sliders. */
 @Composable
-fun Effects(model: SoundModel, ui: SoundUi, moves: MovesUi, playing: Boolean, onXy: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
-    Vibes(ui.vibe, model::setVibe, Modifier.fillMaxWidth().weight(70f).heightIn(min = 56.dp))
-    XyPad(model, ui, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).weight(200f))
+fun Effects(model: SoundModel, ui: SoundUi, moves: MovesUi, playing: Boolean, onXy: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, last: @Composable RowScope.() -> Unit = {}) = Column(modifier) {
+    val closed = LocalSizes.current.air > 0.dp
+    Vibes(ui.vibe, model::setVibe, Modifier.fillMaxWidth().height(if (closed) 52.dp else 60.dp))
+    XyPad(model, ui, Modifier.fillMaxWidth().padding(top = if (closed) 4.dp else 10.dp, bottom = 8.dp).weight(150f))
     Row(Modifier.fillMaxWidth().weight(166f)) {
         SLIDERS.forEach { knob ->
             Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -79,16 +92,17 @@ fun Effects(model: SoundModel, ui: SoundUi, moves: MovesUi, playing: Boolean, on
             }
         }
     }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(if (closed) 4.dp else 10.dp)) {
         More("The pad moves", "${ui.x.name}, ${ui.y.name}", "The pad moves ${ui.x.name} and ${ui.y.name}. Change", onXy, Modifier.weight(1f))
-        More("Echo repeats every", ui.echoTime.words, "Echo repeats every ${ui.echoTime.words}. Change", onMore, Modifier.weight(1f))
+        More("Echo repeats every", ui.echoTime.short, "Echo repeats every ${ui.echoTime.words}. Change", onMore, Modifier.weight(1f))
+        last()
     }
 }
 
 @Composable
 private fun More(what: String, now: String, spoken: String, onClick: () -> Unit, modifier: Modifier) = Pressable(onClick, modifier, spoken = spoken) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).fitsHeight(start = true)) {
             Line(what, 14.sp, 500, color = Tomo.QuietText)
             Line(now, 14.sp, 700)
         }
@@ -104,11 +118,11 @@ private fun Vibes(chosen: FxPreset?, onChoose: (FxPreset) -> Unit, modifier: Mod
         Pressable({ onChoose(preset) }, Modifier.weight(1f).fillMaxHeight().semantics { selected = on }, spoken = preset.words) {
             Spacer(
                 Modifier.matchParentSize().drawWithCache {
-                    val shape = pebble(if (i % 2 == 0) Side.LEFT else Side.RIGHT, i * 5f + 1, this.size.width / 2, this.size.height / 2, this.size.width - 6.dp.toPx(), this.size.height)
+                    val shape = pebble(if (i % 2 == 0) Side.LEFT else Side.RIGHT, i * 5f + 1, this.size.width / 2, this.size.height / 2, this.size.width - 6.dp.toPx(), this.size.height - 2.dp.toPx())
                     onDrawBehind { print(shape, if (on) Tomo.Gold else Tomo.DimGold, grain, much = if (on) .17f else .08f) }
                 },
             )
-            Column(Modifier.padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fitsHeight(4.dp).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 preset.words.split(" ").forEach { Line(it, size, 700, color = if (on) Tomo.Ink else Tomo.Text) }
             }
         }
@@ -139,7 +153,8 @@ private fun XyPad(model: SoundModel, ui: SoundUi, modifier: Modifier) {
             }
             .drawWithCache {
                 val shape = widePebble(Side.RIGHT, size.width / 2, size.height / 2, size.width, size.height)
-                val z = 70.dp.toPx()
+                // Never bigger than the pad is flat, or it would hang out.
+                val z = minOf(70.dp.toPx(), size.height * .42f)
                 val here = pebble(Side.LEFT, 4f, 0f, 0f, z * .8f, z * .86f)
                 val rings = List(7) { mix(Tomo.Gold, Tomo.DimGold, .3f + it * .11f) }
                 onDrawBehind {
@@ -148,7 +163,7 @@ private fun XyPad(model: SoundModel, ui: SoundUi, modifier: Modifier) {
                         val x = size.width * (.1f + .8f * px)
                         val y = size.height * (.1f + .8f * py)
                         clipPath(shape) { rings.forEachIndexed { i, color -> drawCircle(color, (27 + i * 29).dp.toPx(), Offset(x, y), style = Stroke(2.5.dp.toPx())) } }
-                        translate(x, y) { print(here, Tomo.Gold, grain) }
+                        translate(x, y.coerceIn(z * .45f, size.height - z * .45f)) { print(here, Tomo.Gold, grain) }
                     }
                 }
             },

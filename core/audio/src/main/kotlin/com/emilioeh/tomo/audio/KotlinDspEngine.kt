@@ -478,7 +478,7 @@ class KotlinDspEngine internal constructor(
                     sound = command.sound
                     synth.use(sound.keys, sound.strings)
                 }
-                is PlayPart -> notes.touch(command.part, command.pitch, command.chord, command.velocity)
+                is PlayPart -> notes.touch(command.part, command.pitch, command.chord, command.velocity, command.octaves)
                 is SetPartSound -> {
                     notes.use(command.part, command.sound)
                     // Kid Lock and the old harp play with what the parts sound like.

@@ -60,7 +60,8 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 12. More tracks | [More tracks plan](plans/2026-12-30-more-tracks.md): Samples track, up to eight tracks, Split, sixteen pads, a roomier closed screen | Done and merged (#60), out as `stage-12-build-15` |
 | 13. Progressions | [Progressions plan](plans/2026-12-30-progressions.md): four chords beside the key, that light up what fits | Done and merged (#61), out as `stage-14-build-17` |
 | 14. Playing ideas | [Playing ideas plan](plans/2026-12-31-playing-ideas.md): chord flavors, tracks that follow the progression, sliders that repeat what he did | Done and merged (#64), out as `stage-15-build-20`. He: "Dude this is awesome!" |
-| 15. Presets that sound right | He on build 20: "when I turn on a preset effect it sounds all warbly and messed up", "like all the effects are peaking or over signal" | Built on `claude/one-jam-design-4lhjk5`; see the log |
+| 15. Presets that sound right | He on build 20: "when I turn on a preset effect it sounds all warbly and messed up", "like all the effects are peaking or over signal" | Done and merged (#65), out as `stage-16-build-21`. He: "Sounds great." |
+| 16. Smaller when closed, step size, octave, swing | [The plan](plans/2026-12-31-smaller-steps-octave-swing.md). He on the closed screen: "Every thing is too big" | Built on `claude/one-jam-design-4lhjk5`; see the log |
 
 ## Handoff Log
 
@@ -181,3 +182,8 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - **Now:** the tape has room for a loud jam and only leans on its peaks, drifts by 3 cents at most, and stands last, so that a note and its echoes drift together. Punch is set for how loud whole jams are. The echo goes over to another time without bending. At the same loudness, new tones are 45 dB below the notes or further, and every preset is as loud as Clean within 1.5 dB, with four tracks and with eight all the way up. The limiter has no more to do than with Clean.
   - **Saved jams** open with the same slider positions and sound cleaner; where Warmth or Punch is up, their balance changes a little. Nothing in `core/contracts` or saving changed. Warmth of one track is the same tape, so it is cleaner too.
   - `PresetsInAJamTest` plays real jams through every preset, and `RackTest` listens for pitch, for tones nobody played, and to echoes after a change. All of them fail on build 20's code. *Only his ears can say* whether the presets have enough character now.
+- **2026-12-31 (smaller when closed, step size, octave, swing):** Built [all four](plans/2026-12-31-smaller-steps-octave-swing.md). **The saved format is version 5** for jams that use one of them: `PartDoc.squares`, `PartDoc.octave` and `GrooveDoc.swing`, all with defaults that mean what older jams did. Other jams keep versions 1 to 4. `HeardNote.drawn` says on which square a swinging note stands. To the FM-1 nothing new is sent, only other notes on a track that he moved by an octave.
+  - **Why it looked too big:** his phone's words are 15 percent bigger, and Android's own bars take 58 dp of the closed screen. No test picture had either. `PagesTest` now draws the closed screen with both, and once more with Android's biggest words.
+  - **Found on the way:** a slider that lies down had no height for a finger, so `Whistle` in the effects could not be moved. It can now.
+  - **Known and left:** switching a track's swing on and off again leaves its takes `As I played it`, also those that were `Tight` before.
+  - *Not tried on a real Fold or FM-1.*
