@@ -29,6 +29,7 @@ import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.SessionStore
 import com.emilioeh.tomo.contracts.WavExporter
 import com.emilioeh.tomo.fakes.InMemorySessionStore
+import com.emilioeh.tomo.tape.PerformanceFiles
 import com.emilioeh.tomo.ui.theme.TomoTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlin.test.assertEquals
@@ -54,8 +55,9 @@ class OnScreen(
     firmware: FirmwareId? = null,
     sessions: SessionStore = InMemorySessionStore(),
     exporter: WavExporter = NoExporter,
+    performances: PerformanceFiles? = null,
 ) {
-    val rig = Rig(CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, sessions, exporter = exporter, firmware = firmware)
+    val rig = Rig(CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, sessions, exporter = exporter, firmware = firmware, performances = performances)
     val link get() = rig.link
     val phone get() = rig.phone
     val audio get() = rig.audio.status

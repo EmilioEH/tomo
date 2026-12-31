@@ -113,9 +113,13 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, performances: Performances, onPerfor
     val live by performances.state.collectAsState()
     DisposableEffect(performances) { onDispose { performances.stopHearing(); performances.settle() } }
     val made = live.kept.firstOrNull { it.id == live.fresh }
-    if (made != null || live.message != null) {
-        live.message?.let { Notice(it, Modifier.fillMaxWidth()) }
-        made?.let { PerformanceRow(it, performances, live, onSend, big = true) }
+    live.message?.let { Notice(it, Modifier.fillMaxWidth()) }
+    if (made != null) {
+        // He has just played it, so this is about nothing else. The next time the rest is here again.
+        Line("Your performance", 16.sp, 700, color = Tomo.QuietText)
+        PerformanceRow(made, performances, live, onSend, big = true)
+        SoftButton("Record another", onPerform, Modifier.fillMaxWidth(), spoken = "Record another performance")
+        return@SheetFrame
     }
     val mixed = ui.mixed
     val mixing = ui.mixing
@@ -151,9 +155,9 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, performances: Performances, onPerfor
     if (mixing != null || mixed != null) return@SheetFrame
     if (performances.possible && (hasMusic || live.kept.isNotEmpty())) {
         Line("Play it live", 16.sp, 700, color = Tomo.QuietText)
-        SoftButton(if (made != null) "Record another performance" else "Record a performance", onPerform, Modifier.fillMaxWidth(), fill = Tomo.Record, spoken = "Record a performance")
-        Notice("Keeps your mutes, Tape Stop and sliders just as you do them.", Modifier.fillMaxWidth())
-        live.kept.filter { it != made }.forEach { PerformanceRow(it, performances, live, onSend, big = false) }
+        SoftButton("Record a performance", onPerform, Modifier.fillMaxWidth(), fill = Tomo.Record)
+        Notice("Keeps your mutes, Tape Stop and slider moves.", Modifier.fillMaxWidth())
+        live.kept.forEach { PerformanceRow(it, performances, live, onSend, big = false) }
     }
     if (!somethingToSave) return@SheetFrame
     Line("Keep it in Tomo", 16.sp, 700, color = Tomo.QuietText)
