@@ -36,7 +36,7 @@ class FakeAudioHost(running: Boolean = false, private val log: (String) -> Unit 
     }
 
     /** What he listened through is pulled out. */
-    fun lose() = plug()
+    fun lose() = status.update { it.copy(outputs = setOf(OutputRoute.SPEAKER), lostOutput = it.wanted, route = OutputRoute.SPEAKER) }
 
     /** Plays into whatever is recording now. */
     fun hear(seconds: Double, channels: Int = 1, sound: (Int) -> Double = { kotlin.math.sin(it * 440 * 2 * Math.PI / 48_000) * .4 }) {
