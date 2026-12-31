@@ -101,7 +101,7 @@ Full wire-format tables, exact CC ceilings, Screen Reader SysEx bytes, and per-f
 - **DRY loops + single shared post-loop FX bus:**
   - The 4 tape track buffers record **DRY** (raw FM-1 USB input and/or raw Sampler output) so overdubbing and undo never stack double reverb/delay, and saved per-track WAVs stay cleanly dry for remixing.
   - Summed track outputs (+ Sampler + live FM-1 monitor when `ON`) feed **ONE shared Master FX Rack**:
-    `Filter (SVF LP/HP) → Tape Character/Warmth (single shared processor!) → Compressor → Tempo-Synced Stereo Delay → Stereo Reverb → -1 dBFS Brickwall Safety Limiter`.
+    `Filter (SVF LP/HP) → Compressor → Tempo-Synced Stereo Delay → Stereo Reverb → Tape Character/Warmth (single shared processor!) → -1 dBFS Brickwall Safety Limiter`. *(The tape came second until 2026-12-31. A note then drifted against its own echoes, which Emilio heard as warbly.)*
   - The **Tape Warmth** slider on `Tape` and **Tape Character** knob on `FX & Sample` are two views of the **exact same single processor** — never two stages in series. *(Our call.)*
   - Metronome clicks bypass the Master FX Rack so clicks stay crisp and dry.
   - A true brickwall limiter looks ahead by a few ms. Count that delay in the recording correction below. *(proposed)*
