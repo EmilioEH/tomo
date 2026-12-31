@@ -1,7 +1,11 @@
 package com.emilioeh.tomo.audio.synth
 
+import com.emilioeh.tomo.audio.After
 import com.emilioeh.tomo.audio.NoteSource
 import com.emilioeh.tomo.audio.SAMPLE_RATE
+import com.emilioeh.tomo.audio.Touch
+import com.emilioeh.tomo.audio.Turned
+import kotlin.math.pow
 
 /** The basic shapes a synthesizer starts from. */
 internal enum class Wave { SAW, PULSE, TRIANGLE, SINE }
@@ -89,6 +93,37 @@ internal class Patch(
     override val chorus: Double = 0.0,
     /** Loudness in 16 steps, sixty times a second, as an old game console did it. */
     val steps: Boolean = false,
+    override val touch: Touch? = null,
+    override val after: After? = null,
+    plain: Patch? = null,
 ) : NoteSource {
     override val releaseFrames = (loudness.release * 1.6 * SAMPLE_RATE).toInt().coerceAtLeast(480)
+    override val plain: Patch = plain ?: this
+
+    /** Turns the knobs of the synthesizer itself. */
+    fun shaped(turned: Turned): Patch {
+        fun Shape.shaped(much: Double) = Shape(
+            attack * (1 - .9 * turned.snappy) + .5 * turned.soft * turned.soft,
+            decay * if (turned.length < 0) .09.pow(turned.short * much) else 3.5.pow(turned.long * much),
+            if (turned.length < 0) stays * (1 - turned.short * much).pow(1.5) else stays + (1 - stays) * .6 * turned.long * much,
+            (release * turned.releases).coerceAtMost(maxOf(release, 3.0)),
+        )
+        val open = turned.bright * if (turned.bright < 0) 2.6 else 2.2
+        val filter = brightness?.let {
+            Brightness(it.hz * 2.0.pow(open), it.opens, it.shape.shaped(.6), it.peak, it.follows, it.hardness, it.sways, it.swayRate)
+        }
+        val first = oscillators.firstOrNull()
+        val thick = turned.thick
+        val more = if (first == null || thick == 0.0) emptyList() else
+            listOf(Oscillator(first.wave, first.level * .7 * thick, first.semitones, copies = 2, detune = first.detune + 16 + 14 * thick, wide = if (turned.low) .4 else .9, pulse = first.pulse, sway = first.sway)) +
+                if (turned.low) emptyList() else listOf(Oscillator(Wave.TRIANGLE, first.level * .55 * thick, semitones = -12.0))
+        val struck = shaken.map { Shaken(it.ratio, it.level, it.ring * if (turned.length > 0) 3.0.pow(turned.long) else 1.0, it.byRatio, it.depth * 2.0.pow(turned.bright * 1.7), it.depthRing, it.depthStays * 2.0.pow(turned.bright * 1.7), it.hardness, it.detune) }
+        val moreStruck = struck.take(1).filter { thick > 0 }.map { Shaken(it.ratio, it.level * .7 * thick, it.ring, it.byRatio, it.depth, it.depthRing, it.depthStays, it.hardness, 7 + 6 * thick) }
+        return Patch(
+            oscillators + more, struck + moreStruck, hiss, filter, loudness.shaped(1.0), level, drop, dropTime, vibrato, vibratoRate, vibratoAfter, maxOf(glide, turned.glide),
+            // Without a filter and without shaking, being pushed is what makes it bright.
+            if (filter == null && shaken.isEmpty()) drive * 2.0.pow(turned.bright * 1.9) + 1.5 * maxOf(0.0, turned.bright) else drive,
+            chorus + (1 - chorus) * .6 * thick, steps, turned.touch(own = true), turned.after(if (filter == null) turned.bright * .5 else 0.0), plain,
+        )
+    }
 }

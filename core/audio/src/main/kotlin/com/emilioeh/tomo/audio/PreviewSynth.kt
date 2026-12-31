@@ -9,9 +9,12 @@ import com.emilioeh.tomo.audio.synth.Chorus
 import com.emilioeh.tomo.audio.synth.Patch
 import com.emilioeh.tomo.audio.synth.SynthNote
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 internal const val STRINGS = 16
 
@@ -29,12 +32,17 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
     private var starts = 0L
     private var lastHz = 0.0
     private val chorus = Chorus()
+    private val after = Afterwards()
     private val left = FloatArray(PIECE)
     private val right = FloatArray(PIECE)
 
-    /** What the next notes sound like. */
+    /** What the next notes sound like. Those that sound go along when it is the same sound, only shaped in another way. */
     fun use(keys: NoteSource, plucked: NoteSource) {
-        if (keys !== this.keys) lastHz = 0.0
+        if (keys === this.keys && plucked === this.plucked) return
+        val same = keys.plain === this.keys.plain
+        if (!same) lastHz = 0.0
+        after.set(keys.after, now = !same && silent)
+        for (voice in voices) if (voice.kind != FREE) voice.go(if (voice.kind == STRING) plucked else keys)
         this.keys = keys
         this.plucked = plucked
     }
@@ -56,6 +64,11 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
             start(CHORD, note + up, note + up, velocity, keys, wait)
             wait += ROLL
         }
+    }
+
+    private val silent: Boolean get() {
+        for (voice in voices) if (voice.kind != FREE) return false
+        return true
     }
 
     fun pluck(zone: Int, velocity: Int) {
@@ -84,14 +97,15 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
 
     fun render(toLeft: FloatArray, toRight: FloatArray, frames: Int) {
         val much = keys.chorus
-        if (much == 0.0 && chorus.still) {
+        if (much == 0.0 && chorus.still && after.resting) {
             for (voice in voices) if (voice.kind != FREE) voice.render(toLeft, toRight, frames)
             return
         }
         left.fill(0f, 0, frames)
         right.fill(0f, 0, frames)
         for (voice in voices) if (voice.kind != FREE) voice.render(left, right, frames)
-        chorus.process(left, right, frames, much)
+        if (much != 0.0 || !chorus.still) chorus.process(left, right, frames, much)
+        if (!after.resting) after.process(left, right, frames)
         for (i in 0 until frames) {
             toLeft[i] += left[i]
             toRight[i] += right[i]
@@ -179,6 +193,7 @@ private class Voice {
     private val fade = DoubleArray(MOST_TONES)
     private val last = DoubleArray(MOST_TONES)
     private val before = DoubleArray(MOST_TONES)
+    private val turns = DoubleArray(MOST_TONES) // where a tone is on its way to, while it slides
     private var tones = 0
     private var centre = 0
     private var wait = 0
@@ -208,6 +223,41 @@ private class Voice {
     private val middle = FloatArray(PIECE)
     private val side = FloatArray(PIECE)
 
+    private var source: NoteSource? = null
+    private var touch: Touch? = null
+    private var accent = 0f
+    private var fading = 1f
+    private var growing = 1f
+
+    /** How far it is from its pitch while it slides there, as a factor. */
+    private var off = 1.0
+    private var slides = 1.0
+
+    /** He shapes the sound of a note that sounds already. */
+    fun go(on: NoteSource) {
+        val source = source ?: return
+        if (on === source || on.plain !== source.plain) return
+        when (on) {
+            is Patch -> synth.go(on)
+            is Timbre -> if (strip == null) retune(source as? Timbre ?: return, on)
+            is Recorded -> if (strip == null) retune((source as? Recorded)?.spare ?: return, on.spare)
+        }
+        if (touch != null) touch = on.touch ?: touch
+        this.source = on
+    }
+
+    /** The same tones, some stronger and some weaker. */
+    private fun retune(from: Timbre, to: Timbre) {
+        val old = from.keys[note]
+        val new = to.keys[note]
+        if (old.start.size != new.start.size || tones != new.start.size || off != 1.0) return
+        for (k in 0 until tones) {
+            val louder = if (old.start[k] == 0.0) 1.0 else new.start[k] / old.start[k]
+            last[k] *= louder
+            before[k] *= louder
+        }
+    }
+
     fun start(kind: Int, key: Int, note: Int, velocity: Int, source: NoteSource, wait: Int, from: Double, pan: Double, order: Long) {
         this.kind = kind
         this.key = key
@@ -222,6 +272,14 @@ private class Voice {
         attack = 1
         life = Int.MAX_VALUE
         releaseFrames = source.releaseFrames
+        this.source = source
+        touch = source.touch
+        accent = touch?.accent?.toFloat() ?: 0f
+        fading = 1f
+        growing = 1f
+        // A synthesizer slides by itself.
+        off = if (source.glide > 0 && source !is Patch) from / hzOf(note) else 1.0
+        slides = if (off == 1.0) 1.0 else exp(-SLIDE_STEP / (source.glide / 3 * SAMPLE_RATE))
         when (source) {
             is Timbre -> start(source, velocity)
             is Patch -> {
@@ -259,9 +317,11 @@ private class Voice {
         for (k in 0 until tones) {
             turn[k] = from.turn[k]
             fade[k] = from.fade[k]
+            turns[k] = from.turns[k]
             last[k] = 0.0
             before[k] = from.start[k] * loud * force.pow(from.hardness[k])
         }
+        if (off != 1.0) slideTones(1.0, off)
         life = from.lifeFrames
         attack = timbre.attackFrames
     }
@@ -299,9 +359,20 @@ private class Voice {
         // A synthesizer and a recording have a left and a right, the calculated tones a middle and a side.
         val sides = playsPatch || strip != null
         if (playsPatch) synth.render(middle, side, count) else if (strip != null) playStrip(count)
-        for (k in 0 until tones) ring(k, if (k < centre) middle else side, count)
+        if (tones > 0) {
+            var done = 0
+            while (off != 1.0 && done < count) {
+                val some = minOf(SLIDE_STEP, count - done)
+                for (k in 0 until tones) ring(k, if (k < centre) middle else side, done, done + some)
+                done += some
+                slideTones(off, slideOn())
+            }
+            if (done < count) for (k in 0 until tones) ring(k, if (k < centre) middle else side, done, count)
+        }
+        val touch = touch
         for (i in 0 until count) {
-            val gain = loudness() * if (age < attack) age.toFloat() / attack else 1f
+            var gain = loudness() * if (age < attack) age.toFloat() / attack else 1f
+            if (touch != null) gain *= touched(touch)
             val m = middle[i] * gain
             val s = side[i] * gain
             left[skip + i] += (if (sides) m else m + s) * gainLeft
@@ -309,26 +380,60 @@ private class Voice {
             age++
             if (released) letGoAt++
         }
-        if (age >= life || released && letGoAt >= letGoFrames || playsPatch && !synth.on) free()
+        if (age >= life || released && letGoAt >= letGoFrames || playsPatch && !synth.on || fading < 1e-4f) free()
+    }
+
+    /** One frame of how he shaped its start and its end. */
+    private fun touched(touch: Touch): Float {
+        var gain = fading * growing * (1 + accent)
+        if (age < touch.attack) gain *= 1 - softEnd(age.toFloat() / touch.attack)
+        accent *= touch.accentKeeps
+        fading *= touch.fadeKeeps
+        if (growing < MOST_GROWN) growing *= touch.growKeeps
+        return gain
+    }
+
+    private fun slideOn(): Double {
+        off = off.pow(slides)
+        if (abs(off - 1) < 1e-4) off = 1.0
+        return off
+    }
+
+    /** From one pitch to the next with no jump: each tone stays where it is in its turn. */
+    private fun slideTones(from: Double, to: Double) {
+        for (k in 0 until tones) {
+            val keeps = sqrt(-fade[k])
+            // What would be too high stays where it can still be played.
+            val was = minOf(turns[k] * from, 3.0)
+            val will = minOf(turns[k] * to, 3.0)
+            val sine = last[k]
+            val cosine = (sine * cos(was) - before[k] * keeps) / sin(was)
+            turn[k] = 2 * keeps * cos(will)
+            before[k] = (sine * cos(will) - cosine * sin(will)) / keeps
+        }
     }
 
     private fun free() {
         kind = PreviewSynth.FREE
         strips = null
         strip = null
+        source = null
+        touch = null
     }
 
     /** Reads the recording faster or slower, with a curve through four samples in place of steps. */
     private fun playStrip(count: Int) {
         val strips = strips ?: return
         val strip = strip ?: return
+        var now = pace * off
         for (i in 0 until count) {
+            if (off != 1.0 && i % SLIDE_STEP == 0) now = pace * slideOn()
             val at = place.toInt()
             val part = (place - at).toFloat()
             middle[i] = curve(strips.at(strip, at - 1, 0), strips.at(strip, at, 0), strips.at(strip, at + 1, 0), strips.at(strip, at + 2, 0), part) * level
             side[i] = if (strips.channels == 1) middle[i]
             else curve(strips.at(strip, at - 1, 1), strips.at(strip, at, 1), strips.at(strip, at + 1, 1), strips.at(strip, at + 2, 1), part) * level
-            place += pace
+            place += now
         }
     }
 
@@ -341,12 +446,12 @@ private class Voice {
     }
 
     /** A fading sine wave from two multiplications a frame. */
-    private fun ring(k: Int, into: FloatArray, count: Int) {
+    private fun ring(k: Int, into: FloatArray, from: Int, to: Int) {
         val turn = turn[k]
         val fade = fade[k]
         var last = last[k]
         var before = before[k]
-        for (i in 0 until count) {
+        for (i in from until to) {
             into[i] += last.toFloat()
             val next = turn * last + fade * before
             before = last
@@ -357,7 +462,11 @@ private class Voice {
     }
 
     private companion object {
-        const val MOST_TONES = 16
+        const val MOST_TONES = 24
+        const val SLIDE_STEP = 32
+
+        /** 12 dB. */
+        const val MOST_GROWN = 4f
         const val SQRT_2 = 1.4142135623730951
     }
 }

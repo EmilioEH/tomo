@@ -23,24 +23,48 @@ internal class Partial(val ratio: Double, val level: Double, val ring: Double, v
 
 /** What one kind of note sounds like, worked out ahead for every key so that starting a note is cheap. */
 internal class Timbre(
-    partials: List<Partial>,
-    level: Double,
+    private val partials: List<Partial>,
+    private val level: Double,
     val attackFrames: Int,
     /** 0 to 1: how much of the difference between low and high notes on a phone's speaker is evened out. */
-    evenness: Double,
+    private val evenness: Double,
     /** Low notes ring longer than high ones: 0 is all the same, 0.5 is like real strings. */
     private val pitchRing: Double = 0.5,
     /** How much more overtone low notes get, and high notes less. A phone plays little of a low note but its overtones. */
     private val lowRich: Double = 0.5,
     /** How strong the slightly detuned copies are that make left and right differ. */
-    width: Double = 0.25,
+    private val width: Double = 0.25,
     /** How long a note takes to go after it is let go. */
     override val releaseFrames: Int = 19_200,
+    override val chorus: Double = 0.0,
+    override val glide: Double = 0.0,
+    override val touch: Touch? = null,
+    override val after: After? = null,
+    plain: Timbre? = null,
 ) : NoteSource {
+    override val plain: Timbre = plain ?: this
+
+    /** The same tones, but others are strong, and they ring and start another way. */
+    fun shaped(turned: Turned): Timbre {
+        val rings = if (turned.length < 0) 1.0 else 4.0.pow(turned.long)
+        val tilt = turned.bright * if (turned.bright > 0) 1.0 else 1.7
+        val tones = partials.map { Partial(it.ratio, it.level * it.ratio.pow(tilt), it.ring * rings, it.hardness) }
+        // Copies a little off, and for what is no bass a tone an octave below.
+        val more = if (turned.thick == 0.0) emptyList() else tones.take(4).map { Partial(it.ratio * 1.0055, it.level * .75 * turned.thick, it.ring, it.hardness) } +
+            if (turned.low) emptyList() else listOf(Partial(.5, tones[0].level * .5 * turned.thick, tones[0].ring))
+        return Timbre(
+            tones + more, level, maxOf(minOf(attackFrames, 24), (attackFrames * (1 - .9 * turned.snappy)).toInt()), evenness, pitchRing, lowRich, width,
+            (releaseFrames * turned.releases).toInt().coerceIn(minOf(releaseFrames, 1_200), 144_000), chorus + .7 * turned.thick, turned.glide, turned.touch(own = turned.length > 0),
+            turned.after(0.0), plain,
+        )
+    }
+
     val keys = Array(128) { Key(partials, it, level, evenness, width) }
 
     /** The numbers behind one note. Tones from [centre] on go to the left and, upside down, to the right. */
     inner class Key(partials: List<Partial>, note: Int, level: Double, evenness: Double, width: Double) {
+        /** How far each tone turns in a frame. */
+        val turns: DoubleArray
         val turn: DoubleArray
         val fade: DoubleArray
         val start: DoubleArray
@@ -65,7 +89,8 @@ internal class Timbre(
             val gain = level * (REFERENCE / sqrt(energy)).pow(evenness)
 
             centre = heard.size
-            val turns = tones.map { 2 * PI * it.hz / SAMPLE_RATE }
+            val turns = DoubleArray(tones.size) { 2 * PI * tones[it].hz / SAMPLE_RATE }
+            this.turns = turns
             val keep = tones.map { if (it.partial.ring == 0.0) 1.0 else exp(-ln(1_000.0) / (it.partial.ring * stretch * SAMPLE_RATE)) }
             turn = DoubleArray(tones.size) { 2 * keep[it] * cos(turns[it]) }
             fade = DoubleArray(tones.size) { -keep[it] * keep[it] }

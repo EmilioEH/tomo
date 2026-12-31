@@ -4,6 +4,7 @@ import com.emilioeh.tomo.audio.DrumVoices
 import com.emilioeh.tomo.audio.PIECE
 import com.emilioeh.tomo.audio.PreviewSynth
 import com.emilioeh.tomo.audio.SAMPLE_RATE
+import com.emilioeh.tomo.audio.ShapedSound
 import com.emilioeh.tomo.audio.Transport
 import com.emilioeh.tomo.audio.fx.TrackFx
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
@@ -79,7 +80,7 @@ internal class NotePlayer(
     }
     fun samples(): List<SampleEdits?> = lanes[HIS_SOUNDS].sounds()
 
-    fun use(part: GroovePart, sound: PartSound) = lanes[part.ordinal].use(sound)
+    fun use(part: GroovePart, sound: PartSound, shaped: ShapedSound? = null) = lanes[part.ordinal].use(sound, shaped)
 
     /** Played by hand, so it sounds at once. */
     fun touch(part: GroovePart, pitch: Int, chord: Chord?, velocity: Int, octaves: Int) = lanes[part.ordinal].touch(pitch, chord, velocity, octaves)
@@ -96,6 +97,7 @@ internal class NotePlayer(
     /** What the parts play now. Any thread. */
     fun scores(): List<PartScore?> = lanes.map { it.score }
     fun sounds(): List<PartSound> = lanes.map { it.sound }
+    fun shaped(): List<ShapedSound?> = lanes.map { it.shaped }
     fun onPhone(): List<Boolean> = lanes.map { it.onPhone }
 
     /** Plays what is due now and says how many frames there are until the next note starts or ends. */
@@ -167,6 +169,10 @@ internal class NotePlayer(
         @Volatile var sound = PartSound.first(part)
             private set
 
+        /** How he shaped [sound]. */
+        @Volatile var shaped: ShapedSound? = null
+            private set
+
         private val drums = if (any || part == GroovePart.DRUMS) DrumVoices() else null
         private val synth = newSynth()
 
@@ -205,15 +211,16 @@ internal class NotePlayer(
         }
         fun sounds(): List<SampleEdits?> = samples!!.sounds()
 
-        fun use(sound: PartSound) {
+        fun use(sound: PartSound, shaped: ShapedSound?) {
             if (sound.part != this.sound.part) {
                 letGo()
                 letGoOfHand()
             }
             this.sound = sound
-            drums?.use(sound.kit)
-            handDrums?.use(sound.kit)
-            val keys = sound.keys ?: return
+            this.shaped = shaped
+            drums?.use(sound.kit, shaped?.drums)
+            handDrums?.use(sound.kit, shaped?.drums)
+            val keys = shaped?.keys ?: sound.keys ?: return
             synth?.use(keys, keys)
             hand?.use(keys, keys)
         }

@@ -22,6 +22,7 @@ internal class Kit(val pack: Pack, val level: Double)
  */
 internal class DrumVoices {
     private var kit: Kit? = null
+    private var touches: Array<DrumTouch>? = null
     private val sounds = SOUNDS
     private val nextVersion = IntArray(sounds.size)
     private val hits = Array(16) { Hit() }
@@ -41,17 +42,18 @@ internal class DrumVoices {
         val gain = (velocity.coerceIn(1, 127) / 100.0).pow(1.5)
         val layers = strips?.pads?.getOrNull(drum)
         if (layers == null || layers.isEmpty()) {
-            free?.start(drum, sounds[drum][turn % VERSIONS], gain.toFloat())
+            free?.start(drum, sounds[drum][turn % VERSIONS], gain.toFloat(), touches?.get(drum))
             return
         }
         var layer = 0
         while (layer < layers.size - 1 && layers[layer][0].hardest < velocity) layer++
-        free?.start(drum, strips, layers[layer][turn % layers[layer].size], (gain * kit!!.level).toFloat())
+        free?.start(drum, strips, layers[layer][turn % layers[layer].size], (gain * kit!!.level).toFloat(), touches?.get(drum))
     }
 
-    /** What the next hits sound like. Null is Tomo's own. */
-    fun use(kit: Kit?) {
+    /** What the next hits sound like. Null is Tomo's own. [touches] is how he shaped each drum. */
+    fun use(kit: Kit?, touches: Array<DrumTouch>? = null) {
         this.kit = kit
+        this.touches = touches
     }
 
     fun stop(frames: Int) {
@@ -73,7 +75,18 @@ internal class DrumVoices {
         private var stopFrames = 0 // 0 while nobody stopped it
         private var stopAt = 0
 
-        fun start(drum: Int, sound: FloatArray, gain: Float) {
+        private var touch: DrumTouch? = null
+        private var place = 0.0
+        private var shaped = 1f
+        private val low = FloatArray(4)
+        private val high = FloatArray(2)
+
+        fun start(drum: Int, sound: FloatArray, gain: Float, touch: DrumTouch?) {
+            this.touch = touch
+            place = 0.0
+            shaped = touch?.gain ?: 1f
+            low.fill(0f)
+            high.fill(0f)
             this.drum = drum
             this.sound = sound
             this.gain = gain
@@ -82,8 +95,8 @@ internal class DrumVoices {
             stopAt = 0
         }
 
-        fun start(drum: Int, strips: Strips, strip: Strip, gain: Float) {
-            start(drum, NOTHING, gain)
+        fun start(drum: Int, strips: Strips, strip: Strip, gain: Float, touch: DrumTouch?) {
+            start(drum, NOTHING, gain, touch)
             this.strips = strips
             this.strip = strip
         }
@@ -96,6 +109,8 @@ internal class DrumVoices {
             val strips = strips
             val strip = strip
             val size = strip?.frames ?: sound.size
+            val touch = touch
+            if (touch != null) return render(touch, size, left, right, frames)
             for (i in 0 until frames) {
                 if (at >= size || stopFrames > 0 && stopAt >= stopFrames) {
                     drum = -1
@@ -115,9 +130,58 @@ internal class DrumVoices {
                 at++
             }
         }
+
+        /** The same for a drum that he shaped: faster or slower, darker or brighter, shorter or longer. */
+        private fun render(touch: DrumTouch, size: Int, left: FloatArray, right: FloatArray, frames: Int) {
+            val stereo = (strips?.channels ?: 1) > 1
+            for (i in 0 until frames) {
+                val at = place.toInt()
+                if (at >= size || stopFrames > 0 && stopAt >= stopFrames || shaped < 1e-4f) {
+                    drum = -1
+                    strips = null
+                    strip = null
+                    return
+                }
+                val grown = if (shaped < MOST_GROWN) touch.growKeeps else 1f
+                // It ends where the recording does, so what is held up goes away softly there.
+                val loud = gain * shaped * minOf(1f, (size - at) / 960f) * if (stopFrames == 0) 1f else softEnd(stopAt++.toFloat() / stopFrames)
+                val part = (place - at).toFloat()
+                val l = tone(touch, 0, between(at, part, 0)) * loud
+                left[i] += l
+                right[i] += if (stereo) tone(touch, 1, between(at, part, 1)) * loud else l
+                shaped *= touch.fadeKeeps * grown
+                place += touch.pace
+            }
+        }
+
+        private fun between(at: Int, part: Float, side: Int): Float =
+            if (part == 0f) read(at, side) else curve(read(at - 1, side), read(at, side), read(at + 1, side), read(at + 2, side), part)
+
+        private fun read(at: Int, side: Int): Float {
+            val strips = strips
+            val strip = strip
+            return if (strips != null && strip != null) strips.at(strip, at, side) else if (at in sound.indices) sound[at] else 0f
+        }
+
+        private fun tone(touch: DrumTouch, side: Int, x: Float): Float {
+            var y = x
+            if (touch.dark < 1f) {
+                low[side] += (x - low[side]) * touch.dark
+                low[side + 2] += (low[side] - low[side + 2]) * touch.dark
+                y = low[side + 2]
+            }
+            if (touch.bright > 0f) {
+                high[side] += (x - high[side]) * SPARKLE
+                y += (x - high[side]) * touch.bright
+            }
+            return y
+        }
     }
 
     private companion object {
+        /** 15 dB, for what he makes longer. */
+        const val MOST_GROWN = 5.6f
+        val SPARKLE = (1 - exp(-2 * PI * 1_800 / SAMPLE_RATE)).toFloat()
         const val VERSIONS = 4
         const val QUICK = 288
         const val CHOKE = 1_440 // 30 ms
