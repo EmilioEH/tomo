@@ -401,7 +401,7 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(600)
         press("Ninth flavor")
         until("a tap leaves it on") { on { model.groove.pads()[1].label } == "C9" }
-        press("C9 major")
+        press("C ninth")
         shot("ideas-flavor")
         on { model.groove.openSteps(GroovePart.BASS); model.groove.tapSquare(0, 0.0, .25); model.groove.tapSquare(4, 2.0, .25) }
         on { model.groove.setProgression(listOf(1, 2, 5, 0)); model.open(Sheet.CHORDS) }
