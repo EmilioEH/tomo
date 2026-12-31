@@ -380,7 +380,7 @@ fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modif
                 if (pads.size > 4) repeat(4 - four.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        if (groove.feeling.isNotEmpty() && groove.loopBars < FEELING_BEATS / 4) Quiet("Your jam is only ${groove.loopBars} bars long, so they go by twice as fast. Four bars suit them better.", Modifier.fillMaxWidth())
+        if (groove.feeling.isNotEmpty() && groove.loopBars < FEELING_BEATS / 4) Quiet("With only ${groove.loopBars} bars they go by twice as fast. Four bars suit them better.", Modifier.fillMaxWidth())
     }
     val slot = change?.takeIf { it in pads.indices }
     if (slot != null) offered.indices.chunked(4).forEach { four ->
