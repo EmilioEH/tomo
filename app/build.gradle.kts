@@ -71,6 +71,8 @@ android {
     }
 
     buildTypes {
+        // For the pretend phone: the code runs as fast as in the app he gets, which a debug build never does.
+        if (providers.gradleProperty("tomo.fullSpeed").isPresent) debug { isDebuggable = false }
         release {
             isMinifyEnabled = false
             if (hasReleaseSigning) {
