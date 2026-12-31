@@ -68,8 +68,9 @@ class Performances(
     private var hearing: Job? = null
     private val sent = HashMap<String, ExportedWav>()
 
-    init {
-        if (files != null) scope.launch {
+    /** What an earlier start left unfinished. Until that is put right, a new one waits with its file: its sound is in the ring. */
+    private val repaired: Job? = files?.let {
+        scope.launch {
             val kept = withContext(io) { files.repair(); files.all() }
             _state.update { it.copy(kept = kept) }
         }
@@ -94,7 +95,9 @@ class Performances(
             // Whatever ends this, what he played gets a proper end.
             withContext(NonCancellable + io) {
                 try {
-                    val file = files.begin(now())
+                    val beganAt = now()
+                    repaired?.join()
+                    val file = files.begin(beganAt)
                     try {
                         why = write(ring, file, files) { whole.isActive }
                     } catch (_: IOException) {

@@ -77,6 +77,8 @@ class PerformancesTest {
 
     private fun wav(): ByteBuffer = ByteBuffer.wrap(folder.listFiles()!!.single().also { assertTrue(it.name.endsWith(".wav"), it.name) }.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
 
+    private fun music(file: ByteBuffer): ShortBuffer = ByteBuffer.wrap(file.array(), 44, file.capacity() - 44).slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+
     /** Its header says what is in it, and here is how loud each quarter of a second is. */
     private fun loudness(): List<Float> {
         val file = wav()
@@ -84,7 +86,7 @@ class PerformancesTest {
         assertEquals(file.capacity() - 8, file.getInt(4))
         assertEquals(48_000, file.getInt(24))
         assertEquals(file.capacity() - 44, file.getInt(40))
-        val sound = file.position(44).slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val sound = music(file)
         return (0 until sound.limit() / 24_000).map { q -> (0 until 24_000).maxOf { abs(sound[q * 24_000 + it].toInt()) } / 32_767f }
     }
 
@@ -225,7 +227,7 @@ class PerformancesTest {
             tomo.performances.send(made) { sent += it }
             assertEquals(1 to 2, shelf.times to sent.size)
             assertTrue(shelf.title.startsWith("Performance from "))
-            val file = wav().position(44).slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            val file = music(wav())
             assertContentEquals(ShortArray(file.limit()).also { file.get(it) }, shelf.sound)
 
             tomo.model.jams.startNew()
