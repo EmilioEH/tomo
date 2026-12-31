@@ -4,6 +4,8 @@ import com.emilioeh.tomo.Rig
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.groove.jam
+import com.emilioeh.tomo.groove.shown
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -106,5 +108,104 @@ class ProgressionsTest {
         model.jams.open(model.jams.state.value.saved.first { it.id != saved }.id)
         later()
         assertTrue(ui.progression.isEmpty())
+    }
+
+    // ---- tracks that follow
+
+    private val All.bass: List<Pair<Double, String>> get() = ui.heard(GroovePart.BASS).timing.notes.sortedBy { it.beat }.map { it.beat to it.note }.map { (beat, note) -> beat to ui.key.nameOf(ui.key.jam.note(note.place!!)) }
+    private val All.rhythm: List<Pair<Double, String>> get() = ui.heard(GroovePart.RHYTHM).timing.notes.sortedBy { it.beat }.map { it.beat to it.note }.map { (beat, note) -> beat to Chord(ui.key.jam.note(note.place!!).mod(12), note.chord!!).name }
+
+    @Test
+    fun a_bass_line_of_one_bar_goes_along_with_the_chords() = test {
+        groove.setProgression(listOf(1, 2, 5, 0)) // C G Am F
+        groove.openSteps(GroovePart.BASS)
+        groove.tapSquare(0, 0.0, .25) // C
+        groove.tapSquare(4, 2.0, .25) // G
+        assertEquals(listOf(0.0 to "C", 2.0 to "G"), bass)
+        groove.setFollows(true)
+        assertEquals(listOf(0.0 to "C", 2.0 to "G", 4.0 to "G", 6.0 to "D", 8.0 to "A", 10.0 to "E", 12.0 to "F", 14.0 to "C"), bass)
+        assertEquals(2, ui.shown(GroovePart.BASS).count, "what he put in stays")
+        groove.setProgression(listOf(1, 3, 0, 1)) // C Bb F C
+        assertEquals(listOf("C", "G", "A#", "F", "F", "C", "C", "G"), bass.map { it.second }, "Bb is not in the key, and fits all the same")
+        groove.setFollows(false)
+        assertEquals(2, bass.size)
+    }
+
+    @Test
+    fun what_he_played_along_with_the_chords_stays_as_it_was() = test {
+        groove.setProgression(listOf(1, 2, 5, 0))
+        groove.openSteps(GroovePart.BASS)
+        groove.setBars(4)
+        for ((lane, beat) in listOf(0 to 0.0, 4 to 4.0, 5 to 8.0, 3 to 12.0)) groove.tapSquare(lane, beat, .25)
+        val before = bass
+        groove.setFollows(true)
+        assertEquals(before, bass)
+        groove.setProgression(listOf(5, 0, 1, 2)) // and with other chords it changes along: Am F C G
+        assertEquals(listOf("A", "F", "C", "G"), bass.map { it.second })
+        model.play.setKey(Key(2, Scale.MAJOR))
+        assertEquals(listOf("B", "G", "D", "A"), bass.map { it.second })
+    }
+
+    @Test
+    fun rhythm_without_chords_to_follow_keeps_only_its_beat_and_flavor() = test {
+        groove.openSteps(GroovePart.RHYTHM)
+        groove.tapSquare(1, 1.0, .25) // C
+        groove.setProgression(listOf(1, 2, 5, 0))
+        groove.setFollows(true)
+        assertEquals(listOf(1.0 to "C", 5.0 to "G", 9.0 to "Am", 13.0 to "F"), rhythm)
+    }
+
+    /** In the third bar he hears Am, plays its lowest note, and that comes back there and over every other chord. */
+    @Test
+    fun a_take_in_a_later_round_fits_the_chord_he_heard() = test {
+        groove.setProgression(listOf(1, 2, 5, 0))
+        groove.setFollows(true)
+        val chords = ui.chordsNow!!
+        val a = com.emilioeh.tomo.contracts.GrooveNote(0.0, 1.0, place = ui.key.jam.place(57))
+        val home = chords.moved(a, com.emilioeh.tomo.groove.Follow.standOf(chords.on(8.0), chords.key), chords.on(0.0))
+        assertEquals("C", ui.key.nameOf(ui.key.jam.note(home.place!!)))
+        assertEquals(a, chords.moved(home, 0, chords.on(8.0)), "and back is the very same note")
+    }
+
+    @Test
+    fun a_flavor_is_held_for_one_chord_or_tapped_to_stay() = test {
+        groove.choose(GroovePart.RHYTHM)
+        val now = rig.phone.nanos
+        fun names() = groove.pads().map { it.label }
+        groove.flavorDown(Flavor.SUS, now)
+        assertEquals("Csus", names()[1])
+        groove.padDown(1, 1, now + 100_000_000)
+        groove.padUp(1, now + 200_000_000)
+        groove.flavorUp(Flavor.SUS, now + 250_000_000)
+        assertEquals("C", names()[1], "it was only for that chord")
+        groove.flavorDown(Flavor.NINTH, now)
+        groove.flavorUp(Flavor.NINTH, now + 100_000_000)
+        assertEquals("Am9", names()[5], "a tap leaves it on")
+        groove.flavorDown(Flavor.SEVENTH, now)
+        assertEquals("Am7", names()[5])
+        groove.flavorUp(Flavor.SEVENTH, now + 900_000_000)
+        assertEquals("Am9", names()[5], "and after holding another one it is back")
+        groove.flavorDown(Flavor.NINTH, now)
+        groove.flavorUp(Flavor.NINTH, now + 100_000_000)
+        assertEquals("Am", names()[5])
+    }
+
+    @Test
+    fun following_and_flavors_are_saved() = test {
+        groove.setProgression(listOf(1, 2, 5, 0))
+        groove.setFollows(true)
+        groove.openSteps(GroovePart.BASS)
+        groove.tapSquare(0, 0.0, .25)
+        val before = bass
+        model.jams.save("Follows")
+        later()
+        val id = model.jams.state.value.saved.single().id
+        model.jams.startNew()
+        later()
+        groove.setFollows(false)
+        model.jams.open(id)
+        later()
+        assertTrue(ui.follows)
+        assertEquals(before, bass)
     }
 }

@@ -184,6 +184,7 @@ class JamKeeper(
         tape.pause()
         withContext(work) { for (track in 0 until TRACKS) phone.loadTrack(track, null, 0, 120.0, .8f, false, 1f, hasPhone = false, hasFm1 = false) }
         groove.load(null)
+        sound.moves.load(emptyList())
         phone.post(SetOnly(EVERYTHING))
         useLevels(Levels())
         keeping?.cancel()
@@ -263,7 +264,7 @@ class JamKeeper(
                 val span = 1f - startShare
                 withContext(work) { phone.freezeTracks() }.use { frozen ->
                     val fx = sound.state.value.savedFx
-                    val mix = mixdown(frozen, fx, bpm(), repeats, extraTracks)
+                    val mix = mixdown(frozen, fx, bpm(), repeats, extraTracks, sound.moves.state.value.moves)
                     exporter.export(
                         _state.value.open?.name ?: "Tomo ${dayAndTime(now())}",
                         Watched(mix) { done -> _state.update { it.copy(mixing = startShare + done * span) } },
@@ -340,15 +341,16 @@ class JamKeeper(
             SampleDoc(slot, mine.name, key, mine.edits.start, mine.edits.end, mine.edits.mode, mine.edits.reversed, mine.edits.normalized)
         }
         val tunes = ui.sounds.mapIndexedNotNull { slot, mine -> mine?.edits?.tuneCents?.takeIf { it != 0 }?.let { "sound.$slot.tune" to it.toFloat() } }
-        val fx = ui.savedFx + more.mapKeys { "track.${it.key}" } + tunes + groove.state.value.progression.mapIndexed { i, pad -> "chords.$i" to pad.toFloat() } +
+        val fx = ui.savedFx + more.mapKeys { "track.${it.key}" } + tunes + groove.state.value.progression.mapIndexed { i, pad -> "chords.$i" to pad.toFloat() } + listOf("chords.follow" to 1f).filter { groove.state.value.follows } +
             mapOf("level.whole" to levels().whole)
-        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe()) to pcm
+        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe(), moves = sound.moves.describe()) to pcm
     }
 
     private suspend fun put(jam: LoadedSession) {
         val doc = jam.doc
         keeping?.cancel()
         tape.pause()
+        sound.moves.load(doc.moves)
         val sounds = withContext(work) {
             for (index in 0 until TRACKS) {
                 val track = doc.tracks.firstOrNull { it.index == index }
@@ -376,7 +378,7 @@ class JamKeeper(
         phone.post(SetLoopBars(doc.loopBars))
         doc.groove?.let { useKey(it.key.shown) }
         groove.load(doc.groove)
-        groove.useProgression((0 until PROGRESSION_CHORDS).mapNotNull { doc.fx["chords.$it"]?.toInt() })
+        groove.useProgression((0 until PROGRESSION_CHORDS).mapNotNull { doc.fx["chords.$it"]?.toInt() }, (doc.fx["chords.follow"] ?: 0f) > 0)
         keeping?.cancel() // nothing of this is new
         tape.setHeard(List(TRACKS) { (doc.fx["track.$it.heard"] ?: 0f).toInt() })
         sound.load(doc.fx, sounds)

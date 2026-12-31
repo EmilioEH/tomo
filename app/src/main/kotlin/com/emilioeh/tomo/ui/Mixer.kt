@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,8 +30,11 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.audio.fx.FxKnob
+import com.emilioeh.tomo.audio.fx.levelOf
 import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.fxsample.EffectsPane
@@ -40,6 +44,8 @@ import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
+import com.emilioeh.tomo.ui.parts.MovesRow
+import com.emilioeh.tomo.ui.parts.MovingSlider
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.parts.TallSlider
@@ -60,9 +66,26 @@ fun Mixer(page: TapePage, effects: SoundPage, layout: Layout, tab: Int, modifier
             Loudness(page, wide = true, Modifier.weight(1.25f))
             EffectsPane(effects, Modifier.weight(1f), named = true)
         }
+        Moves(page, LEVELS + WHOLE, Modifier.fillMaxWidth().padding(top = 8.dp))
     }
-    Layout.COVER -> if (tab == 0) Loudness(page, wide = false, modifier) else EffectsPane(effects, modifier.padding(horizontal = 4.dp))
-    Layout.COVER_SIDEWAYS -> if (tab == 0) Loudness(page, wide = false, modifier) else Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) { EffectsPane(effects, Modifier.height(560.dp)) }
+    Layout.COVER -> Column(modifier.fillMaxSize()) {
+        if (tab == 0) Loudness(page, wide = false, Modifier.weight(1f)) else EffectsPane(effects, Modifier.weight(1f).padding(horizontal = 4.dp))
+        Moves(page, if (tab == 0) LEVELS else WHOLE, Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp))
+    }
+    Layout.COVER_SIDEWAYS -> if (tab == 0) Loudness(page, wide = false, modifier) else Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        EffectsPane(effects, Modifier.height(560.dp))
+        Moves(page, WHOLE, Modifier.fillMaxWidth().padding(top = 8.dp))
+    }
+}
+
+private val LEVELS = GroovePart.entries.map { levelOf(it.ordinal) }
+private val WHOLE = FxKnob.entries.map { it.id }
+
+@Composable
+private fun Moves(page: TapePage, these: List<String>, modifier: Modifier) {
+    val moves = page.model.sound.moves
+    val ui by moves.state.collectAsState()
+    MovesRow(moves, ui, these, modifier)
 }
 
 /** One slider for each track. The whole jam's stays at the end, and the others slide when there are more than fit. */
@@ -72,6 +95,7 @@ private fun Loudness(page: TapePage, wide: Boolean, modifier: Modifier) = BoxWit
     val groove = page.groove
     val now = page.tape.now
     val levels = page.ui.levels
+    val moves by model.sound.moves.state.collectAsState()
     val only = now.only
     val tracks = groove.tracks
     val each = maxOf(maxWidth / (tracks.size + 1), if (wide) 66.dp else 60.dp)
@@ -85,6 +109,7 @@ private fun Loudness(page: TapePage, wide: Boolean, modifier: Modifier) = BoxWit
                     groove.name(part), groove.color(part), loop.volume, { model.setPartVolume(part, it) }, wide,
                     quiet = now.isQuiet(part.ordinal), muted = loop.muted, onMute = { page.parts.setMuted(part, !loop.muted) },
                     only = only == part.ordinal, onOnly = { model.setOnly(part.ordinal) }, fm1 = groove.isOnFm1(part), Modifier.width(each), onName = { model.openTrack(part) },
+                    slider = { value, put, color, fat, fit -> MovingSlider(model.sound.moves, moves, levelOf(part.ordinal), now.playing, value, put, "Loudness of ${groove.name(part)}", fit, color, fat) },
                 )
             }
         }
@@ -121,6 +146,7 @@ private fun Strip(
     modifier: Modifier,
     spoken: String = name,
     onName: (() -> Unit)? = null,
+    slider: @Composable (value: Float, put: (Float) -> Unit, color: Color, fat: Dp, modifier: Modifier) -> Unit = { now, put, ink, fat, fit -> TallSlider(now, put, "Loudness of $spoken", fit, ink, fat) },
 ) = Column(
     modifier.fillMaxHeight().padding(horizontal = 3.dp).drawBehind { if (onMute == null) drawRoundRect(mix(Tomo.Control, Tomo.Line, .3f), cornerRadius = CornerRadius(26.dp.toPx())) }.padding(vertical = 8.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -131,7 +157,7 @@ private fun Strip(
     Box(Modifier.height(26.dp), Alignment.Center) {
         if (fm1) Line("FM-1", 13.sp, 800, Modifier.drawBehind { drawPath(lozenge(-9.dp.toPx(), -3.dp.toPx(), size.width + 18.dp.toPx(), size.height + 6.dp.toPx()), Tomo.Mint) }, Tomo.Ink)
     }
-    TallSlider(moving ?: value, { moving = it; onValue(it) }, "Loudness of $spoken", Modifier.fillMaxWidth().widthIn(max = 72.dp).weight(1f), if (quiet) mix(color, Tomo.Panel, .62f) else color, if (wide) 46.dp else 38.dp)
+    slider(moving ?: value, { moving = it; onValue(it) }, if (quiet) mix(color, Tomo.Panel, .62f) else color, if (wide) 46.dp else 38.dp, Modifier.fillMaxWidth().widthIn(max = 72.dp).weight(1f))
     val ink = if (quiet) Tomo.QuietText else Tomo.Text
     if (onName == null) Box(Modifier.height(48.dp), Alignment.Center) { Line(name, if (wide) 17.sp else 16.sp, 800, color = ink) }
     else Pressable(onName, Modifier.fillMaxWidth().height(48.dp), spoken = "Options for $spoken") {

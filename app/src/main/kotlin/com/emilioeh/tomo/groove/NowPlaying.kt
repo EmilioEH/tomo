@@ -36,14 +36,14 @@ import com.emilioeh.tomo.ui.theme.words
 
 /** One note or chord of a part, from [from] to [until] in the part's own beats. */
 class LineNote(val part: GroovePart, /** One of the first five. */ val kind: GroovePart, val from: Double, val until: Double, val pitch: Int, val chord: ChordQuality?, val note: GrooveNote) {
-    private val minor get() = chord == ChordQuality.MINOR || chord == ChordQuality.MINOR_SEVENTH
+    private val minor get() = chord?.minor == true
 
     /** A pad shows it: its own part's pads when they play just that, and another part's when it starts from the same note. */
     fun lights(lane: Lane, own: GroovePart, key: Key): Boolean = when {
         kind == GroovePart.SAMPLES || kind == GroovePart.DRUMS || lane.drum != null || lane.sound != null -> own == part && lane plays note && (note.sound == null || note.place == null)
         lane.strings == null || lane.pitch(key.jam).mod(12) != pitch.mod(12) -> false
         chord == null -> own != part || lane.chord == null
-        else -> minor == (lane.strings == ChordQuality.MINOR || lane.strings == ChordQuality.MINOR_SEVENTH)
+        else -> minor == lane.strings.minor
     }
 
     /** A string with this [pitch] shows it. All strings are a chord's own, so a chord only says something when all notes lie on them. */
@@ -61,7 +61,7 @@ class PartLine(val part: GroovePart, val beats: Int, val sounds: List<LineNote>)
 
 /** The lines of the parts that can be seen while [own] is played: itself, and of the others those with notes to match. */
 fun GrooveUi.lines(own: GroovePart): List<PartLine> = tracks.filter { it == own || marks && kind(own) != GroovePart.DRUMS && kind(it) != GroovePart.DRUMS && kind(it) != GroovePart.SAMPLES }.map { part ->
-    val now = shown(part)
+    val now = heard(part)
     val heard = now.timing.notes.sortedBy { it.beat }
     val long = heard.soundingBeats(kind(part), now.beats)
     PartLine(part, now.beats, heard.map { one ->

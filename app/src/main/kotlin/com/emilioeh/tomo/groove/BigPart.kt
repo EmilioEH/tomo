@@ -158,7 +158,7 @@ private fun Shape(part: GroovePart, page: TapePage, forms: PartForms, frame: Sta
     val tape = page.tape.now
     val loop = tape.loops[part.ordinal]
     val quiet = tape.isQuiet(part.ordinal)
-    val notes = page.groove.shown(part)
+    val notes = page.groove.heard(part)
     val kind = page.groove.kind(part)
     val color = page.groove.color(part)
     val key = page.groove.key

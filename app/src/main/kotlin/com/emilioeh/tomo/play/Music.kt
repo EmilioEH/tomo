@@ -31,6 +31,11 @@ val Chord.name: String
         ChordQuality.MINOR -> "m"
         ChordQuality.SEVENTH -> "7"
         ChordQuality.MINOR_SEVENTH -> "m7"
+        ChordQuality.SIXTH -> "6"
+        ChordQuality.MINOR_SIXTH -> "m6"
+        ChordQuality.NINTH -> "9"
+        ChordQuality.MINOR_NINTH -> "m9"
+        ChordQuality.SUS, ChordQuality.MINOR_SUS -> "sus"
     }
 
 /** As read out loud. */
@@ -40,17 +45,27 @@ val Chord.spoken: String
         ChordQuality.MINOR -> " minor"
         ChordQuality.SEVENTH -> " seventh"
         ChordQuality.MINOR_SEVENTH -> " minor seventh"
+        ChordQuality.SIXTH -> " sixth"
+        ChordQuality.MINOR_SIXTH -> " minor sixth"
+        ChordQuality.NINTH -> " ninth"
+        ChordQuality.MINOR_NINTH -> " minor ninth"
+        ChordQuality.SUS, ChordQuality.MINOR_SUS -> " suspended"
     }
 
 fun spokenNote(name: String): String = name.replace("b", " flat").replace("#", " sharp")
 
-private val ChordQuality.steps: List<Int>
-    get() = when (this) {
-        ChordQuality.MAJOR -> listOf(0, 4, 7)
-        ChordQuality.MINOR -> listOf(0, 3, 7)
-        ChordQuality.SEVENTH -> listOf(0, 4, 7, 10)
-        ChordQuality.MINOR_SEVENTH -> listOf(0, 3, 7, 10)
-    }
+/** What a second button does to a chord while he plays it. */
+enum class Flavor(val word: String, val spoken: String) {
+    SUS("sus", "Suspended flavor"), SIXTH("6", "Sixth flavor"), SEVENTH("7", "Seventh flavor"), NINTH("9", "Ninth flavor")
+}
+
+fun ChordQuality.with(flavor: Flavor?): ChordQuality = when (flavor) {
+    null -> this
+    Flavor.SUS -> if (minor) ChordQuality.MINOR_SUS else ChordQuality.SUS
+    Flavor.SIXTH -> if (minor) ChordQuality.MINOR_SIXTH else ChordQuality.SIXTH
+    Flavor.SEVENTH -> if (minor) ChordQuality.MINOR_SEVENTH else ChordQuality.SEVENTH
+    Flavor.NINTH -> if (minor) ChordQuality.MINOR_NINTH else ChordQuality.NINTH
+}
 
 /** The note a string plays on a firmware that only knows keys: the chord's notes, one after the other, upwards. */
 internal fun Chord.stringNote(string: Int): Int {

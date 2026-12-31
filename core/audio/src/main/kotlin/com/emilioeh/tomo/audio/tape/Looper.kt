@@ -102,6 +102,10 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         @Volatile var take: Take? = null
         @Volatile var spare: Take? = null
         @Volatile var volume = 0.8f
+
+        /** A recorded move of its slider, from 0 to 1. Below 0 there is none now. */
+        var moved = -1f
+        val loudness get() = (if (moved >= 0) moved else volume).let { it * it * LOUDEST }
         @Volatile var muted = false
 
         /** Muted, or another one is the only one to be heard. Audio thread only. */
@@ -249,7 +253,12 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     @Volatile var only = EVERYTHING
     private fun leftOut(index: Int) = only != EVERYTHING && only != index
 
-    fun volumeOf(index: Int): Float = tracks[index].volume.let { it * it * LOUDEST }
+    fun volumeOf(index: Int): Float = tracks[index].loudness
+
+    /** His own slider stays where it is, for when the move is over. */
+    fun move(index: Int, volume: Float) {
+        tracks[index].moved = volume
+    }
 
     /** How loud the notes of a part are now. A recording takes their place, from its first beat on. */
     fun partLoudness(index: Int): Float = if (leftOut(index) || isTakenOver(index)) 0f else volumeOf(index)
@@ -769,7 +778,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
                 track.oldLeft = Take.FADE
             }
             // Coming out of silence, a first beat should not be softened, so that takes only a millisecond.
-            if (track.from == null) track.loud = if (track.silent) 0f else track.volume * track.volume * LOUDEST
+            if (track.from == null) track.loud = if (track.silent) 0f else track.loudness
             track.from = take
             track.fade = 0f
             track.fadeStep = if (track.oldLeft > 0) 1f / Take.FADE else 1f / (Take.FADE / 10)
@@ -786,7 +795,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
             }
             if (track.oldLeft <= 0) track.oldTake = null
         }
-        val target = if (take == null || track.silent) 0f else track.volume * track.volume * LOUDEST
+        val target = if (take == null || track.silent) 0f else track.loudness
         if (take == null) {
             if (track.oldTake == null) track.loud = 0f
             return

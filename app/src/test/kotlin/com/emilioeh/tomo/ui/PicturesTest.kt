@@ -11,9 +11,11 @@ import com.emilioeh.tomo.recording
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.Fm1Readout
 import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.MoveDoc
 import com.emilioeh.tomo.contracts.OutputRoute
 import com.emilioeh.tomo.fxsample.SoundFrom
 import com.emilioeh.tomo.play.CHORD_PADS
+import com.emilioeh.tomo.play.Flavor
 import kotlin.test.Test
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -346,5 +348,27 @@ class PicturesTest {
         tomo.model.setBpm(120)
         tomo.settle()
         tomo.picture("sheet-tempo-asks")
+    }
+
+    /** A flavor that stays on, tracks that go along with the chords, and sliders that move by themselves. */
+    @Test
+    fun playing_ideas() {
+        val tomo = groove()
+        tomo.model.groove.setProgression(listOf(1, 2, 5, 0))
+        tomo.model.groove.setFollows(true)
+        tomo.model.open(Sheet.CHORDS)
+        tomo.everywhere("follow")
+        tomo.model.closeSheet()
+        tomo.openFree()
+        tomo.model.groove.choose(GroovePart.RHYTHM)
+        val now = tomo.model.phone.nanos
+        tomo.model.groove.flavorDown(Flavor.NINTH, now)
+        tomo.model.groove.flavorUp(Flavor.NINTH, now)
+        tomo.everywhere("flavor")
+        tomo.model.sound.moves.load(listOf(MoveDoc("filter", 1, List(32) { .2f }), MoveDoc("level.1", 1, List(32) { .5f }), MoveDoc("track.1.delay", 1, List(32) { .7f })))
+        tomo.model.openTrack(GroovePart.BASS)
+        tomo.everywhere("moves-track")
+        tomo.model.showMixer(true)
+        tomo.everywhere("moves-mixer")
     }
 }

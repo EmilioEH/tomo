@@ -131,14 +131,6 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
         return false
     }
 
-    private val ChordQuality.steps: IntArray
-        get() = when (this) {
-            ChordQuality.MAJOR -> MAJOR
-            ChordQuality.MINOR -> MINOR
-            ChordQuality.SEVENTH -> SEVENTH
-            ChordQuality.MINOR_SEVENTH -> MINOR_SEVENTH
-        }
-
     companion object {
         const val FREE = 0
         const val CHORD = 1
@@ -160,11 +152,6 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
 
         /** Soft sounds take longer to make way for the next chord. */
         private const val LONGEST_CHANGE = 16_800
-
-        private val MAJOR = intArrayOf(0, 4, 7)
-        private val MINOR = intArrayOf(0, 3, 7)
-        private val SEVENTH = intArrayOf(0, 4, 7, 10)
-        private val MINOR_SEVENTH = intArrayOf(0, 3, 7, 10)
     }
 }
 

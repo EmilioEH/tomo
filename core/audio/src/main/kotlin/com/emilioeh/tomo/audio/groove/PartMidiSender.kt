@@ -28,6 +28,9 @@ class PartMidiSender(private val link: Fm1Link) {
     /** Everything together, 1 leaves it as it is. The FM-1 can only be turned down with it. */
     var whole = 1f
 
+    /** A recorded move of a part's loudness, from 0 to 1, or null. */
+    var moved: (track: Int) -> Float? = { null }
+
     private var queuedBeat: Double = Double.POSITIVE_INFINITY
     private var queuedScores: List<PartScore?>? = null
     private var wasPlaying = false
@@ -147,7 +150,7 @@ class PartMidiSender(private val link: Fm1Link) {
         for (part in GroovePart.entries) {
             val i = part.ordinal
             if (!onFm1[i] || part !in activeChannels) continue
-            val vol = (tape.loops[i].volume * whole).coerceIn(0f, 1f)
+            val vol = ((moved(i) ?: tape.loops[i].volume) * whole).coerceIn(0f, 1f)
             if (sentVolume[i] < 0f || abs(vol - sentVolume[i]) >= VOLUME_STEP) {
                 if (link.setPartVolume(part, vol)) sentVolume[i] = vol
             }

@@ -13,4 +13,4 @@ Emilio on 2026-12-30: "And potentially indicate what notes would go in a particu
 
 ## Next
 
-Chord flavors on a held button, one progression that the tracks follow, recorded knob moves.
+Chord flavors on a held button, one progression that the tracks follow, recorded knob moves: [the playing ideas](2026-12-31-playing-ideas.md).

@@ -591,8 +591,8 @@ class GrooveModelTest {
         g.openSteps(GroovePart.DRUMS)
         g.tapSquare(0, 0.0, .25)
         val ui = g.state.value
-        val pads = padsOf(GroovePart.BASS, ui.key, false) { null }
-        fun lit(own: GroovePart, beat: Double) = ui.lines(own).flatMap { line -> line.at(beat).flatMap { one -> padsOf(own, ui.key, false) { null }.filter { one.lights(it, own, ui.key) }.map { line.part to it.label } } }
+        val pads = padsOf(GroovePart.BASS, ui.key, null) { null }
+        fun lit(own: GroovePart, beat: Double) = ui.lines(own).flatMap { line -> line.at(beat).flatMap { one -> padsOf(own, ui.key, null) { null }.filter { one.lights(it, own, ui.key) }.map { line.part to it.label } } }
         assertEquals(8, pads.size)
         assertEquals(listOf(GroovePart.RHYTHM to "Am"), lit(GroovePart.BASS, .1))
         assertEquals(setOf(GroovePart.BASS to "C", GroovePart.RHYTHM to "Am"), lit(GroovePart.BASS, 1.1).toSet())

@@ -43,12 +43,12 @@ fun StringSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifie
 
 /** The same string standing up. */
 @Composable
-fun TallSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Chosen, fat: Dp = 42.dp) {
+fun TallSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Chosen, fat: Dp = 42.dp, onUp: () -> Unit = {}) {
     val grain = LocalGrain.current
     val shape = remember { Path() }
     val thumb = remember { Path() }
     Spacer(
-        modifier.widthIn(min = 48.dp).slides(value, onValue, spoken, across = false) { at, size, inset -> 1 - (at.y - inset) / (size.height - 2 * inset) }.drawBehind {
+        modifier.widthIn(min = 48.dp).slides(value, onValue, spoken, across = false, onUp) { at, size, inset -> 1 - (at.y - inset) / (size.height - 2 * inset) }.drawBehind {
             val r = fat.toPx() * .44f
             val tall = size.height - 2 * r
             val x = size.width / 2
@@ -60,17 +60,17 @@ fun TallSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier:
 }
 
 /** The thumb goes where the finger is, and a screen reader can set it too. */
-private fun Modifier.slides(value: Float, onValue: (Float) -> Unit, spoken: String, across: Boolean = true, place: (Offset, androidx.compose.ui.unit.IntSize, Float) -> Float): Modifier =
+private fun Modifier.slides(value: Float, onValue: (Float) -> Unit, spoken: String, across: Boolean = true, onUp: () -> Unit = {}, place: (Offset, androidx.compose.ui.unit.IntSize, Float) -> Float): Modifier =
     fingers(
         onTouch = { _, at, size ->
             val inset = (if (across) size.height else size.width) * .3f
             onValue(place(at, size, inset).coerceIn(0f, 1f))
         },
-        onUp = {},
+        onUp = { onUp() },
     ).semantics {
         contentDescription = spoken
         progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
-        setProgress { onValue(it.coerceIn(0f, 1f)); true }
+        setProgress { onValue(it.coerceIn(0f, 1f)); onUp(); true }
     }
 
 private fun lying(into: Path, x: Float, y: Float, w: Float, v: Float, h: Float, a: Float): Path = into.apply {
