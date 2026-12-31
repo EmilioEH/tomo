@@ -61,7 +61,9 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 13. Progressions | [Progressions plan](plans/2026-12-30-progressions.md): four chords beside the key, that light up what fits | Done and merged (#61), out as `stage-14-build-17` |
 | 14. Playing ideas | [Playing ideas plan](plans/2026-12-31-playing-ideas.md): chord flavors, tracks that follow the progression, sliders that repeat what he did | Done and merged (#64), out as `stage-15-build-20`. He: "Dude this is awesome!" |
 | 15. Presets that sound right | He on build 20: "when I turn on a preset effect it sounds all warbly and messed up", "like all the effects are peaking or over signal" | Done and merged (#65), out as `stage-16-build-21`. He: "Sounds great." |
-| 16. Smaller when closed, step size, octave, swing | [The plan](plans/2026-12-31-smaller-steps-octave-swing.md). He on the closed screen: "Every thing is too big" | Built on `claude/one-jam-design-4lhjk5`; see the log |
+| 16. Smaller when closed, step size, octave, swing | [The plan](plans/2026-12-31-smaller-steps-octave-swing.md). He on the closed screen: "Every thing is too big" | Done and merged (#66), out as `stage-17-build-22` |
+| 17. Every control in its step | [The plan](plans/2026-12-31-every-control-in-its-step.md). He on build 22: "I don't like the way you moved tape stop and record moves" | Built on `claude/one-jam-design-4lhjk5`; see the log |
+| 18. From loop to song | Letters in a row as a song, a performance that is kept, and both to share | Its shape is agreed on before it is built, because it changes saved jams |
 
 ## Handoff Log
 
@@ -186,4 +188,9 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - **Why it looked too big:** his phone's words are 15 percent bigger, and Android's own bars take 58 dp of the closed screen. No test picture had either. `PagesTest` now draws the closed screen with both, and once more with Android's biggest words.
   - **Found on the way:** a slider that lies down had no height for a finger, so `Whistle` in the effects could not be moved. It can now.
   - **Known and left:** switching a track's swing on and off again leaves its takes `As I played it`, also those that were `Tight` before.
+  - *Not tried on a real Fold or FM-1.*
+- **2026-12-31 (every control in its step):** Emilio agreed on six steps, set up, play and record, fix the notes, shape the sound, perform, finish and share, and [every control was sorted into them](plans/2026-12-31-every-control-in-its-step.md). **The rule from now on:** a control stands where he reaches for it, never where there is room.
+  - Tape Stop and `Share` are in the bar on every page. The octave is beside the pads and strings, swing with the squares and in the timing sheet. How long the jam is, what record keeps and `Your jams` are in the setup sheet, which the open screen has too now.
+  - **The red button keeps what is on the screen** (`TomoUi.catches`, `TomoModel.record`): notes on the pads, moves in the mixer and a track's options, both where the options lie beside the pads. `Record moves` is gone. Moves have an undo of their own (`MovesModel.undo`), which is not saved.
+  - `core/contracts`, saving, the sound engine and everything that talks to the FM-1 are untouched.
   - *Not tried on a real Fold or FM-1.*

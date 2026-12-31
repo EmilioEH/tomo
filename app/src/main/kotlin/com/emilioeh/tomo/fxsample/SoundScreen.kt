@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.tape.TapePage
-import com.emilioeh.tomo.tape.TapeStopButton
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.Tip
 import com.emilioeh.tomo.ui.parts.SoftButton
@@ -106,7 +105,7 @@ fun SoundPanel(page: SoundPage, modifier: Modifier = Modifier) = BoxWithConstrai
 fun EffectsPane(page: SoundPage, modifier: Modifier, named: Boolean = false) = Column(modifier) {
     if (named) Line("Effects on the whole jam", 18.sp, 800, Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() }, Tomo.Gold)
     val moves by page.model.moves.state.collectAsState()
-    Effects(page.model, page.ui, moves, page.jam.tape.now.playing, page.onXy, page.onMore, Modifier.weight(1f)) { TapeStopButton(page.jam, Modifier.weight(.8f).height(48.dp), small = true) }
+    Effects(page.model, page.ui, moves, page.jam.tape.now.playing, page.onXy, page.onMore, Modifier.weight(1f))
 }
 
 @Composable

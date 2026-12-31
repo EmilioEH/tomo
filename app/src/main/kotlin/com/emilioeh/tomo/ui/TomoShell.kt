@@ -1,18 +1,5 @@
 package com.emilioeh.tomo.ui
 
-import com.emilioeh.tomo.groove.ArrangeHead
-import com.emilioeh.tomo.groove.StepsHead
-import com.emilioeh.tomo.play.Strip
-import com.emilioeh.tomo.play.NotesButton
-import com.emilioeh.tomo.ui.parts.SoftButton
-import com.emilioeh.tomo.Over
-import com.emilioeh.tomo.ui.theme.Sizes
-import com.emilioeh.tomo.ui.theme.LocalSizes
-import androidx.compose.runtime.CompositionLocalProvider
-import com.emilioeh.tomo.play.spoken
-import com.emilioeh.tomo.play.name
-import com.emilioeh.tomo.play.progressionChords
-import com.emilioeh.tomo.play.rememberChordNow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -39,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
@@ -65,10 +53,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.Over
 import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.TomoModel
 import com.emilioeh.tomo.TomoUi
 import com.emilioeh.tomo.contracts.ExportedWav
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.KeyStyle
 import com.emilioeh.tomo.fm1.Fm1Head
 import com.emilioeh.tomo.fm1.Fm1Page
@@ -81,19 +71,24 @@ import com.emilioeh.tomo.fxsample.SoundPage
 import com.emilioeh.tomo.fxsample.SoundPanel
 import com.emilioeh.tomo.fxsample.SoundScreen
 import com.emilioeh.tomo.groove.ArrangeScreen
-import com.emilioeh.tomo.groove.BarsButton
+import com.emilioeh.tomo.groove.LettersRow
 import com.emilioeh.tomo.groove.Moment
 import com.emilioeh.tomo.groove.PartForms
-import com.emilioeh.tomo.groove.SaveButton
+import com.emilioeh.tomo.groove.StepsHead
 import com.emilioeh.tomo.groove.rememberPartFrames
 import com.emilioeh.tomo.kidlock.KidLockScreen
+import com.emilioeh.tomo.play.NotesButton
 import com.emilioeh.tomo.play.NotesSwitch
-import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.play.PartPlay
 import com.emilioeh.tomo.play.PlayPage
 import com.emilioeh.tomo.play.PlayScreen
 import com.emilioeh.tomo.play.PlayView
+import com.emilioeh.tomo.play.Strip
 import com.emilioeh.tomo.play.ViewSwitch
+import com.emilioeh.tomo.play.name
+import com.emilioeh.tomo.play.progressionChords
+import com.emilioeh.tomo.play.rememberChordNow
+import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.tape.JamsUi
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.beatsIn
@@ -101,6 +96,7 @@ import com.emilioeh.tomo.ui.being.Around
 import com.emilioeh.tomo.ui.being.Spot
 import com.emilioeh.tomo.ui.being.TomoOnTop
 import com.emilioeh.tomo.ui.parts.Pressable
+import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.parts.SongTime
 import com.emilioeh.tomo.ui.parts.rememberSongTime
 import com.emilioeh.tomo.ui.parts.rememberTaffy
@@ -110,7 +106,9 @@ import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.LocalLessMotion
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Side
+import com.emilioeh.tomo.ui.theme.Sizes
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.pebble
@@ -149,6 +147,9 @@ private class Now(val model: TomoModel, val ui: TomoUi, val time: SongTime, val 
     val hasOwnPads get() = ui.fm1Ready && tape.groove.fm1Channels.isEmpty()
     fun openPage(page: Page) = model.openPage(page)
 
+    /** There is something to save. */
+    val hasAnything get() = tape.hasMusic || sound.ui.sounds.any { it != null }
+
     /** The mixer or a part's options take the page's place. On the open screen, a part's options lie beside the pads instead. */
     fun coversPage(layout: Layout) = ui.mixer || (ui.track && (layout != Layout.UNFOLDED || ui.page != Page.PLAY))
 }
@@ -165,6 +166,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     val groove by model.groove.state.collectAsState()
     val sound by model.sound.state.collectAsState()
     val jams by model.jams.state.collectAsState()
+    val moving by model.sound.moves.state.collectAsState()
     val less = LocalLessMotion.current
     val time = rememberSongTime(ui.beatRuns || ui.metronome || (playing.rhythm && !ui.fm1Ready), { model.phone.nanos }, { model.phone.now.tape.beatsBehind }) { model.phone.clock }
     val forms = remember { PartForms() }
@@ -246,7 +248,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             Spot(home.x + left, home.y + top, home.big),
             Spot(maxWidth.value / 2, maxHeight.value / 2, minOf(maxWidth.value, maxHeight.value) * .62f),
             Around(
-                together = ui.fm1Ready, recording = jam.recording, braking = tape.now.braking,
+                together = ui.fm1Ready, recording = jam.recording || moving.recording, braking = tape.now.braking,
                 beat = { model.tape.state.value.now.beatsIn(time.tape.doubleValue) ?: -1.0 },
                 swapIn = { model.groove.swapBeat.takeIf { it.isFinite() }?.let { (it - time.beats.doubleValue) * 60 / bpm } },
             ),
@@ -264,17 +266,17 @@ private fun Sheets(now: Now, inside: Modifier) {
     val model = now.model
     val ui = now.ui
     when (ui.sheet) {
-        Sheet.SETUP -> SetupSheet(model, ui, now.tape.groove, inside)
+        Sheet.SETUP -> SetupSheet(now.tape, inside)
         Sheet.TEMPO -> TempoSheet(model, ui, now.time.beat, inside)
-        Sheet.SWING -> SwingSheet(model, now.tape.groove, inside)
+        Sheet.TIMING -> TimingSheet(now.tape, inside)
         Sheet.DEVICE -> DeviceSheet(ui, { model.open(Sheet.FIRMWARE) }, { model.open(Sheet.OUTPUT) }, { model.closeSheet(); now.actions.onCheckSetup() }, model::closeSheet, inside)
         Sheet.FIRMWARE -> FirmwareSheet(ui.link, model::chooseFirmware, model::closeSheet, inside)
         Sheet.KEY -> KeySheet(now.play.state.key, model.play::setKey, model::closeSheet, inside)
         Sheet.CHORDS -> ChordsSheet(now.tape.groove, model.groove, model::closeSheet, inside)
         Sheet.OUTPUT -> OutputSheet(model, ui, { model.open(Sheet.LINE_UP) }, model::closeSheet, inside)
         Sheet.LINE_UP -> LineUpSheet(model, ui, model::closeSheet, inside)
-        Sheet.JAMS -> JamsSheet(model.jams, now.jams, now.tape.hasMusic || now.sound.ui.sounds.any { it != null }, { model.open(Sheet.SHARE) }, model::closeSheet, inside)
-        Sheet.SHARE -> ShareSheet(model.jams, now.jams, now.tape.hasMusic, model.jams::secondsOf, now.actions.onSend, model::closeSheet, inside)
+        Sheet.JAMS -> JamsSheet(model.jams, now.jams, now.hasAnything, model::closeSheet, inside)
+        Sheet.SHARE -> ShareSheet(model.jams, now.jams, now.tape.hasMusic, now.hasAnything, model.jams::secondsOf, now.actions.onSend, model::closeSheet, inside)
         Sheet.EFFECTS -> EffectsSheet(model.sound, now.sound.ui, model::closeSheet, inside)
         Sheet.XY -> XySheet(model.sound, now.sound.ui, ui.profile?.displayName, model::closeSheet, inside)
         Sheet.RENAME -> RenameSheet(model.sound, now.sound.ui, model::closeSheet, inside)
@@ -312,14 +314,9 @@ private fun Head(now: Now, wide: Boolean, places: Places, modifier: Modifier) = 
 private fun PlayHead(now: Now, wide: Boolean, places: Places, modifier: Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     if (wide && !now.hasOwnPads) Line("Free", 25.sp, 800, Modifier.weight(1f).semantics { heading() })
     else ViewSwitch(now.tape, places.view, now.hasOwnPads, wide, places.onView, Modifier.weight(1f))
-    when (places.view) {
-        PlayView.FREE -> if (now.tape.kind != GroovePart.DRUMS && !(wide && now.tape.kind == GroovePart.SAMPLES)) NotesSwitch(now.tape, Modifier.weight(1f).widthIn(max = 190.dp))
-        PlayView.ARRANGE -> {
-            BarsButton(now.tape, Modifier.width(66.dp))
-            SaveButton(now.tape, Modifier.width(56.dp))
-        }
-        PlayView.FM1 -> Unit
-    }
+    // The first step of a jam. Folded, it stands in the top row.
+    if (wide) SoftButton("Set up", { now.model.open(Sheet.SETUP) }, Modifier.width(82.dp).height(48.dp), textSize = 15.sp, spoken = "Set up the jam")
+    if (places.view == PlayView.FREE && now.tape.kind != GroovePart.DRUMS && !(wide && now.tape.kind == GroovePart.SAMPLES)) NotesSwitch(now.tape, Modifier.weight(1.2f).widthIn(max = 190.dp))
 }
 
 @Composable
@@ -438,14 +435,14 @@ private fun CoverHead(now: Now, places: Places, modifier: Modifier) {
     val page = now.tape
     when {
         now.ui.mixer -> Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-            MixerTabs(places.tab, places.onTab, Modifier.weight(1.5f))
+            MixerTabs(places.tab, places.onTab, Modifier.weight(1.25f))
             MixerMoves(page, places.tab, Modifier.weight(1f))
         }
         now.ui.track -> TrackHead(page, modifier, done = false)
         now.ui.page == Page.SOUND -> SoundHead(now.sound, modifier)
         now.ui.page == Page.FM1 -> Fm1Head(fm1Page(now), modifier)
         places.view == PlayView.FREE -> Strip(page, modifier, tall = 48.dp)
-        places.view == PlayView.ARRANGE -> if (page.groove.steps) StepsHead(page, modifier) else ArrangeHead(page, modifier)
+        places.view == PlayView.ARRANGE -> if (page.groove.steps) StepsHead(page, modifier) else LettersRow(page, modifier)
         else -> Row(modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) { Line("The FM-1 plays these pads", 15.sp, 500, color = Tomo.QuietText) }
     }
 }

@@ -1,6 +1,5 @@
 package com.emilioeh.tomo.ui
 
-import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +28,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.contracts.ExportedWav
+import com.emilioeh.tomo.groove.color
 import com.emilioeh.tomo.tape.JamKeeper
 import com.emilioeh.tomo.tape.JamsUi
 import com.emilioeh.tomo.ui.parts.ButtonRow
@@ -40,6 +40,7 @@ import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.words
 import java.time.Instant
@@ -63,19 +64,18 @@ fun NameField(name: String, onName: (String) -> Unit, spoken: String, onDone: ()
 
 /** Save the jam he is in, or open another one. */
 @Composable
-fun JamsSheet(jams: JamKeeper, ui: JamsUi, somethingToSave: Boolean, onShare: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Your jams", onClose, modifier) {
+fun JamsSheet(jams: JamKeeper, ui: JamsUi, somethingToSave: Boolean, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Your jams", onClose, modifier) {
     var name by remember(ui.open) { mutableStateOf(jams.suggestedName()) }
     if (somethingToSave) {
         NameField(name, { name = it }, "Name of this jam", { jams.save(name) })
         ButtonRow(Modifier.fillMaxWidth()) {
             SoftButton(if (ui.busy == "Saving") "Saving" else "Save", { if (ui.busy == null) jams.save(name) }, Modifier.weight(1f), fill = Tomo.Gold, glyph = Glyph.SAVE)
             if (ui.open != null) SoftButton("Save as new", { if (ui.busy == null) jams.save(name, asNew = true) }, Modifier.weight(1f))
-            SoftButton("Share", onShare, Modifier.weight(.8f), glyph = Glyph.SHARE)
         }
     } else {
         Notice("Make a part or record a sound, and you can save it here.")
     }
-    ui.message?.let { Notice(it) }
+    ui.message?.let { Notice(it, Modifier.fillMaxWidth()) }
     if (somethingToSave) SoftButton("Start with empty tracks", jams::startNew, Modifier.fillMaxWidth(), glyph = Glyph.PLUS, glyphSize = 17.dp)
     if (ui.saved.isNotEmpty()) Line("Saved", 16.sp, 700, color = Tomo.QuietText)
     var asked by remember { mutableStateOf<String?>(null) }
@@ -99,15 +99,16 @@ private fun dayOf(ms: Long) = DateTimeFormatter.ofPattern("MMMM d, h:mm a", Loca
 
 private val ROUNDS = listOf(1, 2, 4, 8)
 
-/** One file with everything he hears. */
+/** The last step: one file with everything he hears, or the jam itself kept in Tomo. */
 @Composable
-fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, seconds: (Int) -> Int, onSend: (ExportedWav) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Share a mix", onClose, modifier) {
+fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, somethingToSave: Boolean, seconds: (Int) -> Int, onSend: (ExportedWav) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Share or save", onClose, modifier) {
     var rounds by remember { mutableStateOf(2) }
+    var name by remember(ui.open) { mutableStateOf(jams.suggestedName()) }
     val mixed = ui.mixed
     val mixing = ui.mixing
     LaunchedEffect(Unit) { if (mixed == null && mixing == null) jams.quietMessage() } // what was said about saving is old by now
     when {
-        !hasMusic -> Notice("Make a part first. Then Tomo can turn your jam into one file.")
+        !hasMusic -> Notice("Make a part first. Then Tomo can turn your jam into one file.", Modifier.fillMaxWidth())
         mixing != null -> {
             Notice(ui.mixingNote ?: "Making your mix")
             Box(Modifier.fillMaxWidth().height(16.dp).background(Tomo.Control, RoundedCornerShape(8.dp))) {
@@ -117,17 +118,27 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, seconds: (Int) ->
         }
         mixed != null -> {
             Line(mixed.fileName, 18.sp, 700)
-            ui.message?.let { Notice(it) }
+            ui.message?.let { Notice(it, Modifier.fillMaxWidth()) }
             SoftButton("Send it", { onSend(mixed) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, glyph = Glyph.SHARE, textSize = 20.sp)
             SoftButton("Make another", jams::forgetMix, Modifier.fillMaxWidth())
         }
         else -> {
-            Line("How many times around?", 16.sp, 700, color = Tomo.QuietText)
-            Choices(ROUNDS.map { Choice("$it", spoken = if (it == 1) "Once" else "$it times") }, ROUNDS.indexOf(rounds), { rounds = ROUNDS[it] }, Modifier.fillMaxWidth(), textSize = 19.sp)
+            Line("Send it as music", 16.sp, 700, color = Tomo.QuietText)
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Line("Rounds", 16.sp, 700)
+                Choices(ROUNDS.map { Choice("$it", spoken = if (it == 1) "Once" else "$it times") }, ROUNDS.indexOf(rounds), { rounds = ROUNDS[it] }, Modifier.weight(1f), textSize = 19.sp)
+            }
             val long = seconds(rounds)
-            Notice("That makes ${if (long >= 60) "${long / 60} min ${long % 60} s" else "$long seconds"} of music, with your effects.")
-            ui.message?.let { Notice(it) }
+            Notice("That makes ${if (long >= 60) "${long / 60} min ${long % 60} s" else "$long seconds"} of music, with your effects.", Modifier.fillMaxWidth())
             SoftButton("Make the mix", { jams.mix(rounds) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, textSize = 20.sp)
         }
     }
+    if (!somethingToSave || mixing != null || mixed != null) return@SheetFrame
+    Line("Keep it in Tomo", 16.sp, 700, color = Tomo.QuietText)
+    NameField(name, { name = it }, "Name of this jam", { jams.save(name) })
+    ButtonRow(Modifier.fillMaxWidth()) {
+        SoftButton(if (ui.busy == "Saving") "Saving" else "Save", { if (ui.busy == null) jams.save(name) }, Modifier.weight(1f), glyph = Glyph.SAVE, spoken = "Save this jam")
+        if (ui.open != null) SoftButton("Save as new", { if (ui.busy == null) jams.save(name, asNew = true) }, Modifier.weight(1f))
+    }
+    ui.message?.let { Notice(it, Modifier.fillMaxWidth()) }
 }

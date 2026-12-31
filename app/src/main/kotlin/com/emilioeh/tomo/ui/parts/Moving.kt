@@ -1,10 +1,11 @@
 package com.emilioeh.tomo.ui.parts
 
-import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
@@ -20,7 +22,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.fxsample.MovesModel
 import com.emilioeh.tomo.fxsample.MovesUi
+import com.emilioeh.tomo.tape.dim
+import com.emilioeh.tomo.ui.theme.Glyph
+import com.emilioeh.tomo.ui.theme.Line
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.fitsHeight
 import kotlin.math.roundToInt
 
 /** A [TallSlider] that he can record: it moves by itself while the jam goes round, until he takes it. */
@@ -38,16 +45,20 @@ fun MovingSlider(
             moved = null
         }
     }
-    TallSlider(moved ?: value, { moved = null; moves.touch(what, it, value) { back -> put(back) }; put(it) }, spoken, modifier, color, fat) { moves.letGo(what) }
+    // Red while it keeps what he does.
+    TallSlider(moved ?: value, { moved = null; moves.touch(what, it, value) { back -> put(back) }; put(it) }, spoken, modifier, if (what in ui.held) Tomo.Record else color, fat) { moves.letGo(what) }
 }
 
-/** Records what he does with the sliders next to it, [these], and forgets it again. */
+/** Beside the sliders, always in the same place: what the red button does here, and once there are moves of [these], the way back. */
 @Composable
-fun MovesRow(moves: MovesModel, ui: MovesUi, these: Collection<String>, modifier: Modifier = Modifier, more: @Composable RowScope.() -> Unit = {}) = Row(modifier, Arrangement.spacedBy(6.dp)) {
-    SoftButton(
-        if (ui.recording) "Recording" else "Record moves", { moves.record(!ui.recording) }, Modifier.weight(1.7f).height(48.dp),
-        on = ui.recording, fill = if (ui.recording) Tomo.Record else Tomo.Control, textSize = 15.sp, spoken = if (ui.recording) "Stop recording moves" else "Record moves of the sliders",
-    )
-    if (ui.hasAny(these)) SoftButton("Forget", { moves.forget(these) }, Modifier.weight(1f).height(48.dp), textSize = 15.sp, spoken = "Forget the moves of these sliders")
-    more()
+fun MovesHelp(moves: MovesModel, ui: MovesUi, these: Collection<String>, modifier: Modifier = Modifier) = Row(modifier.height(48.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    if (!ui.canUndo && !ui.hasAny(these)) {
+        Column(Modifier.weight(1f).padding(start = 4.dp).fitsHeight(start = true)) {
+            Line("The red button", 14.sp, 600, color = Tomo.QuietText)
+            Line("keeps slider moves", 14.sp, 600, color = Tomo.QuietText)
+        }
+        return@Row
+    }
+    SoftButton("", moves::undo, Modifier.width(48.dp).height(48.dp).dim(!ui.canUndo), glyph = Glyph.UNDO, glyphSize = 18.dp, spoken = "Undo the last slider move")
+    SoftButton("Forget moves", { moves.forget(these) }, Modifier.weight(1f).height(48.dp).dim(!ui.hasAny(these)), textSize = 14.sp, spoken = "Forget the moves of these sliders")
 }

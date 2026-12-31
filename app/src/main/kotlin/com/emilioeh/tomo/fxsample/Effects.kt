@@ -1,8 +1,5 @@
 package com.emilioeh.tomo.fxsample
 
-import com.emilioeh.tomo.ui.theme.fitsHeight
-import androidx.compose.foundation.layout.RowScope
-import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -33,15 +29,17 @@ import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.fx.EchoTime
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
-import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.MovingSlider
+import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.fingers
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
@@ -80,7 +78,7 @@ val SLIDERS = listOf(FxKnob.FILTER, FxKnob.WARMTH, FxKnob.PUNCH, FxKnob.ECHO, Fx
 
 /** Five sounds to start from, the X/Y pad and five sliders. */
 @Composable
-fun Effects(model: SoundModel, ui: SoundUi, moves: MovesUi, playing: Boolean, onXy: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier, last: @Composable RowScope.() -> Unit = {}) = Column(modifier) {
+fun Effects(model: SoundModel, ui: SoundUi, moves: MovesUi, playing: Boolean, onXy: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
     val closed = LocalSizes.current.air > 0.dp
     Vibes(ui.vibe, model::setVibe, Modifier.fillMaxWidth().height(if (closed) 52.dp else 60.dp))
     XyPad(model, ui, Modifier.fillMaxWidth().padding(top = if (closed) 4.dp else 10.dp, bottom = 8.dp).weight(150f))
@@ -95,7 +93,6 @@ fun Effects(model: SoundModel, ui: SoundUi, moves: MovesUi, playing: Boolean, on
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(if (closed) 4.dp else 10.dp)) {
         More("The pad moves", "${ui.x.name}, ${ui.y.name}", "The pad moves ${ui.x.name} and ${ui.y.name}. Change", onXy, Modifier.weight(1f))
         More("Echo repeats every", ui.echoTime.short, "Echo repeats every ${ui.echoTime.words}. Change", onMore, Modifier.weight(1f))
-        last()
     }
 }
 

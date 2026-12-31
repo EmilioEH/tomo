@@ -1,8 +1,11 @@
 package com.emilioeh.tomo.ui
 
-import com.emilioeh.tomo.ui.theme.fitsHeight
-import com.emilioeh.tomo.ui.theme.LocalSizes
-import androidx.compose.runtime.key
+import com.emilioeh.tomo.ui.theme.Sizes
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,8 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,15 +43,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.Catches
+import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.groove.FormPicture
 import com.emilioeh.tomo.groove.PartForms
 import com.emilioeh.tomo.groove.color
 import com.emilioeh.tomo.groove.side
-import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.tape.BarStrip
 import com.emilioeh.tomo.tape.TapePage
+import com.emilioeh.tomo.tape.TapeStopButton
+import com.emilioeh.tomo.tape.dim
 import com.emilioeh.tomo.tape.dragsTape
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.rememberTaffy
@@ -58,11 +66,14 @@ import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.LocalLessMotion
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.bar
 import com.emilioeh.tomo.ui.theme.disc
 import com.emilioeh.tomo.ui.theme.drawWord
+import com.emilioeh.tomo.ui.theme.fitsHeight
+import com.emilioeh.tomo.ui.theme.glyph
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.pebble
@@ -71,7 +82,7 @@ import com.emilioeh.tomo.ui.theme.words
 import kotlin.math.ceil
 
 /** What goes on, in a few words, as the bar says it. */
-fun TapePage.inWords(countingIn: Boolean): String {
+fun TapePage.inWords(countingIn: Boolean, moving: Boolean = false): String {
     val now = tape.now
     val loop = now.loops[part.ordinal]
     val letter = groove.queuedLetter?.let { "ABCD"[it] }
@@ -81,6 +92,7 @@ fun TapePage.inWords(countingIn: Boolean): String {
         loop.state == LoopState.WAITING -> "Get ready: $name"
         loop.overdub -> "Adding to $name"
         recording -> "Recording $name"
+        moving -> "Keeping slider moves"
         now.pulled -> "Moving the tape"
         now.braking -> "Slowing down"
         letter != null -> "$letter is next"
@@ -91,11 +103,13 @@ fun TapePage.inWords(countingIn: Boolean): String {
 }
 
 /**
- * Play, record, all tracks and the mixer: the same on every page. Folded, the tracks have a row to themselves, so that
+ * Play, slow down, record, all tracks, the mixer and the way out: the same on every page. Folded, the tracks have a row to themselves, so that
  * all eight of them can be seen and hit without sliding.
  */
 @Composable
 fun JamBar(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout, onMixer: () -> Unit, modifier: Modifier = Modifier) {
+    val moves by page.model.sound.moves.state.collectAsState()
+    val catches = page.ui.catches(beside = layout == Layout.UNFOLDED)
     val less = LocalLessMotion.current
     val countingIn by remember(page) { derivedStateOf { page.tape.now.playing && page.time.beats.doubleValue < page.tape.now.zeroBeat } }
     val sizes = LocalSizes.current
@@ -104,35 +118,39 @@ fun JamBar(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout,
     val wide = layout == Layout.UNFOLDED
     val back = modifier.fillMaxWidth().drawBehind { drawRoundRect(Tomo.Bar, cornerRadius = CornerRadius((if (wide) 30 else 26).dp.toPx())) }.padding(horizontal = if (wide) 8.dp else 5.dp)
     if (layout == Layout.COVER) Column(back.height((98 * big).dp).padding(vertical = 1.dp)) {
-        Row(Modifier.fillMaxWidth().height(48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            val each = Modifier.size(58.dp, 48.dp)
+        Row(Modifier.fillMaxWidth().height(48.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            val each = Modifier.size(54.dp, 48.dp)
             PlayButton(page, less, each)
-            RecordButton(page, countingIn, less, each)
+            TapeStopButton(page, Modifier.size(62.dp, 48.dp), small = true)
+            RecordButton(page, catches, moves.recording, countingIn, less, each)
             Column(Modifier.weight(1f).padding(start = 4.dp, end = 2.dp)) {
-                WhatGoesOn(page, countingIn, Modifier.height(18.dp))
+                WhatGoesOn(page, countingIn, moves.recording, Modifier.height(18.dp))
                 Bars(page, Modifier.fillMaxWidth().height(24.dp))
             }
-            MixerButton(page, onMixer, Modifier.size(56.dp, 48.dp), small = true)
+            MixerButton(page, onMixer, Modifier.size(52.dp, 48.dp), small = true)
+            ShareButton(page, Modifier.size(52.dp, 48.dp), small = true)
         }
         Parts(page, forms, frame, less, Modifier.fillMaxWidth().weight(1f))
-    } else Row(back.height(((if (wide) 80 else 68) * big).dp), Arrangement.spacedBy(if (wide) 10.dp else 5.dp), Alignment.CenterVertically) {
-        val each = Modifier.size(if (wide) 80.dp else 54.dp, if (wide) 66.dp else 56.dp)
+    } else Row(back.height(((if (wide) 80 else 68) * big).dp), Arrangement.spacedBy(if (wide) 8.dp else 5.dp), Alignment.CenterVertically) {
+        val each = Modifier.size(if (wide) 74.dp else 54.dp, if (wide) 66.dp else 56.dp)
         PlayButton(page, less, each)
-        RecordButton(page, countingIn, less, each)
+        TapeStopButton(page, Modifier.size(if (wide) 72.dp else 64.dp, if (wide) 66.dp else 56.dp), small = !wide)
+        RecordButton(page, catches, moves.recording, countingIn, less, each)
         Column(Modifier.weight(1f).padding(start = 2.dp)) {
             Row(Modifier.fillMaxWidth().height(if (wide) 25.dp else 19.dp).padding(start = 6.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                WhatGoesOn(page, countingIn, Modifier)
+                WhatGoesOn(page, countingIn, moves.recording, Modifier)
                 Bars(page, Modifier.weight(1f).fillMaxHeight())
             }
             Parts(page, forms, frame, less, Modifier.fillMaxWidth().weight(1f))
         }
-        MixerButton(page, onMixer, Modifier.size(if (wide) 62.dp else 54.dp, if (wide) 66.dp else 56.dp), small = !wide)
+        MixerButton(page, onMixer, Modifier.size(if (wide) 58.dp else 54.dp, if (wide) 66.dp else 56.dp), small = !wide)
+        ShareButton(page, Modifier.size(if (wide) 58.dp else 54.dp, if (wide) 66.dp else 56.dp), small = !wide)
     }
 }
 
 @Composable
-private fun WhatGoesOn(page: TapePage, countingIn: Boolean, modifier: Modifier) =
-    Line(page.inWords(countingIn), 14.sp, 700, modifier.semantics { liveRegion = LiveRegionMode.Polite }, if (page.recording) mix(Tomo.Record, Color.White, .35f) else Tomo.QuietText)
+private fun WhatGoesOn(page: TapePage, countingIn: Boolean, moving: Boolean, modifier: Modifier) =
+    Line(page.inWords(countingIn, moving), 14.sp, 700, modifier.semantics { liveRegion = LiveRegionMode.Polite }, if (page.recording || moving) mix(Tomo.Record, Color.White, .35f) else Tomo.QuietText)
 
 /** Where the music is, to see and to drag like tape. */
 @Composable
@@ -160,17 +178,23 @@ private fun PlayButton(page: TapePage, less: Boolean, modifier: Modifier) {
     }
 }
 
-/** The only red thing in the app. */
+/** The only red thing in the app. It keeps what is on the screen, and its picture says what that is: a dot for notes, sliders for moves. */
 @Composable
-private fun RecordButton(page: TapePage, countingIn: Boolean, less: Boolean, modifier: Modifier) {
+private fun RecordButton(page: TapePage, catches: Catches, moving: Boolean, countingIn: Boolean, less: Boolean, modifier: Modifier) {
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
-    val on = page.recording
-    val part = page.name
+    val takes = page.recording
+    val on = takes || moving
+    val sliders = catches == Catches.MOVES
+    val idle = sliders && !on && !page.canPlay && !page.tape.now.playing
+    val what = if (takes || !moving && !sliders) page.name else "slider moves"
     val air = LocalSizes.current.air
     // He aims with the touch, and the click comes a moment after it.
     val touched = remember { longArrayOf(0) }
-    Pressable({ page.parts.record(touched[0].takeIf { it != 0L } ?: page.model.phone.nanos); touched[0] = 0 }, modifier.touchedAt { touched[0] = it }, spoken = if (on) "Stop recording $part" else "Record $part") {
+    Pressable(
+        { page.model.record(catches, touched[0].takeIf { it != 0L } ?: page.model.phone.nanos); touched[0] = 0 }, modifier.dim(idle).touchedAt { touched[0] = it },
+        spoken = if (on) "Stop recording $what" else "Record $what", state = if (idle) "Nothing to go with yet" else null,
+    ) {
         Spacer(Modifier.matchParentSize().drawWithCache {
             val shape = pebble(Side.RIGHT, 5f, size.width / 2, size.height / 2, size.width, size.height * .96f - 2 * air.toPx())
             val count = (1..4).map { measurer.oneLine("$it", words((size.height * .5f / density / fontScale).sp, 900, Tomo.Ink), size.width) }
@@ -182,8 +206,9 @@ private fun RecordButton(page: TapePage, countingIn: Boolean, less: Boolean, mod
                 print(shape, Tomo.Record, grain)
                 val left = page.tape.now.zeroBeat - page.time.beats.doubleValue
                 when {
-                    on && countingIn && left > 0 -> drawWord(count[ceil(left).toInt().coerceIn(1, 4) - 1], middle.x, middle.y)
+                    takes && countingIn && left > 0 -> drawWord(count[ceil(left).toInt().coerceIn(1, 4) - 1], middle.x, middle.y)
                     on -> bar(Tomo.Ink, middle.x - r, middle.y - r, 2 * r, 2 * r, r * .45f)
+                    sliders -> glyph(Glyph.SLIDERS, middle.x, middle.y, r * 3.1f, Tomo.Ink, Tomo.Record)
                     else -> disc(Tomo.Ink, middle.x, middle.y, r * 1.1f)
                 }
             }
@@ -193,7 +218,7 @@ private fun RecordButton(page: TapePage, countingIn: Boolean, less: Boolean, mod
 
 /** All tracks, and a place to add one. A tap picks one, and every page is about it from then on. Holding one, or a tap on the picked one, opens its options. */
 @Composable
-private fun Parts(page: TapePage, forms: PartForms, frame: State<Long>, less: Boolean, modifier: Modifier) {
+private fun Parts(page: TapePage, forms: PartForms, frame: State<Long>, less: Boolean, modifier: Modifier) = BoxWithConstraints(modifier) {
     val groove = page.groove
     val tracks = groove.tracks
     val places = tracks.size + if (groove.canAdd) 1 else 0
@@ -202,8 +227,13 @@ private fun Parts(page: TapePage, forms: PartForms, frame: State<Long>, less: Bo
     val words = if (places > 6) 12.sp else 14.sp
     val ring = page.recording
     val shape = remember { Path() }
+    // On its side, more than a few are too narrow for a finger, and then they slide.
+    val slides = maxWidth / places < Sizes.TOUCH
+    val scroll = rememberScrollState()
+    val wide = with(LocalDensity.current) { NARROWEST.toPx() }
+    if (slides) LaunchedEffect(page.part, scroll.maxValue) { scroll.scrollTo((wide * (tracks.indexOf(page.part) - 1.5f)).toInt().coerceIn(0, scroll.maxValue)) }
     Row(
-        modifier.drawBehind {
+        (if (slides) Modifier.fillMaxHeight().horizontalScroll(scroll).width(NARROWEST * places) else Modifier.fillMaxSize()).drawBehind {
             val each = size.width / places
             taffyPath(each * (taffy.lead.value + .5f), each * (taffy.tail.value + .5f), 0f, each - 4.dp.toPx(), size.height - 3.dp.toPx(), 18.dp.toPx(), shape)
             if (ring) drawPath(shape, Tomo.Record, style = Stroke(5.dp.toPx()))
@@ -238,6 +268,9 @@ private fun Parts(page: TapePage, forms: PartForms, frame: State<Long>, less: Bo
     }
 }
 
+/** One track, where all of them slide. */
+private val NARROWEST = 52.dp
+
 @Composable
 private fun MiniForm(forms: PartForms, part: GroovePart, frame: State<Long>, full: Boolean, color: Color, fadeTo: Color?, dot: Color?) {
     val picture = remember { FormPicture(16) }
@@ -269,5 +302,14 @@ private fun MixerButton(page: TapePage, onMixer: () -> Unit, modifier: Modifier,
             GlyphIcon(Glyph.SLIDERS, if (small) 17.dp else 24.dp, ink, if (on) Tomo.Chosen else Tomo.Bar)
             Line("Mixer", 14.sp, 700, color = ink)
         }
+    }
+}
+
+/** The last step of a jam, one tap away from everywhere. */
+@Composable
+private fun ShareButton(page: TapePage, modifier: Modifier, small: Boolean) = Pressable({ page.model.open(Sheet.SHARE) }, modifier, spoken = "Share or save") {
+    Column(Modifier.fitsHeight(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (small) 1.dp else 6.dp)) {
+        GlyphIcon(Glyph.SHARE, if (small) 17.dp else 24.dp, Tomo.Text, Tomo.Bar)
+        Line("Share", 14.sp, 700)
     }
 }

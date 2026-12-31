@@ -1,5 +1,7 @@
 # Smaller when closed, step size, octave and swing
 
+> Where the controls stand has changed since: see [every control in its step](2026-12-31-every-control-in-its-step.md).
+
 On 2026-12-31 Emilio asked: "Can we add the ability to change sequencer 4 notes, 8th, 16th, etc? Is there swing? Octave change?", then "Yes, add swing amount", and on the closed screen: "Every thing is too big".
 
 ## Smaller when closed

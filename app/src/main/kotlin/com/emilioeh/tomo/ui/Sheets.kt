@@ -1,22 +1,5 @@
 package com.emilioeh.tomo.ui
 
-import androidx.compose.ui.unit.em
-import androidx.compose.foundation.layout.Spacer
-import com.emilioeh.tomo.groove.KeepsButton
-import com.emilioeh.tomo.ui.parts.StringSlider
-import kotlin.math.roundToInt
-import com.emilioeh.tomo.audio.groove.SWINGS
-import com.emilioeh.tomo.ui.theme.LocalSizes
-import com.emilioeh.tomo.ui.theme.lozenge
-import androidx.compose.ui.draw.drawBehind
-import com.emilioeh.tomo.play.spoken
-import com.emilioeh.tomo.play.name
-import com.emilioeh.tomo.play.progressionsOf
-import com.emilioeh.tomo.play.progressionName
-import com.emilioeh.tomo.groove.chordsOf
-import com.emilioeh.tomo.groove.GrooveModel
-import com.emilioeh.tomo.groove.GrooveUi
-import com.emilioeh.tomo.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,28 +42,48 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.TomoModel
 import com.emilioeh.tomo.TomoUi
 import com.emilioeh.tomo.audio.SoundCharacter
+import com.emilioeh.tomo.audio.groove.SWINGS
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
+import com.emilioeh.tomo.groove.GrooveModel
+import com.emilioeh.tomo.groove.GrooveUi
+import com.emilioeh.tomo.groove.chordsOf
+import com.emilioeh.tomo.groove.color
+import com.emilioeh.tomo.play.FEELS
 import com.emilioeh.tomo.play.Key
 import com.emilioeh.tomo.play.Scale
+import com.emilioeh.tomo.play.name
+import com.emilioeh.tomo.play.playedTake
+import com.emilioeh.tomo.play.progressionName
+import com.emilioeh.tomo.play.progressionsOf
+import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.play.spokenNote
 import com.emilioeh.tomo.profiles.Profiles
+import com.emilioeh.tomo.tape.SourceRow
+import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.ui.parts.BeatDots
 import com.emilioeh.tomo.ui.parts.ButtonRow
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
+import com.emilioeh.tomo.ui.parts.StringSlider
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.words
+import kotlin.math.roundToInt
 
 /** A panel over the page. Tapping beside it closes it. */
 @Composable
@@ -156,27 +161,36 @@ fun TempoSheet(model: TomoModel, ui: TomoUi, beat: State<Float>, modifier: Modif
     } else {
         Quiet("Tap four times in time with a song and Tomo finds its tempo.")
     }
-    SoftButton("Swing", { model.open(Sheet.SWING) }, Modifier.fillMaxWidth(), spoken = "How much the jam swings")
 }
 
-/** How much, for the whole jam, and which tracks go along. */
+/** How the notes sit on the beat: the last take of the track he picked, by ear, and how much the jam swings. */
 @Composable
-fun SwingSheet(model: TomoModel, groove: GrooveUi, modifier: Modifier = Modifier) = SheetFrame("Swing", model::closeSheet, modifier) {
+fun TimingSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Timing", page.model::closeSheet, modifier) {
+    val groove = page.groove
+    page.playedTake?.let { take ->
+        Line("Your last take on ${page.name}", 16.sp, 700, color = Tomo.QuietText)
+        FEELS.chunked(2).forEach { two ->
+            ButtonRow(Modifier.fillMaxWidth()) {
+                for ((feel, word) in two) SoftButton(word, { page.parts.setFeel(feel) }, Modifier.weight(1f), on = feel == take.feel, fill = if (feel == take.feel) page.color else Tomo.Control, textSize = 16.sp)
+            }
+        }
+    }
     val wide = SWINGS.endInclusive - SWINGS.start
     val percent = (groove.swing * 100).roundToInt()
+    Line("How much the jam swings", 16.sp, 700, color = Tomo.QuietText)
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         Line("Straight", 15.sp, 600, color = Tomo.QuietText)
         Line("$percent%", 18.sp, 800, color = Tomo.Gold)
         Line("A lot", 15.sp, 600, color = Tomo.QuietText)
     }
-    StringSlider(((groove.swing - SWINGS.start) / wide).toFloat(), { model.groove.setSwing(SWINGS.start + it * wide) }, "How much swing", Modifier.fillMaxWidth(), color = Tomo.Gold)
+    StringSlider(((groove.swing - SWINGS.start) / wide).toFloat(), { page.parts.setSwing(SWINGS.start + it * wide) }, "How much swing", Modifier.fillMaxWidth(), color = Tomo.Gold)
     val full = groove.tracks.filter { it in groove.withNotes }
     if (full.isEmpty()) return@SheetFrame Quiet("Swing makes every second note come late. Put some notes in, then pick which tracks swing.")
     Line("Which tracks swing", 16.sp, 700, color = Tomo.QuietText)
     full.chunked(3).forEach { some ->
         ButtonRow(Modifier.fillMaxWidth()) {
             for (part in some) (part in groove.swinging).let { on ->
-                SoftButton(groove.name(part), { model.groove.letSwing(part, !on) }, Modifier.weight(1f), on = on, fill = if (on) groove.color(part) else Tomo.Control, textSize = 16.sp, spoken = "Swing ${groove.name(part)}")
+                SoftButton(groove.name(part), { page.parts.letSwing(part, !on) }, Modifier.weight(1f), on = on, fill = if (on) groove.color(part) else Tomo.Control, textSize = 16.sp, spoken = "Swing ${groove.name(part)}")
             }
             repeat(3 - some.size) { Spacer(Modifier.weight(1f)) }
         }
@@ -213,9 +227,12 @@ private fun BpmField(bpm: Int, onBpm: (Int) -> Unit) {
     )
 }
 
-/** Folded: everything that he sets once and then forgets. */
+/** Everything that he sets once and then forgets. */
 @Composable
-fun SetupSheet(model: TomoModel, ui: TomoUi, groove: GrooveUi, modifier: Modifier = Modifier) = SheetFrame("Set up the jam", model::closeSheet, modifier) {
+fun SetupSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Set up the jam", page.model::closeSheet, modifier) {
+    val model = page.model
+    val ui = page.ui
+    val groove = page.groove
     val key = groove.key
     val marks = groove.marks
     val each = Modifier.weight(1f).height(LocalSizes.current.tall(72.dp))
@@ -228,19 +245,41 @@ fun SetupSheet(model: TomoModel, ui: TomoUi, groove: GrooveUi, modifier: Modifie
         if (chords.isEmpty()) "Progression" else "Progression: ${progressionName(chords, key.scale)}", { model.open(Sheet.CHORDS) }, Modifier.fillMaxWidth(),
         on = chords.isNotEmpty(), spoken = "Progression: ${if (chords.isEmpty()) "none" else progressionName(chords, key.scale)}",
     )
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Line("Bars", 16.sp, 700, color = Tomo.QuietText)
+        Choices(BARS.map { Choice("$it", spoken = "The jam is $it bars long") }, BARS.indexOf(page.tape.now.loopBars), { page.loops.setBars(BARS[it]) }, Modifier.weight(1f), textSize = 17.sp)
+    }
     ButtonRow(Modifier.fillMaxWidth()) {
-        SoftButton("Swing", { model.open(Sheet.SWING) }, each, on = groove.swinging.isNotEmpty(), spoken = "How much the jam swings")
         SoftButton("Click", { model.setMetronome(!ui.metronome) }, each, on = ui.metronome, spoken = "Metronome click")
+        KeepsButton(groove, page.parts, each, textSize = 17.sp)
+    }
+    // Only the sound itself can come from two places.
+    if (ui.fm1Ready && groove.keepsSound) {
+        if (ui.keysPlaySounds) Quiet("Record keeps your sounds, while the FM-1's keys play them.")
+        else {
+            Line("Record the sound from", 16.sp, 700, color = Tomo.QuietText)
+            SourceRow(page.tape.now.source, page.loops::recordFrom)
+        }
     }
     ButtonRow(Modifier.fillMaxWidth()) {
-        KeepsButton(groove, model.groove, each, textSize = 17.sp)
-        SoftButton("Show others", { model.groove.setMarks(!marks) }, each, on = marks, glyph = Glyph.MARKS, spoken = "Show what the other tracks play")
+        SoftButton("Your jams", { model.open(Sheet.JAMS) }, each, glyph = Glyph.SAVE, spoken = "Your jams: open one or start a new one")
+        SoftButton("Show others", { page.parts.setMarks(!marks) }, each, on = marks, glyph = Glyph.MARKS, spoken = "Show what the other tracks play")
     }
-    Quiet("The marks on the pads and strings are what your other tracks play right now.")
     ButtonRow(Modifier.fillMaxWidth()) {
         SoftButton("Sound out", { model.open(Sheet.OUTPUT) }, each, glyph = Glyph.SOUND, spoken = "Where the sound comes out")
         SoftButton("Kid Lock", model::lock, each, glyph = Glyph.LOCK)
     }
+    Quiet("Show others marks what your other tracks play right now on the pads and strings.")
+}
+
+/** How long a jam can be. */
+private val BARS = listOf(2, 4, 8, 16)
+
+/** What the record button keeps. */
+@Composable
+private fun KeepsButton(groove: GrooveUi, parts: GrooveModel, modifier: Modifier, textSize: TextUnit) {
+    val sound = groove.keepsSound
+    SoftButton(if (sound) "Keeps sound" else "Keeps notes", { parts.setKeepsSound(!sound) }, modifier, on = sound, textSize = textSize, spoken = if (sound) "Record keeps the sound itself. Change to notes" else "Record keeps notes. Change to the sound itself")
 }
 
 @Composable

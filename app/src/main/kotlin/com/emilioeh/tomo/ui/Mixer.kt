@@ -1,11 +1,9 @@
 package com.emilioeh.tomo.ui
 
-import com.emilioeh.tomo.ui.theme.LocalSizes
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.runtime.key
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,11 +40,10 @@ import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.fxsample.EffectsPane
 import com.emilioeh.tomo.fxsample.SoundPage
 import com.emilioeh.tomo.groove.color
-import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
-import com.emilioeh.tomo.ui.parts.MovesRow
+import com.emilioeh.tomo.ui.parts.MovesHelp
 import com.emilioeh.tomo.ui.parts.MovingSlider
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
@@ -53,6 +51,7 @@ import com.emilioeh.tomo.ui.parts.TallSlider
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
@@ -83,10 +82,10 @@ private val WHOLE = FxKnob.entries.map { it.id }
 private fun Moves(page: TapePage, these: List<String>, modifier: Modifier) {
     val moves = page.model.sound.moves
     val ui by moves.state.collectAsState()
-    MovesRow(moves, ui, these, modifier)
+    MovesHelp(moves, ui, these, modifier)
 }
 
-/** It stands at the top, where it costs the sliders nothing. Without a [tab] it is for all of them. */
+/** The way back from what he did with the sliders of this [tab], or of both. */
 @Composable
 fun MixerMoves(page: TapePage, tab: Int?, modifier: Modifier) = Moves(page, when (tab) { null -> LEVELS + WHOLE; 0 -> LEVELS; else -> WHOLE }, modifier)
 
