@@ -65,6 +65,22 @@ class LooperTest {
         assertTrue(desk.left.peak(live + 384_000 - 2_000, live + 384_000 - 200) < .001f)
     }
 
+    /** The screen can look while the sound still works on his tap. A second quick tap would then throw the recording away. */
+    @Test
+    fun it_never_says_recording_before_the_count_in() {
+        var look: () -> Unit = {}
+        val seen = mutableListOf<LoopState>()
+        val desk = Desk(helper = { work -> object : Helper { override fun prepare() = Unit; override fun wake() { look(); work() } } })
+        desk.post(SetRunning(true))
+        desk.run(3 * bar + 30_000)
+        desk.post(SetRunning(false))
+        desk.run(4_800)
+        look = { seen += desk.loop(0).state }
+        desk.post(TapTrack(0))
+        desk.run(4_800)
+        assertTrue(seen.isNotEmpty() && seen.all { it == LoopState.WAITING }, "$seen")
+    }
+
     @Test
     fun from_standstill_it_counts_one_bar_in() {
         val desk = Desk()

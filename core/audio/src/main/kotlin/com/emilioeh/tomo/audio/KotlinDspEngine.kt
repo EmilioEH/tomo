@@ -43,6 +43,7 @@ import com.emilioeh.tomo.audio.tape.SetTrackLength
 import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.audio.tape.StopTapeAt
+import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.TapeMemory
 import com.emilioeh.tomo.audio.tape.Undo
@@ -99,6 +100,13 @@ class KotlinDspEngine internal constructor(
     private val soundsLevel = Glide(1f, .01)
     private val wholeLevel = Glide(1f, .01)
     private val limiter = Limiter()
+
+    // How loud everything is, for Tomo to dance to. The FM-1 is by itself, because he may hear it earlier than the phone.
+    private val meter = LevelMeter(TRACKS + 1)
+    private val fm1Meter = LevelMeter(1)
+    override val levels: HeardLevels get() = meter.levels
+    override val fm1Levels: HeardLevels get() = fm1Meter.levels
+    private var pieceHeardAt = 0L
 
     private var performing: Performing? = null
     private var otherSound: SoundRing? = null
@@ -214,6 +222,7 @@ class KotlinDspEngine internal constructor(
             val untilEnd = framesUntilTheEnd()
             val hits = minOf(beatLoop.play(transport, beatDrums), notes.play(transport, looper), untilEnd)
             val count = minOf(minOf(PIECE, frames - done), minOf(hits, transport.framesToNextBeat(), looper.framesToNextChange))
+            pieceHeardAt = heardAtNanos + (done + limiter.delayFrames) * 1_000_000_000L / SAMPLE_RATE
             makePiece(count)
             for (i in 0 until count) {
                 output[(done + i) * 2] = left[i]
@@ -249,12 +258,24 @@ class KotlinDspEngine internal constructor(
         moves.play(transport.beatsIn - looper.zeroBeat, looper.playing)
         soundsLevel.target = looper.volumeOf(HIS_SOUNDS)
         trackFx.begin(frames, steady = !looper.held && !looper.pulled && looper.speed == 1.0)
+        meter.begin(frames)
+        meter.mark(insideLeft, insideRight, frames)
         synth.render(insideLeft, insideRight, frames)
+        meter.addNew(GroovePart.RHYTHM.ordinal, insideLeft, insideRight, frames)
         drums.render(insideLeft, insideRight, frames)
+        meter.addNew(GroovePart.DRUMS.ordinal, insideLeft, insideRight, frames)
         renderSamples(frames)
-        notes.renderHands(looper, insideLeft, insideRight, frames, trackFx)
+        meter.add(HIS_SOUNDS, sampleLeft, sampleRight, frames)
+        notes.renderHands(looper, insideLeft, insideRight, frames, trackFx, meter)
         beatDrums.render(beatLeft, beatRight, frames)
+        meter.add(GroovePart.DRUMS.ordinal, beatLeft, beatRight, frames)
         val fm1Here = fm1.render(fm1Left, fm1Right, frames)
+        if (fm1Here) {
+            fm1Meter.begin(frames)
+            fm1Meter.add(0, fm1Left, fm1Right, frames)
+            // He hears the FM-1 itself, or through the phone when that is on.
+            fm1Meter.end(frames, if (monitor.target > 0 || fm1Frames < 0) pieceHeardAt else pieceHeardAt - (fm1Frames * 1e9 / SAMPLE_RATE).toLong())
+        }
 
         val bus = looper.bus
         val source = looper.source
@@ -313,8 +334,8 @@ class KotlinDspEngine internal constructor(
             left[i] += fm1Left[i] * loud
             right[i] += fm1Right[i] * loud
         }
-        notes.render(transport, looper, left, right, frames, trackFx)
-        looper.render(transport, left, right, frames, trackFx)
+        notes.render(transport, looper, left, right, frames, trackFx, meter)
+        looper.render(transport, left, right, frames, trackFx, meter)
         trackFx.finish(left, right, frames, transport.framesPerBeat)
         rack.process(left, right, frames, transport.framesPerBeat)
 
@@ -338,9 +359,12 @@ class KotlinDspEngine internal constructor(
         if (performing != null && !performing.keep(fm1Left, fm1Right, monitor.target > 0, frames)) this.performing = null
         val other = otherSound
         if (other != null) {
+            meter.mark(left, right, frames)
             other.addTo(left, right, frames, otherLevel)
+            meter.addNew(HeardLevels.NO_TRACK, left, right, frames)
             if (other.done || otherLevel.target == 0f && otherLevel.now == 0f) otherSound = null
         }
+        meter.end(frames, pieceHeardAt, wholeLevel.now)
         limiter.process(left, right, frames)
     }
 

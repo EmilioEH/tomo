@@ -25,6 +25,8 @@ class FakePhoneSound : PhoneSound {
     init { step() }
 
     override val now: EngineSnapshot get() = engine.snapshot
+    override val levels get() = engine.levels
+    override val fm1Levels get() = engine.fm1Levels
     val metronome get() = now.metronomeOn
     val sound: SoundCharacter get() = now.sound
     val audible get() = posted.filterIsInstance<SetPreviewAudible>().lastOrNull()?.audible ?: true

@@ -9,6 +9,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /** One ball of wax. Five of them melt into one form. All of it lies in the icon's own 256 x 256 space. */
 class Ball(
@@ -26,6 +27,17 @@ class Ball(
     var sx = 0f
     var sy = 0f
 
+    /** The dance on top of all that: how far it is thrown, on a spring that is quick enough for the beat. */
+    val jump = Jump(when (role) { Role.TOP -> 170f; Role.UPPER -> 215f; Role.CENTER -> 235f; Role.BELLY -> 200f; Role.RUNNER -> 130f })
+
+    /** How much bigger the bass makes it. */
+    var swell = 0f
+
+    /** Where it is seen, and how big. */
+    val seenX get() = x + jump.x
+    val seenY get() = y + jump.y
+    val seenR get() = r * (1 + swell)
+
     fun rest(x: Float = homeX, y: Float = homeY) {
         this.x = x
         this.y = y
@@ -34,6 +46,8 @@ class Ball(
         vy = 0f
         sx = 0f
         sy = 0f
+        jump.rest()
+        swell = 0f
     }
 
     /** One small step on the spring towards ([tx], [ty]). [swirl] stirs it round the middle. */
@@ -47,6 +61,44 @@ class Ball(
         val v = min(1f, dt * 11.5f)
         sx += (vx - sx) * v
         sy += (vy - sy) * v
+    }
+}
+
+/** Something that is thrown and comes back, past the middle once or twice and never far. */
+class Jump(private val stiff: Float, private val damp: Float = 2 * .34f * sqrt(stiff), private val far: Float = 44f) {
+    private var ox = 0f
+    private var oy = 0f
+    var vx = 0f
+        private set
+    var vy = 0f
+        private set
+
+    /** However hard it is thrown, it slows down softly before it is [far] away. */
+    val x get() = far * tanh(ox / far)
+    val y get() = far * tanh(oy / far)
+
+    /** Pushes add up only so far, so fast drums don't throw it out. */
+    fun push(dx: Float, dy: Float) {
+        vx = (vx + dx).coerceIn(-FASTEST, FASTEST)
+        vy = (vy + dy).coerceIn(-FASTEST, FASTEST)
+    }
+
+    fun step(dt: Float, tx: Float, ty: Float) {
+        vx += ((tx - ox) * stiff - vx * damp) * dt
+        vy += ((ty - oy) * stiff - vy * damp) * dt
+        ox += vx * dt
+        oy += vy * dt
+    }
+
+    fun rest() {
+        ox = 0f
+        oy = 0f
+        vx = 0f
+        vy = 0f
+    }
+
+    private companion object {
+        const val FASTEST = 900f
     }
 }
 
@@ -119,7 +171,7 @@ class Cluster(val side: Side, phase: Float = 0f) {
     /** True where the wax is. */
     fun contains(x: Float, y: Float): Boolean {
         var sum = 0f
-        for (b in balls) sum += b.r * b.r * 1.15f / ((x - b.x) * (x - b.x) + (y - b.y) * (y - b.y) + 18)
+        for (b in balls) sum += b.seenR * b.seenR * 1.15f / ((x - b.seenX) * (x - b.seenX) + (y - b.seenY) * (y - b.seenY) + 18)
         return sum >= 1
     }
 
@@ -228,20 +280,24 @@ class Melter(private val across: Int, private val left: Float = -22f, private va
     }
 
     private fun add(b: Ball) {
-        val fast = hypot(b.sx, b.sy)
+        val vx = b.sx + b.jump.vx * .45f
+        val vy = b.sy + b.jump.vy * .45f
+        val fast = hypot(vx, vy)
         val long = 1 + min(.42f, fast * .0024f)
-        val a = if (fast > 1) atan2(b.sy, b.sx) else 0f
+        val a = if (fast > 1) atan2(vy, vx) else 0f
         val c = cos(a)
         val s = sin(a)
         val along = 1 / (long * long)
         val aside = long * long
-        val much = b.r * b.r * 1.15f
+        val much = b.seenR * b.seenR * 1.15f
+        val x = b.seenX
+        val y = b.seenY
         // The edge of the grid stays empty, so that every form closes.
         for (j in 1 until high - 1) {
-            val dy = top + j * step - b.y
+            val dy = top + j * step - y
             val row = j * wide
             for (i in 1 until wide - 1) {
-                val dx = left + i * step - b.x
+                val dx = left + i * step - x
                 val u = dx * c + dy * s
                 val v = dy * c - dx * s
                 field[row + i] += much / (u * u * along + v * v * aside + 18)
