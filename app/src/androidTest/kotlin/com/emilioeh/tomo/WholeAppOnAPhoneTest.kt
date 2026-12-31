@@ -397,7 +397,8 @@ class WholeAppOnAPhoneTest {
         on { model.jams.open(id) }
         until("it is back") { on { model.groove.state.value.tracks.size == 6 && model.groove.state.value.name(GroovePart.BASS) == "Whale song" } }
         assertEquals(listOf(300, 300), on { model.sound.state.value.sounds.mapNotNull { it?.edits?.pitchCents } })
-        assertTrue(on { model.sound.state.value.sounds.filterNotNull().all { it.edits.keepsLength && !it.edits.waitsForLength } })
+        // The song opens first, and then what keeps its length is made.
+        until("both keep their length") { on { model.sound.state.value.sounds.filterNotNull().all { it.edits.keepsLength && !it.edits.waitsForLength } } }
         on { model.jams.startNew() }
     }
 
