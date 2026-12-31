@@ -59,6 +59,7 @@ import com.emilioeh.tomo.tape.JamKeeper
 import com.emilioeh.tomo.tape.PerformanceFiles
 import com.emilioeh.tomo.tape.Performances
 import com.emilioeh.tomo.tape.TapeModel
+import com.emilioeh.tomo.live.LiveModel
 import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.being.Being
 import com.emilioeh.tomo.ui.being.Dance
@@ -82,7 +83,7 @@ import kotlinx.coroutines.launch
 enum class Sheet { SETUP, TEMPO, TIMING, DEVICE, FIRMWARE, KEY, CHORDS, OUTPUT, LINE_UP, EFFECTS, XY, RENAME, RENAME_TRACK, KEEP_SOUND, RENAME_KEPT }
 
 /** What lies over a page, or beside it on the open screen. The bar stays. */
-enum class Over { MIXER, TRACK, ADD }
+enum class Over { MIXER, TRACK, ADD, /** All of the page, see [com.emilioeh.tomo.live]. Only with [Tries.live]. */ LIVE }
 
 /** What he sees of a track's own options: which sound it has, how that is shaped, or its loudness and effects. */
 enum class TrackTab { SOUND, SHAPE, EFFECTS }
@@ -121,6 +122,8 @@ data class TomoUi(
     val sheet: Sheet? = null,
     /** He put the row with the tracks away. */
     val tracksHidden: Boolean = false,
+    /** What he tries out. */
+    val tries: Tries = Tries(),
     /** On the page of songs, the one he looks at: [THIS_SONG] is the one he is in. Null is the list, and where there is room for both, his own. */
     val song: String? = null,
     /** All recordings, whatever song they are of. */
@@ -160,6 +163,7 @@ data class TomoUi(
     val profile: FirmwareProfile? get() = (link as? LinkState.Ready)?.profile
     val fm1Ready: Boolean get() = link is LinkState.Ready
     val mixer: Boolean get() = over == Over.MIXER
+    val live: Boolean get() = over == Over.LIVE
 
     /** The options of the chosen part, or what he can add. */
     val track: Boolean get() = over == Over.TRACK || over == Over.ADD
@@ -220,9 +224,10 @@ class TomoModel(
     performanceFiles: PerformanceFiles? = null,
     /** Where the sounds are that he keeps for any song. */
     ownSounds: OwnSoundStore = NothingKept,
+    private val triesStore: TriesStore = TriesInMemory(),
     io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val _ui = MutableStateFlow(TomoUi())
+    private val _ui = MutableStateFlow(TomoUi(tries = triesStore.read()))
     val ui: StateFlow<TomoUi> = _ui
     val readout: StateFlow<Fm1Readout> = link.readout
 
@@ -571,6 +576,25 @@ class TomoModel(
         showMixer(true)
         performances.start()
     }
+
+    // ---- what he tries out
+
+    fun tryLive(on: Boolean) = tries { it.copy(live = on) }
+    fun tryWords(on: Boolean) = tries { it.copy(words = on) }
+
+    private fun tries(change: (Tries) -> Tries) {
+        val now = change(_ui.value.tries)
+        triesStore.write(now)
+        _ui.update { it.copy(tries = now, over = it.over.takeIf { over -> over != Over.LIVE || now.live }) }
+    }
+
+    /** His tracks as big shapes, over whatever page he is on. */
+    val live by lazy { LiveModel(phone, groove, moves) { jams.keepSoon() } }
+
+    fun showLive() = _ui.update { if (it.kidLock || !it.tries.live) it else it.copy(over = Over.LIVE, sheet = null, fromMixer = false) }
+
+    /** The same recording as [perform], from the shapes. */
+    fun performLive() = performances.start()
 
     fun showMixer(on: Boolean) = _ui.update { it.copy(over = Over.MIXER.takeIf { on }) }
 

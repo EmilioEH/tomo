@@ -254,7 +254,24 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
 
     /** A track, his sounds, or [EVERYTHING]. */
     @Volatile var only = EVERYTHING
-    private fun leftOut(index: Int) = only != EVERYTHING && only != index
+    private fun leftOut(index: Int) = notTheOnly(index) || turnLeavesOut(index)
+    private fun notTheOnly(index: Int) = only != EVERYTHING && only != index
+
+    /** Tomo's turn, see [TakeTurn]. */
+    @Volatile var turn: TakeTurn? = null
+    @Volatile private var turnIsOn = false
+    private fun turnLeavesOut(index: Int) = turnIsOn && turn?.keeps(index) == false
+
+    /** At the start of each piece, before anything of it is made. */
+    fun turnTo(transport: Transport) {
+        val now = turn
+        if (now == null) { turnIsOn = false; return }
+        val bpm = transport.bpm
+        if (!playing || now.isOver(transport.beatsIn, bpm)) {
+            turn = null
+            turnIsOn = false
+        } else turnIsOn = now.isOn(transport.beatsIn, bpm)
+    }
 
     fun volumeOf(index: Int): Float = tracks[index].loudness
 
@@ -268,7 +285,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
 
     /** The same for his own sounds among the notes of a Drums part: they stop with it, and are as loud as the Samples track. */
     fun soundsLoudness(index: Int): Float =
-        if (leftOut(index) && only != HIS_SOUNDS || isTakenOver(index) || tracks[HIS_SOUNDS].muted) 0f else volumeOf(HIS_SOUNDS)
+        if (notTheOnly(index) && only != HIS_SOUNDS || turnLeavesOut(index) && turnLeavesOut(HIS_SOUNDS) || isTakenOver(index) || tracks[HIS_SOUNDS].muted) 0f else volumeOf(HIS_SOUNDS)
 
     private fun isTakenOver(index: Int): Boolean {
         val track = tracks[index]
@@ -966,7 +983,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
                 firstSeconds = if (isFirst) first.seconds else null,
             )
         }
-        return TapeSnapshot(playing, loopBars, zeroBeat, source, loops, changes, pulled, seenBehind, only)
+        return TapeSnapshot(playing, loopBars, zeroBeat, source, loops, changes, pulled, seenBehind, only, turn, turnIsOn)
     }
 
     /** What the audio thread is making now, for [snapshot]. */

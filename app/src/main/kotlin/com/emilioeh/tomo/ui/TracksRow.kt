@@ -49,7 +49,9 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -70,6 +72,8 @@ import com.emilioeh.tomo.groove.GrooveUi
 import com.emilioeh.tomo.groove.PartForms
 import com.emilioeh.tomo.groove.color
 import com.emilioeh.tomo.groove.side
+import com.emilioeh.tomo.live.LiveRoom
+import com.emilioeh.tomo.live.staysUp
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.rememberTaffy
@@ -136,7 +140,7 @@ fun PadsOverStrings(share: Float, spare: () -> Int, modifier: Modifier, pads: @C
  * [across] is how much of the width the sliders take.
  */
 @Composable
-fun TracksRow(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout, room: TracksRoom, across: Float = 1f, gap: Dp = 0.dp) {
+fun TracksRow(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout, room: TracksRoom, across: Float = 1f, gap: Dp = 0.dp, /** Where he can pull it up into Live, and how far that is. */ live: LiveRoom? = null, liveFar: Dp = 0.dp) {
     val model = page.model
     val mixing = page.ui.mixer
     val hidden = page.ui.tracksHidden && !mixing
@@ -152,9 +156,11 @@ fun TracksRow(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layo
     val away = room.away
     val rowThere by remember { derivedStateOf { away.value < .98f } }
     val lineThere by remember { derivedStateOf { away.value > .3f } }
+    val lifts = if (live == null || hidden || mixing) null else { by: Float -> scope.launch { live.to(by / with(density) { liveFar.toPx() }) }; Unit }
     val lower = remember { intArrayOf(0) } // how far its top edge has come down, as it is laid out right now
     Box(
         Modifier.fillMaxWidth()
+            .then(if (live == null) Modifier else Modifier.onGloballyPositioned { live.row = it.boundsInRoot() })
             .layout { measurable, all ->
                 val high = full - (away.value.coerceIn(0f, 1f) * most).roundToInt()
                 val inside = measurable.measure(Constraints.fixed(all.maxWidth, high))
@@ -165,6 +171,8 @@ fun TracksRow(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layo
                 enabled = !hidden && !mixing,
                 lower = { lower[0] },
                 onPull = { by -> scope.launch { away.snapTo((by / most).coerceIn(0f, 1f)) } },
+                onLift = lifts,
+                onLifted = { speed -> if (live != null) { if (staysUp(live.up, speed / density.density, wasUp = false)) model.showLive() else scope.launch { live.settle(false, less) } } },
                 onLetGo = { speed -> if (away.value > .45f || speed > FLING * density.density && away.value > .08f) model.showTracks(false) else scope.launch { settle(0f) } },
             ),
     ) {
@@ -179,6 +187,7 @@ fun TracksRow(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layo
             if (across < 1f) Spacer(Modifier.weight(1 - across))
         }
         if (rowThere && !hidden && !mixing) Handle { model.showTracks(false) }
+        if (lifts != null) LiveHandle(model::showLive)
         if (lineThere) TracksLine(page, forms, frame, layout, here = hidden, { model.showTracks(true) }, Modifier.matchParentSize().graphicsLayer { alpha = ((away.value - .4f) / .5f).coerceIn(0f, 1f) })
     }
 }
@@ -190,16 +199,20 @@ private const val FLING = 380f
  * One finger that pulls down. The tracks in the row feel every finger, too. So this looks first, and once the finger clearly goes
  * down, it is a pull and no tap any more. A quick tap that slips a little stays a tap. [onPull] hears how far it is by now, in
  * pixels, and [onLetGo] how fast it went at the end. The row sinks under the finger, and [lower] is how far.
+ * With [onLift] it can be pulled up just as well, and then these two hear about it: how far up, and how fast upwards at the end.
  */
-private fun Modifier.pullsDown(enabled: Boolean, lower: () -> Int, onPull: (Float) -> Unit, onLetGo: (Float) -> Unit): Modifier = if (!enabled) this else composed {
+private fun Modifier.pullsDown(enabled: Boolean, lower: () -> Int, onPull: (Float) -> Unit, onLift: ((Float) -> Unit)? = null, onLifted: (Float) -> Unit = {}, onLetGo: (Float) -> Unit): Modifier = if (!enabled) this else composed {
     val pull by rememberUpdatedState(onPull)
     val letGo by rememberUpdatedState(onLetGo)
+    val lift by rememberUpdatedState(onLift)
+    val lifted by rememberUpdatedState(onLifted)
     pointerInput(Unit) {
         val slop = viewConfiguration.touchSlop * 1.8f
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val from = Offset(down.position.x, down.position.y + lower())
             var pulls = false
+            var lifts = false
             val speed = VelocityTracker()
             var ended = false
             try {
@@ -208,19 +221,21 @@ private fun Modifier.pullsDown(enabled: Boolean, lower: () -> Int, onPull: (Floa
                     val at = Offset(one.position.x, one.position.y + lower())
                     speed.addPosition(one.uptimeMillis, at)
                     val way = at - from
-                    if (!pulls) {
+                    if (!pulls && !lifts) {
                         if (!one.pressed || abs(way.x) > slop && abs(way.x) >= abs(way.y)) return@awaitEachGesture
                         pulls = way.y > slop
+                        lifts = lift != null && way.y < -slop
                     }
-                    if (!pulls) continue
+                    if (!pulls && !lifts) continue
                     one.consume()
                     if (!one.pressed) break
-                    pull((way.y - slop).coerceAtLeast(0f))
+                    if (lifts) lift?.invoke((-way.y - slop).coerceAtLeast(0f)) else pull((way.y - slop).coerceAtLeast(0f))
                 }
                 ended = true
             } finally {
                 // Also when Android takes the finger away.
                 if (pulls) letGo(if (ended) speed.calculateVelocity().y else 0f)
+                if (lifts) lifted(if (ended) -speed.calculateVelocity().y else 0f)
             }
         }
     }
@@ -236,6 +251,16 @@ private fun BoxScope.Handle(onHide: () -> Unit) = Spacer(
             onClick { onHide(); true }
         }
         .drawBehind { bar(mix(Tomo.Line, Tomo.QuietText, .25f), size.width / 2 - 12.dp.toPx(), 2.dp.toPx(), 24.dp.toPx(), 2.5.dp.toPx(), 1.25.dp.toPx()) },
+)
+
+/** For a screen reader, which cannot pull. */
+@Composable
+private fun BoxScope.LiveHandle(onLive: () -> Unit) = Spacer(
+    Modifier.align(Alignment.TopEnd).size(48.dp, 9.dp).semantics {
+        role = Role.Button
+        contentDescription = "Live: your tracks as big shapes"
+        onClick { onLive(); true }
+    },
 )
 
 @Composable

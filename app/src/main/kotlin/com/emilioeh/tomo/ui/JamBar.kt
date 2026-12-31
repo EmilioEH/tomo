@@ -123,7 +123,7 @@ private fun Chords(row: ChordRow, wide: Boolean) = Row(Modifier.fillMaxWidth().p
 }
 
 @Composable
-private fun PlayButton(page: TapePage, less: Boolean, modifier: Modifier) {
+internal fun PlayButton(page: TapePage, less: Boolean, modifier: Modifier) {
     val grain = LocalGrain.current
     val playing = page.tape.now.playing
     val can = page.canPlay || playing

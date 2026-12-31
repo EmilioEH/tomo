@@ -38,6 +38,7 @@ import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetRecordSource
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
 import com.emilioeh.tomo.audio.tape.SetTrack
+import com.emilioeh.tomo.audio.tape.SetTurn
 import com.emilioeh.tomo.audio.tape.SetTrackLength
 import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.audio.tape.StartJam
@@ -340,6 +341,7 @@ class KotlinDspEngine internal constructor(
             left[i] += fm1Left[i] * loud
             right[i] += fm1Right[i] * loud
         }
+        looper.turnTo(transport)
         notes.render(transport, looper, left, right, frames, trackFx, meter)
         looper.render(transport, left, right, frames, trackFx, meter)
         trackFx.finish(left, right, frames, transport.framesPerBeat)
@@ -552,6 +554,7 @@ class KotlinDspEngine internal constructor(
                 is SetSample -> { samples.set(command.slot, command.sample); notes.setSample(command.slot, command.sample) }
                 is SetWholeLevel -> wholeLevel.target = levelOf(command.volume)
                 is SetOnly -> looper.only = command.what
+                is SetTurn -> looper.turn = command.turn
                 SilenceSamples -> samples.silence()
                 is SetMonitor -> monitor.target = if (command.on) 1f else 0f
                 is SetDelays -> {
