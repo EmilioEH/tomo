@@ -73,8 +73,9 @@ class RealOwnSoundStore(
             bak.deleteRecursively()
             kept.value = scan()
         } catch (e: IOException) {
-            tmp.deleteRecursively()
+            // First the way back, so that whenever Tomo is closed here, the old one is not the one that goes.
             if (!live.exists() && bak.exists()) runCatching { move(bak, live) }
+            tmp.deleteRecursively()
             throw StorageException(if (isDiskFullError(e)) "Could not keep the sound because storage is full." else "Could not keep the sound.", e)
         }
     }
@@ -117,7 +118,7 @@ class RealOwnSoundStore(
         return File(dir, id)
     }
 
-    /** The old folder only makes way once the new one is whole. So with both there and none in their place, the new one it is. */
+    /** The old folder only makes way once the new one is whole. So with both there and none in their place, it is the new one, if it can be read. */
     private fun finishSwaps() {
         val names = dir.list() ?: return
         names.filter { it.endsWith(DEL) }.forEach { File(dir, it).deleteRecursively() }
@@ -125,7 +126,7 @@ class RealOwnSoundStore(
             val live = File(dir, id)
             val tmp = File(dir, id + TMP)
             val bak = File(dir, id + BAK)
-            if (!live.exists() && bak.exists()) move(if (tmp.exists()) tmp else bak, live)
+            if (!live.exists() && bak.exists()) move(if (read(tmp) != null) tmp else bak, live)
             tmp.deleteRecursively()
             if (live.exists()) bak.deleteRecursively()
         }
@@ -136,9 +137,6 @@ class RealOwnSoundStore(
 
     private fun read(folder: File): OwnSound? =
         runCatching { json.decodeFromString(OwnSound.serializer(), File(folder, SOUND).readText(Charsets.UTF_8)).copy(id = folder.name).clean() }.getOrNull()
-
-    private fun OwnSound.clean() = copy(shape = shape.clean(), fx = fx.clean())
-    private fun Map<String, Float>.clean() = filterValues { it.isFinite() }.mapValues { (_, value) -> value.coerceIn(0f, 1f) }
 
     private fun move(from: File, to: File) {
         try {

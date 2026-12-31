@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
  * [name] are empty as long as he has not kept it.
  */
 @Serializable data class OwnSound(
-    /** Names its folder, so it is made by Tomo and never from what he types. Two may have the same [name]. */
+    /** Names its folder, so it is always made by [idAt] and never from what he types. Two may have the same [name]. */
     val id: String = "",
     val kind: OwnKind = OwnKind.INSTRUMENT,
     val name: String = "",
@@ -28,7 +28,17 @@ import kotlinx.serialization.Serializable
     val fx: Map<String, Float> = emptyMap(),
     /** Only for a kit. A drum without one is that of [sound]. */
     val pads: List<OwnPad> = emptyList(),
-)
+) {
+    /** Without numbers that are none, and with all others where they may be. Whatever is read or written goes through this. */
+    fun clean(): OwnSound = copy(shape = shape.clean(), fx = fx.clean(), pads = pads.map { it.copy(level = if (it.level.isFinite()) it.level.coerceIn(0f, OwnPad.LOUDEST) else 1f) })
+
+    private fun Map<String, Float>.clean() = filterValues { it.isFinite() }.mapValues { (_, value) -> value.coerceIn(0f, 1f) }
+
+    companion object {
+        /** The [id] of one he keeps at [epochMs]. All are equally long, so that a later one also comes later in the alphabet. */
+        fun idAt(epochMs: Long): String = "own-" + epochMs.toString().padStart(13, '0')
+    }
+}
 
 /**
  * What one drum of his kit plays: drum [from] of the built-in [kit], or a [sample] of his as it was when he put it in. The
@@ -40,7 +50,11 @@ import kotlinx.serialization.Serializable
     val from: DrumVoice? = null,
     val sample: SampleDoc? = null,
     val level: Float = 1f,
-)
+) {
+    companion object {
+        const val LOUDEST = 4f
+    }
+}
 
 /** The sounds he keeps for any jam. */
 interface OwnSoundStore {

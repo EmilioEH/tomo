@@ -84,6 +84,16 @@ class RealOwnSoundStoreTest {
     fun numbers_that_are_none_are_dropped() = runBlocking {
         assertTrue(open().save(bass.copy(shape = mapOf("bright" to Float.NaN, "start" to -3f), fx = mapOf("dirt" to Float.POSITIVE_INFINITY))).isSuccess)
         assertEquals(mapOf("start" to 0f) to emptyMap(), kept().single().let { it.shape to it.fx })
+        val loud = listOf(Float.NaN, -1f, .5f, 99f).map { OwnPad(DrumVoice.KICK, "HOUSE_KIT", DrumVoice.KICK, level = it) }
+        assertTrue(open().save(kit.copy(pads = loud)).isSuccess)
+        assertEquals(listOf(1f, 0f, .5f, OwnPad.LOUDEST), kept().first().pads.map { it.level })
+    }
+
+    @Test
+    fun the_newest_is_first_however_long_ago_the_others_are() = runBlocking {
+        val ids = listOf(9L, 10L, 1_798_000_000_000L).map(OwnSound::idAt)
+        for (id in ids.shuffled()) assertTrue(open().save(bass.copy(id = id)).isSuccess)
+        assertEquals(ids.reversed(), kept().map { it.id })
     }
 
     @Test
@@ -106,6 +116,10 @@ class RealOwnSoundStoreTest {
         assertFalse(File(dir, "own-1.tmp").exists())
         // After the old one has made way.
         put("own-1.tmp", "New")
+        File(dir, "own-1").renameTo(File(dir, "own-1.bak"))
+        assertEquals(listOf("New"), kept().map { it.name })
+        // The same, but half of the new one is gone.
+        File(dir, "own-1.tmp").mkdirs()
         File(dir, "own-1").renameTo(File(dir, "own-1.bak"))
         assertEquals(listOf("New"), kept().map { it.name })
         // Before the old one is gone.

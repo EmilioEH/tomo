@@ -613,8 +613,14 @@ class RealSessionStoreTest {
             assertEquals(doc.copy(schemaVersion = version), back.doc)
             assertTrue("own-1" in back.pcm)
         }
-        // A jam from before says nothing of it.
         val file = sessionsDir.walkTopDown().first { it.name == "session.json" }
+        // Whoever wrote it, no number is where it cannot be.
+        assertTrue(RealSessionStore(sessionsDir).save(plain.copy(groove = groove(GroovePart.BASS, shaped.copy(shape = mapOf("bright" to 9f, "start" to Float.NaN)))), pcm).isSuccess)
+        assertEquals(mapOf("bright" to 1f), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc.groove!!.parts.single().own!!.shape)
+        file.writeText(file.readText().replace(Regex("\"bright\"\\s*:\\s*1.0"), "\"bright\": -4"))
+        assertEquals(mapOf("bright" to 0f), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc.groove!!.parts.single().own!!.shape)
+        // A jam from before says nothing of it.
+        assertTrue(RealSessionStore(sessionsDir).save(jams.last().second, pcm).isSuccess)
         file.writeText(file.readText().replace(Regex(",\\s*\"own\"\\s*:\\s*null"), ""))
         assertTrue("\"own\"" !in file.readText())
         assertEquals(groove(GroovePart.BASS, null), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc.groove)

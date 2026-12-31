@@ -125,7 +125,7 @@ class RealSessionStore internal constructor(
                         onSaveStep(SaveStep.AfterWriteWav(key))
                     }
 
-                    val docToWrite = doc.copy(
+                    val docToWrite = doc.clean().copy(
                         schemaVersion = maxOf(doc.schemaVersion, versionFor(doc)),
                     )
                     val jsonFile = File(tmpDir, SESSION_JSON)
@@ -211,7 +211,7 @@ class RealSessionStore internal constructor(
                         )
                     }
 
-                    val doc = json.decodeFromJsonElement(SessionDoc.serializer(), rootObj)
+                    val doc = json.decodeFromJsonElement(SessionDoc.serializer(), rootObj).clean()
                     val referencedKeys = (doc.tracks.mapNotNull { it.pcm } + doc.samples.map { it.pcm } + padsOf(doc)).distinct()
                     validatePcmKeys(referencedKeys)
 
@@ -391,6 +391,8 @@ class RealSessionStore internal constructor(
             }
         }
     }
+
+    private fun SessionDoc.clean() = if (groove?.parts.orEmpty().none { it.own != null }) this else copy(groove = groove?.let { all -> all.copy(parts = all.parts.map { it.copy(own = it.own?.clean()) }) })
 
     /** The recordings of his that lie in the kits of the jam. */
     private fun padsOf(doc: SessionDoc): List<String> = doc.groove?.parts.orEmpty().flatMap { it.own?.pads.orEmpty() }.mapNotNull { it.sample?.pcm }
