@@ -37,7 +37,6 @@ import com.emilioeh.tomo.audio.tape.SetOnly
 import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetRecordSource
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
-import com.emilioeh.tomo.audio.tape.SetTapeStop
 import com.emilioeh.tomo.audio.tape.SetTrack
 import com.emilioeh.tomo.audio.tape.SetTrackLength
 import com.emilioeh.tomo.audio.tape.SetWholeLevel
@@ -46,8 +45,8 @@ import com.emilioeh.tomo.audio.tape.StopTapeAt
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.TapeMemory
 import com.emilioeh.tomo.audio.tape.Undo
-import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.BeatClock
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.PlayGesture
 import java.util.concurrent.atomic.AtomicBoolean
@@ -248,7 +247,7 @@ class KotlinDspEngine internal constructor(
         beatRight.fill(0f)
         moves.play(transport.beatsIn - looper.zeroBeat, looper.playing)
         soundsLevel.target = looper.volumeOf(HIS_SOUNDS)
-        trackFx.begin(frames, steady = !looper.held && !looper.pulled && looper.speed == 1.0)
+        trackFx.begin(frames, steady = !looper.pulled && looper.speed == 1.0)
         synth.render(insideLeft, insideRight, frames)
         drums.render(insideLeft, insideRight, frames)
         renderSamples(frames)
@@ -323,7 +322,7 @@ class KotlinDspEngine internal constructor(
             if (beat < 0) break
             // He always hears the bar that counts him in.
             val countIn = transport.beatsIn < -0.5 && looper.playing
-            if ((metronomeOn && !looper.braking) || countIn) metronome.tick(beat, firstOfBar = transport.beat == 0)
+            if ((metronomeOn && !looper.offBeat) || countIn) metronome.tick(beat, firstOfBar = transport.beat == 0)
         }
         transport.advance(frames)
         val performing = performing
@@ -591,7 +590,6 @@ class KotlinDspEngine internal constructor(
                     audioBounceWaiting = false
                 }
                 is SetRecordSource -> looper.setSource(command.source)
-                is SetTapeStop -> looper.setTapeStop(command.held, transport)
                 is PullTape -> looper.pull(command.beats, transport)
                 LetGoOfTape -> looper.letGo(transport)
                 is PutTake -> {

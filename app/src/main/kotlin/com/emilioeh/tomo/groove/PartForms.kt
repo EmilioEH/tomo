@@ -144,7 +144,7 @@ class PartForms {
             val sway = if (groove.kind(one.part) == GroovePart.BASS && at != null && !quiet && now.hasNotes) (at * PI / 2).toFloat() else 0f
             val recording = loop.state == LoopState.RECORDING || groove.recording && tape.chosen == i
             val steps = kotlin.math.ceil(seconds.coerceAtMost(.1f) / .017f).toInt().coerceAtLeast(1)
-            repeat(steps) { one.step(seconds.coerceAtMost(.1f) / steps * if (tape.now.braking) .45f else 1f, t + i, quiet, recording, sway) }
+            repeat(steps) { one.step(seconds.coerceAtMost(.1f) / steps, t + i, quiet, recording, sway) }
         }
         lastBeat = at ?: -1.0
     }

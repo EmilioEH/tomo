@@ -43,11 +43,10 @@ class BeingTest {
             if (i % 37 == 0) moves[chance.nextInt(moves.size)]()
             if (i % 300 == 0) being.parted = chance.nextBoolean()
             if (i % 210 == 0) being.listening = chance.nextBoolean()
-            if (i % 450 == 0) being.melting = chance.nextBoolean()
             being.advance(1 / 60f, if (i % 600 < 300) i / 40f else -1f)
             for (form in listOf(being.left, being.right)) for (b in form.balls) assertTrue(b.x.isFinite() && b.y.isFinite() && b.x in -120f..380f && b.y in -120f..380f, "at step $i: ${b.x}, ${b.y}")
         }
-        being.parted = false; being.listening = false; being.melting = false
+        being.parted = false; being.listening = false
         repeat(600) { being.advance(1 / 60f) }
         assertFalse(being.busy)
         for (form in listOf(being.left, being.right)) assertEquals(1, boxOf(form).pieces)

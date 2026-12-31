@@ -16,8 +16,8 @@ import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.strengthAt
 import com.emilioeh.tomo.audio.tape.Desk
 import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
+import com.emilioeh.tomo.audio.tape.PullTape
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
-import com.emilioeh.tomo.audio.tape.SetTapeStop
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GrooveNote
@@ -146,7 +146,7 @@ class TrackFxTest {
     }
 
     @Test
-    fun turning_them_never_clicks_and_tape_stop_is_quiet_at_its_end() {
+    fun turning_them_never_clicks_and_a_tape_that_is_held_is_quiet() {
         val desk = Desk()
         desk.post(note(GroovePart.LEAD, 60, 4.0), SetTapePlaying(true)); desk.run(beat * 2)
         for (step in 1..40) {
@@ -156,7 +156,7 @@ class TrackFxTest {
         for (i in beat until desk.frame.toInt()) jump = maxOf(jump, abs(desk.left[i] - desk.left[i - 1]))
         assertTrue(jump < .06f, "$jump")
         for (knob in TRACK_KNOBS) desk.post(SetTrackFx(3, knob, 0f))
-        desk.post(SetTapeStop(true)); desk.run(beat * 16)
+        desk.post(PullTape(0.0)); desk.run(beat * 16)
         assertTrue(desk.left.peak(desk.frame.toInt() - beat, desk.frame.toInt()) < .001f)
     }
 

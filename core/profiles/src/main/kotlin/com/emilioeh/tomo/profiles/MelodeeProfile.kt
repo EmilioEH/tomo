@@ -43,7 +43,7 @@ internal val melodeeProfile = FirmwareProfile(
         "Drums" to "Tomo's drum pads play track 4 on the FM-1. Give it a DRUM sound, and keep ROUT on CH1-4.",
         "Sample keys" to "Pick track 1 on the FM-1. Then its keys play your sounds.",
         "Filter" to "Cutoff and Resonance only change sounds that have a filter of their own.",
-        "ROUT" to "On the FM-1, set GLO > SYSTEM > ROUT to CH1-4, so each track plays its own part.",
+        "ROUT" to "On the FM-1, set GLO > SYSTEM > ROUT to CH1-4, so each track plays by itself.",
         "CLK" to "On the FM-1, set GLO > GLOBAL > CLK to USB. Then its beat follows your loops.",
         "USB VOLUME" to "Hold HOME on the FM-1 to set how loud Tomo is there. MASTER does not change it.",
     ),

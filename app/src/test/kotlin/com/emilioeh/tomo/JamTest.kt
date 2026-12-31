@@ -72,7 +72,7 @@ class JamTest {
         next.recordLoop(1) // he just starts something new
         wait()
         val kept = store.sessions.first().single()
-        assertTrue(kept.name.startsWith("Jam from "), kept.name)
+        assertTrue(kept.name.startsWith("Song from "), kept.name)
         assertEquals(listOf(0), store.load(kept.id).getOrThrow().doc.tracks.map { it.index })
     }
 

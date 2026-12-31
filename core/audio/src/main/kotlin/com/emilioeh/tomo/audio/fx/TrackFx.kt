@@ -33,7 +33,7 @@ internal class TrackFx {
     private var echoes = false
     private var rooms = false
 
-    // Notes that are made on the spot are slowed down later, by the Tape Stop, so meanwhile they send nothing.
+    // Notes that are made on the spot follow a finger on the tape later, so meanwhile they send nothing.
     private val open = Glide(1f, .01)
     private var openFrom = 1f
     private var openStep = 0f
@@ -67,7 +67,7 @@ internal class TrackFx {
 
     fun isActive(track: Int) = channels[track].active
 
-    /** Before anything of a piece is made. [steady] is false while Tape Stop or a finger moves the tape. */
+    /** Before anything of a piece is made. [steady] is false while a finger moves the tape. */
     fun begin(frames: Int, steady: Boolean) {
         echoes = false
         rooms = false

@@ -62,7 +62,6 @@ import com.emilioeh.tomo.play.Key
 import com.emilioeh.tomo.play.Scale
 import com.emilioeh.tomo.play.name
 import com.emilioeh.tomo.play.playedTake
-import com.emilioeh.tomo.play.progressionName
 import com.emilioeh.tomo.play.progressionsOf
 import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.play.spokenNote
@@ -159,7 +158,7 @@ fun TempoSheet(model: TomoModel, ui: TomoUi, beat: State<Float>, modifier: Modif
             }
         }
     } else {
-        Quiet("Tap four times in time with a song and Tomo finds its tempo.")
+        Quiet("Tap four times in time with any music and Tomo finds its tempo.")
     }
 }
 
@@ -177,7 +176,7 @@ fun TimingSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Tim
     }
     val wide = SWINGS.endInclusive - SWINGS.start
     val percent = (groove.swing * 100).roundToInt()
-    Line("How much the jam swings", 16.sp, 700, color = Tomo.QuietText)
+    Line("How much the song swings", 16.sp, 700, color = Tomo.QuietText)
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         Line("Straight", 15.sp, 600, color = Tomo.QuietText)
         Line("$percent%", 18.sp, 800, color = Tomo.Gold)
@@ -229,25 +228,15 @@ private fun BpmField(bpm: Int, onBpm: (Int) -> Unit) {
 
 /** Everything that he sets once and then forgets. */
 @Composable
-fun SetupSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Set up the jam", page.model::closeSheet, modifier) {
+fun SetupSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Set up the song", page.model::closeSheet, modifier) {
     val model = page.model
     val ui = page.ui
     val groove = page.groove
-    val key = groove.key
     val marks = groove.marks
     val each = Modifier.weight(1f).height(LocalSizes.current.tall(72.dp))
-    ButtonRow(Modifier.fillMaxWidth()) {
-        SoftButton(key.name, { model.open(Sheet.KEY) }, each, glyph = Glyph.NOTE, spoken = "Key: ${key.spoken}")
-        SoftButton("${ui.bpm} a minute", { model.open(Sheet.TEMPO) }, each, spoken = "Tempo ${ui.bpm} beats a minute")
-    }
-    val chords = groove.progression
-    SoftButton(
-        if (chords.isEmpty()) "Progression" else "Progression: ${progressionName(chords, key.scale)}", { model.open(Sheet.CHORDS) }, Modifier.fillMaxWidth(),
-        on = chords.isNotEmpty(), spoken = "Progression: ${if (chords.isEmpty()) "none" else progressionName(chords, key.scale)}",
-    )
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Line("Bars", 16.sp, 700, color = Tomo.QuietText)
-        Choices(BARS.map { Choice("$it", spoken = "The jam is $it bars long") }, BARS.indexOf(page.tape.now.loopBars), { page.loops.setBars(BARS[it]) }, Modifier.weight(1f), textSize = 17.sp)
+        Choices(BARS.map { Choice("$it", spoken = "Each part is $it bars long") }, BARS.indexOf(page.tape.now.loopBars), { page.loops.setBars(BARS[it]) }, Modifier.weight(1f), textSize = 17.sp)
     }
     ButtonRow(Modifier.fillMaxWidth()) {
         SoftButton("Click", { model.setMetronome(!ui.metronome) }, each, on = ui.metronome, spoken = "Metronome click")
@@ -261,10 +250,7 @@ fun SetupSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Set 
             SourceRow(page.tape.now.source, page.loops::recordFrom)
         }
     }
-    ButtonRow(Modifier.fillMaxWidth()) {
-        SoftButton("Your jams", { model.open(Sheet.JAMS) }, each, glyph = Glyph.SAVE, spoken = "Your jams: open one or start a new one")
-        SoftButton("Show others", { page.parts.setMarks(!marks) }, each, on = marks, glyph = Glyph.MARKS, spoken = "Show what the other tracks play")
-    }
+    SoftButton("Show others", { page.parts.setMarks(!marks) }, Modifier.fillMaxWidth(), on = marks, glyph = Glyph.MARKS, spoken = "Show what the other tracks play")
     ButtonRow(Modifier.fillMaxWidth()) {
         SoftButton("Sound out", { model.open(Sheet.OUTPUT) }, each, glyph = Glyph.SOUND, spoken = "Where the sound comes out")
         SoftButton("Kid Lock", model::lock, each, glyph = Glyph.LOCK)

@@ -1,30 +1,28 @@
 package com.emilioeh.tomo.audio.groove
 
-import kotlin.math.sin
-import kotlin.math.PI
-import com.emilioeh.tomo.contracts.SampleMode
 import com.emilioeh.tomo.audio.KotlinDspEngine
 import com.emilioeh.tomo.audio.Script
 import com.emilioeh.tomo.audio.SetTempo
+import com.emilioeh.tomo.audio.assertMakesNoObjects
+import com.emilioeh.tomo.audio.hzOf
 import com.emilioeh.tomo.audio.mixdown
 import com.emilioeh.tomo.audio.peak
 import com.emilioeh.tomo.audio.rmsDb
-import com.emilioeh.tomo.audio.strengthAt
-import com.emilioeh.tomo.audio.assertMakesNoObjects
-import com.emilioeh.tomo.audio.hzOf
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.SetSample
 import com.emilioeh.tomo.audio.sampler.Sound
+import com.emilioeh.tomo.audio.strengthAt
 import com.emilioeh.tomo.audio.tape.Desk
 import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
-import com.emilioeh.tomo.audio.tape.SetOnly
-import com.emilioeh.tomo.audio.tape.SetWholeLevel
+import com.emilioeh.tomo.audio.tape.LetGoOfTape
 import com.emilioeh.tomo.audio.tape.LoopState
+import com.emilioeh.tomo.audio.tape.PullTape
 import com.emilioeh.tomo.audio.tape.SetLoopBars
+import com.emilioeh.tomo.audio.tape.SetOnly
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
-import com.emilioeh.tomo.audio.tape.SetTapeStop
 import com.emilioeh.tomo.audio.tape.SetTrack
+import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.Undo
 import com.emilioeh.tomo.audio.tape.onsets
@@ -37,10 +35,13 @@ import com.emilioeh.tomo.contracts.GroovePattern
 import com.emilioeh.tomo.contracts.GrooveTake
 import com.emilioeh.tomo.contracts.JamKey
 import com.emilioeh.tomo.contracts.KeyPlace
+import com.emilioeh.tomo.contracts.SampleMode
 import com.emilioeh.tomo.fakes.TonePcmSource
 import java.nio.ShortBuffer
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -233,32 +234,16 @@ class NotePlayerTest {
     }
 
     @Test
-    fun tape_stop_slows_the_notes_down_and_lets_them_back_in_on_the_beat() {
+    fun notes_stand_still_under_his_finger_and_come_back_in_on_the_beat() {
         val desk = Desk()
         desk.post(notes(GroovePart.LEAD, bass(0.0, 69, beats = 3.9), bars = 2), hats(6.0, 7.0, bars = 2), SetTapePlaying(true))
         desk.run(beat / 2)
         val at = desk.frame.toInt() + desk.limiter
-        desk.post(SetTapeStop(true)); desk.run(beat * 4)
-        fun strongest(from: Int) = (100..500 step 5).maxBy { desk.left.strengthAt(it.toDouble(), from, from + 4_000) }
-        assertTrue(strongest(at) in 380..435, "${strongest(at)}")
-        assertTrue(strongest(at + 10_000) in 150..260, "${strongest(at + 10_000)}")
-        assertEquals(0f, desk.left.peak(at + 21_700, at + beat * 4 - 200))
-        desk.post(SetTapeStop(false))
+        desk.post(PullTape(0.0)); desk.run(beat * 4)
+        assertTrue(desk.left.peak(at + 21_700, at + beat * 4 - 200) < 1e-3f)
+        desk.post(LetGoOfTape)
         desk.run(beat * 4)
         assertHits(listOf(6.0, 7.0), desk.hits(from = beat * 5 + 5_000, to = beat * 8))
-    }
-
-    @Test
-    fun tape_stop_does_not_click_on_a_held_note() {
-        for (hold in listOf(4_800, 48_000)) {
-            val desk = Desk()
-            desk.post(SetLoopBars(4), notes(GroovePart.LEAD, bass(0.0, 57, beats = 15.0), bars = 4), SetTapePlaying(true))
-            desk.run(12_000)
-            desk.post(SetTapeStop(true)); desk.run(hold)
-            desk.post(SetTapeStop(false)); desk.run(48_000)
-            fun step(from: Int, to: Int) = (from until to).maxOf { abs(desk.left[it] - desk.left[it - 1]) }
-            assertTrue(step(12_000, 12_000 + hold + 47_000) < step(4_000, 12_000) * 1.3f, "held $hold")
-        }
     }
 
     @Test

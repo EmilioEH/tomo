@@ -20,10 +20,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
@@ -42,7 +42,6 @@ data class Spot(val x: Float, val y: Float, val big: Float)
 class Around(
     val together: Boolean,
     val recording: Boolean,
-    val braking: Boolean,
     /** Beats since the jam began, below zero while it stands still or counts in. */
     val beat: () -> Double,
     /** Seconds until another letter takes over, or null. */
@@ -68,7 +67,6 @@ fun TomoOnTop(being: Being, spot: Spot, middle: Spot, around: Around, opening: B
 
     being.parted = !around.together
     being.listening = around.recording
-    being.melting = around.braking
     LaunchedEffect(opening, less) {
         if (!opening) return@LaunchedEffect
         if (!less) {
@@ -202,7 +200,7 @@ internal class Driver(private val being: Being) {
             being.spin()
         }
         still = if (playing || now.recording || being.busy) 0f else still + seconds
-        being.advance(seconds * if (now.braking) .5f else 1f, beat.toFloat())
+        being.advance(seconds, beat.toFloat())
     }
 
     private companion object {

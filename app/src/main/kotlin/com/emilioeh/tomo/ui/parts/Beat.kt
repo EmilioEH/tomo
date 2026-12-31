@@ -1,13 +1,11 @@
 package com.emilioeh.tomo.ui.parts
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -22,11 +20,8 @@ import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.LocalLessMotion
 import com.emilioeh.tomo.ui.theme.Tomo
-import com.emilioeh.tomo.ui.theme.iconPair
-import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.pick
 import com.emilioeh.tomo.ui.theme.print
-import com.emilioeh.tomo.ui.theme.toPaths
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.floor
@@ -48,7 +43,7 @@ class SongTime {
     /** Beats since bar 1. Below zero while counting in. */
     val beats = mutableDoubleStateOf(0.0)
 
-    /** The same for what comes off the tape. It stays behind or runs ahead while he drags it or holds Tape Stop. */
+    /** The same for what comes off the tape. It stays behind or runs ahead while he drags it. */
     val tape = mutableDoubleStateOf(0.0)
 
     fun follow(clock: BeatClock, nanos: Long, behind: Double = 0.0) {

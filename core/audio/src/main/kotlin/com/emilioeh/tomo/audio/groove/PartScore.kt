@@ -22,7 +22,7 @@ class QueuePartsAt(val atBeat: Double, val scores: List<PartScore?>?) : EngineCo
 /**
  * A note played by hand with the part's own sound: [pitch] is a MIDI note, or for Drums the drum's place in `DrumVoice`,
  * or for Samples what [soundPitch] says.
- * Velocity 0 lets go. It is heard whatever the part's own notes do, and Tape Stop leaves it alone. Only a chord wants to know
+ * Velocity 0 lets go. It is heard whatever the part's own notes do, and a finger on the tape leaves it alone. Only a chord wants to know
  * the track's [octaves], because it finds its own place.
  */
 class PlayPart(val part: GroovePart, val pitch: Int, val chord: Chord?, val velocity: Int, val octaves: Int = 0) : EngineCommand

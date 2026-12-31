@@ -245,7 +245,7 @@ class MainActivityTest {
     }
 
     private fun openSound() {
-        model.openPage(Page.SOUND)
+        model.openPage(Page.SAMPLE)
         compose.waitForIdle()
     }
 
