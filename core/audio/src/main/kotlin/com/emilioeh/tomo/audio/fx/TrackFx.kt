@@ -9,10 +9,10 @@ import com.emilioeh.tomo.audio.tape.TRACKS
  * as it went in. Audio thread only.
  */
 internal class TrackFx {
-    private class Channel {
+    private class Channel(room: DirtRoom) {
         /** One tape for each way the part is played, because they come one after the other: by hand, as notes, as a recording. */
         val tapes = Array(WAYS) { TapeCharacter() }
-        val dirts = Array(WAYS) { Dirt() }
+        val dirts = Array(WAYS) { Dirt(room) }
         val echo = Glide(0f, .03)
         val space = Glide(0f, .05)
         var active = false
@@ -22,7 +22,8 @@ internal class TrackFx {
         var spaceStep = 0f
     }
 
-    private val channels = Array(TRACKS) { Channel() }
+    private val room = DirtRoom()
+    private val channels = Array(TRACKS) { Channel(room) }
     private val echo = Echo()
     private val space = Space()
     private val echoLeft = FloatArray(PIECE)

@@ -37,6 +37,9 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
     private val chorus = Chorus()
     private val after = Afterwards()
 
+    /** For how many frames no tone has sounded. */
+    private var idle = 0
+
     init { strings.hand } // works all hands out now, and not on the audio thread
     private val left = FloatArray(PIECE)
     private val right = FloatArray(PIECE)
@@ -50,6 +53,7 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
         for (voice in voices) if (voice.kind != FREE) voice.go(if (voice.kind == STRING) plucked else keys)
         this.keys = keys
         this.plucked = plucked
+        idle = 0
     }
 
     /** Lets go of the last chord and plays the next, some [octaves] from where it lies best. Null only lets go, and the strings stay where they are. */
@@ -106,6 +110,9 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
     }
 
     fun render(toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+        // Each track has one of these for his hand and one for its notes, and most of them have nothing to do.
+        idle = if (silent) minOf(idle + frames, ASLEEP) else 0
+        if (idle == ASLEEP) return
         val much = keys.chorus
         if (much == 0.0 && chorus.still && after.resting) {
             for (voice in voices) if (voice.kind != FREE) voice.render(toLeft, toRight, frames)
@@ -162,6 +169,8 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
         const val PAD = 2
         const val STRING = 3
 
+        /** After half a second without a tone nothing is left of the last one, and what glides has arrived. */
+        private const val ASLEEP = SAMPLE_RATE / 2
         private const val MOST_KEYS = 16
         private const val LOWEST = LOWEST_ROOT // E2. The lowest string and the foot of a chord are from here to D#3
         private const val CHORD_LOW = 57 // A3

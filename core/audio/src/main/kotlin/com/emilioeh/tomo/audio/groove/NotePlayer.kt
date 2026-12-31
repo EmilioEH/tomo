@@ -17,6 +17,7 @@ import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.SampleMode
+import kotlin.math.abs
 import kotlin.math.floor
 
 /**
@@ -393,6 +394,8 @@ internal class NotePlayer(
             right.fill(0f, 0, frames)
             drums?.render(left, right, frames)
             synth?.render(left, right, frames)
+            // All the way down is silence, and silence costs its distortion nothing.
+            if (abs(loudness - loud) < 1e-6f) loud = loudness
             val loudBefore = loud
             for (i in 0 until frames) {
                 loud += (loudness - loud) * GLIDE
