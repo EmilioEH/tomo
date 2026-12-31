@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.groove
 
+import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.NoExporter
 import com.emilioeh.tomo.Rig
 import com.emilioeh.tomo.contracts.ExportedWav
@@ -50,7 +51,7 @@ class SongTest {
     /** A hits on beat 1, B on beat 2, C on beat 3. D stays blank. */
     private fun TestScope.tomo(sessions: SessionStore = InMemorySessionStore(), exporter: WavExporter = NoExporter) =
         Rig(backgroundScope, UnconfinedTestDispatcher(testScheduler), sessions, exporter = exporter).also { tomo ->
-            tomo.model.showArrange(true)
+            tomo.model.openPage(Page.ARRANGE)
             tomo.model.setBpm(120)
             tomo.model.tape.setBars(2)
             tomo.groove.openSteps(GroovePart.DRUMS)
@@ -290,7 +291,7 @@ class SongTest {
         tomo.model.record(Catches.NOTES, tomo.phone.nanos)
         tomo.groove.record(tomo.phone.nanos)
         assertFalse(tomo.groove.isRecording)
-        assertTrue("Turn Song off to record" in tomo.model.ui.value.message.orEmpty())
+        assertTrue("Tap a part on Arrange to record" in tomo.model.ui.value.message.orEmpty())
         tomo.model.record(Catches.BOTH, tomo.phone.nanos)
         assertTrue(tomo.model.sound.moves.state.value.recording, "sliders are fine")
         assertFalse(tomo.groove.isRecording)

@@ -97,7 +97,7 @@ class MoreTracksTest {
         groove.close()
         groove.playOrPause()
         rig.run(.2)
-        model.openPage(Page.SOUND)
+        model.openPage(Page.SAMPLE)
         assertEquals(GroovePart.SAMPLES, groove.part)
         groove.record(rig.phone.nanos)
         rig.run(.4)
@@ -119,7 +119,7 @@ class MoreTracksTest {
     fun opening_the_sound_page_never_ends_a_take() = test {
         groove.choose(GroovePart.LEAD)
         groove.record(rig.phone.nanos)
-        model.openPage(Page.SOUND)
+        model.openPage(Page.SAMPLE)
         assertEquals(GroovePart.LEAD, groove.part)
         assertTrue(groove.isRecording)
     }

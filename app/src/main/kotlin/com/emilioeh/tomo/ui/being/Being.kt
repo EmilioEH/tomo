@@ -67,8 +67,6 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
     /** Somebody records: the left one stands tall, the right one lies low and listens. */
     var listening = false
 
-    /** Tape Stop: both melt low. */
-    var melting = false
 
     /** After a spin the two have changed places, and each keeps its color. */
     var swapped = false
@@ -116,7 +114,6 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
     /** How much apart, from 0 to 1. */
     var apart = 0f
         private set
-    private var melted = 0f
 
     private enum class Act { NONE, CLAP, SPIN, SNAP, UNFOLD }
     private var act = Act.NONE
@@ -299,7 +296,6 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
         // Music brings the two closer, and a chord brings them together.
         val wanted = if (parted) (1 - danced * .45f - chords * .9f).coerceIn(0f, 1f) else 0f
         apart += (wanted - apart) * (1 - exp(-dt * (2 + 3 * danced)))
-        melted += ((if (melting) 1f else 0f) - melted) * soon
         peekTime += dt
         if (listening) {
             roleTo = .2f
@@ -366,7 +362,7 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
         val catching = weights[1]
         val rocking = weights[2]
         val peeking = weights[3]
-        val lively = max(.32f, lava + catching * .65f + rocking * .38f + peeking * .42f) * (1 + apart * .25f) * (1 - melted * .5f)
+        val lively = max(.32f, lava + catching * .65f + rocking * .38f + peeking * .42f) * (1 + apart * .25f)
         val sea = if (playing) beat * PI.toFloat() / 4 else t * 1.25f // one rock in 8 beats
         for (form in 0..1) {
             val isRight = form == 1
@@ -393,9 +389,9 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
                     val size = if (act == Act.UNFOLD && a < .45f) .62f else .98f + sin(t * .82f + b.phase) * .055f
                     b.r += (b.homeR * size * (if (broad) 1.07f else 1f) - b.r) * min(1f, dt * 4.6f)
                 }
-                val low = max(peeking, melted)
+                val low = peeking
                 if (low > .004f) {
-                    val up = if (melted > peeking) 0f else tall
+                    val up = tall
                     val lx = Cluster.lowX(b)
                     val ly = Cluster.lowY(b)
                     tx += (lx + (Cluster.tallX(b, t) - lx) * up - b.homeX) * low
@@ -533,7 +529,7 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
     private fun moveSparks(dt: Float) = sparks.forEachIndexed { i, s ->
         val z = if (i == 1) 1f else -1f
         val x = s.homeX + apart * 60 * z + sin(t * .85f + s.phase) * 4.5f
-        val y = s.homeY + cos(t * .95f + s.phase) * 7.5f + melted * 30
+        val y = s.homeY + cos(t * .95f + s.phase) * 7.5f
         s.vx += ((x - s.x) * 14 - s.vx * 3.6f - (s.y - 128) * swirl * 1.65f) * dt
         s.vy += ((y - s.y) * 14 - s.vy * 3.6f + (s.x - 128) * swirl * 1.65f) * dt
         s.x += s.vx * dt
@@ -595,7 +591,6 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
         weights.fill(0f)
         weights[0] = 1f
         apart = w
-        melted = 0f
         each { b, z -> b.rest(b.homeX + 57 * w * z) }
         sparks.forEachIndexed { i, s -> s.rest((if (i == 1) 60 else -60) * w) }
     }

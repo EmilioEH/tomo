@@ -3,7 +3,7 @@ package com.emilioeh.tomo.audio.groove
 import com.emilioeh.tomo.audio.peak
 import com.emilioeh.tomo.audio.rmsDb
 import com.emilioeh.tomo.audio.tape.Desk
-import com.emilioeh.tomo.audio.tape.SetTapeStop
+import com.emilioeh.tomo.audio.tape.PullTape
 import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.DrumVoice
@@ -107,10 +107,10 @@ class LiveTakeTest {
     }
 
     @Test
-    fun what_he_plays_by_hand_is_heard_with_the_sound_of_the_part_and_not_braked() {
+    fun what_he_plays_by_hand_is_heard_with_the_sound_of_the_part_and_not_held() {
         for (part in GroovePart.entries.take(4)) {
             val desk = Desk()
-            desk.post(StartJam(countIn = false), SetTapeStop(true))
+            desk.post(StartJam(countIn = false), PullTape(0.0))
             desk.run(48_000)
             val at = desk.frame.toInt()
             desk.post(PlayPart(part, if (part == GroovePart.DRUMS) 0 else 60, null, 100))

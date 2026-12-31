@@ -1,16 +1,17 @@
 package com.emilioeh.tomo.data.storage
 
 import com.emilioeh.tomo.contracts.ChordQuality
+import com.emilioeh.tomo.contracts.ChordStep
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.Feel
 import com.emilioeh.tomo.contracts.GrooveDoc
-import com.emilioeh.tomo.contracts.KeyPlace
-import com.emilioeh.tomo.contracts.MoveDoc
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
 import com.emilioeh.tomo.contracts.GrooveTake
 import com.emilioeh.tomo.contracts.JamKey
+import com.emilioeh.tomo.contracts.KeyPlace
+import com.emilioeh.tomo.contracts.MoveDoc
 import com.emilioeh.tomo.contracts.OwnKind
 import com.emilioeh.tomo.contracts.OwnPad
 import com.emilioeh.tomo.contracts.OwnSound
@@ -585,6 +586,35 @@ class RealSessionStoreTest {
             // The file as an older build wrote it says nothing of songs.
             file().writeText(file().readText().replace(Regex(",\\s*\"song\"\\s*:\\s*\\[\\s*]"), ""))
             assertTrue("song" !in file().readText())
+            assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+        }
+    }
+
+    /** Older builds know less. Each of the three new things says so, and without them a jam is what it was. */
+    @Test
+    fun chords_that_leave_the_key_save_as_schema_9() = runBlocking {
+        val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
+        val tone = TonePcmSource(hz = 220.0, channels = 2, frames = 512)
+        val pcm = mapOf("t0" to tone, "t1" to tone)
+        val steps = listOf(ChordStep(0, ChordQuality.SIXTH_NINTH, 8), ChordStep(1, ChordQuality.SEVENTH_SHARP_ELEVENTH), ChordStep(7, ChordQuality.ALTERED, 2), ChordStep(7, ChordQuality.SEVENTH_FLAT_NINTH, 2))
+        fun rhythm(chord: ChordQuality = ChordQuality.MINOR, over: List<ChordStep> = emptyList(), chords: List<ChordStep> = emptyList(), song: List<Int> = emptyList()) = plain.copy(
+            groove = GrooveDoc(parts = listOf(PartDoc(GroovePart.RHYTHM, patterns = listOf(GroovePattern(takes = listOf(GrooveTake(listOf(GrooveNote(.0, .5, place = KeyPlace(1), chord = chord)), over = over, overMinor = over.isNotEmpty())))))), chords = chords, song = song),
+        )
+        val store = RealSessionStore(sessionsDir)
+        fun file() = sessionsDir.walkTopDown().first { it.name == "session.json" }
+        for ((version, doc) in listOf(
+            2 to rhythm(), 4 to rhythm(ChordQuality.MINOR_SUS), 6 to rhythm(song = listOf(0, 1)),
+            9 to rhythm(chords = steps), 9 to rhythm(over = steps), 9 to rhythm(ChordQuality.MINOR_SEVENTH_NINTH), 9 to rhythm(chords = steps, song = listOf(0, 1)),
+            // Together with what 8 brought it is still 9.
+            9 to rhythm(chords = steps).let { doc -> doc.copy(groove = doc.groove!!.copy(parts = doc.groove!!.parts.map { it.copy(name = "Whale song") })) },
+            9 to rhythm(over = steps).copy(samples = listOf(SampleDoc(1, "Bell", "t1", 0, 512, SampleMode.ONE_SHOT, reversed = false, normalized = false, pitchCents = -350))),
+        )) {
+            assertTrue(store.save(doc, pcm).isSuccess)
+            assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+            if (version == 9) continue
+            // The file as an older build wrote it says nothing of them.
+            file().writeText(file().readText().replace(Regex(",\\s*\"over\"\\s*:\\s*\\[\\s*]"), "").replace(Regex(",\\s*\"overMinor\"\\s*:\\s*false"), "").replace(Regex(",\\s*\"chords\"\\s*:\\s*\\[\\s*]"), ""))
+            assertTrue("over" !in file().readText() && "chords" !in file().readText())
             assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
         }
     }

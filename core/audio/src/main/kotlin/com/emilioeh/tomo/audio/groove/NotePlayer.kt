@@ -4,7 +4,6 @@ import com.emilioeh.tomo.audio.DrumVoices
 import com.emilioeh.tomo.audio.LevelMeter
 import com.emilioeh.tomo.audio.PIECE
 import com.emilioeh.tomo.audio.PreviewSynth
-import com.emilioeh.tomo.audio.SAMPLE_RATE
 import com.emilioeh.tomo.audio.ShapedSound
 import com.emilioeh.tomo.audio.Transport
 import com.emilioeh.tomo.audio.fx.TrackFx
@@ -29,7 +28,6 @@ internal class NotePlayer(
     remembers: Boolean = true,
 ) {
     private val lanes = Array(TRACKS) { Lane(GroovePart.entries[it]) }
-    private val slowdown = Slowdown()
     private val heard = if (remembers) HeardTape() else null
     private var late = false
     private val left = FloatArray(PIECE)
@@ -141,7 +139,7 @@ internal class NotePlayer(
         return wait
     }
 
-    /** Adds the parts to both. Call before the looper's own render, because Tape Stop moves on there. */
+    /** Adds the parts to both. Call before the looper's own render, because the tape moves on there. */
     fun render(transport: Transport, looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx, meter: LevelMeter? = null) {
         left.fill(0f, 0, frames)
         right.fill(0f, 0, frames)
@@ -150,7 +148,12 @@ internal class NotePlayer(
         val speed = looper.speed
         val faster = looper.faster(frames, pace)
         heard?.remember(left, right, frames)
-        if (!looper.pulled) slowdown.process(left, right, frames, looper.held, speed, faster)
+        // Coming back from his finger they fade in, while the loops get up to speed.
+        if (!looper.pulled && speed != 1.0) for (i in 0 until frames) {
+            val loud = ((speed + faster * i) * SOFTER_WHEN_SLOW).coerceIn(0.0, 1.0).toFloat()
+            left[i] *= loud
+            right[i] *= loud
+        }
         heard?.process(left, right, frames, looper.pulled, looper.beatsBehind(transport) * pace, speed, faster, looper.loopBars * 4 * pace)
         for (i in 0 until frames) {
             toLeft[i] += left[i]
@@ -424,53 +427,7 @@ internal class NotePlayer(
         const val CHORD = -1
         const val MOST_HELD = 16
         const val GLIDE = 0.004f // about 5 ms
-        val DRUMS = DrumVoice.entries.toTypedArray()
-    }
-}
-
-/**
- * Tape Stop for sound that is made on the spot: what comes in while the tape slows down is read back slower and slower.
- * Afterwards nothing is ahead to read from, so the parts just fade in while the loops get up to speed.
- */
-internal class Slowdown {
-    private val left = FloatArray(SIZE)
-    private val right = FloatArray(SIZE)
-    private var wasHeld = false
-    private var written = 0
-    private var at = 0.0
-    private var slow = 0f // how much of the slowed sound is heard, against the sound as it comes
-
-    /** [speed] is the tape's at the first frame, and changes by [faster] with each one. */
-    fun process(toLeft: FloatArray, toRight: FloatArray, frames: Int, held: Boolean, speed: Double, faster: Double) {
-        if (held && !wasHeld) {
-            written = 0
-            at = 0.0
-            slow = 1f
-        }
-        wasHeld = held
-        if (!held && slow == 0f && speed == 1.0) return
-        for (i in 0 until frames) {
-            val pace = (speed + faster * i).coerceIn(0.0, 1.0)
-            left[written and MASK] = toLeft[i]
-            right[written and MASK] = toRight[i]
-            written++
-            if (!held) slow = maxOf(0f, slow - 1f / FADE)
-            val loud = minOf(1.0, pace * SOFTER_WHEN_SLOW).toFloat()
-            val before = at.toInt()
-            val part = (at - before).toFloat()
-            toLeft[i] = loud * (toLeft[i] * (1 - slow) + slow * between(left, before, part))
-            toRight[i] = loud * (toRight[i] * (1 - slow) + slow * between(right, before, part))
-            at += pace
-        }
-        if (written > SIZE) written -= SIZE // long since standing still, and only its place in the ring matters
-    }
-
-    private fun between(from: FloatArray, before: Int, part: Float) = from[before and MASK].let { it + (from[(before + 1) and MASK] - it) * part }
-
-    private companion object {
-        const val SIZE = 1 shl 15 // the tape stands still after 0.45 s
-        const val MASK = SIZE - 1
-        const val FADE = SAMPLE_RATE / 200
         const val SOFTER_WHEN_SLOW = 4.0
+        val DRUMS = DrumVoice.entries.toTypedArray()
     }
 }

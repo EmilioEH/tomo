@@ -42,7 +42,7 @@ data class PerformancesUi(
 }
 
 /**
- * What he does while the jam plays, as finished sound: mutes, Tape Stop, sliders and what he plays by hand. A performance stands for
+ * What he does while the jam plays, as finished sound: mutes, sliders and what he plays by hand. A performance stands for
  * itself, so changing the jam never changes it. Main thread only.
  */
 class Performances(
@@ -76,14 +76,14 @@ class Performances(
         }
     }
 
-    fun nameOf(performance: Performance): String = "Performance from " + DAY.withZone(zone).format(Instant.ofEpochMilli(performance.beganAtEpochMs))
+    fun nameOf(performance: Performance): String = "Recording from " + DAY.withZone(zone).format(Instant.ofEpochMilli(performance.beganAtEpochMs))
 
     /** From now on everything is kept, beginning with the first sound. */
     fun start() {
         val files = files ?: return
         if (writing?.isActive == true) return
         stopHearing()
-        if (files.space() < NEEDS_BYTES) return say("Your phone is almost full. A performance needs 300 MB of free space.")
+        if (files.space() < NEEDS_BYTES) return say("Your phone is almost full. A recording needs 300 MB of free space.")
         val ring = SoundRing(RING_SECONDS)
         if (!phone.post(StartPerformance(ring))) return say("That didn't start. Try again.")
         stopAsked = false
@@ -105,7 +105,7 @@ class Performances(
                     }
                     made = file.finish()
                 } catch (_: IOException) {
-                    why = "Your phone could not write this performance."
+                    why = "Your phone could not write this recording."
                 }
             }
             phone.post(StopPerformance)
@@ -139,7 +139,7 @@ class Performances(
             file.write(sound, got)
             val seconds = (file.frames / RATE).toInt()
             if (seconds != _state.value.running) _state.update { it.copy(running = seconds) }
-            if (file.frames >= LONGEST_SECONDS * RATE) return "That's 10 minutes, the longest a performance can be."
+            if (file.frames >= LONGEST_SECONDS * RATE) return "That's 10 minutes, the longest a recording can be."
             if (file.frames - checked >= RATE) {
                 checked = file.frames
                 if (files.space() < STOPS_BYTES) return FULL
@@ -186,7 +186,7 @@ class Performances(
                 }
                 while (!ring.done) delay(LOOKS_MS)
             } catch (_: IOException) {
-                say("That performance didn't open.")
+                say("That recording didn't open.")
             }
             _state.update { if (it.playing == id) it.copy(playing = null) else it }
         }

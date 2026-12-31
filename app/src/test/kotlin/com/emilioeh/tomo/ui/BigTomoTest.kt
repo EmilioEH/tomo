@@ -52,10 +52,10 @@ class BigTomoTest {
         tomo.everyButtonIsFine(least = 2)
         tomo.noWordIsCut(name, mayBeNone = true)
 
-        node("Pause the jam").performClick()
+        node("Pause the song").performClick()
         tomo.run(.2)
         assertFalse(tomo.phone.tape.playing)
-        node("Play the jam").performClick()
+        node("Play the song").performClick()
         tomo.run(.2)
         assertTrue(tomo.phone.tape.playing)
 

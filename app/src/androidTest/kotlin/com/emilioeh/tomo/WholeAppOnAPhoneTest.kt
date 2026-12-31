@@ -163,7 +163,7 @@ class WholeAppOnAPhoneTest {
             until("sound ${slot + 1}") { on { model.sound.state.value.sounds[slot] } != null }
             on { model.sound.setMode(SampleMode.LOOP) }
         }
-        page(Page.SOUND)
+        page(Page.SAMPLE)
         shot("sound")
         on {
             FxKnob.entries.forEach { model.sound.setFx(it, if (it == FxKnob.FILTER) .6f else .5f) }
@@ -177,9 +177,8 @@ class WholeAppOnAPhoneTest {
         var fold = 0
         while (SystemClock.elapsedRealtime() < end) {
             shell(if (fold++ % 2 == 0) "wm size 2449x1848" else "wm size 1247x1971")
-            val page = Page.entries[fold % 3]
+            val page = Page.entries[fold % Page.entries.size]
             page(page)
-            on { model.showArrange(fold % 2 == 0) }
             SystemClock.sleep(8_000)
             shot("busy-$fold-${page.name.lowercase()}")
         }
@@ -250,7 +249,7 @@ class WholeAppOnAPhoneTest {
         press("Kick, beat 3, square 1")
         until("two kicks") { on { model.groove.state.value.of(GroovePart.DRUMS).count } == 2 }
         shot("steps")
-        press("Play the jam")
+        press("Play the song")
         until("it plays") { tape.playing }
         on { model.groove.close() }
         free()
@@ -321,7 +320,7 @@ class WholeAppOnAPhoneTest {
         assertTrue("$bpm, sent at $sentBpm", abs(bpm - sentBpm) < 3)
         assertTrue("off by $off ms", off.all { abs(it) < 12 })
 
-        val strip = where("8 notes in 2 bars")
+        val strip = where("2 bars. Drums: 8 notes")
         val down = SystemClock.uptimeMillis()
         fun finger(action: Int, share: Float) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, strip.left + strip.width() * share, strip.exactCenterY(), 0).let {
             it.source = InputDevice.SOURCE_TOUCHSCREEN
@@ -342,7 +341,7 @@ class WholeAppOnAPhoneTest {
         until("the note of his sound") { on { model.sound.state.value.sound?.note } != null }
         assertEquals(300, on { model.sound.state.value.sound!!.edits.tuneCents })
         on { model.sound.setKeys(true) }
-        page(Page.SOUND)
+        page(Page.SAMPLE)
         SystemClock.sleep(1_500)
         shot("in-tune")
     }
@@ -357,7 +356,7 @@ class WholeAppOnAPhoneTest {
         on { graph.openFile(Uri.fromFile(file)) }
         until("the note of his sound") { on { model.sound.state.value.sound?.note } != null }
         fun edits() = on { model.sound.state.value.sound!!.edits }
-        page(Page.SOUND)
+        page(Page.SAMPLE)
         SystemClock.sleep(1_000)
         press("Pitch: as recorded. Change it")
         SystemClock.sleep(700)
@@ -402,6 +401,78 @@ class WholeAppOnAPhoneTest {
         on { model.jams.startNew() }
     }
 
+    /** Folded, with a finger: a bass gets fuzz and another shape, he keeps it, and seven tracks play with distortion on all of them. */
+    @Test
+    fun a_sound_he_shapes_and_keeps() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(3_000)
+        on { model.jams.startNew(); if (tape.playing) model.groove.playOrPause() }
+        on {
+            model.groove.openSteps(GroovePart.BASS)
+            repeat(8) { model.groove.tapSquare(it % 3, it * .5, .5) }
+            model.groove.close()
+            model.openTrack(GroovePart.BASS, TrackTab.EFFECTS)
+            if (!tape.playing) model.groove.playOrPause()
+        }
+        SystemClock.sleep(1_000)
+        press("Fuzz on Bass")
+        fun dirt() = on { model.sound.state.value.trackFx(1, FxKnob.DIRT) }
+        until("fuzz") { dirt() > .3f }
+        shot("track-effects")
+        press("Shape of Bass")
+        SystemClock.sleep(700)
+        press("Bright of Bass, same") // a tap in the middle of it, which is where it is
+        on { model.groove.shape(GroovePart.BASS, "bright", .9f); model.groove.shape(GroovePart.BASS, "length", .2f) }
+        SystemClock.sleep(700)
+        shot("track-shape")
+        press("Keep this sound, for any song")
+        SystemClock.sleep(1_500)
+        shot("keep-sound")
+        on { model.closeSheet(); model.own.keep(GroovePart.BASS, "Angry whale") }
+        until("it is kept") { on { model.own.state.value.kept.any { it.name == "Angry whale" } } }
+        press("Sound of Bass")
+        SystemClock.sleep(700)
+        press("Warm bass")
+        until("another sound, and clean") { on { model.groove.state.value.of(GroovePart.BASS).own } == null && dirt() == 0f }
+        press("Angry whale, your own")
+        until("his sound with its fuzz") { on { model.groove.state.value.of(GroovePart.BASS).soundName } == "Angry whale" && dirt() > .3f }
+        SystemClock.sleep(700)
+        shot("track-sounds")
+        // Seven tracks at once.
+        on {
+            model.closeOver()
+            repeat(3) { model.addTrack(listOf(GroovePart.DRUMS, GroovePart.RHYTHM, GroovePart.LEAD)[it]) }
+            for (part in model.groove.state.value.tracks - GroovePart.SAMPLES) {
+                model.groove.openSteps(part)
+                repeat(8) { model.groove.tapSquare(it % 3, it * .5, .5) }
+                model.groove.shape(part, if (model.groove.state.value.kind(part) == GroovePart.DRUMS) "tone" else "thick", .8f)
+                model.sound.setTrackFx(part.ordinal, FxKnob.DIRT, .6f)
+            }
+            model.groove.close()
+        }
+        val before = graph.life.played()
+        SystemClock.sleep(10_000)
+        note("seven-tracks.txt", "10 seconds of seven tracks, all shaped and with distortion\nbefore: $before\nafter: ${graph.life.played()}\n")
+        on { if (tape.playing) model.groove.playOrPause(); model.jams.save("Whale fuzz") }
+        until("it is saved") { on { model.jams.state.value.let { it.open?.name == "Whale fuzz" && it.busy == null } } }
+    }
+
+    /** Right after the one before it, with Tomo closed in between. */
+    @Test
+    fun his_kept_sound_is_there_the_next_time() {
+        until("what he kept") { on { model.own.state.value.kept.any { it.name == "Angry whale" } } }
+        val kept = on { model.own.state.value.kept.first { it.name == "Angry whale" } }
+        assertEquals(.9f, kept.shape.getValue("bright"), .001f)
+        assertTrue(kept.fx.getValue("dirt") > .3f)
+        on { model.own.delete(kept.id) }
+        until("it is gone") { on { model.own.state.value.kept.none { it.id == kept.id } } }
+        val id = on { model.jams.state.value.saved.first { it.name == "Whale fuzz" }.id }
+        on { model.jams.open(id) }
+        until("the song still has it") { on { model.groove.state.value.of(GroovePart.BASS).let { it.soundName == "Angry whale" && it.own?.shape?.get("bright") == .9f } } }
+        assertTrue(on { model.sound.state.value.trackFx(1, FxKnob.DIRT) } > .3f)
+        on { model.jams.startNew() }
+    }
+
     /** Folded, with a finger: four chords to follow light up, move on with his fingers and with the jam, and are saved. */
     @Test
     fun a_progression_lights_up_and_is_saved() {
@@ -411,8 +482,6 @@ class WholeAppOnAPhoneTest {
         free()
         press("Rhythm")
         SystemClock.sleep(600)
-        press("Setup: C major, ${on { model.ui.value.bpm }} beats a minute")
-        SystemClock.sleep(700)
         press("Progression: none")
         SystemClock.sleep(700)
         press("Sunny: C G Am F")
@@ -442,6 +511,43 @@ class WholeAppOnAPhoneTest {
         until("it is back") { on { model.groove.state.value.progression } == listOf(1, 2, 5, 0) }
         on { model.groove.setProgression(emptyList()); model.jams.delete(model.jams.state.value.saved.first { it.name == "Four" }.id); model.jams.startNew() }
         until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Four" } } }
+        SystemClock.sleep(3_000)
+    }
+
+    /** Folded, with a finger: a jazz progression lies on the pads, a bass line of one bar goes along with it, and both are saved. */
+    @Test
+    fun a_jazz_progression_is_on_the_pads_and_is_saved() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(3_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
+        free()
+        press("Rhythm")
+        SystemClock.sleep(600)
+        on { model.open(Sheet.CHORDS) }
+        SystemClock.sleep(700)
+        press("Jazz progressions")
+        SystemClock.sleep(600)
+        shot("jazz-list")
+        press("Crooked stairs: Walks down in half steps and trips on purpose")
+        until("its chords") { on { model.groove.state.value.feeling.size } == 6 }
+        SystemClock.sleep(600)
+        shot("jazz-picked")
+        on { model.closeSheet() }
+        SystemClock.sleep(700)
+        press("C six nine")
+        press("F seventh, sharp eleven")
+        until("his fingers move it on") { on { model.groove.state.value.progressionAt } == 1 }
+        on { model.groove.choose(GroovePart.BASS); model.groove.tryIdea(); model.groove.setFollows(true); model.groove.playOrPause() }
+        until("it plays") { tape.playing }
+        SystemClock.sleep(5_000)
+        shot("jazz-plays")
+        on { model.jams.save("Stairs") }
+        until("saved") { on { model.jams.state.value.open?.name } == "Stairs" }
+        on { model.groove.setProgression(emptyList()) }
+        on { model.jams.open(model.jams.state.value.saved.first { it.name == "Stairs" }.id) }
+        until("it is back") { on { model.groove.state.value.run { feeling.size == 6 && follows } } }
+        on { model.groove.setProgression(emptyList()); model.jams.delete(model.jams.state.value.saved.first { it.name == "Stairs" }.id); model.jams.startNew() }
+        until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Stairs" } } }
         SystemClock.sleep(3_000)
     }
 
@@ -501,21 +607,24 @@ class WholeAppOnAPhoneTest {
             model.groove.chooseLetter(1); model.groove.tapSquare(1, 2.0, .25); model.groove.chooseLetter(0); model.groove.close()
         }
         arrange()
-        press("Song")
-        press("Add A to the song")
-        press("Add A to the song")
-        press("Add B to the song")
+        shot("parts")
+        press("Add Part A to the order")
+        press("Add Part A to the order")
+        press("Part B")
+        press("Add Part B to the order")
         until("three places") { on { model.groove.state.value.song } == listOf(0, 0, 1) }
-        press("Share or save")
-        SystemClock.sleep(900)
+        press("Play in order")
+        until("they play in order") { on { model.groove.state.value.songOn } }
+        page(Page.SONGS)
         shot("song-share")
-        press("Record a performance")
+        press("Record it live")
         until("he performs") { on { model.performances.state.value.on } }
-        press("Play the jam")
+        SystemClock.sleep(900)
+        press("Play the song")
         until("the last place") { on { model.groove.state.value.songAt } == 2 }
         shot("song-plays")
         until("the song is over") { !tape.playing }
-        press("End the performance")
+        press("End the recording")
         until("it is kept") { on { model.performances.state.value.fresh } != null }
         SystemClock.sleep(900)
         shot("song-performance")
@@ -533,14 +642,14 @@ class WholeAppOnAPhoneTest {
     fun tomo_dances_and_fills_the_screen() {
         shell("wm size 1247x1971")
         SystemClock.sleep(4_000)
-        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause(); model.setBpm(96); model.showArrange(false) }
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause(); model.setBpm(96) }
         SystemClock.sleep(500)
         on {
             model.groove.openSteps(GroovePart.DRUMS); for (beat in 0 until 4) model.groove.tapSquare(beat % 2, beat.toDouble(), .25)
             model.groove.openSteps(GroovePart.RHYTHM); model.groove.tapSquare(1, 0.0, .25); model.groove.tapSquare(5, 2.0, .25); model.groove.close()
         }
         free()
-        press("Play the jam")
+        press("Play the song")
         until("it hears the jam") { on { model.dance.hears } }
         until("the drums move it") { on { model.being.sparks.any { it.jump.y < -6 } } }
         until("the chords move it") { on { model.being.chords > .3f } }
@@ -599,7 +708,7 @@ class WholeAppOnAPhoneTest {
         press("One octave up")
         until("an octave up") { on { model.groove.state.value.of(GroovePart.BASS).octave } == 1 }
         shot("his-octave")
-        press("Setup: C major, ${on { model.ui.value.bpm }} beats a minute")
+        press("Set up the song: ${on { model.tape.state.value.now.loopBars }} bars")
         SystemClock.sleep(900)
         shot("his-setup")
         on { model.closeSheet(); model.openSteps(GroovePart.BASS) }
@@ -623,22 +732,22 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(700)
         shot("his-loudness")
         on { model.showMixer(false) }
-        press("Play the jam")
+        press("Play the song")
         until("it plays") { tape.playing }
         SystemClock.sleep(2_000)
-        val stop = where("Tape Stop. Hold to slow it down")
-        var slowed = false
-        val watch = Thread { repeat(40) { slowed = slowed || tape.braking; SystemClock.sleep(25) } }.apply { start() }
-        touch(stop, 700)
-        watch.join()
-        assertTrue("the tape slows down under his thumb", slowed)
-        until("and runs again") { !tape.braking && tape.playing }
         shot("his-play-now")
-        press("Pause the jam")
-        press("Share or save")
+        // The tracks go and come back, and the music plays on.
+        press("Hide the tracks")
+        until("they are away") { on { model.ui.value.tracksHidden } }
         SystemClock.sleep(900)
-        shot("his-share")
-        on { model.closeSheet() }
+        shot("his-tracks-hidden")
+        assertTrue(tape.playing)
+        press("Show the tracks. Bass is picked")
+        until("they are back") { on { !model.ui.value.tracksHidden } }
+        press("Pause the song")
+        press("Songs")
+        SystemClock.sleep(900)
+        shot("his-songs")
         on { model.jams.save("Swings") }
         until("saved") { on { model.jams.state.value.open?.name } == "Swings" }
         on { model.jams.startNew() }
@@ -661,7 +770,7 @@ class WholeAppOnAPhoneTest {
         press("Samples")
         SystemClock.sleep(600)
         press("Open your sounds")
-        until("the sounds' page") { on { model.ui.value.page } == Page.SOUND }
+        until("the sounds' page") { on { model.ui.value.page } == Page.SAMPLE }
         val file = File(context.cacheDir, "beats.wav").apply { writeBytes(wav(48_000, beats = 4)) }
         on { graph.openFile(Uri.fromFile(file)) }
         until("the recording") { on { model.sound.state.value.sound } != null }
@@ -671,7 +780,7 @@ class WholeAppOnAPhoneTest {
         on { model.sound.sendPieces() }
         until("five sounds") { on { model.sound.state.value.sounds.count { it != null } } == 5 }
         shot("split-done")
-        press("Back to Play")
+        press("Play")
         SystemClock.sleep(700)
         val pad = where("beats B")
         press("Record Samples")
@@ -701,7 +810,7 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(700)
         shot("mixer-eight")
         on { model.closeOver() }
-        press("Setup: C major, ${on { model.ui.value.bpm }} beats a minute")
+        press("Set up the song: ${on { model.tape.state.value.now.loopBars }} bars")
         SystemClock.sleep(900)
         shot("setup")
         on { model.closeSheet(); model.jams.save("Eight") }
@@ -723,11 +832,11 @@ class WholeAppOnAPhoneTest {
         until("the drums are back") { on { model.groove.state.value.of(GroovePart.DRUMS).count } == 6 }
         arrange()
         shot("groove-again")
-        press("Play the jam")
+        press("Play the song")
         shell("dumpsys gfxinfo ${context.packageName} reset")
         SystemClock.sleep(6_000)
         note("frames-groove.txt", frames())
-        press("Pause the jam")
+        press("Pause the song")
         on { model.jams.mix(1) }
         until("a mix", 60) { on { model.jams.state.value.mixed } != null }
     }
@@ -740,7 +849,7 @@ class WholeAppOnAPhoneTest {
     fun another_app_and_the_mic_can_be_recorded_but_never_tomo_itself() {
         shell("wm size 2449x1848")
         SystemClock.sleep(3_000)
-        page(Page.SOUND)
+        page(Page.SAMPLE)
         press("Record from another app")
         until("it listens to other apps", 20) { on { model.sound.state.value.catching } != null }
         on { model.phone.post(SetMetronome(true)) } // loud, and from Tomo itself
@@ -771,9 +880,8 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(700)
     }
 
-    /** All four parts, and the pads: on a folded phone one or the other. */
-    private fun arrange() { page(Page.PLAY); on { model.showArrange(true) }; SystemClock.sleep(700) }
-    private fun free() { page(Page.PLAY); on { model.showArrange(false) }; SystemClock.sleep(700) }
+    private fun arrange() = page(Page.ARRANGE)
+    private fun free() = page(Page.PLAY)
 
     private fun <T> on(what: () -> T): T {
         var result: Result<T>? = null

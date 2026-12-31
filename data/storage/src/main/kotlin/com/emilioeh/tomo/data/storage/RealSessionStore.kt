@@ -192,7 +192,7 @@ class RealSessionStore internal constructor(
                 val sessionFile = File(liveDir, SESSION_JSON)
                 if (!liveDir.isDirectory || !sessionFile.isFile) {
                     return@withContext Result.failure(
-                        NoSuchElementException("There is no saved jam called $id."),
+                        NoSuchElementException("There is no saved song called $id."),
                     )
                 }
 
@@ -200,13 +200,13 @@ class RealSessionStore internal constructor(
                     val rawJson = sessionFile.readText(Charsets.UTF_8)
                     val rootObj = json.parseToJsonElement(rawJson) as? JsonObject
                         ?: return@withContext Result.failure(
-                            StorageException("Could not read this saved jam."),
+                            StorageException("Could not read this saved song."),
                         )
                     val schemaVersion = rootObj["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
                     if (schemaVersion > CURRENT_SCHEMA_VERSION) {
                         return@withContext Result.failure(
                             UnsupportedSchemaException(
-                                "This jam was saved by a newer version of Tomo (version $schemaVersion) and cannot be opened here.",
+                                "This song was saved by a newer version of Tomo (version $schemaVersion) and cannot be opened here.",
                             ),
                         )
                     }
@@ -267,7 +267,7 @@ class RealSessionStore internal constructor(
                 } catch (e: IllegalArgumentException) {
                     Result.failure(e)
                 } catch (e: Exception) {
-                    Result.failure(StorageException("Could not open this saved jam.", e))
+                    Result.failure(StorageException("Could not open this saved song.", e))
                 }
             }
         }
@@ -411,15 +411,15 @@ class RealSessionStore internal constructor(
     private fun buildSaveFailureMessage(error: Exception, hadOld: Boolean): String {
         val full = isDiskFullError(error)
         return when {
-            full && hadOld -> "Could not save the jam because storage is full. Your older saved jam is still safe."
-            full -> "Could not save the jam because storage is full."
-            hadOld -> "Could not save the jam. Your older saved jam is still safe."
-            else -> "Could not save the jam."
+            full && hadOld -> "Could not save the song because storage is full. Your older saved song is still safe."
+            full -> "Could not save the song because storage is full."
+            hadOld -> "Could not save the song. Your older saved song is still safe."
+            else -> "Could not save the song."
         }
     }
 
     companion object {
-        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves, 5 has a track with another step size or octave, or another amount of swing, 6 has a song, 7 has distortion or a sound he made himself, 8 has a track with a name of his own or a sound that he moved up or down, 9 has jazz chords, 10 has a drum kit he put together himself. */
+        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves, 5 has a track with another step size or octave, or another amount of swing, 6 has a song, 7 has distortion or a sound he made himself, 8 has a track with a name of his own or a sound that he moved up or down, 9 has a progression or chords that may leave the key, 10 has a drum kit he put together himself. */
         const val CURRENT_SCHEMA_VERSION: Int = 10
         const val LAST_JAM_ID: String = "last-jam"
 
@@ -434,6 +434,9 @@ class RealSessionStore internal constructor(
             val movesAlong = (doc.fx["chords.follow"] ?: 0f) > 0 || doc.moves.isNotEmpty() ||
                 parts.any { part -> part.patterns.any { pattern -> pattern.takes.any { take -> take.notes.any { (it.chord ?: ChordQuality.MAJOR) > ChordQuality.MINOR_SEVENTH } } } }
             if (parts.any { part -> part.own?.pads.orEmpty().isNotEmpty() }) return 10
+            val leavesTheKey = doc.groove?.chords.orEmpty().isNotEmpty() ||
+                parts.any { part -> part.patterns.any { pattern -> pattern.takes.any { take -> take.over.isNotEmpty() || take.notes.any { (it.chord ?: ChordQuality.MAJOR) > ChordQuality.MINOR_SUS } } } }
+            if (leavesTheKey) return 9
             if (parts.any { it.name != null } || doc.samples.any { it.pitchCents != 0 || it.keepsLength }) return 8
             val dirty = { what: String -> what == DIRT || what.startsWith("track.") && what.endsWith(".$DIRT") }
             if (parts.any { it.own != null } || doc.fx.any { (what, value) -> value > 0 && dirty(what) } || doc.moves.any { dirty(it.what) }) return 7

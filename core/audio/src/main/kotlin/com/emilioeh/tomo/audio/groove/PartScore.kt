@@ -22,7 +22,7 @@ class QueuePartsAt(val atBeat: Double, val scores: List<PartScore?>?) : EngineCo
 /**
  * A note played by hand with the part's own sound: [pitch] is a MIDI note, or for Drums the drum's place in `DrumVoice`,
  * or for Samples what [soundPitch] says.
- * Velocity 0 lets go. It is heard whatever the part's own notes do, and Tape Stop leaves it alone. Only a chord wants to know
+ * Velocity 0 lets go. It is heard whatever the part's own notes do, and a finger on the tape leaves it alone. Only a chord wants to know
  * the track's [octaves], because it finds its own place.
  */
 class PlayPart(val part: GroovePart, val pitch: Int, val chord: Chord?, val velocity: Int, val octaves: Int = 0) : EngineCommand
@@ -44,8 +44,9 @@ fun soundPlace(slot: Int) = KeyPlace(slot % 7, SOUND_OCTAVE + slot / 7)
 val KeyPlace.soundSlot: Int? get() = ((octave - SOUND_OCTAVE) * 7 + step).takeIf { it in 0 until SLOTS && !halfUp }
 private const val SOUND_OCTAVE = 100
 
-/** The MIDI notes of a chord near middle C, matching PlayModel's voicing, or some [octaves] away. */
+/** The MIDI notes of a chord near middle C, matching PlayModel's voicing, or some [octaves] away. A jazz one lies as a hand plays it. */
 fun Chord.midiNotes(octaves: Int = 0): IntArray {
+    leanHand()?.let { hand -> return IntArray(hand.size) { hand[it] + 12 * octaves } }
     val lowest = (if (root > 6) 48 + root else 60 + root) + 12 * octaves
     // A ninth lies on top, where it rings instead of rubbing.
     val steps = quality.steps.map { if (it in 1..2) it + 12 else it }.sorted()

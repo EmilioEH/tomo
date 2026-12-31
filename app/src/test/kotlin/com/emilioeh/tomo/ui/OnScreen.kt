@@ -11,9 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onRoot
@@ -81,11 +78,11 @@ class OnScreen(
         }
     }
 
-    /** All four parts: folded in place of the pads, and beside them on the open screen. */
-    fun openArrange() { model.openPage(Page.PLAY); model.showArrange(true) }
+    /** All tracks in big, and the order of the parts. */
+    fun openArrange() = model.openPage(Page.ARRANGE)
 
-    /** The pads: folded in place of the four parts. */
-    fun openFree() { model.openPage(Page.PLAY); model.showArrange(false) }
+    /** The pads. */
+    fun openPlay() = model.openPage(Page.PLAY)
 
     /** While a beat runs the screen never rests, so its time goes on only when it is told to. */
     fun beatRuns() { compose.mainClock.autoAdvance = false }
@@ -114,8 +111,9 @@ class OnScreen(
             val isString = button.config.any { "String" in it.value.toString() } // slid over, not aimed at
             val (wide, tall) = button.size.run { width / button.layoutInfo.density.density to height / button.layoutInfo.density.density }
             // Sixteen squares beside each other leave a little less, and a finger has no need to be exact there.
-            val room = if (button.config.any { ", square " in it.value.toString() }) 44f else 47.5f
-            assertTrue(isString || (wide > room && tall > room), "$wide by $tall dp: ${button.config}")
+            val least = if (button.config.any { ", square " in it.value.toString() }) 44f else 47.5f
+            val isEdge = tall > 150 && button.config.any { "Show the tracks" in it.value.toString() } // slim on purpose, and as high as the page
+            assertTrue(isString || isEdge || (wide > least && tall > least), "$wide by $tall dp: ${button.config}")
             assertTrue(button.config.any { it.key.name in listOf("Text", "ContentDescription", "EditableText") }, "says nothing: ${button.config}")
         }
     }

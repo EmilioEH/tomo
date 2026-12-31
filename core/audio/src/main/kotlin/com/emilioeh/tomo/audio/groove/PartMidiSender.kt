@@ -123,7 +123,7 @@ class PartMidiSender(private val link: Fm1Link) {
     fun advance(nowNanos: Long, snapshot: EngineSnapshot, lateNanos: Long = 0) {
         val tape = snapshot.tape
         val clock = snapshot.clock
-        if (!tape.playing || !clock.running || tape.braking || tape.pulled || activeChannels.isEmpty() || !clock.bpm.isFinite() || clock.bpm <= 0.0) {
+        if (!tape.playing || !clock.running || tape.pulled || activeChannels.isEmpty() || !clock.bpm.isFinite() || clock.bpm <= 0.0) {
             if (wasPlaying || pendingOffs.isNotEmpty()) silence()
             return
         }

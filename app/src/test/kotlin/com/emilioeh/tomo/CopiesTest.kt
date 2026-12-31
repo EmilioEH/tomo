@@ -349,7 +349,7 @@ class CopiesTest {
         All(this, exporter = shelf).run {
             model.setBpm(120)
             rig.recordSound() // an A of 220 Hz, a second long
-            model.openPage(Page.SOUND)
+            model.openPage(Page.SAMPLE)
             sound.setInTune(false)
             groove.openSteps(GroovePart.SAMPLES)
             groove.tapSquare(0, 0.0, 1.0)

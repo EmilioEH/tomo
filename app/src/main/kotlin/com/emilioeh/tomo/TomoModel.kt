@@ -78,7 +78,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { SETUP, TEMPO, TIMING, DEVICE, FIRMWARE, KEY, CHORDS, OUTPUT, LINE_UP, JAMS, SHARE, EFFECTS, XY, RENAME, RENAME_TRACK, KEEP_SOUND, RENAME_KEPT }
+enum class Sheet { SETUP, TEMPO, TIMING, DEVICE, FIRMWARE, KEY, CHORDS, OUTPUT, LINE_UP, EFFECTS, XY, RENAME, RENAME_TRACK, KEEP_SOUND, RENAME_KEPT }
 
 /** What lies over a page, or beside it on the open screen. The bar stays. */
 enum class Over { MIXER, TRACK, ADD }
@@ -115,8 +115,10 @@ data class TomoUi(
     /** Tomo fills the screen, over every page. The pages stay as they are. */
     val tomoBig: Boolean = false,
     val sheet: Sheet? = null,
-    /** Folded, Play shows the four parts and their steps instead of the pads. The open screen shows both. */
-    val arrange: Boolean = false,
+    /** He put the bar with the tracks away. */
+    val tracksHidden: Boolean = false,
+    /** A tap on a track in that bar mutes it or brings it back, instead of picking it. */
+    val tapMutes: Boolean = false,
     val over: Over? = null,
     val trackTab: TrackTab = TrackTab.SOUND,
     /** He came to a track's options from the mixer, and goes back there. */
@@ -323,7 +325,7 @@ class TomoModel(
     val performances = Performances(
         phone, performanceFiles, exporter, scope,
         hush = { groove.rest(); tape.pause(); setMetronome(false) },
-        onKept = { if (!_ui.value.kidLock) open(Sheet.SHARE) },
+        onKept = { if (!_ui.value.kidLock) openPage(Page.SONGS) },
         io = io,
     )
 
@@ -356,7 +358,7 @@ class TomoModel(
         fun follow(work: suspend () -> Unit) = scope.launch(start = CoroutineStart.UNDISPATCHED) { work() }
         follow {
             settings.settings.collect { saved ->
-                _ui.update { it.copy(chipInSettings = saved.flashChip, trims = saved.delayTrimMs) }
+                _ui.update { it.copy(chipInSettings = saved.flashChip, trims = saved.delayTrimMs, tracksHidden = saved.tracksHidden) }
                 sound.useXySets(saved.xyPresets)
                 useDelays()
                 if (!soundKnown) {
@@ -516,8 +518,9 @@ class TomoModel(
         if (_ui.value.kidLock) return
         sound.letGo()
         groove.letGo() // a take goes on
+        if (page == Page.ARRANGE && page == _ui.value.page) groove.close() // back to all tracks
         // What he taps there can go into the jam, unless something else is being recorded.
-        if (page == Page.SOUND && !groove.isRecording && groove.state.value.kind(groove.part) != GroovePart.SAMPLES) groove.choose(GroovePart.SAMPLES)
+        if (page == Page.SAMPLE && !groove.isRecording && groove.state.value.kind(groove.part) != GroovePart.SAMPLES) groove.choose(GroovePart.SAMPLES)
         _ui.update { it.copy(page = page, sheet = null, over = null) }
     }
 
@@ -535,9 +538,9 @@ class TomoModel(
         }
         if (moving) return moves.record(false)
         val inSong = groove.state.value.songOn
-        if (inSong && what == Catches.NOTES) return tell("Turn Song off to record. Then what you play stays in one letter.")
+        if (inSong && what == Catches.NOTES) return tell("Your song plays now. Tap a part on Arrange to record into that one.")
         if (what == Catches.MOVES || inSong) {
-            if (groove.canPlay(phone.now.tape)) moves.record(true) else tell("Make a part first. Then the red button keeps what you do with the sliders.")
+            if (groove.canPlay(phone.now.tape)) moves.record(true) else tell("Put something in a track first. Then the red button keeps what you do with the sliders.")
             return
         }
         groove.record(nanos)
@@ -547,9 +550,11 @@ class TomoModel(
         }
     }
 
-    /** Everything he does from now on is kept as one piece of music, until he presses the same button again. */
+    /** Everything he does from now on is kept as one piece of music, until he ends it. The mixer is where he brings tracks in and out. */
     fun perform() {
         closeSheet()
+        if (_ui.value.page == Page.SONGS) openPage(Page.PLAY)
+        showMixer(true)
         performances.start()
     }
 
@@ -627,16 +632,19 @@ class TomoModel(
         else -> openTrack(part)
     }
 
-    /** Folded: the pads, or the four parts. */
-    fun showArrange(on: Boolean) {
-        groove.letGo()
-        _ui.update { it.copy(arrange = on, over = null) }
+    /** The squares of a part. */
+    fun openSteps(part: GroovePart) {
+        openPage(Page.ARRANGE)
+        groove.openSteps(part)
     }
 
-    /** The squares of a part, wherever they are shown. */
-    fun openSteps(part: GroovePart) {
-        groove.openSteps(part)
-        _ui.update { it.copy(page = Page.PLAY, arrange = true, over = null) }
+    fun letTapMute(on: Boolean) = _ui.update { it.copy(tapMutes = on) }
+
+    /** The bar with the tracks. He finds it the way he left it. */
+    fun showTracks(on: Boolean) {
+        _ui.update { it.copy(tapMutes = false) }
+        _ui.update { it.copy(tracksHidden = !on) }
+        scope.launch { settings.update { it.copy(tracksHidden = !on) } }
     }
 
     /** The chosen part's loudness, or any other part's. */

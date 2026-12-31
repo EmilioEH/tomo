@@ -1,16 +1,15 @@
 package com.emilioeh.tomo.audio
 
-import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.SetFx
 import com.emilioeh.tomo.audio.fx.SetTrackFx
 import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
 import com.emilioeh.tomo.audio.groove.PartScore
 import com.emilioeh.tomo.audio.groove.PartSound
-import com.emilioeh.tomo.audio.groove.SetPartSound
 import com.emilioeh.tomo.audio.groove.QueuePartsAt
 import com.emilioeh.tomo.audio.groove.SetPartNotes
 import com.emilioeh.tomo.audio.groove.SetPartPlayer
+import com.emilioeh.tomo.audio.groove.SetPartSound
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.sampler.SetSample
@@ -21,7 +20,7 @@ import com.emilioeh.tomo.audio.tape.PullTape
 import com.emilioeh.tomo.audio.tape.RecordFirst
 import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
-import com.emilioeh.tomo.audio.tape.SetTapeStop
+import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.audio.tape.TapeMemory
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.Chord
@@ -95,8 +94,6 @@ class EverythingOnTest {
         if (block % 6 == 0) engine.perform(Strum(block % 16, 60))
         if (block % 25 == 0) engine.perform(Drum(DrumVoice.entries[block % 4], 60))
         if (block % 90 == 0) engine.post(SetFx(FxKnob.entries[block / 90 % 7], .3f + (block % 7) * .1f))
-        if (block % 700 == 0) engine.post(SetTapeStop(true))
-        if (block % 700 == 200) engine.post(SetTapeStop(false))
         if (block % 700 in 300..400) engine.post(PullTape((block % 700 - 300) * -.03))
         if (block % 700 == 401) engine.post(LetGoOfTape)
         if (block % 1_500 == 1_000) engine.post(Follow(BeatClock(true, 101.0, nanos)))
@@ -106,7 +103,7 @@ class EverythingOnTest {
     @Test
     fun render_allocates_nothing_with_everything_on() {
         allOn()
-        // Long enough for every kind of touch, a Tape Stop and a clock to follow.
+        // Long enough for every kind of touch, a pull on the tape and a clock to follow.
         assertMakesNoObjects(stretch = 1_500, stretches = 8, notCounted = ::touch) {
             plugFm1()
             step()

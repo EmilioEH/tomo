@@ -153,7 +153,7 @@ private fun ColumnScope.PartOptions(page: TapePage, low: Boolean) {
         if (page.holdsSound) Line("A recording: it keeps the sound it was recorded with.", 15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Tomo.QuietText)
         ToSounds(page, Modifier.fillMaxWidth().padding(top = 10.dp).height(64.dp))
         TrackEffects(page, low)
-        if (part == GroovePart.SAMPLES) Line("On the Sound page and under your drums, too.", 14.sp, 500, Modifier.padding(start = 4.dp, top = 6.dp), Tomo.QuietText)
+        if (part == GroovePart.SAMPLES) Line("On the Sample page and under your drums, too.", 14.sp, 500, Modifier.padding(start = 4.dp, top = 6.dp), Tomo.QuietText)
         return TakeOut(page)
     }
     val kit by page.model.kit.state.collectAsState()
@@ -309,7 +309,7 @@ private fun PlayerRow(page: TapePage, modifier: Modifier) = Column(modifier) {
     )
     // He wants the FM-1 to play it, but it cannot right now.
     if (wanted == PartPlayer.FM1 && !can) Line(
-        if (page.ui.fm1Ready) "${page.ui.profile?.displayName} has no separate parts, so the phone plays it." else "The phone plays it until the FM-1 is plugged in.",
+        if (page.ui.fm1Ready) "${page.ui.profile?.displayName} can't play tracks one by one, so the phone plays it." else "The phone plays it until the FM-1 is plugged in.",
         14.sp, 500, Modifier.padding(start = 6.dp, top = 4.dp), Tomo.QuietText,
     )
 }

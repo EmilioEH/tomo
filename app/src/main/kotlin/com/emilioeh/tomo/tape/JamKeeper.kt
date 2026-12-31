@@ -1,6 +1,5 @@
 package com.emilioeh.tomo.tape
 
-import com.emilioeh.tomo.play.PROGRESSION_CHORDS
 import com.emilioeh.tomo.Levels
 import com.emilioeh.tomo.PhoneSound
 import com.emilioeh.tomo.audio.ExtraTrack
@@ -33,6 +32,7 @@ import com.emilioeh.tomo.groove.GrooveModel
 import com.emilioeh.tomo.groove.Moment
 import com.emilioeh.tomo.groove.shown
 import com.emilioeh.tomo.play.Key
+import com.emilioeh.tomo.play.PROGRESSION_CHORDS
 import java.nio.ShortBuffer
 import java.time.Instant
 import java.time.ZoneId
@@ -133,7 +133,7 @@ class JamKeeper(
     /** He started something new without answering, so what he had becomes a jam of its own. Nothing is lost. */
     private suspend fun fileUnansweredJam() {
         val last = _state.value.lastJam ?: return
-        val doc = last.doc.copy(id = newId(), name = "Jam from ${dayAndTime(last.doc.savedAtEpochMs)}")
+        val doc = last.doc.copy(id = newId(), name = "Song from ${dayAndTime(last.doc.savedAtEpochMs)}")
         if (store.save(doc, last.pcm).isSuccess) _state.update { it.copy(lastJam = null) }
     }
 
@@ -150,7 +150,7 @@ class JamKeeper(
 
     // ---- because he asked
 
-    fun suggestedName(): String = _state.value.open?.name ?: "Jam from ${dayAndTime(now())}"
+    fun suggestedName(): String = _state.value.open?.name ?: "Song from ${dayAndTime(now())}"
 
     /** Over the jam he has open, or as a new one. */
     fun save(name: String, asNew: Boolean = false) {
@@ -171,13 +171,13 @@ class JamKeeper(
     }
 
     fun open(id: String) = busy("Opening") {
-        store.load(id).fold({ jam -> put(jam); _state.update { it.copy(open = OpenJam(jam.doc.id, jam.doc.name)) }; null }, { it.message ?: "Tomo could not open this jam." })
+        store.load(id).fold({ jam -> put(jam); _state.update { it.copy(open = OpenJam(jam.doc.id, jam.doc.name)) }; null }, { it.message ?: "Tomo could not open this song." })
     }
 
     fun delete(id: String) = busy("Deleting") {
         store.delete(id).fold(
             { _state.update { if (it.open?.id == id) it.copy(open = null) else it }; "Deleted." },
-            { it.message ?: "Tomo could not delete this jam." },
+            { it.message ?: "Tomo could not delete this song." },
         )
     }
 
@@ -188,7 +188,7 @@ class JamKeeper(
         onOpen()
         groove.load(null)
         groove.padSounds.load(emptyMap())
-        groove.useProgression(groove.state.value.progression) // the chords stay to play along with, but nothing follows them yet
+        groove.useProgression(groove.state.value.progression, feeling = groove.state.value.feeling) // the chords stay to play along with, but nothing follows them yet
         sound.moves.load(emptyList())
         phone.post(SetOnly(EVERYTHING))
         useLevels(Levels())
@@ -223,7 +223,7 @@ class JamKeeper(
         _state.update {
             it.copy(
                 mixing = 0f,
-                mixingNote = if (hearFm1) "Recording the FM-1's parts..." else "Making your mix",
+                mixingNote = if (hearFm1) "Recording the FM-1's tracks..." else "Making your mix",
                 mixed = null,
                 message = null,
             )
@@ -254,7 +254,7 @@ class JamKeeper(
                         if (!wasPlaying) tape.pause()
                     }
                     if (wasClick) setMetronome(true)
-                    if (tracks.size < passes.size) return@launch _state.update { it.copy(message = "Tomo could not record the FM-1's parts.") }
+                    if (tracks.size < passes.size) return@launch _state.update { it.copy(message = "Tomo could not record the FM-1's tracks.") }
                     _state.update { it.copy(mixingNote = "Making your mix") }
                     tracks
                 } else {
@@ -339,7 +339,7 @@ class JamKeeper(
     /** Null when it worked, or else why not. */
     private suspend fun write(id: String, name: String): String? = withContext(work) { phone.freezeTracks() }.use { frozen ->
         val (doc, pcm) = describe(frozen, id, name)
-        store.save(doc, pcm).exceptionOrNull()?.let { it.message ?: "Tomo could not save this jam." }
+        store.save(doc, pcm).exceptionOrNull()?.let { it.message ?: "Tomo could not save this song." }
     }
 
     private fun describe(frozen: FrozenTracks, id: String, name: String): Pair<SessionDoc, Map<String, PcmSource>> {
@@ -412,7 +412,7 @@ class JamKeeper(
         phone.post(SetLoopBars(doc.loopBars))
         doc.groove?.let { useKey(it.key.shown) }
         groove.load(doc.groove)
-        groove.useProgression((0 until PROGRESSION_CHORDS).mapNotNull { doc.fx["chords.$it"]?.toInt() }, (doc.fx["chords.follow"] ?: 0f) > 0)
+        groove.useProgression((0 until PROGRESSION_CHORDS).mapNotNull { doc.fx["chords.$it"]?.toInt() }, (doc.fx["chords.follow"] ?: 0f) > 0, doc.groove?.chords.orEmpty())
         keeping?.cancel() // nothing of this is new
         tape.setHeard(List(TRACKS) { (doc.fx["track.$it.heard"] ?: 0f).toInt() })
         sound.load(doc.fx, sounds)

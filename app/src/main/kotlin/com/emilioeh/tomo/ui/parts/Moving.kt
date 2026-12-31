@@ -51,8 +51,9 @@ fun MovingSlider(
 
 /** Beside the sliders, always in the same place: what the red button does here, and once there are moves of [these], the way back. */
 @Composable
-fun MovesHelp(moves: MovesModel, ui: MovesUi, these: Collection<String>, modifier: Modifier = Modifier) = Row(modifier.height(48.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+fun MovesHelp(moves: MovesModel, ui: MovesUi, these: Collection<String>, modifier: Modifier = Modifier, /** Without words, where there is little room. */ small: Boolean = false) = Row(modifier.height(48.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
     if (!ui.canUndo && !ui.hasAny(these)) {
+        if (small) return@Row
         Column(Modifier.weight(1f).padding(start = 4.dp).fitsHeight(start = true)) {
             Line("The red button", 14.sp, 600, color = Tomo.QuietText)
             Line("keeps slider moves", 14.sp, 600, color = Tomo.QuietText)
@@ -60,5 +61,5 @@ fun MovesHelp(moves: MovesModel, ui: MovesUi, these: Collection<String>, modifie
         return@Row
     }
     SoftButton("", moves::undo, Modifier.width(48.dp).height(48.dp).dim(!ui.canUndo), glyph = Glyph.UNDO, glyphSize = 18.dp, spoken = "Undo the last slider move")
-    SoftButton("Forget moves", { moves.forget(these) }, Modifier.weight(1f).height(48.dp).dim(!ui.hasAny(these)), textSize = 14.sp, spoken = "Forget the moves of these sliders")
+    SoftButton(if (small) "" else "Forget moves", { moves.forget(these) }, (if (small) Modifier.width(48.dp) else Modifier.weight(1f)).height(48.dp).dim(!ui.hasAny(these)), textSize = 14.sp, glyph = Glyph.CLOSE.takeIf { small }, glyphSize = 14.dp, spoken = "Forget the moves of these sliders")
 }

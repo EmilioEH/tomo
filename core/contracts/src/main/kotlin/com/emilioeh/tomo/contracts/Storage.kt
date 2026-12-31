@@ -65,6 +65,7 @@ interface WavExporter {
     val xyPresets: Map<String, List<XyPreset>> = emptyMap(), // by FirmwareId name
     val sampleKeysChannel: Int = 1,
     val previewSound: String = "SOFT_PIANO", // a SoundCharacter name from :core:audio
+    val tracksHidden: Boolean = false, // the bar with the tracks is put away
 )
 interface SettingsStore {
     val settings: Flow<TomoSettings>

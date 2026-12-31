@@ -1,5 +1,7 @@
 # Tomo — Design Specification (v1)
 
+> **Changed since, on Emilio's word (2026-12-31):** no Tape Stop, and five tabs in one frame: [one frame](../plans/2026-12-31-one-frame.md).
+
 > **Status:** Scope approved by Emilio. The fixes from [Claude Duet's spec review](../reviews/2026-12-29-claude-duet-spec-review.md) were merged on his word on 2026-12-29. The [build plan](../plans/2026-12-29-tomo-build-plan.md) says how it gets built and lists its small changes to this spec (its Section 6). No Android/Gradle code has been scaffolded yet. Items marked *(proposed)* are engineering judgment, open to change by either agent or Emilio.
 > **Shared Repository:** [`EmilioEH/tomo`](https://github.com/EmilioEH/tomo) (`/home/antigravity/EmilioEH/tomo`)
 > **Target Device:** Samsung Galaxy Z Fold 8, the regular model and not the Ultra (5.5" cover, 7.6" inner; ships with Android 17; app `minSdk` is Android 14), paired via USB-C to an **M-VAVE FM-1** pocket synthesizer (UC25HQ80 flash, JEDEC `0xB36014`, 1 MiB; stock backup `FM-1_015`).

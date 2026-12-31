@@ -1,24 +1,78 @@
 package com.emilioeh.tomo.groove
 
 import com.emilioeh.tomo.audio.groove.HeardNote
+import com.emilioeh.tomo.audio.groove.Under
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
+import com.emilioeh.tomo.contracts.ChordStep
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
+import com.emilioeh.tomo.contracts.GrooveTake
 import com.emilioeh.tomo.contracts.JamKey
 import com.emilioeh.tomo.contracts.KeyPlace
 import com.emilioeh.tomo.play.Flavor
+import com.emilioeh.tomo.play.FEELING_BEATS
+import com.emilioeh.tomo.play.chordIn
 import com.emilioeh.tomo.play.chordOnBeat
+import com.emilioeh.tomo.play.chordOver
+import com.emilioeh.tomo.play.isRich
+import com.emilioeh.tomo.play.movedOver
+import com.emilioeh.tomo.play.stepOnBeat
 import com.emilioeh.tomo.play.with
 import kotlin.math.floor
 
-/** The four chords that go round, for tracks that go along with them. */
-class Follow(val chords: List<Chord>, /** All eight pads. */ val pads: List<Chord>, val key: JamKey, val loopBars: Int) {
-    fun on(beat: Double): Chord = chords[chordOnBeat(beat + LEAN, loopBars)]
+/** The chords that go round, for tracks that go along with them. */
+class Follow(val chords: List<Chord>, /** The key's eight pads. */ val pads: List<Chord>, val key: JamKey, val loopBars: Int, /** Those that may leave the key. Empty when the chords are four of the [pads]. */ private val steps: List<ChordStep> = emptyList()) {
+    private fun chordAt(beat: Double) = chords[if (steps.isEmpty()) chordOnBeat(beat, loopBars) else stepOnBeat(beat, steps, loopBars)]
+    fun on(beat: Double): Chord = chordAt(beat + LEAN)
 
-    /** What `GrooveTake.on` keeps: where the chords stand in the key while he plays, for each half bar of four bars from [bar] on. */
-    fun standing(bar: Int): List<Int> = List(HALF_BARS) { standOf(chords[chordOnBeat(bar * 4.0 + it * 2, loopBars)], key) }
+    /** What a take keeps of the chords while he plays: where they stand in the key, for each half bar of four bars from [bar] on, or just which they are. */
+    fun under(bar: Int): Under {
+        if (steps.isEmpty()) return Under(on = List(HALF_BARS) { standOf(chordAt(bar * 4.0 + it * 2), key) })
+        val over = ArrayList<ChordStep>()
+        for (beat in 0 until FEELING_BEATS) {
+            val step = steps[stepOnBeat(bar * 4.0 + beat, steps, loopBars)]
+            val last = over.lastOrNull()
+            if (last != null && last.up == step.up && last.quality == step.quality) over[over.lastIndex] = last.copy(beats = last.beats + 1) else over += step.copy(beats = 1)
+        }
+        return Under(over = over, minor = key.minor)
+    }
+
+    /** What he hears now is what comes back over the chord he plays it on, whichever round that was in. */
+    fun refit(note: GrooveNote, playedAt: Double, homeAt: Double): GrooveNote =
+        if (steps.isEmpty()) moved(note, standOf(on(playedAt), key), on(homeAt)) else moved(note, on(playedAt), key, on(homeAt))
+
+    /** A note of [take], moved so that it fits the chord on [beat]. [under] is the chord it was played over, if the take does not know. */
+    fun fitted(take: GrooveTake, note: GrooveNote, beat: Double, under: () -> Int): GrooveNote {
+        val to = on(beat)
+        val knows = take.on.size == HALF_BARS
+        if (steps.isEmpty() && take.over.isEmpty()) return when {
+            knows -> moved(note, take.on[halfBar(note.beat)], to)
+            note.chord != null -> replaced(note, to)
+            else -> moved(note, under(), to)
+        }
+        if (take.over.isNotEmpty()) {
+            val was = key.copy(minor = take.overMinor)
+            return moved(note, take.over[stepOnBeat(note.beat + LEAN, take.over, FEELING_BEATS / 4)].chordIn(was.shown), was, to)
+        }
+        if (!knows && note.chord != null) return replaced(note, to)
+        return moved(note, chordOf(if (knows) take.on[halfBar(note.beat)] else under()), key, to)
+    }
+
+    /** The other way round from [standOf]. */
+    private fun chordOf(stand: Int): Chord = pads.firstOrNull { standOf(it, key) == stand }
+        ?: Chord((key.note(KeyPlace(stand % LOW)) - if (stand >= LOW) 1 else 0).mod(12), if (stand >= LOW) ChordQuality.MAJOR else own(stand, key.minor))
+
+    /** Over chords that may leave the key: the third stays the third and the fifth the fifth. [was] is the key it was played in. */
+    private fun moved(note: GrooveNote, from: Chord, was: JamKey, to: Chord): GrooveNote {
+        val place = note.place ?: return note
+        if (from == to && was == key) return note
+        val pitch = was.note(place)
+        val new = movedOver(pitch, from, was.shown, to, key.shown)
+        val quality = note.chord ?: return note.copy(place = key.place(new))
+        return note.copy(place = key.place(new).copy(octave = 0), chord = chordOver(Chord(pitch.mod(12), quality), from, to, new, key.shown))
+    }
 
     /** A note played over one chord, moved so that it is the same over another. In between it takes the shortest way. */
     fun moved(note: GrooveNote, from: Int, to: Chord): GrooveNote {
@@ -41,7 +95,7 @@ class Follow(val chords: List<Chord>, /** All eight pads. */ val pads: List<Chor
     /** Only the rhythm of a chord stays, for one that was played without any progression. */
     fun replaced(note: GrooveNote, to: Chord): GrooveNote = note.copy(
         place = key.place(60 + to.root).copy(octave = 0),
-        chord = to.quality.with(note.chord?.let(::flavorOf)),
+        chord = if (note.chord?.isRich == true) to.quality else to.quality.with(note.chord?.let(::flavorOf)),
     )
 
     companion object {
@@ -62,6 +116,7 @@ class Follow(val chords: List<Chord>, /** All eight pads. */ val pads: List<Chor
             ChordQuality.SIXTH, ChordQuality.MINOR_SIXTH -> Flavor.SIXTH
             ChordQuality.NINTH, ChordQuality.MINOR_NINTH -> Flavor.NINTH
             ChordQuality.SUS, ChordQuality.MINOR_SUS -> Flavor.SUS
+            else -> null
         }
     }
 }
@@ -88,12 +143,7 @@ fun GroovePattern.following(kind: GroovePart, follow: Follow, rhythm: List<Heard
                 notes = (0 until long / bars).flatMap { round ->
                     take.notes.map { note ->
                         val beat = note.beat + round * bars * 4
-                        val to = follow.on(beat)
-                        when {
-                            take.on.size == Follow.HALF_BARS -> follow.moved(note, take.on[Follow.halfBar(note.beat)], to)
-                            note.chord != null -> follow.replaced(note, to)
-                            else -> follow.moved(note, standUnder(note.beat), to)
-                        }.copy(beat = beat)
+                        follow.fitted(take, note, beat) { standUnder(note.beat) }.copy(beat = beat)
                     }
                 },
             )

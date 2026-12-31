@@ -29,7 +29,7 @@ class InMemorySessionStore : SessionStore {
 
     override suspend fun load(id: String): Result<LoadedSession> =
         saved.value[id]?.let { Result.success(it) }
-            ?: Result.failure(NoSuchElementException("There is no saved jam called $id."))
+            ?: Result.failure(NoSuchElementException("There is no saved song called $id."))
 
     override suspend fun delete(id: String): Result<Unit> {
         saved.update { it - id }
