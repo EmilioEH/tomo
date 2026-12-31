@@ -3,10 +3,14 @@ package com.emilioeh.tomo.audio.synth
 import com.emilioeh.tomo.audio.DrumVoices
 import com.emilioeh.tomo.audio.PreviewSynth
 import com.emilioeh.tomo.audio.groove.PartSound
+import com.emilioeh.tomo.audio.recorded.Pack
 import com.emilioeh.tomo.contracts.DrumVoice
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.coroutines.startCoroutine
 
 /**
  * Writes clips to listen to, played by the same code as in the app. Not a test: run [main] with a folder of phrases
@@ -51,6 +55,7 @@ object ClipMaker {
     /** The recordings as plain samples: name.s16 beside the app's name.txt, in the two folders `a:b`. */
     private fun fill(sound: PartSound, folders: String) {
         val pack = sound.pack ?: return
+        if (pack.made) return pack.makeNow()
         val (indexes, samples) = folders.split(":")
         val pcm = ByteBuffer.wrap(File(samples, "${pack.file}.s16").readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         check(pack.fill(File(indexes, "${pack.file}.txt").readText(), pcm)) { sound }
@@ -71,4 +76,12 @@ object ClipMaker {
             override fun render(left: FloatArray, right: FloatArray, frames: Int) = synth.render(left, right, frames)
         }
     }
+}
+
+/** Without a phone's many hands: one after the other. */
+internal fun Pack.makeNow() {
+    var worked: Result<Boolean>? = null
+    val all: suspend () -> Boolean = { make { pieces -> pieces.map { it() } } }
+    all.startCoroutine(Continuation(EmptyCoroutineContext) { worked = it })
+    check(worked!!.getOrThrow())
 }

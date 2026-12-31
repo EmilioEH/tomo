@@ -2,6 +2,8 @@ package com.emilioeh.tomo.audio.recorded
 
 import com.emilioeh.tomo.audio.NoteSource
 import com.emilioeh.tomo.audio.Timbre
+import com.emilioeh.tomo.audio.modeled.Played
+import com.emilioeh.tomo.audio.modeled.Workshop
 import java.nio.ShortBuffer
 import kotlin.math.abs
 
@@ -39,7 +41,7 @@ internal class Strips(val pcm: ShortBuffer, val channels: Int, val all: Array<St
  * The recordings behind a sound. They are big, so they are only in memory while someone needs them: whoever lets him
  * pick a sound reads [file] and hands it to [fill] first. Until then [spare] plays.
  */
-class Pack internal constructor(val file: String) {
+class Pack internal constructor(val file: String, private val workshop: (() -> Workshop)? = null) {
     @Volatile internal var strips: Strips? = null
         private set
 
@@ -51,6 +53,19 @@ class Pack internal constructor(val file: String) {
      */
     fun fill(index: String, pcm: ShortBuffer): Boolean {
         strips = read(index, pcm) ?: return false
+        return true
+    }
+
+    /** There is no file. Tomo plays the notes itself, once, with [make]. */
+    val made: Boolean get() = workshop != null
+
+    /**
+     * Plays all its notes in advance, which is seconds of hard work. [together] gets every piece of it and does them in
+     * any order, best side by side.
+     */
+    suspend fun make(together: suspend (List<() -> Any>) -> List<Any>): Boolean {
+        val shop = workshop?.invoke() ?: return false
+        strips = shop.pack(together(shop.takes.indices.map { take -> { shop.play(take) } }).map { it as Played })
         return true
     }
 
