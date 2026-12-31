@@ -11,6 +11,7 @@ import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.SessionStore
 import com.emilioeh.tomo.contracts.WavExporter
 import com.emilioeh.tomo.fakes.FakeFm1Link
+import com.emilioeh.tomo.fakes.InMemoryOwnSoundStore
 import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.fakes.InMemorySettingsStore
 import com.emilioeh.tomo.play.CHORD_PADS
@@ -45,7 +46,8 @@ class Rig(
     val link = FakeFm1Link().apply { start() }
     val phone = FakePhoneSound()
     var restarts = 0
-    val model = TomoModel(link, phone, settings, audio, { restarts++ }, scope, sessions, exporter, nanos = { phone.nanos }, work = work, instruments = instruments, performanceFiles = recordings, io = work)
+    val own = InMemoryOwnSoundStore()
+    val model = TomoModel(link, phone, settings, audio, { restarts++ }, scope, sessions, exporter, nanos = { phone.nanos }, work = work, instruments = instruments, performanceFiles = recordings, ownSounds = own, io = work)
     val tape get() = phone.now.tape
 
     init {

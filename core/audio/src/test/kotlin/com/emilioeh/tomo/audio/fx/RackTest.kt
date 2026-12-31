@@ -179,8 +179,9 @@ class RackTest {
 
     /** Distortion puts new tones beside the ones that are played, and those are not in any key. The jam comes in as loud as it really does. */
     @Test
-    fun notes_together_make_no_new_ones_in_any_preset() {
-        for (preset in FxPreset.entries) for ((low, high) in listOf(220.0 to 311.0, 65.0 to 392.0)) {
+    fun notes_together_make_no_new_ones_in_any_preset_without_distortion() {
+        // Distortion makes new ones, so where he picks it they belong to it. `DirtTest` says how loud they may be.
+        for (preset in FxPreset.entries.filter { it.knobs.getValue(FxKnob.DIRT) == 0f }) for ((low, high) in listOf(220.0 to 311.0, 65.0 to 392.0)) {
             val out = rack(preset).run(tones(6.0, low, high, loud = 1.8))
             fun at(hz: Double) = out.strengthAt(hz, RATE * 4, RATE * 6 - 128)
             val new = listOf(high - low, high + low, 2 * high - low, 2 * high + low, high - 2 * low, high + 2 * low, 3 * low, 3 * high).filter { it > 30 }.map(::at)

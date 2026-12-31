@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.TrackTab
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.levelOf
 import com.emilioeh.tomo.audio.tape.EVERYTHING
@@ -116,7 +117,7 @@ private fun Loudness(page: TapePage, wide: Boolean, modifier: Modifier) = BoxWit
                 Strip(
                     groove.name(part), groove.color(part), loop.volume, { model.setPartVolume(part, it) }, wide,
                     quiet = now.isQuiet(part.ordinal), muted = loop.muted, onMute = { page.parts.setMuted(part, !loop.muted) },
-                    only = only == part.ordinal, onOnly = { model.setOnly(part.ordinal) }, fm1 = groove.isOnFm1(part), Modifier.width(each), tight, low, onName = { model.openTrack(part) },
+                    only = only == part.ordinal, onOnly = { model.setOnly(part.ordinal) }, fm1 = groove.isOnFm1(part), Modifier.width(each), tight, low, onName = { model.openTrack(part, TrackTab.EFFECTS) },
                     slider = { value, put, color, fat, fit -> MovingSlider(model.sound.moves, moves, levelOf(part.ordinal), now.playing, value, put, "Loudness of ${groove.name(part)}", fit, color, fat) },
                 )
             }

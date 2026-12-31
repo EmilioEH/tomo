@@ -66,6 +66,7 @@ class TomoGraph(
         instruments = InstrumentShelf(context),
         cover = ::coverJpeg,
         performanceFiles = PerformanceFiles(File(context.filesDir, "performances")),
+        ownSounds = storage.own,
     )
 
     /** The opening plays once each time Tomo starts, not when he folds or comes back. */

@@ -10,4 +10,11 @@ internal interface NoteSource {
 
     /** Seconds to slide from the last note to the next. Above 0 a part plays one note at a time. */
     val glide: Double get() = 0.0
+
+    /** Null while he has not shaped it. */
+    val touch: Touch? get() = null
+    val after: After? get() = null
+
+    /** The sound as Tomo made it, for one that he shaped. Notes that sound go along when he shapes it further. */
+    val plain: NoteSource get() = this
 }

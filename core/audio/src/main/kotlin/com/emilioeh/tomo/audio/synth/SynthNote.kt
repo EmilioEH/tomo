@@ -12,7 +12,7 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 
 private const val MOST_COPIES = 16
-private const val MOST_SHAKEN = 4
+private const val MOST_SHAKEN = 5
 
 /** Brightness and pitch are worked out anew every 16 frames, a third of a millisecond. */
 private const val STEP = 16
@@ -132,6 +132,12 @@ internal class SynthNote {
         centredRight = 0.0
         loud.start(patch.loudness)
         patch.brightness?.let { bright.start(it.shape) }
+    }
+
+    /** He turns the knobs while it sounds. Only for the same patch, with as many sources. */
+    fun go(on: Patch) {
+        val before = patch ?: return
+        if (on.oscillators.size == before.oscillators.size && on.shaken.size == before.shaken.size) patch = on
     }
 
     fun letGo() {

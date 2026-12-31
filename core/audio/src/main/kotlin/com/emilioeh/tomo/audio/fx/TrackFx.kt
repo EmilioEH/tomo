@@ -4,14 +4,15 @@ import com.emilioeh.tomo.audio.PIECE
 import com.emilioeh.tomo.audio.tape.TRACKS
 
 /**
- * The warmth, echo and space of each part by itself, and of his own sounds. Every part goes through its own old tape, but
+ * The distortion, warmth, echo and space of each part by itself, and of his own sounds. Every part goes through its own distortion and its own old tape, but
  * they share one echo and one room and only send in as much as each wants, which keeps it light. A part at rest comes out
  * as it went in. Audio thread only.
  */
 internal class TrackFx {
-    private class Channel {
+    private class Channel(room: DirtRoom) {
         /** One tape for each way the part is played, because they come one after the other: by hand, as notes, as a recording. */
         val tapes = Array(WAYS) { TapeCharacter() }
+        val dirts = Array(WAYS) { Dirt(room) }
         val echo = Glide(0f, .03)
         val space = Glide(0f, .05)
         var active = false
@@ -21,7 +22,8 @@ internal class TrackFx {
         var spaceStep = 0f
     }
 
-    private val channels = Array(TRACKS) { Channel() }
+    private val room = DirtRoom()
+    private val channels = Array(TRACKS) { Channel(room) }
     private val echo = Echo()
     private val space = Space()
     private val echoLeft = FloatArray(PIECE)
@@ -44,6 +46,8 @@ internal class TrackFx {
         val v = value.coerceIn(0f, 1f)
         when (knob) {
             FxKnob.WARMTH -> for (tape in channel.tapes) tape.much.target = v
+            FxKnob.DIRT -> for (dirt in channel.dirts) dirt.much.target = v
+            FxKnob.DIRT_KIND -> for (dirt in channel.dirts) dirt.kind = DirtKind.of(v)
             FxKnob.ECHO -> channel.echo.target = v
             FxKnob.SPACE -> channel.space.target = v
             else -> Unit
@@ -59,6 +63,7 @@ internal class TrackFx {
     fun settle(framesPerBeat: Double) {
         for (channel in channels) {
             for (tape in channel.tapes) tape.much.jump()
+            for (dirt in channel.dirts) dirt.settle()
             channel.echo.jump()
             channel.space.jump()
         }
@@ -78,9 +83,10 @@ internal class TrackFx {
         var any = false
         for (channel in channels) {
             val tape = channel.tapes[0].much
-            channel.active = tape.now != 0f || tape.target != 0f || channel.echo.now != 0f || channel.echo.target != 0f || channel.space.now != 0f || channel.space.target != 0f
+            channel.active = tape.now != 0f || tape.target != 0f || channel.echo.now != 0f || channel.echo.target != 0f || channel.space.now != 0f || channel.space.target != 0f || !channel.dirts[0].resting
             if (!channel.active) {
                 for (one in channel.tapes) one.much.jump()
+                for (one in channel.dirts) one.settle()
                 continue
             }
             any = true
@@ -105,6 +111,7 @@ internal class TrackFx {
     /** Changes what a part plays in place, and sends its share into the echo and the room. Only when it [isActive]. */
     fun color(track: Int, way: Int, left: FloatArray, right: FloatArray, frames: Int) {
         val channel = channels[track]
+        channel.dirts[way].process(left, right, frames)
         channel.tapes[way].process(left, right, frames)
         var e = channel.echoFrom
         var s = channel.spaceFrom

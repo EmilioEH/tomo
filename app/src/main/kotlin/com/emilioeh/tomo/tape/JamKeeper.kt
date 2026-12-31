@@ -97,6 +97,8 @@ class JamKeeper(
     private val levels: () -> Levels = { Levels() },
     private val useLevels: (Levels) -> Unit = {},
     private val onMoment: (Moment) -> Unit = {},
+    /** Another jam takes the place of this one. */
+    private val onOpen: () -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** Copying sound takes a while, so it happens here. */
@@ -110,6 +112,9 @@ class JamKeeper(
     private var keeping: Job? = null
     private var mixing: Job? = null
     private var settling: Job? = null
+
+    /** What the pads of his kits in this jam play, by the names in their pads. */
+    private var padPcm: Map<String, PcmSource> = emptyMap()
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { store.sessions.collect { saved -> _state.update { it.copy(saved = saved) } } }
@@ -262,6 +267,8 @@ class JamKeeper(
         setAside()?.let { return@busy it }
         tape.pause()
         withContext(work) { for (track in 0 until TRACKS) phone.loadTrack(track, null, 0, 120.0, .8f, false, 1f, hasPhone = false, hasFm1 = false) }
+        onOpen()
+        padPcm = emptyMap()
         groove.load(null)
         groove.useProgression(groove.state.value.progression, feeling = groove.state.value.feeling) // the chords stay to play along with, but nothing follows them yet
         sound.moves.load(emptyList())
@@ -439,16 +446,21 @@ class JamKeeper(
             pcm[key] = mine.edits.sound
             SampleDoc(slot, mine.name, key, mine.edits.start, mine.edits.end, mine.edits.mode, mine.edits.reversed, mine.edits.normalized, mine.edits.pitchCents, mine.edits.keepsLength && mine.edits.pitchCents != 0)
         }
+        // The recordings that the pads of his kits play. A pad without its own cannot be kept.
+        val notesOf = groove.describe()?.let { all -> all.copy(parts = all.parts.map { part -> part.copy(own = part.own?.let { own -> own.copy(pads = own.pads.filter { pad -> pad.sample?.pcm?.let(padPcm::containsKey) != false }) }) }) }
+        notesOf?.parts.orEmpty().flatMap { it.own?.pads.orEmpty() }.mapNotNull { it.sample?.pcm }.forEach { pcm[it] = padPcm.getValue(it) }
         val tunes = ui.sounds.mapIndexedNotNull { slot, mine -> mine?.edits?.tuneCents?.takeIf { it != 0 }?.let { "sound.$slot.tune" to it.toFloat() } }
         val fx = ui.savedFx + more.mapKeys { "track.${it.key}" } + tunes + groove.state.value.progression.mapIndexed { i, pad -> "chords.$i" to pad.toFloat() } + listOf("chords.follow" to 1f).filter { groove.state.value.follows } +
             mapOf("level.whole" to levels().whole)
-        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe(), moves = sound.moves.describe(), about = _state.value.about.takeIf { it != SongAbout() }, draftId = songId.takeIf { id == LAST_JAM && _state.value.open == null }) to pcm
+        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = notesOf, moves = sound.moves.describe(), about = _state.value.about.takeIf { it != SongAbout() }, draftId = songId.takeIf { id == LAST_JAM && _state.value.open == null }) to pcm
     }
 
     private suspend fun put(jam: LoadedSession) {
         val doc = jam.doc
         keeping?.cancel()
         tape.pause()
+        onOpen()
+        padPcm = doc.groove?.parts.orEmpty().flatMap { it.own?.pads.orEmpty() }.mapNotNull { it.sample?.pcm }.distinct().mapNotNull { key -> jam.pcm[key]?.let { key to it } }.toMap()
         sound.moves.load(doc.moves)
         val sounds = withContext(work) {
             for (index in 0 until TRACKS) {

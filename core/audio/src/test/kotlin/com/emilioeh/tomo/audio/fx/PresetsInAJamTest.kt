@@ -43,11 +43,12 @@ class PresetsInAJamTest {
     private val eight = four + listOf(GroovePart.SAMPLES to PartSound.of(GroovePart.RHYTHM)[1], GroovePart.SIXTH to PartSound.FM_BASS, GroovePart.SEVENTH to PartSound.WARM_PAD, GroovePart.EIGHTH to PartSound.SUPERSAW)
 
     /** Loudness and highest peak in dB, once as he hears it and once as it is before the limiter. */
-    private fun play(tracks: List<Pair<GroovePart, PartSound>>, volume: Float, ownEffects: Boolean, preset: FxPreset, whole: Float): Pair<Double, Double> {
+    private fun play(tracks: List<Pair<GroovePart, PartSound>>, volume: Float, ownEffects: Boolean, preset: FxPreset, whole: Float, onEach: Map<FxKnob, Float> = emptyMap()): Pair<Double, Double> {
         val desk = Desk()
         for ((part, sound) in tracks) {
             desk.post(SetPartSound(sound, part), SetPartNotes(part, PartScore.of(sound.part, GroovePattern(2, listOf(GrooveTake(notes(sound.part)))), key)), SetTrack(part.ordinal, volume, false))
             if (ownEffects) for (knob in TRACK_KNOBS) desk.post(SetTrackFx(part.ordinal, knob, .5f))
+            for ((knob, value) in onEach) desk.post(SetTrackFx(part.ordinal, knob, value))
             desk.run(beat / 10)
         }
         desk.post(SetWholeLevel(whole))
@@ -65,17 +66,34 @@ class PresetsInAJamTest {
         val (cleanAverage, cleanPeak) = play(tracks, volume, ownEffects, FxPreset.CLEAN, .08f)
         for (preset in FxPreset.entries - FxPreset.CLEAN) {
             val (loud, _) = play(tracks, volume, ownEffects, preset, .8f)
-            assertTrue(abs(loud - cleanLoud) < 2, "$preset is ${loud - cleanLoud} dB louder than Clean")
+            assertTrue(abs(loud - cleanLoud) < if (preset.knobs.getValue(FxKnob.DIRT) == 0f) 2.0 else 2.5, "$preset is ${loud - cleanLoud} dB louder than Clean")
             // Before the limiter. Peaks that are flattened are what "peaking" sounds like, and higher ones make the limiter pump.
             val (average, peak) = play(tracks, volume, ownEffects, preset, .08f)
             val flatter = (cleanPeak - cleanAverage) - (peak - average)
-            assertTrue(flatter < 5, "$preset flattens the peaks by $flatter dB")
+            // Distortion is just that, where it is what he picks.
+            if (preset.knobs.getValue(FxKnob.DIRT) == 0f) assertTrue(flatter < 5, "$preset flattens the peaks by $flatter dB")
             assertTrue(peak < cleanPeak + 2, "$preset sends the limiter peaks ${peak - cleanPeak} dB higher")
         }
     }
 
     @Test
     fun a_jam_of_four_tracks_is_as_loud_as_without_and_not_flattened() = check(four, .8f, ownEffects = false)
+
+    /** The same with distortion on every track, as heavy as it gets. */
+    @Test
+    fun a_jam_full_of_distortion_is_no_louder_and_sends_the_limiter_no_higher_peaks() {
+        for ((tracks, volume) in listOf(four to .8f, eight to 1f)) {
+            val (loud, _) = play(tracks, volume, ownEffects = false, FxPreset.CLEAN, .8f)
+            val (_, peak) = play(tracks, volume, ownEffects = false, FxPreset.CLEAN, .08f)
+            for (kind in DirtKind.entries) {
+                val dirt = mapOf(FxKnob.DIRT to 1f, FxKnob.DIRT_KIND to kind.knob)
+                val (dirty, _) = play(tracks, volume, ownEffects = false, FxPreset.CLEAN, .8f, dirt)
+                val (_, higher) = play(tracks, volume, ownEffects = false, FxPreset.CLEAN, .08f, dirt)
+                assertTrue(dirty - loud in -2.5..2.5, "$kind on ${tracks.size} tracks: ${dirty - loud} dB")
+                assertTrue(higher < peak + 2, "$kind on ${tracks.size} tracks: peaks ${higher - peak} dB higher")
+            }
+        }
+    }
 
     @Test
     fun eight_tracks_all_the_way_up_with_their_own_effects_neither() = check(eight, 1f, ownEffects = true)
