@@ -19,7 +19,7 @@ class FakeAudioHost(running: Boolean = false, private val log: (String) -> Unit 
     var sink: CaptureSink? = null
         private set
 
-    override fun start(render: RenderCall) { log("sound on"); status.value = HostStatus(running = true, outputDropouts = startsWith) }
+    override fun start(render: RenderCall) { log("sound on"); status.update { HostStatus(running = true, outputDropouts = startsWith, wanted = it.wanted, outputs = it.outputs) } }
     override fun stop() { log("sound off"); status.update { it.copy(running = false) } }
     override fun setCapture(owner: CaptureOwner, sink: CaptureSink) {
         this.owner = owner
@@ -29,10 +29,14 @@ class FakeAudioHost(running: Boolean = false, private val log: (String) -> Unit 
     override fun permissionChanged() = Unit
     override fun useOutput(route: OutputRoute) = status.update { it.copy(wanted = route, route = route, lostOutput = null) }
 
-    fun plug(vararg routes: OutputRoute) = status.update { it.copy(outputs = setOf(OutputRoute.SPEAKER) + routes) }
+    /** All that is there from now on. As with the real one, music that played through something else goes silent. */
+    fun plug(vararg routes: OutputRoute) = status.update {
+        val outputs = setOf(OutputRoute.SPEAKER) + routes
+        if (it.running && it.wanted !in outputs) it.copy(outputs = outputs, lostOutput = it.wanted, route = OutputRoute.SPEAKER) else it.copy(outputs = outputs)
+    }
 
     /** What he listened through is pulled out. */
-    fun lose() = status.update { it.copy(lostOutput = it.wanted, wanted = OutputRoute.SPEAKER, route = OutputRoute.SPEAKER, outputs = setOf(OutputRoute.SPEAKER)) }
+    fun lose() = plug()
 
     /** Plays into whatever is recording now. */
     fun hear(seconds: Double, channels: Int = 1, sound: (Int) -> Double = { kotlin.math.sin(it * 440 * 2 * Math.PI / 48_000) * .4 }) {

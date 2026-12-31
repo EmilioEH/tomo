@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.usb.UsbManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
@@ -28,7 +29,7 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
     override var onChanged: () -> Unit = {}
 
     // Below onChanged, because Android may call back while this line still runs.
-    private val devices = RouteWatcher(audio, main) { onChanged() }
+    private val devices = RouteWatcher(audio, context.getSystemService(UsbManager::class.java), main) { onChanged() }
     private var focus: AudioFocusRequest? = null
 
     override fun mayRecord() =
@@ -60,6 +61,9 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
         val burst = audio.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)?.toIntOrNull()?.takeIf { it in 32..2_048 } ?: 256
         val smallest = AudioTrack.getMinBufferSize(OUTPUT_RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT)
         if (smallest <= 0) return null
+        // Headphones, and Bluetooth most of all, take sound in bigger bites than the phone's own speaker. With less than one
+        // of those in hand Android may play nothing at all, and hurrying gains nothing when the sound comes late anyway.
+        val patient = wanted == OutputRoute.BLUETOOTH || wanted == OutputRoute.OTHER
         val track = try {
             AudioTrack.Builder()
                 .setAudioAttributes(MUSIC)
@@ -71,8 +75,8 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
                         .build(),
                 )
                 .setTransferMode(AudioTrack.MODE_STREAM)
-                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-                .setBufferSizeInBytes(maxOf(smallest, burst * 8 * STEREO_FLOAT_BYTES))
+                .setPerformanceMode(if (wanted == OutputRoute.BLUETOOTH) AudioTrack.PERFORMANCE_MODE_NONE else AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+                .setBufferSizeInBytes(maxOf(if (patient) smallest * 2 else smallest, burst * 8 * STEREO_FLOAT_BYTES))
                 .build()
         } catch (_: UnsupportedOperationException) {
             return null
@@ -83,7 +87,7 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
         }
         devices.output(wanted)?.let(track::setPreferredDevice)
         track.addOnRoutingChangedListener({ onChanged() }, main)
-        return TrackPort(track, burst)
+        return TrackPort(track, burst, maxOf(burst * 4, if (patient) smallest / STEREO_FLOAT_BYTES else 0)) { devices.routeOf(it) }
     }
 
     override fun outputs() = devices.outputs()
@@ -180,7 +184,7 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
 
 private const val STAMP_EVERY_NANOS = 250_000_000L
 
-private class TrackPort(private val track: AudioTrack, private val burst: Int) : OutputPort {
+private class TrackPort(private val track: AudioTrack, private val burst: Int, private val inHand: Int, private val routeOf: (AudioDeviceInfo) -> OutputRoute) : OutputPort {
     override val blockFrames: Int = generateSequence(burst) { it / 2 }.first { it <= 512 }
 
     private val clock = FrameClock(track.sampleRate)
@@ -188,7 +192,7 @@ private class TrackPort(private val track: AudioTrack, private val burst: Int) :
     private var nextStamp = 0L
     private var seenDropouts = 0
 
-    override val route get() = track.routedDevice?.let { routeOf(it.type, it.productName.toString()) }
+    override val route get() = track.routedDevice?.let { routeOf(it) }
 
     @Volatile
     private var delayNanos = -1L
@@ -196,7 +200,7 @@ private class TrackPort(private val track: AudioTrack, private val burst: Int) :
     override val dropouts get() = seenDropouts
 
     override fun play() {
-        track.setBufferSizeInFrames(burst * 4)
+        track.setBufferSizeInFrames(inHand)
         track.play()
     }
 
