@@ -1,5 +1,9 @@
 name: Signed test build
 
+# By itself: a test build of the chosen branch, published as a pre-release.
+# With main_release: the exact code of a test build Emilio has said yes to, with a new number, published as
+# Tomo's latest release. Both count with the same number, so each one installs over all before it.
+# Only main publishes a main release. From any other branch, all of it runs except the publishing.
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +17,16 @@ on:
         required: false
         default: ""
         type: string
+      main_release:
+        description: "Make a main release (needs Emilio's yes). The stage number is not used"
+        required: false
+        default: false
+        type: boolean
+      from:
+        description: "For a main release: the test build to release, such as stage-14-build-17"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -23,15 +37,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.main_release && format('refs/tags/{0}', inputs.from) || '' }}
 
       - name: Validate inputs and signing secrets
         env:
           STAGE: ${{ inputs.stage }}
+          MAIN_RELEASE: ${{ inputs.main_release }}
+          FROM: ${{ inputs.from }}
           TOMO_KEYSTORE_BASE64: ${{ secrets.TOMO_KEYSTORE_BASE64 }}
           TOMO_KEYSTORE_PASSWORD: ${{ secrets.TOMO_KEYSTORE_PASSWORD }}
           TOMO_KEY_ALIAS: ${{ secrets.TOMO_KEY_ALIAS }}
           TOMO_KEY_PASSWORD: ${{ secrets.TOMO_KEY_PASSWORD }}
         run: |
+          if [[ "$MAIN_RELEASE" == true && ! "$FROM" =~ ^stage-[0-9]+-build-[0-9]+$ ]]; then
+            echo "A main release is made from a test build, such as stage-14-build-17." >&2
+            exit 1
+          fi
           if [[ ! "$STAGE" =~ ^[0-9]+$ ]]; then
             echo "Invalid stage input: must be a non-negative integer." >&2
             exit 1
@@ -45,6 +67,11 @@ jobs:
             echo "Missing required Actions secret(s): ${missing[*]}. Refusing to fall back to a debug key." >&2
             exit 1
           fi
+          if [[ "$MAIN_RELEASE" == true ]]; then
+            echo "TAG=v0.1.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          else
+            echo "TAG=stage-${STAGE}-build-${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          fi
 
       - uses: actions/setup-java@v4
         with:
@@ -55,7 +82,6 @@ jobs:
 
       - name: Decode keystore, assemble signed release APK, and verify manifest guards
         env:
-          STAGE: ${{ inputs.stage }}
           TOMO_KEYSTORE_BASE64: ${{ secrets.TOMO_KEYSTORE_BASE64 }}
           TOMO_KEYSTORE_PASSWORD: ${{ secrets.TOMO_KEYSTORE_PASSWORD }}
           TOMO_KEY_ALIAS: ${{ secrets.TOMO_KEY_ALIAS }}
@@ -67,7 +93,6 @@ jobs:
           chmod 600 "$KEYSTORE_PATH"
           export TOMO_KEYSTORE_FILE="$KEYSTORE_PATH"
 
-          TAG="stage-${STAGE}-build-${GITHUB_RUN_NUMBER}"
           ./gradlew :app:assembleRelease :app:processReleaseMainManifest \
             -Ptomo.requireReleaseSigning=true \
             -Ptomo.versionCode="${GITHUB_RUN_NUMBER}" \
@@ -81,11 +106,8 @@ jobs:
         run: rm -f "$RUNNER_TEMP/tomo-release.jks"
 
       - name: Verify APK signature
-        env:
-          STAGE: ${{ inputs.stage }}
         run: |
           set -euo pipefail
-          TAG="stage-${STAGE}-build-${GITHUB_RUN_NUMBER}"
           APK_SRC="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -not -name '*-unsigned.apk' | head -n 1 || true)"
           if [[ -z "$APK_SRC" || ! -f "$APK_SRC" ]]; then
             echo "Signed release APK not found under app/build/outputs/apk/release/." >&2
@@ -108,10 +130,17 @@ jobs:
           echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
           echo "APK_OUT=${APK_OUT}" >> "$GITHUB_ENV"
 
+      - name: Hand the APK on to the main release
+        if: inputs.main_release
+        uses: actions/upload-artifact@v4
+        with:
+          name: main-release
+          path: ${{ env.APK_OUT }}
+
       - name: Publish GitHub pre-release
+        if: ${{ !inputs.main_release }}
         env:
           GH_TOKEN: ${{ github.token }}
-          STAGE: ${{ inputs.stage }}
           NOTES: ${{ inputs.notes }}
         run: |
           set -euo pipefail
@@ -123,4 +152,81 @@ jobs:
             --prerelease \
             --title "$RELEASE_TAG" \
             --notes "$BODY" \
+            --target "$GITHUB_SHA"
+
+  main-release:
+    name: Install over the test build, then publish as the latest release
+    if: inputs.main_release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      FROM: ${{ inputs.from }}
+      TAG: v0.1.${{ github.run_number }}
+      APP: com.emilioeh.tomo
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: main-release
+
+      - name: Same key as the test build
+        run: |
+          set -euo pipefail
+          gh release download "$FROM" --pattern '*.apk' --output before.apk
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
+          key() { "$APKSIGNER" verify --print-certs "$1" | grep 'certificate SHA-256 digest'; }
+          BEFORE="$(key before.apk)"
+          AFTER="$(key "tomo-${TAG}.apk")"
+          printf '%s\n' "$BEFORE" "$AFTER"
+          [[ "$BEFORE" == "$AFTER" ]]
+
+      - name: Start a pretend phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          T="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$T/sdkmanager" --install "emulator" "platform-tools" "system-images;android-36;google_apis;x86_64" > /dev/null
+          echo no | "$T/avdmanager" create avd -n fold -k "system-images;android-36;google_apis;x86_64" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd fold -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 4096 -cores 4 > emulator.txt 2>&1 &
+          timeout 120 adb wait-for-device
+          timeout 400 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+
+      - name: Install it over the test build
+        run: |
+          set -euo pipefail
+          opens() {
+            adb logcat -c
+            adb shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1 > /dev/null
+            sleep 20
+            if adb logcat -d | grep -A 20 'FATAL EXCEPTION'; then return 1; fi
+            adb shell pidof "$APP"
+          }
+          adb root && sleep 3 && adb wait-for-device
+          adb install before.apk
+          opens
+          adb shell mkdir -p "/data/data/$APP/files"
+          adb shell touch "/data/data/$APP/files/was-here"
+          adb install -r "tomo-${TAG}.apk"
+          adb shell ls "/data/data/$APP/files/was-here"
+          adb shell dumpsys package "$APP" | grep "versionCode=${GITHUB_RUN_NUMBER} "
+          opens
+
+      # The release's own tag sits on main, where this file is. The notes name the commit the app was built from.
+      - name: Publish as the latest release
+        if: github.ref == 'refs/heads/main'
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          COMMIT="$(gh api "repos/$GH_REPO/commits/$FROM" --jq .sha)"
+          gh release create "$TAG" "tomo-${TAG}.apk" \
+            --latest \
+            --title "Tomo build ${GITHUB_RUN_NUMBER}" \
+            --notes "${NOTES}"$'\n\n'"Built from the code of test build \`${FROM}\` (${COMMIT})." \
             --target "$GITHUB_SHA"
