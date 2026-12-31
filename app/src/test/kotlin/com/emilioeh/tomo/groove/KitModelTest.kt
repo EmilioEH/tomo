@@ -78,6 +78,27 @@ class KitModelTest {
     }
 
     @Test
+    fun he_need_not_wait_for_a_slow_kit_before_the_next_drum() {
+        kit.open(DRUMS)
+        val all = mutableListOf<CompletableDeferred<Unit>>()
+        slow = all
+        kit.pick(DrumOf(PartSound.HIP_HOP_KIT, KICK))
+        kit.choose(SNARE)
+        kit.pick(DrumOf(PartSound.TRAP_KIT, SNARE))
+        kit.setLoudness(SNARE, .5f)
+        kit.close()
+        all[0].complete(Unit)
+        all[1].complete(Unit)
+        assertEquals(listOf(PartSound.HIP_HOP_KIT, PartSound.TRAP_KIT), kits().take(2))
+
+        kit.open(DRUMS)
+        kit.pick(DrumOf(PartSound.PERCUSSION, KICK))
+        model.setPartSound(PartSound.JAZZ_KIT, DRUMS)
+        all[2].complete(Unit)
+        assertNull(now().own, "another kit he takes meanwhile is that kit")
+    }
+
+    @Test
     fun his_sound_goes_in_as_it_is_and_every_song_can_have_it() = runBlocking {
         rig.recordSound()
         val slot = model.sound.state.value.sounds.indexOfFirst { it != null }

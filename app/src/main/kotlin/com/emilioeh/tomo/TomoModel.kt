@@ -317,7 +317,7 @@ class TomoModel(
         levels = { _ui.value.levels },
         useLevels = ::useLevels,
         onMoment = ::happened,
-        onOpen = { own.forget() },
+        onOpen = { own.forget(); kit.forget() },
         work = work,
     )
 

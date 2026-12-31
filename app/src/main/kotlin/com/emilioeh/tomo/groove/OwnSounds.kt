@@ -206,6 +206,7 @@ class OwnSounds(
 
     /** Another song is open, or this track is another one now. */
     fun forget(part: GroovePart? = null) {
+        if (part == null) reading.forEach { it?.cancel() } else reading[part.ordinal]?.cancel()
         if (part == null) { before.clear(); tried.clear() } else { before.remove(part); tried.keys.removeAll { it.first == part } }
         _state.update { it.copy(back = if (part == null) emptySet() else it.back - part) }
     }
