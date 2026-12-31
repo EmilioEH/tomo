@@ -66,6 +66,7 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 18. From loop to song | [The plan](plans/2026-12-31-song-and-performance.md): letters in a row as a song, a performance that is kept, and both to share. He on performances: "Yes!" | Done and merged (#69), out as `stage-20-build-25` |
 | 19. Distortion and shaping sounds | He on build 25: "I found myself needing more distortion and the ability to configure instrument sounds" | In work on `claude/tomo-shape-sounds-gmct4v`. First the place for sounds he makes himself (`OwnSound`, `OwnSoundStore`, `PartDoc.own`), which his own drum kits use too |
 | 20. Tomo dances | [The plan](plans/2026-12-31-tomo-dances.md). He: "Tomo should move and react to the music and if a user taps tomo it should go full screen", and "It would be great if the whole app moved or visually indicated quarter note pulse" | Built on `claude/tomo-dances-7nt66l`. No change to `core/contracts` or saving |
+| 21. One frame around every page | [The plan](plans/2026-12-31-one-frame.md). He on build 25: "I miss the tabs" | In review on `claude/one-jam-design-4lhjk5`. Next: `Songs` as his catalog |
 
 ## Handoff Log
 
@@ -216,3 +217,9 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - A tap on Tomo in the corner used to bounce it. Now it opens.
   - *Not tried on a real Fold, earbuds or FM-1. The pretend phone has no graphics chip, so how smooth it runs is open.*
   - The pretend phone found an old gap: after a stop, a loop could say "recording" for a moment before its count-in, and a quick second tap then threw the recording away. Fixed in `Looper.arm`, with a test.
+- **2026-12-31 (one frame around every page):** tabs, tracks to show or hide, one timeline and the song's own controls at the foot ([the plan](plans/2026-12-31-one-frame.md)).
+  - **Gone:** Tape Stop everywhere (`SetTapeStop`, `TapeSnapshot.braking`, `Being.melting`), the switch between Free and Arrange, the rail, `Sheet.SHARE` and `Sheet.JAMS`.
+  - **Pages:** `Page` is `PLAY`, `ARRANGE`, `SAMPLE` (was `SOUND`), `SONGS`, `FM1`. A page's own controls go into `Tools` in `TomoShell.kt`, and what every page needs into `Timeline` or `JamBar`.
+  - **`core/contracts`:** only `TomoSettings.tracksHidden`, false by default. Saved songs are untouched.
+  - **Words for him:** a song, its parts A to D, its tracks, a recording. Never "jam" as a thing, never "part" for a track. New words anywhere follow that.
+  - *Not tried on a real Fold or FM-1.*
