@@ -50,44 +50,37 @@ val PATTERN_LETTERS = listOf("A", "B", "C", "D")
 /** What he calls one of the four versions of the jam, that a song puts in a row. */
 fun partName(letter: Int) = "Part ${PATTERN_LETTERS[letter]}"
 
-/** All tracks of the jam, or the squares of the chosen one. On the open screen this lies beside the pads. */
+/** What goes over the squares: the parts of the song, and the way to put them in an order. */
 @Composable
-fun ArrangeScreen(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout, modifier: Modifier = Modifier) {
-    val beside = layout == Layout.UNFOLDED
-    // Open, the squares lie beside the tracks on Arrange, and in their place beside the pads.
-    if (page.groove.steps && !(beside && page.ui.page == Page.ARRANGE)) return StepsScreen(page, layout, modifier)
-    Column(modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-        // Folded, this stands beside Tomo.
-        if (beside && page.ui.page == Page.PLAY) LettersRow(page, Modifier.fillMaxWidth().padding(bottom = 6.dp))
-        if (page.ui.page == Page.ARRANGE) OrderRow(page, Modifier.fillMaxWidth().padding(start = if (beside) 0.dp else 4.dp, bottom = 4.dp))
-        val tracks: List<GroovePart?> = page.groove.tracks + if (page.groove.canAdd) listOf(null) else emptyList()
-        val one: @Composable (GroovePart?, Modifier) -> Unit = { part, m ->
-            if (part == null) AddPart(page.model::openAdd, m) else BigPart(
-                part, page, forms, frame,
-                // An empty one is there to be played.
-                onTap = { if (!page.parts.tapPart(part)) { page.parts.choose(part); if (page.ui.page == Page.PLAY || !beside) page.model.openPage(Page.PLAY) } },
-                onName = { page.model.tapPart(part) },
-                onOptions = { page.model.openTrack(part) },
-                onSteps = { if (beside) page.parts.openSteps(part) else page.model.openSteps(part) },
-                modifier = m, small = true,
-            )
+fun ArrangeHead(page: TapePage, layout: Layout, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(if (layout == Layout.UNFOLDED) 14.dp else 6.dp), Alignment.CenterVertically) {
+    LettersRow(page, Modifier.weight(1f))
+    if (layout == Layout.UNFOLDED) OrderRow(page, Modifier.weight(1f))
+    // The order itself has a row of its own as soon as there is one.
+    else if (page.groove.song.isEmpty()) AddToOrder(page, "Order", Modifier.width(84.dp))
+}
+
+/** The squares of the picked track, under the order of the parts. */
+@Composable
+fun ArrangeScreen(page: TapePage, layout: Layout, modifier: Modifier = Modifier) {
+    val order = page.groove.song.isNotEmpty()
+    // On its side there is no height for both, so the order slides away over the squares.
+    if (layout == Layout.COVER_SIDEWAYS && order) BoxWithConstraints(modifier.fillMaxSize()) {
+        val all = maxHeight
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            OrderRow(page, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+            StepsScreen(page, layout, Modifier.height(all))
         }
-        if (layout == Layout.COVER_SIDEWAYS) return@Column Row(Modifier.fillMaxWidth().weight(1f).horizontalScroll(rememberScrollState())) {
-            for (part in tracks) key(part) { one(part, Modifier.width(140.dp).fillMaxHeight()) }
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val across = if (tracks.size > 6 && maxWidth > 440.dp) 4 else 3
-            val rows = tracks.chunked(across)
-            // Two rows fill the screen. With a third one that would get too small, all of them slide.
-            val tall = maxOf(maxHeight / rows.size, 138.dp)
-            Column(Modifier.fillMaxSize().then(if (tall * rows.size > maxHeight + 1.dp) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
-                for (row in rows) Row(Modifier.fillMaxWidth().height(tall)) {
-                    for (part in row) key(part) { one(part, Modifier.weight(1f).fillMaxHeight().padding(bottom = 5.dp)) }
-                    repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
+    } else Column(modifier.fillMaxSize()) {
+        if (layout == Layout.COVER && order) OrderRow(page, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+        StepsScreen(page, layout, Modifier.weight(1f))
     }
+}
+
+/** The same beside the pads of the open screen. */
+@Composable
+fun ArrangeBeside(page: TapePage) = Column(Modifier.fillMaxSize()) {
+    LettersRow(page, Modifier.fillMaxWidth())
+    StepsScreen(page, Layout.COVER, Modifier.weight(1f), beside = true)
 }
 
 /** The four parts of a song. A new one begins as a copy of the one he comes from. A tap goes to one, which swaps in at the next Bar 1 while it plays. It also ends a song that plays. */
@@ -171,10 +164,14 @@ fun OrderRow(page: TapePage, modifier: Modifier = Modifier) = Row(modifier.heigh
             }
         }
     }
+    if (any) AddToOrder(page, PATTERN_LETTERS[groove.letter], Modifier) else AddToOrder(page, "Add ${partName(groove.letter)} to the order", Modifier.weight(1f))
+}
+
+@Composable
+private fun AddToOrder(page: TapePage, word: String, modifier: Modifier) = page.groove.letter.let { letter ->
     SoftButton(
-        if (any) PATTERN_LETTERS[groove.letter] else "Add ${partName(groove.letter)} to the order",
-        { if (!page.parts.addToSong(groove.letter)) page.model.tell("$MOST_PLACES places is the most.") },
-        (if (any) Modifier else Modifier.weight(1f)).height(48.dp), glyph = Glyph.PLUS, glyphSize = 14.dp, textSize = 15.sp, spoken = "Add ${partName(groove.letter)} to the order",
+        word, { if (!page.parts.addToSong(letter)) page.model.tell("$MOST_PLACES places is the most.") }, modifier.height(48.dp),
+        glyph = Glyph.PLUS, glyphSize = 14.dp, textSize = 15.sp, spoken = "Add ${partName(letter)} to the order",
     )
 }
 

@@ -69,7 +69,8 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 21. Names, copies, pitch, his own kits | [The plan](plans/2026-12-31-names-copies-pitch-kits.md). His words: "rename", "duplicate", "pitch shift samples", "custom track instruments packs" | Done, out as `stage-22-build-27`. His own kits are in it, too (#75) |
 | 22. Jazz progressions | [The plan](plans/2026-12-31-jazz-progressions.md). He: "Also add some more progressions. I particularly like jazz" | Done, out as `stage-21-build-26` |
 | 23. One frame around every page | [The plan](plans/2026-12-31-one-frame.md). He on build 25: "I miss the tabs" | Done, out as `stage-22-build-27` |
-| 24. Songs as his catalog | [The plan](plans/2026-12-31-songs-catalog.md). He: "songs tab shows your catalog, allows you to export share, name, meta data" | Done, in main with PR 77. Saving version 11. It comes in the test build after `stage-22-build-27` |
+| 24. Songs as his catalog | [The plan](plans/2026-12-31-songs-catalog.md). He: "songs tab shows your catalog, allows you to export share, name, meta data" | Done, in main with PR 77. Saving version 11. Out as `stage-23-build-28` |
+| 25. Tracks in a row, small Tomo | [The plan](plans/2026-12-31-one-frame.md#his-tracks). He on build 28: "I hate the vertical tracks thing", "I think tomo is too big". To the sketches: "Lgtm. Let's try it" | Built on `claude/one-jam-design-4lhjk5`, with the smoother dance (#78). It comes in the test build after `stage-23-build-28` |
 
 ## Handoff Log
 
@@ -253,3 +254,9 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - `PulseLight` and `LocalPulse` are gone. Only the Play button and the beat marks on the timeline use `SongTime.pulse`.
   - Tomo's place and size are as they were. The thread for the new track row changes them.
   - *Not tried on a real Fold, earbuds or FM-1.*
+- **2026-12-31 (one row of tracks):** On `claude/one-jam-design-4lhjk5`, after his feedback on build 28 ([how it works](plans/2026-12-31-one-frame.md#his-tracks)).
+  - The tracks are one row over the timeline (`ui/TracksRow.kt`). Swiped down, a thin line stays that he can slide along to change tracks.
+  - `Arrange` shows the picked track's squares, on both screens. The big tiles (`BigPart.kt`) are gone, and all they did has another place.
+  - Tomo is one small mark in line with the tabs, and it dances in its own box (`RoomTest`).
+  - Nothing in `core/contracts` or in saving changed.
+  - *Not tried on a real Fold.*

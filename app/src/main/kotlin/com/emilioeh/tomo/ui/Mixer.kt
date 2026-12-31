@@ -63,10 +63,10 @@ import kotlin.math.abs
 @Composable
 fun Mixer(page: TapePage, effects: SoundPage, layout: Layout, tab: Int, modifier: Modifier = Modifier) = when (layout) {
     Layout.UNFOLDED -> Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), Arrangement.spacedBy(20.dp)) {
-            // Every track has to be in reach while he plays, so many tracks take more of the room.
-            Loudness(page, wide = true, Modifier.weight(if (page.groove.tracks.size > 5) 1.9f else 1.25f))
-            EffectsPane(effects, Modifier.weight(1f), named = true)
+        Row(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), Arrangement.spacedBy(MIXER_GAP)) {
+            val share = page.slidersShare
+            Loudness(page, wide = true, Modifier.weight(share))
+            EffectsPane(effects, Modifier.weight(1 - share), named = true)
         }
     }
     Layout.COVER -> Column(modifier.fillMaxSize()) {
@@ -76,6 +76,10 @@ fun Mixer(page: TapePage, effects: SoundPage, layout: Layout, tab: Int, modifier
         EffectsPane(effects, Modifier.height(420.dp))
     }
 }
+
+/** Every track has to be in reach while he plays, so many tracks take more of the open screen. The names in the row stand under them. */
+val TapePage.slidersShare get() = if (groove.tracks.size > 5) .66f else .56f
+val MIXER_GAP = 20.dp
 
 private val LEVELS = GroovePart.entries.map { levelOf(it.ordinal) }
 private val WHOLE = FxKnob.entries.map { it.id }
@@ -95,7 +99,7 @@ fun MixerMoves(page: TapePage, tab: Int?, modifier: Modifier, small: Boolean) = 
 fun MixerTabs(tab: Int, onTab: (Int) -> Unit, modifier: Modifier) =
     Choices(listOf(Choice("Loudness"), Choice("Effects")), tab, onTab, modifier, color = if (tab == 1) Tomo.Gold else Tomo.Chosen, tall = 48.dp)
 
-/** One slider for each track. The whole jam's stays at the end, and the others slide when there are more than fit. */
+/** One slider for each track, and the whole song's at the end. Each is as wide as its name in the row of tracks, which stands right under them. */
 @Composable
 private fun Loudness(page: TapePage, wide: Boolean, modifier: Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
     val model = page.model
@@ -105,24 +109,21 @@ private fun Loudness(page: TapePage, wide: Boolean, modifier: Modifier) = BoxWit
     val moves by model.sound.moves.state.collectAsState()
     val only = now.only
     val tracks = groove.tracks
-    val each = maxOf(maxWidth / (tracks.size + 1), Sizes.TOUCH)
+    val each = maxWidth / (tracks.size + 1)
+    val anyFm1 = tracks.any(groove::isOnFm1)
     val tight = each < 60.dp
     val low = !wide && maxHeight < 300.dp && each > 104.dp
-    val scroll = rememberScrollState()
     Row(Modifier.fillMaxSize()) {
-        // A finger on a slider moves the slider. The names and the space around them slide the row.
-        Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(scroll)) {
-            for (part in tracks) key(part) {
-                val loop = now.loops[part.ordinal]
-                Strip(
-                    groove.name(part), groove.color(part), loop.volume, { model.setPartVolume(part, it) }, wide,
-                    quiet = now.isQuiet(part.ordinal), muted = loop.muted, onMute = { page.parts.setMuted(part, !loop.muted) },
-                    only = only == part.ordinal, onOnly = { model.setOnly(part.ordinal) }, fm1 = groove.isOnFm1(part), Modifier.width(each), tight, low, onName = { model.openTrack(part, TrackTab.EFFECTS) },
-                    slider = { value, put, color, fat, fit -> MovingSlider(model.sound.moves, moves, levelOf(part.ordinal), now.playing, value, put, "Loudness of ${groove.name(part)}", fit, color, fat) },
-                )
-            }
+        for (part in tracks) key(part) {
+            val loop = now.loops[part.ordinal]
+            Strip(
+                groove.name(part), groove.color(part), loop.volume, { model.setPartVolume(part, it) }, wide,
+                quiet = now.isQuiet(part.ordinal), muted = loop.muted, onMute = { page.parts.setMuted(part, !loop.muted) },
+                only = only == part.ordinal, onOnly = { model.setOnly(part.ordinal) }, fm1 = groove.isOnFm1(part).takeIf { anyFm1 }, Modifier.weight(1f), tight, low,
+                slider = { value, put, color, fat, fit -> MovingSlider(model.sound.moves, moves, levelOf(part.ordinal), now.playing, value, put, "Loudness of ${groove.name(part)}", fit, color, fat) },
+            )
         }
-        Strip("All", Tomo.Gold, levels.whole, { model.setLevels(levels.copy(whole = it)) }, wide, false, false, null, false, null, false, Modifier.width(each), tight, low, spoken = "The whole song")
+        Strip("The whole song", Tomo.Gold, levels.whole, { model.setLevels(levels.copy(whole = it)) }, wide, false, false, null, false, null, false.takeIf { anyFm1 }, Modifier.weight(1f), tight, low)
     }
 }
 
@@ -132,7 +133,7 @@ fun MixerHead(page: TapePage, tab: Int, onTab: (Int) -> Unit, wide: Boolean, mod
     val only = page.tape.now.only
     if (wide) {
         Line("Mixer", 25.sp, 800, Modifier.padding(start = 6.dp).semantics { heading() })
-        Line(if (only == EVERYTHING) "Tap a name for that track's own options" else "Only ${GroovePart.entries.getOrNull(only)?.let(page.groove::name).orEmpty()}", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
+        Line(if (only == EVERYTHING) "Tap a name twice for that track's own options" else "Only ${GroovePart.entries.getOrNull(only)?.let(page.groove::name).orEmpty()}", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
     } else {
         MixerTabs(tab, onTab, Modifier.weight(1f))
     }
@@ -152,7 +153,7 @@ fun RecordSong(page: TapePage, modifier: Modifier, short: Boolean) {
 
 @Composable
 private fun Strip(
-    name: String,
+    spoken: String,
     color: Color,
     value: Float,
     onValue: (Float) -> Unit,
@@ -162,13 +163,12 @@ private fun Strip(
     onMute: (() -> Unit)?,
     only: Boolean,
     onOnly: (() -> Unit)?,
-    fm1: Boolean,
+    /** Null when no track is on it, so that the sliders have that much more room. */
+    fm1: Boolean?,
     modifier: Modifier,
     tight: Boolean,
     /** Mute and Only stand side by side, so that the slider keeps some length. */
     low: Boolean,
-    spoken: String = name,
-    onName: (() -> Unit)? = null,
     slider: @Composable (value: Float, put: (Float) -> Unit, color: Color, fat: Dp, modifier: Modifier) -> Unit = { now, put, ink, fat, fit -> TallSlider(now, put, "Loudness of $spoken", fit, ink, fat) },
 ) = Column(
     modifier.fillMaxHeight().padding(horizontal = if (tight) 1.dp else 3.dp).drawBehind { if (onMute == null) drawRoundRect(mix(Tomo.Control, Tomo.Line, .3f), cornerRadius = CornerRadius(26.dp.toPx())) }.padding(vertical = if (wide) 8.dp else 3.dp),
@@ -177,18 +177,10 @@ private fun Strip(
     // The engine answers a moment later, so the slider shows the finger until then.
     var moving by remember { mutableStateOf<Float?>(null) }
     if (moving != null && abs(moving!! - value) < .004f) moving = null
-    Box(Modifier.height(if (wide) 26.dp else 20.dp), Alignment.Center) {
+    if (fm1 != null) Box(Modifier.height(if (wide) 26.dp else 20.dp), Alignment.Center) {
         if (fm1) Line("FM-1", 13.sp, 800, Modifier.drawBehind { drawPath(lozenge(-9.dp.toPx(), -3.dp.toPx(), size.width + 18.dp.toPx(), size.height + 6.dp.toPx()), Tomo.Mint) }, Tomo.Ink)
     }
     slider(moving ?: value, { moving = it; onValue(it) }, if (quiet) mix(color, Tomo.Panel, .62f) else color, if (wide) 46.dp else LocalSizes.current.slider, Modifier.fillMaxWidth().widthIn(max = 72.dp).weight(1f))
-    val ink = if (quiet) Tomo.QuietText else Tomo.Text
-    if (onName == null) Box(Modifier.height(48.dp), Alignment.Center) { Line(name, if (tight) 12.sp else if (wide) 17.sp else 16.sp, 800, color = ink) }
-    else Pressable(onName, Modifier.fillMaxWidth().height(48.dp), spoken = "Options for $spoken") {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Line(name, if (tight) 12.sp else if (wide) 17.sp else 16.sp, 800, color = ink)
-            GlyphIcon(Glyph.MORE, 13.dp, ink)
-        }
-    }
     if (onMute == null || onOnly == null) {
         Column(Modifier.height(if (wide) 102.dp else if (low) 48.dp else 96.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Line("Whole", 14.sp, 600, color = Tomo.QuietText)

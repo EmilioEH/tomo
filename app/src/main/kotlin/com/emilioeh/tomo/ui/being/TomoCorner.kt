@@ -30,6 +30,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.LocalLessMotion
@@ -162,10 +164,10 @@ fun TomoOnTop(
             if (!filling) {
                 // On its way through the page it would be over his pads, so there it feels nothing.
                 val home by remember { derivedStateOf { hypot(goal.x - at.x, goal.y - at.y) < goal.big / 4 && abs(goal.big - at.big) < goal.big / 2 } }
-                val box = with(LocalDensity.current) { (at.big * density * .92f).toDp() }
+                val box = with(LocalDensity.current) { (at.big * density * .92f).toDp() }.coerceAtLeast(48.dp) // a finger finds the small one, too
                 Spacer(
                     Modifier.size(box)
-                        .then(if (opening || !home) Modifier else Modifier.feels(being, driver, less, onTap) { Spot(it.width / 2f, it.height / 2f, it.width / .92f) })
+                        .then(if (opening || !home) Modifier else Modifier.feels(being, driver, less, onTap) { Spot(it.width / 2f, it.height / 2f, at.big * density) })
                         .semantics {
                             role = Role.Image
                             contentDescription = "Tomo"

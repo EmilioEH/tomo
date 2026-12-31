@@ -83,11 +83,13 @@ import kotlin.math.abs
 
 /** One part's own options: what it sounds like, who plays it, its effects and its place in the mix. Or what can be added. */
 @Composable
-fun TrackHead(page: TapePage, modifier: Modifier = Modifier, /** The button that closes it stands here too. */ done: Boolean = true) = Row(modifier.height(50.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+fun TrackHead(page: TapePage, modifier: Modifier = Modifier, /** The button that closes it stands here too. */ done: Boolean = true) = Row(modifier.height(50.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     val adds = page.ui.over == Over.ADD
     if (adds) Line("Add a track", 25.sp, 800, Modifier.weight(1f).semantics { heading() })
     else {
         NameToChange(page.name, page.color, 25.sp, { page.model.open(Sheet.RENAME_TRACK) }, Modifier.weight(1f).semantics { heading() })
+        val muted = page.tape.loop.muted
+        if (page.has(page.part)) SoftButton("", { page.parts.setMuted(page.part, !muted) }, Modifier.width(54.dp).height(48.dp), on = muted, glyph = if (muted) Glyph.MUTE else Glyph.SOUND, glyphSize = 18.dp, spoken = "Mute ${page.name}")
         SoftButton("Copy", page.model::copyTrack, Modifier.width(74.dp).height(48.dp), textSize = 16.sp, spoken = "Make a copy of ${page.name}")
     }
     if (done) SoftButton(if (adds) "Not now" else "Done", page.model::closeOver, Modifier.width(86.dp).height(48.dp), textSize = 16.sp)
@@ -108,7 +110,7 @@ fun NameToChange(name: String, color: Color, size: TextUnit, onChange: () -> Uni
 @Composable
 fun TrackOptions(page: TapePage, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
     // With big words there is no room for the sliders either, so then it all slides.
-    val low = maxHeight < 400.dp || LocalDensity.current.fontScale > 1.5f
+    val low = maxHeight < (if (page.ui.over == Over.ADD) 412.dp else 370.dp) || LocalDensity.current.fontScale > 1.5f
     Column(if (low) Modifier.verticalScroll(rememberScrollState()) else Modifier) {
         if (page.ui.over == Over.ADD) Kinds(page, low) else PartOptions(page, low)
     }

@@ -42,6 +42,8 @@ import com.emilioeh.tomo.groove.stringCount
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.dim
 import com.emilioeh.tomo.ui.Layout
+import com.emilioeh.tomo.ui.PadsOverStrings
+import com.emilioeh.tomo.ui.asIfShown
 import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
@@ -103,8 +105,8 @@ fun NotesButton(page: TapePage, modifier: Modifier) {
 
 /** The part he picked, to be played: drums, his own sounds, chords with strings under them, or only strings. Nothing here moves while he plays. */
 @Composable
-fun PartPlay(page: TapePage, layout: Layout, onEmptySound: (slot: Int) -> Unit, modifier: Modifier = Modifier) =
-    Surface(page, if (layout == Layout.UNFOLDED) 16.dp else 12.dp, onEmptySound, modifier.fillMaxSize().padding(horizontal = 4.dp), layout)
+fun PartPlay(page: TapePage, layout: Layout, onEmptySound: (slot: Int) -> Unit, modifier: Modifier = Modifier, /** What the page has more of while the tracks are away. Only strings may use it. */ spare: () -> Int = { 0 }) =
+    Surface(page, if (layout == Layout.UNFOLDED) 16.dp else 12.dp, onEmptySound, modifier.fillMaxSize().padding(horizontal = 4.dp), layout, spare)
 
 /** Beside Tomo, over the pads: which track they play and its options, chords or notes, how his last take sits, and the way back. */
 @Composable
@@ -126,8 +128,11 @@ fun PlayTools(page: TapePage, layout: Layout, modifier: Modifier = Modifier, nam
         return@Row
     }
     page.playedTake?.let { TimingButton(page, it.feel, Modifier.width(button + 8.dp).height(48.dp)) }
-    if (page.canUndo && !page.recording) SoftButton("", page::undo, Modifier.width(button).height(48.dp), glyph = Glyph.UNDO, glyphSize = 20.dp, spoken = if (page.groove.fresh == page.part) "Undo take" else "Undo")
+    if (page.canUndo && !page.recording) SoftButton("", page::undo, Modifier.width(button).height(48.dp), glyph = Glyph.UNDO, glyphSize = 20.dp, spoken = page.undoes)
 }
+
+/** What the way back takes back, for a screen reader. */
+val TapePage.undoes get() = if (groove.fresh == part) "Undo take" else "Undo"
 
 /** An idea is for listening, so the jam runs. */
 fun TapePage.tryIdea() {
@@ -143,7 +148,7 @@ private fun TimingButton(page: TapePage, feel: Feel, modifier: Modifier) =
 private fun look(i: Int, lane: Lane, part: GroovePart) = PadLook(lane.label, lane.spoken, if (i % 2 == 0) Side.LEFT else Side.RIGHT, (i + part.ordinal) * 4.3f + 1, empty = lane.sound != null && lane.label.isEmpty())
 
 @Composable
-private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifier: Modifier, layout: Layout) {
+private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifier: Modifier, layout: Layout, spare: () -> Int) {
     val part = page.part
     val kind = page.kind
     val lanes = padsOf(kind, page.groove.key, page.groove.flavor, page.groove.drumPads(part), page.groove.padChords) { page.sound.sounds[it]?.name }
@@ -188,32 +193,31 @@ private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifi
                 if (kind == GroovePart.SAMPLES) TuneOf(page)
                 Strings(page, Modifier.fillMaxWidth().weight(1f), octave = !low)
             }
-            kind == GroovePart.DRUMS -> if (low) Row(modifier, Arrangement.spacedBy(14.dp)) {
+            kind == GroovePart.DRUMS -> if (low) Row(modifier.asIfShown(spare), Arrangement.spacedBy(14.dp)) {
                 grid(lanes.take(4), 0, page.color, 22.sp, 4, Modifier.weight(1.3f).fillMaxHeight())
                 grid(lanes.drop(4), 4, Tomo.Sounds, 17.sp, 4, Modifier.weight(1f).fillMaxHeight())
-            } else Column(modifier) {
+            } else Column(modifier.asIfShown(spare)) {
                 grid(lanes.take(4), 0, page.color, 25.sp, if (open) 4 else 2, Modifier.weight(if (open) 1.3f else 2f))
                 Line("Your sounds", 15.sp, 700, Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp), Tomo.Sounds)
                 grid(lanes.drop(4), 4, Tomo.Sounds, 17.sp, 4, Modifier.weight(1f))
             }
-            kind == GroovePart.SAMPLES -> if (low) Row(modifier, Arrangement.spacedBy(10.dp)) {
+            kind == GroovePart.SAMPLES -> if (low) Row(modifier.asIfShown(spare), Arrangement.spacedBy(10.dp)) {
                 grid(lanes, 0, page.color, 15.sp, 8, Modifier.weight(1f).fillMaxHeight())
                 ToSounds(page, Modifier.width(112.dp).height(60.dp).align(Alignment.CenterVertically), narrow = true)
-            } else Column(modifier) {
-                grid(lanes, 0, page.color, 17.sp, 4, Modifier.weight(1.5f))
-                if (open) {
+            } else if (open) PadsOverStrings(.56f, spare, modifier, { grid(lanes, 0, page.color, 17.sp, 4, Modifier) }) {
+                Column {
                     TuneOf(page)
                     Strings(page, Modifier.fillMaxWidth().weight(1f))
-                } else ToSounds(page, Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp))
+                }
+            } else Column(modifier.asIfShown(spare)) {
+                grid(lanes, 0, page.color, 17.sp, 4, Modifier.weight(1.5f))
+                ToSounds(page, Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp))
             }
             low -> Row(modifier, Arrangement.spacedBy(14.dp)) {
-                grid(lanes, 0, page.color, 28.sp, 4, Modifier.weight(1.2f).fillMaxHeight())
+                grid(lanes, 0, page.color, 28.sp, 4, Modifier.weight(1.2f).fillMaxHeight().asIfShown(spare))
                 Strings(page, Modifier.weight(1f).fillMaxHeight(), octave = false)
             }
-            else -> Column(modifier) {
-                grid(lanes, 0, page.color, 34.sp, 4, Modifier.weight(1.3f))
-                Strings(page, Modifier.fillMaxWidth().padding(top = 8.dp).weight(1f))
-            }
+            else -> PadsOverStrings(CHORDS_SHARE, spare, modifier, { grid(lanes, 0, page.color, 34.sp, 4, Modifier) }) { Strings(page, Modifier.fillMaxSize().padding(top = 8.dp)) }
         }
     }
 }
@@ -297,6 +301,9 @@ private fun OctaveKeys(page: TapePage, modifier: Modifier) {
         Pressable({ if (now < can.last) page.parts.setOctave(now + 1) }, key.dim(now == can.last), spoken = "One octave up", state = state) { GlyphIcon(Glyph.PLUS, 15.dp, Tomo.Text, Tomo.Control) }
     }
 }
+
+/** How much of the height the chord pads take. The strings have the rest. */
+const val CHORDS_SHARE = .565f
 
 private val OCTAVE_WIDE = 130.dp
 

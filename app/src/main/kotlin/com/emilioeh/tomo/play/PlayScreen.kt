@@ -24,6 +24,8 @@ import com.emilioeh.tomo.contracts.PlaySurface
 import com.emilioeh.tomo.groove.color
 import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.ui.Layout
+import com.emilioeh.tomo.ui.PadsOverStrings
+import com.emilioeh.tomo.ui.asIfShown
 import com.emilioeh.tomo.ui.parts.ButtonRow
 import com.emilioeh.tomo.ui.parts.Harp
 import com.emilioeh.tomo.ui.parts.PadLook
@@ -48,19 +50,19 @@ private fun side(i: Int) = if (i % 2 == 0) Side.LEFT else Side.RIGHT
 
 /** Pads for an FM-1 that has no parts of its own to follow. What they play sounds on the FM-1 and is not kept in the jam. */
 @Composable
-fun PlayScreen(page: PlayPage, layout: Layout, modifier: Modifier = Modifier) = when (page.ui.surface) {
-    PlaySurface.CHORDS_AND_RIBBON -> ChordsPage(page, layout, modifier)
-    PlaySurface.SCALE_AND_DRUMS -> ScalePage(page, layout, modifier)
-    PlaySurface.THROWS_AND_SCENES -> ThrowsPage(page, layout, modifier)
+fun PlayScreen(page: PlayPage, layout: Layout, modifier: Modifier = Modifier, spare: () -> Int = { 0 }) = when (page.ui.surface) {
+    PlaySurface.CHORDS_AND_RIBBON -> ChordsPage(page, layout, modifier, spare)
+    PlaySurface.SCALE_AND_DRUMS -> ScalePage(page, layout, modifier.asIfShown(spare))
+    PlaySurface.THROWS_AND_SCENES -> ThrowsPage(page, layout, modifier.asIfShown(spare))
 }
 
 // ---- chords and strings
 
 @Composable
-private fun ChordsPage(page: PlayPage, layout: Layout, modifier: Modifier) {
+private fun ChordsPage(page: PlayPage, layout: Layout, modifier: Modifier, spare: () -> Int) {
     if (layout == Layout.COVER_SIDEWAYS) {
         Row(modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1.1f)) {
+            Column(Modifier.weight(1.1f).asIfShown(spare)) {
                 ChordPads(page, Modifier.weight(1f), 12.dp)
                 ChordButtons(page, Modifier.padding(top = 6.dp))
             }
@@ -68,10 +70,11 @@ private fun ChordsPage(page: PlayPage, layout: Layout, modifier: Modifier) {
         }
     } else {
         val open = layout == Layout.UNFOLDED
-        Column(modifier.fillMaxSize()) {
-            ChordPads(page, Modifier.weight(1.3f), if (open) 22.dp else 14.dp)
-            ChordButtons(page, Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
-            StringRibbon(page, Modifier.weight(1f))
+        PadsOverStrings(CHORDS_SHARE, spare, modifier.fillMaxSize(), { ChordPads(page, Modifier, if (open) 22.dp else 14.dp) }) {
+            Column {
+                ChordButtons(page, Modifier.padding(horizontal = 4.dp, vertical = 10.dp))
+                StringRibbon(page, Modifier.weight(1f))
+            }
         }
     }
 }
