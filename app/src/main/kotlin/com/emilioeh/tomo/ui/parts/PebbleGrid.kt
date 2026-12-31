@@ -51,7 +51,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** [side] and [moment] pick the pebble's outline, so that neighbors never look the same. [empty] is a place for something. */
-class PadLook(val label: String, val spoken: String, val side: Side, val moment: Float, val empty: Boolean = false)
+class PadLook(val label: String, val spoken: String, val side: Side, val moment: Float, val empty: Boolean = false, /** All labels are as big as the longest one can be. One that changes for a moment names here what it goes by. */ val fitAs: String = label)
 
 /** The wax of one pad. Small moments apart, no two look the same. */
 private class PadForm(side: Side, private val moment: Float) {
@@ -121,6 +121,7 @@ fun PebbleGrid(
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
     val looks = pads.map { it.label to it.empty }
+    val lengths = pads.map { it.fitAs }
 
     Box(
         modifier
@@ -148,7 +149,7 @@ fun PebbleGrid(
                 val h = minOf(ch - gapY.toPx(), cw * 1.7f)
                 val style = words(sizes.words(labelSize), 800, Tomo.Ink)
                 // One size for all of them, small enough for the longest.
-                val fits = looks.minOfOrNull { (label) -> measurer.oneLine(label.ifEmpty { "C" }, style, w * .74f).layoutInput.style.fontSize.value } ?: 1f
+                val fits = lengths.minOfOrNull { label -> measurer.oneLine(label.ifEmpty { "C" }, style, w * .74f).layoutInput.style.fontSize.value } ?: 1f
                 val names = looks.map { (label) -> measurer.oneLine(label, style.copy(fontSize = fits.sp), w) }
                 val light = mix(color, Color.White, .22f)
                 val glow = mix(color, Tomo.Night, .6f)

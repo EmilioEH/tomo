@@ -37,6 +37,9 @@ class Lane(
     /** What the strings under the pad play. On Bass the pad itself is only the lowest note of it. */
     val strings: ChordQuality? = chord,
 ) {
+    /** The same with another word on it. */
+    fun called(word: String, aloud: String = spoken) = Lane(word, aloud, drum, place, chord, sound, strings)
+
     /** A sound of his on a pad of the Samples track. Those under the drums have a place instead. */
     private val sample get() = sound.takeIf { place == null }
     fun note(beat: Double, beats: Double) = GrooveNote(beat, beats, drum = drum, place = place, chord = chord, sound = sample)

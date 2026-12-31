@@ -89,6 +89,7 @@ import com.emilioeh.tomo.play.PlayScreen
 import com.emilioeh.tomo.play.PlayTools
 import com.emilioeh.tomo.play.name
 import com.emilioeh.tomo.play.progressionChords
+import com.emilioeh.tomo.play.progressionWord
 import com.emilioeh.tomo.play.rememberChordNow
 import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.tape.JamsUi
@@ -111,6 +112,8 @@ import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Sizes
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.mix
+import com.emilioeh.tomo.ui.words.LocalSay
+import com.emilioeh.tomo.ui.words.Say
 
 /** The pages, in the order of the tabs, which is the order in which a song is made. */
 enum class Page(val word: String, val glyph: Glyph) {
@@ -188,9 +191,10 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     // Folding changes neither.
     val own = rememberSaveable { mutableStateOf(true) }
     val tab = rememberSaveable { mutableIntStateOf(0) }
+    val say = Say(ui.tries.words, groove.key, jazz = groove.feeling.isNotEmpty())
     val chordNow = rememberChordNow(jam)
-    val chords = remember(groove.progression, groove.feeling, groove.key, chordNow) {
-        groove.progressionChords.takeIf { it.isNotEmpty() }?.let { four -> ChordRow(four.map { it.name }, chordNow, four.joinToString(" ") { it.spoken }, long = groove.feeling.isNotEmpty()) }
+    val chords = remember(groove.progression, groove.feeling, groove.key, chordNow, say) {
+        groove.progressionChords.takeIf { it.isNotEmpty() }?.let { four -> ChordRow(four.map { it.name }, chordNow, four.joinToString(" ") { it.spoken }, long = groove.feeling.isNotEmpty(), path = say.path(groove.progressionWord), felt = four.map(say::chord)) }
     }
     val room = remember { TracksRoom() }
     val live = remember { LiveRoom(ui.live) }
@@ -217,7 +221,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     val tint = mix(Tomo.Night, now.color, .06f)
     val night by animateColorAsState(tint, if (less) snap() else tween(350), label = "night")
 
-    BoxWithConstraints(modifier.fillMaxSize().drawBehind { drawRect(if (ui.kidLock) Tomo.Night else night) }) {
+    CompositionLocalProvider(LocalSay provides say) { BoxWithConstraints(modifier.fillMaxSize().drawBehind { drawRect(if (ui.kidLock) Tomo.Night else night) }) {
         val layout = layoutFor(maxWidth.value, maxHeight.value)
         if (ui.kidLock) {
             KidLockScreen(model.play, playing, time.beat, pairs = if (layout == Layout.UNFOLDED) 3 else 2, strings = if (layout == Layout.UNFOLDED) 9 else 6, actions.onPin, model::unlock, bars)
@@ -291,7 +295,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             onCovered = { covered = it },
         ) { BigTomoControls(jam, beside = wide > tall, Modifier.padding(bars)) }
         CompositionLocalProvider(LocalSizes provides sizes) { Sheets(now, Modifier.padding(bars)) }
-    }
+    } }
 }
 
 @Composable

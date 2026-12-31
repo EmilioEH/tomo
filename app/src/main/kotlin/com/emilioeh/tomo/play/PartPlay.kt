@@ -12,8 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -63,7 +67,12 @@ import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
+import com.emilioeh.tomo.ui.words.LocalSay
+import com.emilioeh.tomo.ui.words.PEEK_MS
+import com.emilioeh.tomo.ui.words.peeks
+import com.emilioeh.tomo.ui.words.rememberPeek
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 /** How the timing of a take can be heard, as he picks it by ear. */
 val FEELS = listOf(Feel.AS_PLAYED to "As I played it", Feel.A_LITTLE_TIGHTER to "A bit tighter", Feel.TIGHT to "Tight", Feel.SWUNG to "Swung")
@@ -145,13 +154,23 @@ fun TapePage.tryIdea() {
 private fun TimingButton(page: TapePage, feel: Feel, modifier: Modifier) =
     SoftButton(feel.short, { page.model.open(Sheet.TIMING) }, modifier, on = feel != Feel.AS_PLAYED, textSize = 14.sp, spoken = "Timing: ${FEELS.first { it.first == feel }.second}. Change")
 
-private fun look(i: Int, lane: Lane, part: GroovePart) = PadLook(lane.label, lane.spoken, if (i % 2 == 0) Side.LEFT else Side.RIGHT, (i + part.ordinal) * 4.3f + 1, empty = lane.sound != null && lane.label.isEmpty())
+private fun look(i: Int, lane: Lane, part: GroovePart, fitAs: String) = PadLook(lane.label, lane.spoken, if (i % 2 == 0) Side.LEFT else Side.RIGHT, (i + part.ordinal) * 4.3f + 1, empty = lane.sound != null && lane.label.isEmpty(), fitAs = fitAs)
 
 @Composable
 private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifier: Modifier, layout: Layout, spare: () -> Int) {
     val part = page.part
     val kind = page.kind
-    val lanes = padsOf(kind, page.groove.key, page.groove.flavor, page.groove.drumPads(part), page.groove.padChords) { page.sound.sounds[it]?.name }
+    val real = padsOf(kind, page.groove.key, page.groove.flavor, page.groove.drumPads(part), page.groove.padChords) { page.sound.sounds[it]?.name }
+    val say = LocalSay.current
+    // A pad that he holds shows its real name after a moment.
+    var held by remember(part) { mutableStateOf(emptySet<Int>()) }
+    val down = page.groove.down
+    if (say.friendly) LaunchedEffect(down) {
+        held = held.filter { it in down }.toSet()
+        if (down.isNotEmpty()) { delay(PEEK_MS); held = down.toSet() }
+    }
+    val lengths = real.map(say::pad)
+    val lanes = if (!say.friendly) real else real.mapIndexed { i, lane -> lane.called(if (i in held) lane.label else lengths[i], say.aloud(lengths[i], lane.label, lane.spoken)) }
     // When the finger really came down, for whatever follows from it.
     val touched = remember { longArrayOf(0) }
     val chordNow = rememberChordNow(page)
@@ -159,7 +178,7 @@ private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifi
     val grid: @Composable (List<Lane>, Int, Color, TextUnit, Int, Modifier) -> Unit = { some, first, color, words, columns, m ->
         Box(m.fillMaxWidth()) {
             PebbleGrid(
-                pads = some.mapIndexed { i, lane -> look(first + i, lane, part) },
+                pads = some.mapIndexed { i, lane -> look(first + i, lane, part, lengths[first + i]) },
                 columns = columns,
                 down = page.groove.down.map { it - first }.filter { it in some.indices }.toSet(),
                 color = color,
@@ -179,7 +198,7 @@ private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifi
                 onTime = { touched[0] = it },
                 guide = { if (kind == GroovePart.DRUMS || kind == GroovePart.SAMPLES) null else chordNow.value.takeIf { it >= 0 }?.let { at -> progression[at] to progression[(at + 1) % progression.size] } },
             )
-            PadLights(page, some, columns, words, Modifier.matchParentSize())
+            PadLights(page, some, columns, words, Modifier.matchParentSize(), if (say.friendly) lengths.subList(first, first + some.size) else null, gap)
         }
     }
     val open = layout == Layout.UNFOLDED
@@ -255,7 +274,7 @@ private fun Strings(page: TapePage, modifier: Modifier, octave: Boolean = true) 
         // Between the pads and the strings, so that one hand holds a flavor while the other plays.
         if (!all) Flavors(page, octave, Modifier.fillMaxWidth().padding(bottom = 6.dp))
         else if (octave && page.hasOctaves) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Line("All notes of ${groove.key.name}", 15.sp, 500, Modifier.weight(1f).padding(start = 6.dp), Tomo.QuietText)
+            Line(LocalSay.current.or("Every note that fits your song", "All notes of ${groove.key.name}"), 15.sp, 500, Modifier.weight(1f).padding(start = 6.dp), Tomo.QuietText)
             OctaveKeys(page, Modifier.height(48.dp))
         }
         Box(Modifier.weight(1f)) {
@@ -291,7 +310,15 @@ private fun OctaveKeys(page: TapePage, modifier: Modifier) {
     val can = octavesOf(page.kind)
     val air = LocalSizes.current.air
     val state = if (now == 0) "Its own octave" else "${abs(now)} ${if (abs(now) == 1) "octave" else "octaves"} ${if (now > 0) "up" else "down"}"
-    Row(modifier.width(OCTAVE_WIDE).drawBehind { drawPath(lozenge(0f, air.toPx(), size.width, size.height - 2 * air.toPx()), Tomo.Control) }, verticalAlignment = Alignment.CenterVertically) {
+    val peek = rememberPeek()
+    Row(modifier.width(OCTAVE_WIDE).peeks(peek).drawBehind { drawPath(lozenge(0f, air.toPx(), size.width, size.height - 2 * air.toPx()), Tomo.Control) }, verticalAlignment = Alignment.CenterVertically) {
+        // Two words in place of a number: where he can go from here, and how far he went.
+        if (LocalSay.current.friendly && !peek.open) {
+            val half = Modifier.weight(1f).fillMaxHeight()
+            Pressable({ if (now > can.first) page.parts.setOctave(now - 1) }, half.dim(now == can.first), spoken = "One octave down", state = state) { Way("Lower", now.takeIf { it < 0 }, page.color, air) }
+            Pressable({ if (now < can.last) page.parts.setOctave(now + 1) }, half.dim(now == can.last), spoken = "One octave up", state = state) { Way("Higher", now.takeIf { it > 0 }, page.color, air) }
+            return@Row
+        }
         val key = Modifier.width(48.dp).fillMaxHeight()
         Pressable({ if (now > can.first) page.parts.setOctave(now - 1) }, key.dim(now == can.first), spoken = "One octave down", state = state) { GlyphIcon(Glyph.MINUS, 15.dp, Tomo.Text, Tomo.Control) }
         Column(Modifier.weight(1f).fitsHeight(air + 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -300,6 +327,12 @@ private fun OctaveKeys(page: TapePage, modifier: Modifier) {
         }
         Pressable({ if (now < can.last) page.parts.setOctave(now + 1) }, key.dim(now == can.last), spoken = "One octave up", state = state) { GlyphIcon(Glyph.PLUS, 15.dp, Tomo.Text, Tomo.Control) }
     }
+}
+
+@Composable
+private fun Way(word: String, far: Int?, color: Color, air: Dp) = Column(Modifier.fitsHeight(air + 2.dp).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Line(word, 14.sp, 700)
+    if (far != null) Line(if (far > 0) "+$far" else "$far", 12.sp, 800, color = color)
 }
 
 /** How much of the height the chord pads take. The strings have the rest. */
@@ -312,8 +345,10 @@ private fun FlavorButton(flavor: Flavor, on: Boolean, onDown: (Long) -> Unit, on
     val at = remember { longArrayOf(0) }
     val fingers = remember { mutableSetOf<Long>() }
     val air = LocalSizes.current.air
+    val peek = rememberPeek()
+    val word = peek.say(LocalSay.current.flavor(flavor), flavor.word)
     Box(
-        modifier
+        modifier.peeks(peek, takes = false) // he plays with it, too
             .fingers({ at[0] = it }, { finger, _, _ -> if (fingers.add(finger) && fingers.size == 1) onDown(at[0]) }, { finger -> if (fingers.remove(finger) && fingers.isEmpty()) onUp(at[0]) })
             .drawBehind { drawPath(lozenge(0f, air.toPx(), size.width, size.height - 2 * air.toPx()), if (on) Tomo.Chosen else Tomo.Control) }
             .semantics(mergeDescendants = true) {
@@ -323,7 +358,7 @@ private fun FlavorButton(flavor: Flavor, on: Boolean, onDown: (Long) -> Unit, on
                 onClick { onDown(at[0]); onUp(at[0]); true }
             },
         Alignment.Center,
-    ) { Line(flavor.word, 17.sp, 800, color = if (on) Tomo.Ink else Tomo.Text) }
+    ) { Line(word, if (word == flavor.word) 17.sp else 14.sp, 800, Modifier.padding(horizontal = 4.dp), if (on) Tomo.Ink else Tomo.Text) }
 }
 
 /** From the key's own note up to the fifth above the next one. */
