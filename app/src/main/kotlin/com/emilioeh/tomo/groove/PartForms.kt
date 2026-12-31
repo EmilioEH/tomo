@@ -117,6 +117,8 @@ class PartForms {
     private var t = 0f
     private var lastBeat = -1.0
     private var seenLetter = 0
+    /** Told of every note that is due, as the pebbles hear it. */
+    var onNote: (GroovePart, GrooveNote) -> Unit = { _, _ -> }
     private val seenCounts = IntArray(GroovePart.entries.size) { -1 }
 
     /** New takes open up, and what was taken out shakes. */
@@ -139,7 +141,10 @@ class PartForms {
             if (at != null && lastBeat >= 0 && at > lastBeat && at - lastBeat < 1 && !quiet && loop.bars == 0 && now.hasNotes) {
                 val from = lastBeat.mod(now.beats.toDouble())
                 val to = from + at - lastBeat
-                for (note in now.timing.notes) if (note.beat > from && note.beat <= to || note.beat + now.beats <= to) one.sound(note.note, note.beat, groove.kind(one.part))
+                for (note in now.timing.notes) if (note.beat > from && note.beat <= to || note.beat + now.beats <= to) {
+                    one.sound(note.note, note.beat, groove.kind(one.part))
+                    onNote(one.part, note.note)
+                }
             }
             val sway = if (groove.kind(one.part) == GroovePart.BASS && at != null && !quiet && now.hasNotes) (at * PI / 2).toFloat() else 0f
             val recording = loop.state == LoopState.RECORDING || groove.recording && tape.chosen == i

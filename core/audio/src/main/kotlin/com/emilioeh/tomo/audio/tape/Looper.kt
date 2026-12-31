@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.audio.tape
 
+import com.emilioeh.tomo.audio.LevelMeter
 import com.emilioeh.tomo.audio.PIECE
 import com.emilioeh.tomo.audio.SAMPLE_RATE
 import com.emilioeh.tomo.audio.Transport
@@ -178,6 +179,8 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         val rounds = ceil((maxOf(now, zeroBeat) - zeroBeat) / beats - 1e-6)
         var start = zeroBeat + rounds * beats
         while (start < now + 1e-6) start += beats
+        // From standstill the clock still shows where it stopped, which would look like recording already.
+        if (!transport.running) seenBeat = -4.0
         free.arm(index, start, beats)
         track.wantedFrames = beats * round(transport.framesPerBeat).toInt()
         order(track, BLANK)
@@ -687,6 +690,9 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     /** The tape's speed at the start of the next piece: 1, but for his finger. */
     val speed: Double get() = if (pull == Pull.OFF) 1.0 else tapeSpeed
 
+    /** How much softer a slow tape is at the start of the next piece. */
+    val slowLoudness: Float get() = minOf(1.0, abs(speed) * SOFTER_WHEN_SLOW).toFloat()
+
     /** How much [speed] changes with every frame of a piece this long. */
     fun faster(frames: Int, pace: Double): Double = when (pull) {
         Pull.OFF -> 0.0
@@ -700,7 +706,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     }
 
     /** Adds the loops to both. */
-    fun render(transport: Transport, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx? = null) {
+    fun render(transport: Transport, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx? = null, meter: LevelMeter? = null) {
         lastBeat = transport.beatsIn
         val pace = transport.framesPerBeat
         val speed = speed
@@ -711,12 +717,12 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         for (index in 0 until TRACKS) {
             val track = tracks[index]
             if (fx == null || !fx.isActive(index) || (track.sounding == null && track.from == null && track.oldTake == null)) {
-                play(track, beat, speed / pace, faster / pace, speed, faster, toLeft, toRight, frames)
+                play(track, beat, speed / pace, faster / pace, speed, faster, toLeft, toRight, frames, meter?.of(index))
                 continue
             }
             ownLeft.fill(0f, 0, frames)
             ownRight.fill(0f, 0, frames)
-            play(track, beat, speed / pace, faster / pace, speed, faster, ownLeft, ownRight, frames)
+            play(track, beat, speed / pace, faster / pace, speed, faster, ownLeft, ownRight, frames, meter?.of(index))
             fx.color(index, TrackFx.AS_SOUND, ownLeft, ownRight, frames)
             for (i in 0 until frames) {
                 toLeft[i] += ownLeft[i]
@@ -741,7 +747,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     private val ownLeft = FloatArray(PIECE)
     private val ownRight = FloatArray(PIECE)
 
-    private fun play(track: Track, beat: Double, beatStep: Double, beatFaster: Double, speed: Double, faster: Double, toLeft: FloatArray, toRight: FloatArray, frames: Int) {
+    private fun play(track: Track, beat: Double, beatStep: Double, beatFaster: Double, speed: Double, faster: Double, toLeft: FloatArray, toRight: FloatArray, frames: Int, mono: FloatArray?) {
         val take = track.sounding?.takeIf { playing && (beat >= zeroBeat - 1e-4 || transportIsIn) }
         var step = 0.0
         var stepFaster = 0.0
@@ -794,8 +800,11 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
                 now *= track.fade
             }
             if (now > 1e-6f) {
-                toLeft[i] += now * take.between(position, 0)
-                toRight[i] += now * take.between(position, 1)
+                val l = now * take.between(position, 0)
+                val r = now * take.between(position, 1)
+                toLeft[i] += l
+                toRight[i] += r
+                if (mono != null) mono[i] += l + r
             }
             position += step
             step += stepFaster

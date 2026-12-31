@@ -1,34 +1,25 @@
 package com.emilioeh.tomo.ui.parts
 
-import com.emilioeh.tomo.ui.theme.LocalSizes
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import com.emilioeh.tomo.groove.FormPicture
-import com.emilioeh.tomo.ui.being.Cluster
-import com.emilioeh.tomo.ui.being.Mood
-import com.emilioeh.tomo.ui.being.rememberFrames
-import com.emilioeh.tomo.ui.theme.Glyph
-import com.emilioeh.tomo.ui.theme.glyph
-import kotlin.math.ceil
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -40,14 +31,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.groove.FormPicture
+import com.emilioeh.tomo.ui.being.Cluster
+import com.emilioeh.tomo.ui.being.Mood
+import com.emilioeh.tomo.ui.being.rememberFrames
+import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.LocalLessMotion
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.drawWord
+import com.emilioeh.tomo.ui.theme.glyph
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.words
+import kotlin.math.ceil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -116,6 +115,7 @@ fun PebbleGrid(
         forms.forEachIndexed { i, one -> repeat(steps) { one.step(seconds.coerceAtMost(.1f) / steps, i in nowDown) } }
     }
 
+    val pulse = LocalPulse.current
     val on = remember { mutableMapOf<Long, Int>() }
     val scope = rememberCoroutineScope()
     val sizes = LocalSizes.current
@@ -155,15 +155,20 @@ fun PebbleGrid(
                 val glow = mix(color, Tomo.Night, .6f)
                 val dots = Stroke(2.1.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 6.2.dp.toPx())))
                 val ring = 14.dp.toPx()
+                val room = minOf(6.dp.toPx(), gapY.toPx() * .5f)
                 onDrawBehind {
                     frame.value
                     val gold = guide()
+                    // The beat goes through all of them. Where they lie and what a touch hits stays as it is.
+                    val beat = pulse.value
+                    val bigger = if (less) 0f else beat
+                    val lit = mix(color, Color.White, .1f * beat)
                     fun draw(i: Int) {
                         val cx = cw * (i % columns + .5f)
                         val cy = ch * (i / columns + .5f)
                         val p = press[i].value
-                        val wide = w * (1 + .09f * p)
-                        val high = h * (1 + .03f * p)
+                        val wide = w * (1 + .09f * p) + room * bigger
+                        val high = h * (1 + .03f * p) + room * bigger
                         if (looks[i].second) {
                             drawPath(pictures.trace(forms[i].form, cx, cy, w * .92f, h * .92f), mix(color, Tomo.Night, .35f), style = dots)
                             glyph(Glyph.PLUS, cx, cy, minOf(w, h) * .24f, mix(color, Tomo.Night, .2f), Tomo.Night)
@@ -172,7 +177,7 @@ fun PebbleGrid(
                         if (i == gold?.first) pictures.draw(this, forms[i].form, cx, cy, wide + ring, high + ring, Tomo.Gold)
                         else if (i in down) pictures.draw(this, forms[i].form, cx, cy, wide + ring, high + ring, glow)
                         if (i == gold?.second && i != gold.first) drawPath(pictures.trace(forms[i].form, cx, cy, wide + ring * .7f, high + ring * .7f), Tomo.Gold, style = dots)
-                        pictures.draw(this, forms[i].form, cx, cy, wide, high, mix(color, light, p), grain)
+                        pictures.draw(this, forms[i].form, cx, cy, wide, high, mix(lit, light, p), grain)
                         drawWord(names[i], cx, cy)
                     }
                     // Pressed pads are bigger, so they lie on top.

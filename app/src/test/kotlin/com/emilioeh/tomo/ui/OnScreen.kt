@@ -11,9 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onRoot
@@ -107,9 +104,9 @@ class OnScreen(
     fun picture(name: String) = compose.onRoot().captureRoboImage("$name.png")
 
     /** Big enough for a finger, and a screen reader has something to say about it. */
-    fun everyButtonIsFine() {
+    fun everyButtonIsFine(least: Int = 3) {
         val buttons = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-        assertTrue(buttons.size >= 3, "found ${buttons.size}")
+        assertTrue(buttons.size >= least, "found ${buttons.size}")
         for (button in buttons) {
             val isString = button.config.any { "String" in it.value.toString() } // slid over, not aimed at
             val (wide, tall) = button.size.run { width / button.layoutInfo.density.density to height / button.layoutInfo.density.density }
@@ -122,9 +119,9 @@ class OnScreen(
     }
 
     /** Every word fits where it is, and was not shrunk to a crumb for that. */
-    fun noWordIsCut(where: String) {
+    fun noWordIsCut(where: String, mayBeNone: Boolean = false) {
         val nodes = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()
-        assertTrue(nodes.isNotEmpty())
+        assertTrue(mayBeNone || nodes.isNotEmpty())
         val cut = nodes.mapNotNull { node ->
             val result = mutableListOf<TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(result)

@@ -23,6 +23,7 @@ import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.pick
 import com.emilioeh.tomo.ui.theme.print
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.sin
@@ -46,21 +47,54 @@ class SongTime {
     /** The same for what comes off the tape. It stays behind or runs ahead while he drags it. */
     val tape = mutableDoubleStateOf(0.0)
 
-    fun follow(clock: BeatClock, nanos: Long, behind: Double = 0.0) {
-        beat.floatValue = beatAt(clock, nanos)
-        if (!clock.running) return
+    /** The quarter notes as light and movement, see [pulseAt]. It follows the tape, also under his finger. */
+    val pulse = mutableFloatStateOf(0f)
+    private var lastBeats = 0.0
+    private var lastAt = 0.0
+    private var speed = 1.0
+
+    /** [lateNanos] is how much later he hears than the phone thinks. [zero] is the beat on which the jam began. */
+    fun follow(clock: BeatClock, nanos: Long, behind: Double = 0.0, lateNanos: Long = 0, zero: Double = 0.0) {
+        beat.floatValue = beatAt(clock, nanos - lateNanos)
+        if (!clock.running) {
+            quiet()
+            return
+        }
+        val now = (nanos - lateNanos - clock.barOneNanos) / 1e9 * clock.bpm / 60
+        val at = now - behind - zero
+        val went = now - lastBeats
+        if (went > 0 && went < 1) speed += (((at - lastAt) / went).coerceIn(-1.5, 1.5) - speed) * minOf(1.0, went * 8) else speed = 1.0
+        lastBeats = now
+        lastAt = at
+        show(pulseAt(at, clock.bpm) * abs(speed).coerceAtMost(1.0).toFloat())
         beats.doubleValue = (nanos - clock.barOneNanos) / 1e9 * clock.bpm / 60
         tape.doubleValue = beats.doubleValue - behind
     }
+
+    /** The beat is over, and what is still lit goes out softly. Gives false once it is dark. */
+    fun quiet(): Boolean {
+        pulse.floatValue = (pulse.floatValue * .82f).takeIf { it > DARK } ?: 0f
+        return pulse.floatValue > 0
+    }
+
+    /** Only changes that can be seen, because each one draws something again. */
+    private fun show(much: Float) {
+        val now = if (much < DARK) 0f else much
+        if (now == 0f || abs(now - pulse.floatValue) > .004f) pulse.floatValue = now
+    }
 }
+
+/** Less than this nobody sees. */
+private const val DARK = .006f
 
 /** Follows the sound's own clock, never a timer of its own. Costs nothing while [running] is false. */
 @Composable
-fun rememberSongTime(running: Boolean, nanos: () -> Long, behind: () -> Double = { 0.0 }, clock: () -> BeatClock): SongTime {
+fun rememberSongTime(running: Boolean, nanos: () -> Long, behind: () -> Double = { 0.0 }, lateNanos: () -> Long = { 0L }, zero: () -> Double = { 0.0 }, clock: () -> BeatClock): SongTime {
     val time = remember { SongTime() }
     LaunchedEffect(running) {
-        if (running) while (true) withFrameNanos { time.follow(clock(), nanos(), behind()) }
+        if (running) while (true) withFrameNanos { time.follow(clock(), nanos(), behind(), lateNanos(), zero()) }
         time.beat.floatValue = -1f
+        while (time.quiet()) withFrameNanos { }
     }
     return time
 }

@@ -44,8 +44,8 @@ import com.emilioeh.tomo.groove.GrooveUi
 import com.emilioeh.tomo.groove.PartLine
 import com.emilioeh.tomo.groove.StepSize
 import com.emilioeh.tomo.groove.color
-import com.emilioeh.tomo.groove.lanesOf
 import com.emilioeh.tomo.groove.jam
+import com.emilioeh.tomo.groove.lanesOf
 import com.emilioeh.tomo.groove.lines
 import com.emilioeh.tomo.groove.nameOf
 import com.emilioeh.tomo.groove.shown
@@ -98,7 +98,7 @@ fun Timeline(page: TapePage, wide: Boolean, modifier: Modifier = Modifier) {
     val moving = page.model.sound.moves.state.collectAsState().value.recording
     val countingIn by remember(page) { derivedStateOf { page.tape.now.playing && page.time.beats.doubleValue < page.tape.now.zeroBeat } }
     val said = page.inWords(countingIn, moving)
-    Row(modifier.fillMaxWidth().height(if (wide) 60.dp else 52.dp).drawBehind { drawRoundRect(Tomo.Panel, cornerRadius = CornerRadius(16.dp.toPx())) }, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().height(if (wide) 60.dp else 52.dp).drawBehind { drawRoundRect(mix(Tomo.Panel, page.color, .22f * page.time.pulse.floatValue), cornerRadius = CornerRadius(16.dp.toPx())) }, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
             Music(page, wide, Modifier.fillMaxSize().dragsTape(page, page.across))
             Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(4.dp)) {

@@ -72,7 +72,7 @@ fun JamBar(page: TapePage, chords: ChordRow?, layout: Layout, modifier: Modifier
     val countingIn by remember(page) { derivedStateOf { page.tape.now.playing && page.time.beats.doubleValue < page.tape.now.zeroBeat } }
     val wide = layout == Layout.UNFOLDED
     Row(
-        modifier.fillMaxWidth().height(if (wide) 64.dp else 54.dp).drawBehind { drawRoundRect(Tomo.Bar, cornerRadius = CornerRadius((if (wide) 28 else 22).dp.toPx())) }.padding(horizontal = if (wide) 8.dp else 4.dp),
+        modifier.fillMaxWidth().height(if (wide) 64.dp else 54.dp).drawBehind { drawRoundRect(mix(Tomo.Bar, page.color, .2f * page.time.pulse.floatValue), cornerRadius = CornerRadius((if (wide) 28 else 22).dp.toPx())) }.padding(horizontal = if (wide) 8.dp else 4.dp),
         Arrangement.spacedBy(if (wide) 10.dp else 5.dp), Alignment.CenterVertically,
     ) {
         val tall = if (wide) 56.dp else 50.dp
