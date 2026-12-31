@@ -70,7 +70,8 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 22. Jazz progressions | [The plan](plans/2026-12-31-jazz-progressions.md). He: "Also add some more progressions. I particularly like jazz" | Done, out as `stage-21-build-26` |
 | 23. One frame around every page | [The plan](plans/2026-12-31-one-frame.md). He on build 25: "I miss the tabs" | Done, out as `stage-22-build-27` |
 | 24. Songs as his catalog | [The plan](plans/2026-12-31-songs-catalog.md). He: "songs tab shows your catalog, allows you to export share, name, meta data" | Done, in main with PR 77. Saving version 11. Out as `stage-23-build-28` |
-| 25. Tracks in a row, small Tomo | [The plan](plans/2026-12-31-one-frame.md#his-tracks). He on build 28: "I hate the vertical tracks thing", "I think tomo is too big". To the sketches: "Lgtm. Let's try it" | Built on `claude/one-jam-design-4lhjk5`, with the smoother dance (#78). It comes in the test build after `stage-23-build-28` |
+| 25. Tracks in a row, small Tomo | [The plan](plans/2026-12-31-one-frame.md#his-tracks). He on build 28: "I hate the vertical tracks thing", "I think tomo is too big". To the sketches: "Lgtm. Let's try it" | Done and merged (#78, #79), out as `stage-24-build-29` |
+| 26. Ideas from the progression | [The plan](plans/2026-12-31-ideas-from-the-progression.md). He asked whether ideas are "at all based on the progression type", and to the proposal: "Build that" | Built on `claude/ideas-from-progression-4yg9i6`. It comes in the test build after `stage-24-build-29` |
 
 ## Handoff Log
 
@@ -260,3 +261,8 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - Tomo is one small mark in line with the tabs, and it dances in its own box (`RoomTest`).
   - Nothing in `core/contracts` or in saving changed.
   - *Not tried on a real Fold.*
+- **2026-12-31 (ideas from the progression):** With a progression, `Try an idea` makes bass, rhythm, lead and drums from its chords and its mood ([the plan](plans/2026-12-31-ideas-from-the-progression.md)).
+  - `ChordIdeas.kt` turns a shape into notes over a `Follow`, `ChordShapes.kt` has the shapes. `GrooveIdeas.kt` stays for songs without a progression.
+  - An idea keeps the chords it is made of (`GrooveTake.on` or `over`), so it sounds the same with `Tracks follow` on or off, and moves when the chords change.
+  - Nothing in `core/contracts` or in saving changed. Songs from before keep the notes they have.
+  - *Not tried on a real Fold or FM-1, and not judged by ear.*

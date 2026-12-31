@@ -710,28 +710,44 @@ class GrooveModel(
         onKeep()
     }
 
-    private fun ideas() = ideasFor(kind, _state.value.key, _state.value.soundNames.let { all -> all.indices.filter { all[it] != null } })
+    /** Which of his sounds there are, by their pads. */
+    private fun ownPads() = _state.value.soundNames.let { all -> all.indices.filter { all[it] != null } }
 
     /** Nothing can be made of sounds that are not there. */
-    val hasIdeas: Boolean get() = ideas().isNotEmpty()
+    val hasIdeas: Boolean get() = kind != GroovePart.SAMPLES || ownPads().isNotEmpty()
 
-    /** Fills the active part with the next curated starter pattern in the jam's key. */
+    /** Without a progression they only know the key. With one they are made of its chords, as they go round in a song of [loopBars]. */
+    private fun ideas(loopBars: Int): List<GroovePattern> {
+        val ui = _state.value
+        val made = if (ui.hasChords) chordIdeas(kind, Follow(ui.progressionChords, chordsOf(ui.key), ui.key.jam, loopBars, ui.feeling), Style.of(ui.feeling)) else null
+        return made ?: ideasFor(kind, ui.key, ownPads())
+    }
+
+    /** He let the track swing before he tried any idea on it. */
+    private var swungBefore = false
+
+    /** Fills the active part with the next idea. */
     fun tryIdea() {
         if (first?.waiting == true) dropFirst()
         endTake()
         val p = part
-        val ideas = ideas()
+        // In a single bar four chords would have a beat each, which is no song.
+        val ideas = ideas(maxOf(SHORTEST_IDEA, phone.now.tape.loopBars))
         if (ideas.isEmpty()) return
         val index = ideaNext[p.ordinal] % ideas.size
         ideaNext[p.ordinal] = (index + 1) % ideas.size
         val idea = ideas[index]
         val keepTop = ideaStreak == p
-        val swings = now.book.now.swings
+        if (!keepTop) swungBefore = now.book.now.swings
+        val swings = swungBefore || othersSwing(p) || _state.value.hasChords && Style.of(_state.value.feeling).swings
         change(fromIdea = true) { old -> (if (keepTop) old.swappedTop(idea) else old.replaced(idea)).let { if (swings) it.withFeel(it.now.takes.lastIndex, Feel.SWUNG) else it } }
         ideaStreak = p
         if (idea.bars > phone.now.tape.loopBars) tape.setBars(idea.bars)
         _state.update { it.copy(bar = 0, picked = null, pickedBeat = null, fresh = null) }
     }
+
+    /** All that the other tracks play here swings, so what comes along does too. */
+    private fun othersSwing(part: GroovePart): Boolean = _state.value.parts.filter { it.book.part != part && it.hasNotes }.let { others -> others.isNotEmpty() && others.all { it.book.now.swings } }
 
     // ---- playing live
 
@@ -1865,6 +1881,8 @@ class GrooveModel(
         const val FLAVOR_TAP_NANOS = 350_000_000L
         const val QUIETEST = 25
         const val MOST_BARS = 4
+        /** The shortest song, in bars, that an idea over a progression is made for. */
+        const val SHORTEST_IDEA = 2
         const val SHORTEST = 1 / 16.0
         const val DRUM_BEATS = .25
         const val DRUM_GATE_MS = 40L
