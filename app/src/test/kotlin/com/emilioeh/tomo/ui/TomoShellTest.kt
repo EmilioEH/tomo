@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -92,6 +93,26 @@ class TomoShellTest {
         tomo.settle()
         compose.onNodeWithText("Kid Lock").performClick()
         assertTrue(tomo.model.ui.value.kidLock)
+    }
+
+    @Test
+    fun folded_a_progression_is_picked_changed_and_followed() {
+        val tomo = OnScreen(compose, COVER).show()
+        val groove = tomo.model.groove
+        fun tap(spoken: String) { compose.onNodeWithContentDescription(spoken).performTouchInput { down(center); up() }; tomo.settle() }
+        tap("Rhythm")
+        compose.onNodeWithContentDescription("Setup:", substring = true).performClick()
+        tomo.settle()
+        tap("Progression: none")
+        tap("Sunny: C G Am F")
+        assertEquals(listOf(1, 2, 5, 0), groove.state.value.progression)
+        tap("Chord 4: F major. Change it")
+        tap("Put D minor there")
+        assertEquals(listOf(1, 2, 5, 4), groove.state.value.progression)
+        tap("Close")
+        assertEquals(null, tomo.model.ui.value.sheet)
+        tap("G major")
+        assertEquals(1, groove.state.value.progressionAt)
     }
 
     @Test

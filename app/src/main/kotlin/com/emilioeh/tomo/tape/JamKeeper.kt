@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.tape
 
+import com.emilioeh.tomo.play.PROGRESSION_CHORDS
 import com.emilioeh.tomo.Levels
 import com.emilioeh.tomo.PhoneSound
 import com.emilioeh.tomo.audio.ExtraTrack
@@ -339,7 +340,7 @@ class JamKeeper(
             SampleDoc(slot, mine.name, key, mine.edits.start, mine.edits.end, mine.edits.mode, mine.edits.reversed, mine.edits.normalized)
         }
         val tunes = ui.sounds.mapIndexedNotNull { slot, mine -> mine?.edits?.tuneCents?.takeIf { it != 0 }?.let { "sound.$slot.tune" to it.toFloat() } }
-        val fx = ui.savedFx + more.mapKeys { "track.${it.key}" } + tunes +
+        val fx = ui.savedFx + more.mapKeys { "track.${it.key}" } + tunes + groove.state.value.progression.mapIndexed { i, pad -> "chords.$i" to pad.toFloat() } +
             mapOf("level.whole" to levels().whole)
         return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe()) to pcm
     }
@@ -375,6 +376,7 @@ class JamKeeper(
         phone.post(SetLoopBars(doc.loopBars))
         doc.groove?.let { useKey(it.key.shown) }
         groove.load(doc.groove)
+        groove.useProgression((0 until PROGRESSION_CHORDS).mapNotNull { doc.fx["chords.$it"]?.toInt() })
         keeping?.cancel() // nothing of this is new
         tape.setHeard(List(TRACKS) { (doc.fx["track.$it.heard"] ?: 0f).toInt() })
         sound.load(doc.fx, sounds)

@@ -1,6 +1,10 @@
 package com.emilioeh.tomo.groove
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.emilioeh.tomo.play.progressionChords
+import com.emilioeh.tomo.play.rememberChordNow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -145,13 +149,20 @@ fun StringLights(page: TapePage, pitches: List<Int>, letters: List<String>?, mod
     val all = groove.hasAllNotes(own)
     val others = remember(groove, own) { groove.others(own) }
     val lit = rememberLit(page, pitches.size, remember(pitches, own, all) { { one, i -> one.lightsString(pitches[i], own, all) } })
+    // With all notes on the strings, those of the chord to follow have a gold ring.
+    val chords = remember(groove.progression, groove.key) { groove.progressionChords.map { chord -> chord.midiNotes().map { it.mod(12) }.toSet() } }
+    val chordNow = rememberChordNow(page)
     val measurer = rememberTextMeasurer()
     Spacer(modifier.drawWithCache {
         val room = size.width / pitches.size
         val foot = room * .34f
         val names = letters?.map { measurer.oneLine(it, words((room * .4f / density / fontScale).sp, 800, Tomo.Ink), room * .5f) }
         val r = minOf(6.dp.toPx(), room * .2f)
+        val ring = Stroke(3.dp.toPx())
         onDrawBehind {
+            if (all) chords.getOrNull(chordNow.value)?.let { notes ->
+                pitches.forEachIndexed { i, pitch -> if (pitch.mod(12) in notes) drawCircle(Tomo.Gold, foot + 1.dp.toPx(), Offset(room * (i + .5f), size.height - foot), style = ring) }
+            }
             lit.value.forEachIndexed { i, parts ->
                 if (parts == 0) return@forEachIndexed
                 val x = room * (i + .5f)

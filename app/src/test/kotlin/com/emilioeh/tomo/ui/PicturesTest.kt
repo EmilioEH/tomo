@@ -177,6 +177,27 @@ class PicturesTest {
         tomo.everywhere("mixer")
     }
 
+    @Test
+    fun chords_to_follow() {
+        val tomo = groove()
+        val groove = tomo.model.groove
+        tomo.model.open(com.emilioeh.tomo.Sheet.CHORDS)
+        tomo.everywhere("chords-none")
+        groove.setProgression(listOf(1, 2, 5, 0))
+        tomo.everywhere("chords")
+        tomo.model.open(com.emilioeh.tomo.Sheet.SETUP)
+        tomo.everywhere("chords-setup")
+        tomo.model.closeSheet()
+        tomo.openFree()
+        for (part in listOf(GroovePart.RHYTHM, GroovePart.BASS)) {
+            groove.choose(part)
+            tomo.everywhere("chords-$part")
+        }
+        groove.choose(GroovePart.LEAD)
+        groove.setAllNotes(true)
+        tomo.everywhere("chords-LEAD-notes")
+    }
+
     /** All eight, with notes in those he added. */
     @Test
     fun eight_tracks() {

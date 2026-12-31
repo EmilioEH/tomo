@@ -1,5 +1,9 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.play.spoken
+import com.emilioeh.tomo.play.name
+import com.emilioeh.tomo.play.progressionChords
+import com.emilioeh.tomo.play.rememberChordNow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -124,7 +128,7 @@ class ShellActions(
 )
 
 /** Everything the pages draw from, gathered once. */
-private class Now(val model: TomoModel, val ui: TomoUi, val time: SongTime, val play: PlayPage, val tape: TapePage, val jams: JamsUi, val sound: SoundPage, val status: StatusActions, val actions: ShellActions, val forms: PartForms, val frame: State<Long>, val own: MutableState<Boolean>, val tab: MutableIntState) {
+private class Now(val model: TomoModel, val ui: TomoUi, val time: SongTime, val play: PlayPage, val tape: TapePage, val jams: JamsUi, val sound: SoundPage, val status: StatusActions, val actions: ShellActions, val forms: PartForms, val frame: State<Long>, val own: MutableState<Boolean>, val tab: MutableIntState, val chords: ChordRow?) {
     /** Pages are about the chosen part, so Play carries its color. His sounds and the FM-1 have their own. */
     val color get() = when (ui.page) {
         Page.PLAY -> tape.color
@@ -168,14 +172,18 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     // Folding changes neither.
     val own = rememberSaveable { mutableStateOf(true) }
     val tab = rememberSaveable { mutableIntStateOf(0) }
+    val chordNow = rememberChordNow(jam)
+    val chords = remember(groove.progression, groove.key, chordNow) {
+        groove.progressionChords.takeIf { it.isNotEmpty() }?.let { four -> ChordRow(four.map { it.name }, chordNow, four.joinToString(" ") { it.spoken }) }
+    }
     val now = Now(
         model, ui, time,
         PlayPage(ui, playing, model.play),
         jam,
         jams,
         SoundPage(model.sound, sound, ui.fm1Ready, ui.profile?.keyStyle == KeyStyle.STRUM, ui.keysPlaySounds, soundActions, onXy = { model.open(Sheet.XY) }, onMore = { model.open(Sheet.EFFECTS) }, jam),
-        StatusActions(model::openDevice, { model.open(Sheet.TEMPO) }, { model.open(Sheet.KEY) }, model::lock, { model.letKeysPlaySounds(false) }, { model.open(Sheet.SETUP) }, { model.openPage(Page.FM1) }, { model.openPage(Page.PLAY) }),
-        actions, forms, frame, own, tab,
+        StatusActions(model::openDevice, { model.open(Sheet.TEMPO) }, { model.open(Sheet.KEY) }, { model.open(Sheet.CHORDS) }, model::lock, { model.letKeysPlaySounds(false) }, { model.open(Sheet.SETUP) }, { model.openPage(Page.FM1) }, { model.openPage(Page.PLAY) }),
+        actions, forms, frame, own, tab, chords,
     )
     val being = model.being
     LaunchedEffect(model, less) {
@@ -244,11 +252,12 @@ private fun Sheets(now: Now, inside: Modifier) {
     val model = now.model
     val ui = now.ui
     when (ui.sheet) {
-        Sheet.SETUP -> SetupSheet(model, ui, now.tape.groove.key, now.tape.groove.marks, inside)
+        Sheet.SETUP -> SetupSheet(model, ui, now.tape.groove, inside)
         Sheet.TEMPO -> TempoSheet(model, ui, now.time.beat, inside)
         Sheet.DEVICE -> DeviceSheet(ui, { model.open(Sheet.FIRMWARE) }, { model.open(Sheet.OUTPUT) }, { model.closeSheet(); now.actions.onCheckSetup() }, model::closeSheet, inside)
         Sheet.FIRMWARE -> FirmwareSheet(ui.link, model::chooseFirmware, model::closeSheet, inside)
         Sheet.KEY -> KeySheet(now.play.state.key, model.play::setKey, model::closeSheet, inside)
+        Sheet.CHORDS -> ChordsSheet(now.tape.groove, model.groove, model::closeSheet, inside)
         Sheet.OUTPUT -> OutputSheet(model, ui, { model.open(Sheet.LINE_UP) }, model::closeSheet, inside)
         Sheet.LINE_UP -> LineUpSheet(model, ui, model::closeSheet, inside)
         Sheet.JAMS -> JamsSheet(model.jams, now.jams, now.tape.hasMusic || now.sound.ui.sounds.any { it != null }, { model.open(Sheet.SHARE) }, model::closeSheet, inside)
@@ -386,7 +395,7 @@ private const val BESIDE_TOMO = 134
 private fun Cover(now: Now, bars: PaddingValues) = Column(Modifier.fillMaxSize().padding(bars).padding(horizontal = 8.dp)) {
     val places = now.places(Layout.COVER)
     // Two rows share their height with Tomo, so its size costs the pages nothing.
-    TopRow(now.ui, now.tape.groove.key, now.time.beat, now.status, Modifier.padding(start = BESIDE_TOMO.dp, top = 4.dp))
+    TopRow(now.ui, now.tape.groove.key, now.chords, now.time.beat, now.status, Modifier.padding(start = BESIDE_TOMO.dp, top = 4.dp))
     Head(now, wide = false, places, Modifier.fillMaxWidth().padding(start = BESIDE_TOMO.dp, top = 3.dp))
     Spacer(Modifier.height(5.dp))
     Tips(now)
@@ -406,7 +415,7 @@ private fun Sideways(now: Now, bars: PaddingValues) = Row(Modifier.fillMaxSize()
     Column(Modifier.weight(1f).fillMaxHeight().padding(end = 8.dp, bottom = 5.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 3.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Head(now, wide = false, places, Modifier.weight(1f).padding(start = 18.dp))
-            TopRow(now.ui, now.tape.groove.key, now.time.beat, now.status, named = false)
+            TopRow(now.ui, now.tape.groove.key, now.chords, now.time.beat, now.status, named = false)
         }
         Tips(now)
         PageOrOver(now, Layout.COVER_SIDEWAYS, places, Modifier.fillMaxWidth().weight(1f).padding(vertical = 5.dp)) { Body(now, Layout.COVER_SIDEWAYS, places, Modifier.fillMaxSize()) }
@@ -488,7 +497,7 @@ private fun Rail(now: Now, modifier: Modifier) = Column(modifier.padding(bottom 
     Pressable(now.status.onDevice, Modifier.fillMaxWidth().padding(horizontal = 4.dp), spoken = "$name. $below") { Line(name, 15.sp, 700) }
     PageButtons(now, 26.dp, Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 280.dp))
     Spacer(Modifier.weight(.01f))
-    RailStatus(now.ui, now.tape.groove.key, now.time.beat, now.status)
+    RailStatus(now.ui, now.tape.groove.key, now.chords, now.time.beat, now.status)
     Pressable(now.status.onKidLock, Modifier.width(84.dp).height(74.dp), spoken = "Kid Lock") {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             GlyphIcon(Glyph.LOCK, 25.dp, Tomo.QuietText)

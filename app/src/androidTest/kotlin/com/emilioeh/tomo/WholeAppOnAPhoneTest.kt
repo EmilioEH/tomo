@@ -307,6 +307,7 @@ class WholeAppOnAPhoneTest {
             touch(at)
         }
         while (System.nanoTime() < began + 8 * 600_000_000L) Thread.sleep(1)
+        val stopped = System.nanoTime()
         touch(stop)
         until("it goes round") { tape.playing }
         val bpm = model.phone.now.clock.bpm
@@ -315,7 +316,9 @@ class WholeAppOnAPhoneTest {
         note("first-take.txt", "$bpm beats a minute, ${on { model.groove.state.value.of(GroovePart.DRUMS).bars }} bars, kept $kept, off by ${off.map { "%.1f".format(it) }} ms, ${on { model.ui.value.tempo }}\n")
         shot("first-goes-round")
         assertEquals(8, kept.size)
-        assertTrue("$bpm", abs(bpm - 100) < 3)
+        // A slow pretend phone holds up these taps too, so what counts is when they really came.
+        val sentBpm = 8 * 60e9 / (stopped - sent[0])
+        assertTrue("$bpm, sent at $sentBpm", abs(bpm - sentBpm) < 3)
         assertTrue("off by $off ms", off.all { abs(it) < 12 })
 
         val strip = where("8 notes in 2 bars")
@@ -342,6 +345,49 @@ class WholeAppOnAPhoneTest {
         page(Page.SOUND)
         SystemClock.sleep(1_500)
         shot("in-tune")
+    }
+
+    /** Folded, with a finger: four chords to follow light up, move on with his fingers and with the jam, and are saved. */
+    @Test
+    fun a_progression_lights_up_and_is_saved() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(3_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
+        free()
+        press("Rhythm")
+        SystemClock.sleep(600)
+        press("Setup: C major, ${on { model.ui.value.bpm }} beats a minute")
+        SystemClock.sleep(700)
+        press("Progression: none")
+        SystemClock.sleep(700)
+        press("Sunny: C G Am F")
+        until("four chords") { on { model.groove.state.value.progression } == listOf(1, 2, 5, 0) }
+        SystemClock.sleep(600)
+        shot("progression")
+        on { model.closeSheet() }
+        SystemClock.sleep(700)
+        press("C major")
+        press("G major")
+        until("his fingers move it on") { on { model.groove.state.value.progressionAt } == 1 }
+        SystemClock.sleep(500)
+        shot("progression-free")
+        on { model.groove.tryIdea(); model.groove.playOrPause() }
+        until("it plays") { tape.playing }
+        SystemClock.sleep(3_500)
+        shot("progression-plays")
+        press("Lead")
+        SystemClock.sleep(500)
+        press("Single notes for a melody")
+        SystemClock.sleep(700)
+        shot("progression-notes")
+        on { model.jams.save("Four") }
+        until("saved") { on { model.jams.state.value.open?.name } == "Four" }
+        on { model.groove.setProgression(emptyList()) }
+        on { model.jams.open(model.jams.state.value.saved.first { it.name == "Four" }.id) }
+        until("it is back") { on { model.groove.state.value.progression } == listOf(1, 2, 5, 0) }
+        on { model.groove.setProgression(emptyList()); model.jams.delete(model.jams.state.value.saved.first { it.name == "Four" }.id); model.jams.startNew() }
+        until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Four" } } }
+        SystemClock.sleep(3_000)
     }
 
     /** Folded, with a finger: his sound cut into pieces, played into the jam on the Samples track, and a second bass. */
