@@ -26,23 +26,24 @@ class PatternBook private constructor(val part: GroovePart, val now: GroovePatte
         else -> this
     }
 
-    /** Everything between starting and stopping, just as it was played. An empty part becomes as long as it was: [bars]. */
-    fun played(notes: List<GrooveNote>, bars: Int = now.bars): PatternBook {
+    /** Everything between starting and stopping, just as it was played, [on] which chords. An empty part becomes as long as it was: [bars]. */
+    fun played(notes: List<GrooveNote>, bars: Int = now.bars, on: List<Int> = emptyList()): PatternBook {
         val long = now.copy(bars = if (now.takes.isEmpty()) bars else now.bars)
         val there = notes.filter { it.beat in long }
-        return if (there.isEmpty()) this else to(long.copy(takes = now.takes + GrooveTake(there)))
+        return if (there.isEmpty()) this else to(long.copy(takes = now.takes + GrooveTake(there, on = on)))
     }
 
     /**
      * Puts a note on a step. On Bass and Lead he taps one note at a time and on Rhythm one chord, so there it takes the place of
-     * what is on that step already; on Drums only the same drum makes way.
+     * what is on that step already; on Drums only the same drum makes way. Taps over other chords than the last ones, as [on] says,
+     * are a take of their own, so that each keeps the chords it belongs to.
      */
-    fun tapped(note: GrooveNote): PatternBook {
+    fun tapped(note: GrooveNote, on: List<Int> = emptyList()): PatternBook {
         if (note.beat !in now) return this
         val cleared = now.takes.map { take -> take.copy(notes = take.notes.filterNot { abs(it.beat - note.beat) < SAME_STEP && it.drum == note.drum }) }
         val last = cleared.lastOrNull()
-        val takes = if (last != null && last.tapped) cleared.dropLast(1) + last.copy(notes = last.notes + note)
-        else cleared + GrooveTake(listOf(note), tapped = true)
+        val takes = if (last != null && last.tapped && last.on == on) cleared.dropLast(1) + last.copy(notes = last.notes + note)
+        else cleared + GrooveTake(listOf(note), tapped = true, on = on)
         return to(now.copy(takes = takes.withoutEmpty()))
     }
 

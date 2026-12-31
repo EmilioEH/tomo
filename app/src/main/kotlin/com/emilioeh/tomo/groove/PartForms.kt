@@ -135,7 +135,7 @@ class PartForms {
             val i = one.part.ordinal
             val loop = tape.now.loops[i]
             val quiet = tape.now.isQuiet(i)
-            val now = groove.shown(one.part)
+            val now = groove.heard(one.part)
             if (at != null && lastBeat >= 0 && at > lastBeat && at - lastBeat < 1 && !quiet && loop.bars == 0 && now.hasNotes) {
                 val from = lastBeat.mod(now.beats.toDouble())
                 val to = from + at - lastBeat

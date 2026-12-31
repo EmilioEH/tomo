@@ -1,7 +1,6 @@
 package com.emilioeh.tomo.profiles
 
 import com.emilioeh.tomo.contracts.Chord
-import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.PlayGesture
 
@@ -32,12 +31,7 @@ fun gestureMidiFor(id: FirmwareId): GestureMidi = when (id) {
 private fun chordNotes(chord: Chord): IntArray {
     val root = ((chord.root % 12) + 12) % 12
     val base = 48 + root
-    val intervals = when (chord.quality) {
-        ChordQuality.MAJOR -> intArrayOf(0, 4, 7)
-        ChordQuality.MINOR -> intArrayOf(0, 3, 7)
-        ChordQuality.SEVENTH -> intArrayOf(0, 4, 7, 10)
-        ChordQuality.MINOR_SEVENTH -> intArrayOf(0, 3, 7, 10)
-    }
+    val intervals = chord.quality.steps
     return IntArray(intervals.size) { base + intervals[it] }
 }
 

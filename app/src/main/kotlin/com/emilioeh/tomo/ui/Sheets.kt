@@ -304,7 +304,13 @@ fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modif
                 }
             }
         }
-        if (pads.isNotEmpty()) SoftButton("No progression", { pick(emptyList()) }, Modifier.fillMaxWidth())
+        if (pads.isNotEmpty()) {
+            ButtonRow(Modifier.fillMaxWidth()) {
+                SoftButton("Tracks follow", { parts.setFollows(!groove.follows) }, Modifier.weight(1f), on = groove.follows, textSize = 16.sp, spoken = "Tracks follow the chords")
+                SoftButton("No progression", { pick(emptyList()) }, Modifier.weight(1f), textSize = 16.sp)
+            }
+            Quiet(if (groove.follows) "Bass, Rhythm and Lead move along to each chord. What you played stays as it is." else "With Tracks follow, a short loop moves along to each chord.", Modifier.fillMaxWidth())
+        }
     }
 }
 

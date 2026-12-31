@@ -1,5 +1,13 @@
 package com.emilioeh.tomo.play
 
+import com.emilioeh.tomo.ui.theme.lozenge
+import com.emilioeh.tomo.ui.parts.fingers
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.TextUnit
 import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.groove.lines
@@ -153,7 +161,7 @@ private fun look(i: Int, lane: Lane, part: GroovePart) = PadLook(lane.label, lan
 private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifier: Modifier, layout: Layout) {
     val part = page.part
     val kind = page.kind
-    val lanes = padsOf(kind, page.groove.key, page.groove.seventh, page.groove.drumPads(part)) { page.sound.sounds[it]?.name }
+    val lanes = padsOf(kind, page.groove.key, page.groove.flavor, page.groove.drumPads(part)) { page.sound.sounds[it]?.name }
     // When the finger really came down, for whatever follows from it.
     val touched = remember { longArrayOf(0) }
     val chordNow = rememberChordNow(page)
@@ -247,26 +255,53 @@ private fun TuneOf(page: TapePage) = Row(Modifier.fillMaxWidth().padding(vertica
 
 /** The strings: the chord's notes under the pads, or all notes of the key. */
 @Composable
-private fun Strings(page: TapePage, modifier: Modifier) = Box(modifier) {
+private fun Strings(page: TapePage, modifier: Modifier) {
     val groove = page.groove
     val kind = page.kind
     val all = groove.hasAllNotes(page.part)
     val count = if (all) MELODY_STRINGS else kind.stringCount
     val string = mix(page.color, Color.White, .4f)
     val letters = if (all) List(count) { groove.key.nameOf(groove.key.string(kind, it)) } else null
-    Harp(
-        List(count) { string }, Tomo.Gold,
-        onPluck = { finger, i -> page.parts.strum(finger, i, page.model.phone.nanos) },
-        onUp = { finger -> page.parts.stringUp(finger, page.model.phone.nanos) },
-        Modifier.fillMaxSize(), PART_HARP, letters,
-    )
-    val chord = page.parts.stringChord().takeIf { !all }
-    StringLights(page, List(count) { chord?.string(kind, it) ?: groove.key.string(kind, it) }, letters, Modifier.matchParentSize())
-    // Above the short strings, where chords have two extras.
-    if (!all) Row(Modifier.align(Alignment.TopEnd), Arrangement.spacedBy(6.dp)) {
-        SoftButton("+7th", { page.parts.setSeventh(!groove.seventh) }, Modifier.width(64.dp).height(48.dp), on = groove.seventh, textSize = 14.sp, spoken = "Add a seventh")
-        SoftButton("Hold", { page.parts.setHold(!groove.hold) }, Modifier.width(64.dp).height(48.dp), on = groove.hold, textSize = 14.sp, spoken = "Hold the chord")
+    Column(modifier) {
+        // Between the pads and the strings, so that one hand holds a flavor while the other plays.
+        if (!all) Flavors(page, Modifier.fillMaxWidth().padding(bottom = 6.dp))
+        Box(Modifier.weight(1f)) {
+            Harp(
+                List(count) { string }, Tomo.Gold,
+                onPluck = { finger, i -> page.parts.strum(finger, i, page.model.phone.nanos) },
+                onUp = { finger -> page.parts.stringUp(finger, page.model.phone.nanos) },
+                Modifier.fillMaxSize(), PART_HARP, letters,
+            )
+            val chord = page.parts.stringChord().takeIf { !all }
+            StringLights(page, List(count) { chord?.string(kind, it) ?: groove.key.string(kind, it) }, letters, Modifier.matchParentSize())
+        }
     }
+}
+
+/** What a second button adds to a chord: for as long as he holds it, or from tap to tap. [Hold] keeps the chord itself. */
+@Composable
+private fun Flavors(page: TapePage, modifier: Modifier) = Row(modifier.height(48.dp), Arrangement.spacedBy(6.dp)) {
+    val groove = page.groove
+    for (flavor in Flavor.entries) FlavorButton(flavor, groove.flavor == flavor, { page.parts.flavorDown(flavor, it) }, { page.parts.flavorUp(flavor, it) }, Modifier.weight(1f).fillMaxHeight())
+    SoftButton("Hold", { page.parts.setHold(!groove.hold) }, Modifier.weight(1.25f).fillMaxHeight(), on = groove.hold, textSize = 14.sp, spoken = "Hold the chord")
+}
+
+@Composable
+private fun FlavorButton(flavor: Flavor, on: Boolean, onDown: (Long) -> Unit, onUp: (Long) -> Unit, modifier: Modifier) {
+    val at = remember { longArrayOf(0) }
+    val fingers = remember { mutableSetOf<Long>() }
+    Box(
+        modifier
+            .fingers({ at[0] = it }, { finger, _, _ -> if (fingers.add(finger) && fingers.size == 1) onDown(at[0]) }, { finger -> if (fingers.remove(finger) && fingers.isEmpty()) onUp(at[0]) })
+            .drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), if (on) Tomo.Chosen else Tomo.Control) }
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = flavor.spoken
+                stateDescription = if (on) "On" else "Off"
+                onClick { onDown(at[0]); onUp(at[0]); true }
+            },
+        Alignment.Center,
+    ) { Line(flavor.word, 17.sp, 800, color = if (on) Tomo.Ink else Tomo.Text) }
 }
 
 /** From the key's own note up to the fifth above the next one. */

@@ -50,7 +50,7 @@ class TomoShellTest {
         tomo.model.setBpm(133)
         tomo.model.play.setKey(Key(2, Scale.MINOR))
         compose.onNodeWithContentDescription("Rhythm").performClick()
-        compose.onNodeWithContentDescription("Add a seventh").performClick()
+        compose.onNodeWithContentDescription("Seventh flavor").performClick()
         val before = tomo.model.groove.state.value
 
         tomo.size = COVER

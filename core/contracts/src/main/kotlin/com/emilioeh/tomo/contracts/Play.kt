@@ -1,6 +1,14 @@
 package com.emilioeh.tomo.contracts
 
-enum class ChordQuality { MAJOR, MINOR, SEVENTH, MINOR_SEVENTH }
+/** What a chord is made of: [steps] are half tones above its root, within one octave. The first four are in every version of Tomo. */
+enum class ChordQuality(val minor: Boolean, vararg val steps: Int) {
+    MAJOR(false, 0, 4, 7), MINOR(true, 0, 3, 7), SEVENTH(false, 0, 4, 7, 10), MINOR_SEVENTH(true, 0, 3, 7, 10),
+    SIXTH(false, 0, 4, 7, 9), MINOR_SIXTH(true, 0, 3, 7, 9), NINTH(false, 0, 2, 4, 7), MINOR_NINTH(true, 0, 2, 3, 7),
+
+    /** The third gives way to the note above it, so it is neither sunny nor moody by itself. */
+    SUS(false, 0, 5, 7), MINOR_SUS(true, 0, 5, 7),
+}
+
 data class Chord(val root: Int, val quality: ChordQuality) // root 0 = C .. 11 = B
 enum class DrumVoice(val note: Int) { KICK(36), SNARE(38), CLOSED_HAT(42), CLAP(39) }
 

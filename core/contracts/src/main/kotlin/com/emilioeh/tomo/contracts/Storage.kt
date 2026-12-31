@@ -19,6 +19,11 @@ interface PcmSource {
 @Serializable data class TrackDoc(val index: Int, val pcm: String?, val bars: Int, val recordedBpm: Double, val volume: Float, val muted: Boolean)
 @Serializable enum class SampleMode { ONE_SHOT, LOOP, GATE }
 @Serializable data class SampleDoc(val slot: Int, val name: String, val pcm: String, val startFrame: Int, val endFrame: Int, val mode: SampleMode, val reversed: Boolean, val normalized: Boolean)
+/**
+ * A knob or slider that he moved while the jam went round. [what] is its name in `SessionDoc.fx`, or `level.N` for the loudness of
+ * track N. [values] go evenly around [bars] bars and are from 0 to 1; a negative one is where he did not touch it.
+ */
+@Serializable data class MoveDoc(val what: String, val bars: Int, val values: List<Float>)
 @Serializable data class SessionDoc(
     val schemaVersion: Int = 1,
     val id: String,
@@ -30,6 +35,7 @@ interface PcmSource {
     val samples: List<SampleDoc>,
     val fx: Map<String, Float>,
     val groove: GrooveDoc? = null, // null: saved before Groove, or nothing but recordings
+    val moves: List<MoveDoc> = emptyList(),
 )
 data class SessionSummary(val id: String, val name: String, val savedAtEpochMs: Long)
 class LoadedSession(val doc: SessionDoc, val pcm: Map<String, PcmSource>)

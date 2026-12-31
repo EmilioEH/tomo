@@ -62,6 +62,8 @@ import kotlinx.serialization.Serializable
     val notes: List<GrooveNote>,
     val feel: Feel = Feel.AS_PLAYED,
     val tapped: Boolean = false, // tapped in as steps, so already on the beat
+    /** Which step of the key the chord of the progression stood on while he played, for each half bar of four bars; plus 10 when it lies a half tone lower. Empty without one. */
+    val on: List<Int> = emptyList(),
 )
 
 /** One part under one letter. It repeats inside the jam's length. */

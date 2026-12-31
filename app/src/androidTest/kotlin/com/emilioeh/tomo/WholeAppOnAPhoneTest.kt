@@ -390,6 +390,49 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(3_000)
     }
 
+    /** Folded, with a finger: a flavor on the chords, a bass line that goes along with them, and a slider that repeats what he did. */
+    @Test
+    fun flavors_tracks_that_follow_and_a_slider_that_moves() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(3_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause() }
+        free()
+        press("Rhythm")
+        SystemClock.sleep(600)
+        press("Ninth flavor")
+        until("a tap leaves it on") { on { model.groove.pads()[1].label } == "C9" }
+        press("C ninth")
+        shot("ideas-flavor")
+        on { model.groove.openSteps(GroovePart.BASS); model.groove.tapSquare(0, 0.0, .25); model.groove.tapSquare(4, 2.0, .25) }
+        on { model.groove.setProgression(listOf(1, 2, 5, 0)); model.open(Sheet.CHORDS) }
+        SystemClock.sleep(700)
+        press("Tracks follow the chords")
+        until("it goes along") { on { model.groove.state.value.heard(GroovePart.BASS).timing.notes.size } == 8 }
+        shot("ideas-follow")
+        on { model.closeSheet(); model.openTrack(GroovePart.BASS) }
+        SystemClock.sleep(700)
+        press("Record moves of the sliders")
+        until("the jam starts by itself") { tape.playing && on { model.sound.moves.state.value.recording } }
+        until("it is under way") { on { (model.groove.heardBeat() ?: -1.0) > .5 } }
+        val slider = where("Loudness of Bass")
+        slide(slider.exactCenterX(), slider.top + slider.height() * .3f, slider.top + slider.height() * .85f)
+        until("the move is kept") { on { "level.1" in model.sound.moves.state.value.moves } }
+        shot("ideas-recording")
+        press("Stop recording moves")
+        until("and comes round again") { on { (model.sound.moves.now("level.1") ?: 1f) < .4f } }
+        shot("ideas-moves")
+        assertTrue("his slider is back where it was", tape.loops[1].volume > .75f)
+        on { model.jams.save("Ideas") }
+        until("saved") { on { model.jams.state.value.open?.name } == "Ideas" }
+        on { model.jams.startNew() }
+        until("a new jam has none") { on { model.sound.moves.state.value.moves.isEmpty() } }
+        on { model.jams.open(model.jams.state.value.saved.first { it.name == "Ideas" }.id) }
+        until("all of it is back") { on { model.groove.state.value.follows && "level.1" in model.sound.moves.state.value.moves } }
+        on { model.groove.setProgression(emptyList()); model.jams.delete(model.jams.state.value.saved.first { it.name == "Ideas" }.id); model.jams.startNew() }
+        until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Ideas" } } }
+        SystemClock.sleep(3_000)
+    }
+
     /** Folded, with a finger: his sound cut into pieces, played into the jam on the Samples track, and a second bass. */
     @Test
     fun his_sounds_have_a_track_and_there_can_be_more() {
@@ -566,6 +609,18 @@ class WholeAppOnAPhoneTest {
 
     /** Long enough to open what is behind it. */
     private fun hold(spoken: String) = touch(where(spoken), 900)
+
+    /** One finger, slowly from here to there. */
+    private fun slide(x: Float, from: Float, to: Float, steps: Int = 12) {
+        val began = SystemClock.uptimeMillis()
+        for (i in 0..steps + 1) {
+            val action = when (i) { 0 -> MotionEvent.ACTION_DOWN; steps + 1 -> MotionEvent.ACTION_UP; else -> MotionEvent.ACTION_MOVE }
+            val touch = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, x, from + (to - from) * minOf(i, steps) / steps, 0)
+            touch.source = InputDevice.SOURCE_TOUCHSCREEN
+            assertTrue(here.uiAutomation.injectInputEvent(touch, true))
+            SystemClock.sleep(60)
+        }
+    }
 
     private fun touch(at: Rect, ms: Long = 80) {
         val began = SystemClock.uptimeMillis()

@@ -40,10 +40,11 @@ private fun Notes(page: TapePage, modifier: Modifier) {
     val groove = page.groove
     val part = page.part
     val kind = page.kind
-    val now = groove.shown(part)
+    val now = groove.heard(part)
+    val his = groove.shown(part)
     val measurer = rememberTextMeasurer()
     val tape = page.tape.now
-    val said = if (now.hasNotes) "${now.count} ${if (now.count == 1) "note" else "notes"} in ${now.bars} ${if (now.bars == 1) "bar" else "bars"}" else "Nothing here yet"
+    val said = if (his.hasNotes) "${his.count} ${if (his.count == 1) "note" else "notes"} in ${his.bars} ${if (his.bars == 1) "bar" else "bars"}" else "Nothing here yet"
     Spacer(modifier.semantics { contentDescription = said }.drawWithCache {
         val top = 12.dp.toPx()
         val gap = 7.dp.toPx()

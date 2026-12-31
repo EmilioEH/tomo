@@ -1,6 +1,9 @@
 package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.audio.fx.FxKnob
+import com.emilioeh.tomo.audio.fx.MOVABLE
+import com.emilioeh.tomo.audio.fx.Move
+import com.emilioeh.tomo.audio.fx.Moves
 import com.emilioeh.tomo.audio.fx.Rack
 import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
 import com.emilioeh.tomo.audio.fx.TrackFx
@@ -25,8 +28,8 @@ class ExtraTrack(val source: PcmSource, val bars: Int, val bpm: Double, val volu
  * [repeats] counts rounds of the longest loop. The echoes at the end are part of it. Read it from front to back;
  * going back starts the work again. Keep [tracks] open until the last read.
  */
-fun mixdown(tracks: FrozenTracks, fx: Map<String, Float>, bpm: Double, repeats: Int, extraTracks: List<ExtraTrack> = emptyList()): PcmSource =
-    Mixdown(tracks, fx, bpm, repeats, extraTracks)
+fun mixdown(tracks: FrozenTracks, fx: Map<String, Float>, bpm: Double, repeats: Int, extraTracks: List<ExtraTrack> = emptyList(), moves: Map<String, Move> = emptyMap()): PcmSource =
+    Mixdown(tracks, fx, bpm, repeats, extraTracks, moves)
 
 private class Mixdown(
     private val tracks: FrozenTracks,
@@ -34,6 +37,7 @@ private class Mixdown(
     private val bpm: Double,
     repeats: Int,
     private val extraTracks: List<ExtraTrack>,
+    private val knobMoves: Map<String, Move>,
 ) : PcmSource {
     override val channels = 2
     private val music: Int
@@ -44,6 +48,7 @@ private class Mixdown(
     private var notes = NotePlayer(remembers = false)
     private var rack = Rack()
     private var trackFx = TrackFx()
+    private var moves = Moves(rack, trackFx, looper)
     private var limiter = Limiter()
     private var made = 0 // frames given out so far
     private var stopped = false
@@ -74,7 +79,8 @@ private class Mixdown(
         val longest = tracks.tracks.filter { !it.muted }.maxOfOrNull { (tracks.loopBars * it.times).coerceIn(1f, 16f).toInt() } ?: tracks.loopBars
         val extraBars = extraTracks.maxOfOrNull { it.bars } ?: 0
         music = maxOf(longest, tracks.loopBars, extraBars) * 4 * framesPerBeatAt(bpm) * repeats.coerceIn(1, 16)
-        val rings = listOf(FxKnob.ECHO, FxKnob.SPACE).any { knob -> (fx[knob.id] ?: 0f) > 0 || (0 until TRACKS).any { (fx[knob.idOn(it)] ?: 0f) > 0 } }
+        val rings = listOf(FxKnob.ECHO, FxKnob.SPACE).any { knob -> (fx[knob.id] ?: 0f) > 0 || (0 until TRACKS).any { (fx[knob.idOn(it)] ?: 0f) > 0 } } ||
+            knobMoves.any { (what, move) -> (what.endsWith(FxKnob.ECHO.id) || what.endsWith(FxKnob.SPACE.id)) && move.values.any { it > 0 } }
         frames = music + if (rings) RINGING else SAMPLE_RATE / 10
         begin()
     }
@@ -98,15 +104,17 @@ private class Mixdown(
             for (track in tracks.tracks) put(PutTake(track.index, track.take, track.volume, track.muted, track.times))
             startAtZero()
         }
-        rack = Rack().apply {
+        rack = Rack()
+        trackFx = TrackFx()
+        moves = Moves(rack, trackFx, looper).apply {
             for (knob in FxKnob.entries) set(knob, fx[knob.id] ?: knob.start)
-            settle(transport.framesPerBeat)
-        }
-        trackFx = TrackFx().apply {
             for (track in 0 until TRACKS) for (knob in TRACK_KNOBS) set(track, knob, fx[knob.idOn(track)] ?: 0f)
-            setEchoTime(fx[FxKnob.ECHO_TIME.id] ?: FxKnob.ECHO_TIME.start)
-            settle(transport.framesPerBeat)
+            for ((what, move) in knobMoves) use(MOVABLE.indexOf(what), move)
+            play(0.0, playing = true)
         }
+        trackFx.setEchoTime(fx[FxKnob.ECHO_TIME.id] ?: FxKnob.ECHO_TIME.start)
+        rack.settle(transport.framesPerBeat)
+        trackFx.settle(transport.framesPerBeat)
         limiter = Limiter()
         made = 0
         stopped = false
@@ -145,6 +153,7 @@ private class Mixdown(
         val count = minOf(minOf(most, PIECE), minOf(transport.framesToNextBeat(), notes.play(transport, looper)))
         left.fill(0f)
         right.fill(0f)
+        if (!stopped) moves.play(transport.beatsIn, playing = true)
         trackFx.begin(count, steady = true)
         notes.render(transport, looper, left, right, count, trackFx)
         if (!stopped && extraBuffers.isNotEmpty()) mixExtras(count)

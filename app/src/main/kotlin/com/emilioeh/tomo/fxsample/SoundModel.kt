@@ -8,6 +8,7 @@ import com.emilioeh.tomo.audio.fx.SetFx
 import com.emilioeh.tomo.audio.fx.SetTrackFx
 import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
 import com.emilioeh.tomo.audio.fx.idOn
+import com.emilioeh.tomo.audio.fx.levelOf
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.audio.sampler.SHORTEST_PIECE
 import com.emilioeh.tomo.audio.sampler.SLOTS
@@ -167,6 +168,8 @@ class SoundModel(
     private val onPlayed: () -> Unit,
     /** Something changed that a jam keeps. */
     private val onKeep: () -> Unit,
+    /** Knobs that go along with the jam. */
+    val moves: MovesModel,
     /** For what takes a moment. */
     private val work: CoroutineDispatcher = Dispatchers.Default,
 ) {
@@ -191,6 +194,7 @@ class SoundModel(
 
     /** A track that he adds has none yet. */
     fun clearTrackFx(track: Int) {
+        moves.forget(TRACK_KNOBS.map { it.idOn(track) } + levelOf(track))
         for (knob in TRACK_KNOBS) phone.post(SetTrackFx(track, knob, 0f))
         _state.update { it.copy(trackFx = it.trackFx.filterKeys { (of, _) -> of != track }) }
     }
@@ -232,9 +236,15 @@ class SoundModel(
     /** Both from 0 to 1, up is more. */
     fun moveXy(x: Float, y: Float) {
         val ui = _state.value
-        move(ui.x, x)
-        move(ui.y, y)
+        for ((target, to) in listOf(ui.x to x, ui.y to y)) {
+            val knob = FxKnob.entries.firstOrNull { !target.onFm1 && it.id == target.id }
+            if (knob != null) moves.touch(knob.id, to, ui.fx.getValue(knob)) { setFx(knob, it) }
+            move(target, to)
+        }
     }
+
+    /** The finger left the X/Y pad. */
+    fun leaveXy() = _state.value.let { ui -> listOf(ui.x, ui.y).filter { !it.onFm1 }.forEach { moves.letGo(it.id) } }
 
     private fun move(target: XyTarget, to: Float) {
         val inside = to.coerceIn(0f, 1f)

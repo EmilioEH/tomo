@@ -16,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -107,7 +109,8 @@ fun EffectsPane(page: SoundPage, modifier: Modifier, named: Boolean = false) = C
         Line("On the whole jam", 16.sp, 800, color = Tomo.Gold)
         Line("Hold a track for its own", 14.sp, 500, color = Tomo.QuietText)
     }
-    Effects(page.model, page.ui, page.onXy, page.onMore, Modifier.weight(1f))
+    val moves by page.model.moves.state.collectAsState()
+    Effects(page.model, page.ui, moves, page.jam.tape.now.playing, page.onXy, page.onMore, Modifier.weight(1f))
     TapeStopButton(page.jam, Modifier.fillMaxWidth().padding(top = 8.dp).height(56.dp))
 }
 

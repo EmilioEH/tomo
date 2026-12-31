@@ -4,7 +4,6 @@ import com.emilioeh.tomo.audio.EngineCommand
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.audio.sampler.SLOTS
 import com.emilioeh.tomo.contracts.Chord
-import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
@@ -47,12 +46,8 @@ private const val SOUND_OCTAVE = 100
 /** The MIDI notes of a chord near middle C, matching PlayModel's voicing. */
 fun Chord.midiNotes(): IntArray {
     val lowest = if (root > 6) 48 + root else 60 + root
-    val steps = when (quality) {
-        ChordQuality.MAJOR -> intArrayOf(0, 4, 7)
-        ChordQuality.MINOR -> intArrayOf(0, 3, 7)
-        ChordQuality.SEVENTH -> intArrayOf(0, 4, 7, 10)
-        ChordQuality.MINOR_SEVENTH -> intArrayOf(0, 3, 7, 10)
-    }
+    // A ninth lies on top, where it rings instead of rubbing.
+    val steps = quality.steps.map { if (it in 1..2) it + 12 else it }.sorted()
     return IntArray(steps.size) { lowest + steps[it] }
 }
 

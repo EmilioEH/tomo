@@ -14,6 +14,7 @@ import com.emilioeh.tomo.audio.tape.RecordSource
 import com.emilioeh.tomo.audio.tape.SetOnly
 import com.emilioeh.tomo.audio.tape.SetTrack
 import com.emilioeh.tomo.audio.tape.SetWholeLevel
+import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.ChipSource
 import com.emilioeh.tomo.contracts.FirmwareId
@@ -37,6 +38,8 @@ import com.emilioeh.tomo.data.audio.CaptureOwner
 import com.emilioeh.tomo.data.audio.CaptureStatus
 import com.emilioeh.tomo.data.audio.HostStatus
 import com.emilioeh.tomo.data.audio.SoundCatcher
+import com.emilioeh.tomo.audio.fx.levelOf
+import com.emilioeh.tomo.fxsample.MovesModel
 import com.emilioeh.tomo.fxsample.SoundModel
 import com.emilioeh.tomo.groove.GrooveModel
 import com.emilioeh.tomo.groove.Moment
@@ -228,6 +231,8 @@ class TomoModel(
         onTempo = ::playedTempo,
     )
 
+    private val moves = MovesModel(phone, heardBeat = { groove.heardBeat() }, start = { if (groove.state.value.hasNotes || phone.now.tape.loops.any { it.bars > 0 }) phone.post(StartJam(countIn = false)) }, onKeep = { jams.keepSoon() })
+
     val sound: SoundModel = SoundModel(
         phone, SoundCatcher(audio), settings, scope,
         turnFm1Knob = { id, position -> link.perform(PlayGesture.Knob(id, position)) },
@@ -238,8 +243,13 @@ class TomoModel(
             tape.mark(Heard.SOUNDS)
         },
         onKeep = { jams.keepSoon() },
+        moves = moves,
         work = work,
     )
+
+    init {
+        partMidi.moved = { track -> moves.now(levelOf(track)) }
+    }
 
     val jams: JamKeeper = JamKeeper(
         phone, tape, groove, sound, sessions, exporter, scope,
@@ -358,6 +368,7 @@ class TomoModel(
         groove.look(now.tape)
         partMidi.advance(nanos(), now, trimNow() * 1_000_000L)
         syncPartMidiTicker(now.tape.playing && groove.hasActiveFm1Parts)
+        moves.look()
         sound.look()
         if (now.clock.running != _ui.value.beatRuns) _ui.update { it.copy(beatRuns = now.clock.running) }
         if (now.tape.changes != seenChanges) {
@@ -440,6 +451,7 @@ class TomoModel(
 
     fun removeTrack(part: GroovePart) {
         groove.removeTrack(part)
+        sound.clearTrackFx(part.ordinal)
         closeOver()
     }
 

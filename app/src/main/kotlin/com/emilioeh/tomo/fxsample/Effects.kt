@@ -31,7 +31,7 @@ import com.emilioeh.tomo.audio.fx.EchoTime
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
 import com.emilioeh.tomo.ui.parts.Pressable
-import com.emilioeh.tomo.ui.parts.TallSlider
+import com.emilioeh.tomo.ui.parts.MovingSlider
 import com.emilioeh.tomo.ui.parts.fingers
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
@@ -68,13 +68,13 @@ val SLIDERS = listOf(FxKnob.FILTER, FxKnob.WARMTH, FxKnob.PUNCH, FxKnob.ECHO, Fx
 
 /** Five sounds to start from, the X/Y pad and five sliders. */
 @Composable
-fun Effects(model: SoundModel, ui: SoundUi, onXy: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
+fun Effects(model: SoundModel, ui: SoundUi, moves: MovesUi, playing: Boolean, onXy: () -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) = Column(modifier) {
     Vibes(ui.vibe, model::setVibe, Modifier.fillMaxWidth().weight(70f).heightIn(min = 56.dp))
     XyPad(model, ui, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp).weight(200f))
     Row(Modifier.fillMaxWidth().weight(166f)) {
         SLIDERS.forEach { knob ->
             Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-                TallSlider(ui.fx.getValue(knob), { model.setFx(knob, it) }, knob.word, Modifier.width(56.dp).weight(1f), Tomo.Gold)
+                MovingSlider(model.moves, moves, knob.id, playing, ui.fx.getValue(knob), { model.setFx(knob, it) }, knob.word, Modifier.width(56.dp).weight(1f), Tomo.Gold)
                 Line(knob.word, 15.sp, 700, Modifier.padding(top = 4.dp))
             }
         }
@@ -131,7 +131,7 @@ private fun XyPad(model: SoundModel, ui: SoundUi, modifier: Modifier) {
                     fun inside(v: Float) = ((v - edge) / (1 - 2 * edge)).coerceIn(0f, 1f)
                     model.moveXy(inside(at.x / size.width), 1 - inside(at.y / size.height))
                 },
-                onUp = {},
+                onUp = { model.leaveXy() },
             )
             .semantics {
                 contentDescription = "${ui.x.name} and ${ui.y.name}, slide your finger"

@@ -143,6 +143,10 @@ These are from before the change to one jam, so colors and the bar differ.
 
 **A progression to follow.** Gold, because it is what everybody plays together: a ring around the pad to play now, dots around the next one, and a ring at the foot of each string that fits. The four chords stand in the setup button or in the rail, the current one in gold ([how](../plans/2026-12-30-progressions.md)).
 
+**Flavors.** Between the pads and the strings: `sus`, `6`, `7`, `9` and `Hold`. White is on.
+
+**Sliders that move.** `Record moves` under the sliders turns red while it records, and `Forget` stands beside it once there is something to forget. A slider with a move goes up and down by itself while the jam plays ([how](../plans/2026-12-31-playing-ideas.md)).
+
 **Shell.** Unfolded has a slim left rail: Play, Sound, FM-1, and Kid Lock at the bottom. The rail has the key and the tempo too. On the cover there is no row of pages: the FM-1's name at the top opens its page, every page but Play has `Play` in that place, and one button beside it (key and tempo) opens everything else, Kid Lock included ([why](../plans/2026-12-30-more-tracks.md)). Folded sideways, the rail is on the left.
 
 **Play: play it.** The pads of the chosen part: drums and his sounds, notes, or chords with strings. On the cover a switch says `Chords` or `Notes`, and with `Notes` the strings get all the height. Chords sit in two rows, `F C G Bb` over `Dm Am Em G7`, so each of the first three has its minor partner right below it. Firmwares without a channel for each part keep their own pads behind a switch.

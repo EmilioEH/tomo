@@ -12,13 +12,24 @@ import kotlin.math.floor
  *
  * A part that has notes keeps its [bars]. An empty one takes as many as he plays: 1, 2 or 4, but no more than [bars].
  */
-class LiveTake(/** One of the first five. */ private val kind: GroovePart, val bars: Int, private val empty: Boolean, private val from: Double) {
+class LiveTake(
+    /** One of the first five. */ private val kind: GroovePart, val bars: Int, private val empty: Boolean, private val from: Double,
+    /** Changes a note that was played on the first beat and will come back on the second, which counts on from [firstBar]. */
+    private val refit: (note: GrooveNote, playedAt: Double, homeAt: Double) -> GrooveNote = { note, _, _ -> note },
+) {
     private class Held(val finger: Long, val start: Double, val note: GrooveNote)
 
     private val done = ArrayList<GrooveNote>() // with beats that go on counting, round after round
     private val held = ArrayList<Held>()
 
     val hasNotes get() = done.isNotEmpty() || held.isNotEmpty()
+
+    /** The bar in which he began, or rather the one where a part of [bars] begins its round. */
+    fun firstBar(bars: Int): Int {
+        val first = (done.map { it.beat } + held.map { it.start }).minOrNull() ?: return 0
+        val bar = floor((first + EARLY) / 4).toInt()
+        return bar - bar.mod(bars)
+    }
 
     /** [note] says what was struck. When it was is [beat]. */
     fun down(finger: Long, note: GrooveNote, beat: Double) {
@@ -60,7 +71,13 @@ class LiveTake(/** One of the first five. */ private val kind: GroovePart, val b
 
     private infix fun GrooveNote.soundsLike(other: GrooveNote) = drum == other.drum && place == other.place && chord == other.chord
 
-    private fun folded(bars: Int) = done.map { it.copy(beat = it.beat.mod(bars * 4.0).let { at -> if (at < bars * 4.0) at else 0.0 }) }
+    private fun folded(bars: Int): List<GrooveNote> {
+        val home = firstBar(bars) * 4
+        return done.map { note ->
+            val at = note.beat.mod(bars * 4.0).let { if (it < bars * 4.0) it else 0.0 }
+            refit(note.copy(beat = at), note.beat, home + at)
+        }
+    }
 
     private companion object {
         const val EARLY = .5

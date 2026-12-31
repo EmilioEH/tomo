@@ -4,12 +4,13 @@ import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.Feel
 import com.emilioeh.tomo.contracts.GrooveDoc
+import com.emilioeh.tomo.contracts.KeyPlace
+import com.emilioeh.tomo.contracts.MoveDoc
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
 import com.emilioeh.tomo.contracts.GrooveTake
 import com.emilioeh.tomo.contracts.JamKey
-import com.emilioeh.tomo.contracts.KeyPlace
 import com.emilioeh.tomo.contracts.PartDoc
 import com.emilioeh.tomo.contracts.PartPlayer
 import com.emilioeh.tomo.contracts.PcmSource
@@ -509,6 +510,27 @@ class RealSessionStoreTest {
         assertEquals(setOf("track-4"), loaded.pcm.keys)
         assertContentEquals(readAll(wav), readAll(loaded.pcm.getValue("track-4")))
         assertNull(restarted.lastLoadWarning.value)
+    }
+
+    /** Builds up to 17 know 3 at most, and would drop these or fail to read them. */
+    @Test
+    fun flavors_tracks_that_follow_and_moves_save_as_schema_4() = runBlocking {
+        val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
+        val pcm = mapOf("t0" to TonePcmSource(hz = 220.0, channels = 2, frames = 512), "t1" to TonePcmSource(hz = 220.0, channels = 2, frames = 512))
+        fun rhythm(chord: ChordQuality) = GrooveDoc(
+            parts = listOf(PartDoc(GroovePart.RHYTHM, patterns = listOf(GroovePattern(takes = listOf(GrooveTake(listOf(GrooveNote(0.0, 1.0, place = KeyPlace(0, 0), chord = chord)), on = listOf(0, 0, 4, 4, 5, 5, 16, 16))))))),
+        )
+        val jams = listOf(
+            4 to plain.copy(groove = rhythm(ChordQuality.SUS)),
+            4 to plain.copy(groove = rhythm(ChordQuality.MINOR_SIXTH)),
+            4 to plain.copy(fx = plain.fx + ("chords.follow" to 1f)),
+            4 to plain.copy(moves = listOf(MoveDoc("level.1", 4, listOf(-1f, .25f, .5f, 1f)))),
+            2 to plain.copy(groove = rhythm(ChordQuality.MINOR_SEVENTH)),
+        )
+        for ((version, doc) in jams) {
+            assertTrue(RealSessionStore(sessionsDir).save(doc, pcm).isSuccess)
+            assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+        }
     }
 
     /** Builds 13 and 14 know 2 at most. They have to say that a jam is newer, and not lose a track without a word. */

@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.Over
 import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
+import com.emilioeh.tomo.audio.fx.idOn
+import com.emilioeh.tomo.audio.fx.levelOf
 import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.contracts.PartPlayer
 import com.emilioeh.tomo.fxsample.word
@@ -53,6 +56,9 @@ import com.emilioeh.tomo.tape.dim
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.Pressable
+import com.emilioeh.tomo.ui.parts.MovesRow
+import com.emilioeh.tomo.ui.parts.MovingSlider
+import com.emilioeh.tomo.fxsample.MovesUi
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.parts.TallSlider
 import com.emilioeh.tomo.ui.theme.Glyph
@@ -128,12 +134,12 @@ private fun ColumnScope.PartOptions(page: TapePage, low: Boolean) {
         15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Tomo.QuietText,
     )
     if (his) ToSounds(page, Modifier.fillMaxWidth().padding(top = 10.dp).height(64.dp))
-    else SoundChoice(page, Modifier.fillMaxWidth().then(if (low) Modifier.height(96.dp) else Modifier.weight(if (PartSound.of(page.kind).size > ONE_ROW) 1.6f else .7f)))
+    else SoundChoice(page, Modifier.fillMaxWidth().then(if (low) Modifier.height(96.dp) else Modifier.weight(if (PartSound.of(page.kind).size > ONE_ROW) 1.35f else .7f)))
     // The FM-1 has four tracks, for the first four.
     if (part.ordinal < GroovePart.SAMPLES.ordinal) PlayerRow(page, Modifier.fillMaxWidth().padding(top = 8.dp))
     Sliders(page, part.ordinal, loop.volume, { page.model.setPartVolume(part, it) }, page.color, page.name, byFm1, if (low) Modifier.height(190.dp) else Modifier.weight(1.4f))
     if (part == GroovePart.SAMPLES) Line("On the Sound page and under your drums, too.", 14.sp, 500, Modifier.padding(start = 4.dp, top = 6.dp), Tomo.QuietText)
-    MuteAndOnly(loop.muted, { page.parts.setMuted(part, !loop.muted) }, now.only == part.ordinal, { page.model.setOnly(part.ordinal) }, page.name)
+    MuteAndOnly(page, TRACK_KNOBS.map { it.idOn(part.ordinal) } + levelOf(part.ordinal), loop.muted, { page.parts.setMuted(part, !loop.muted) }, now.only == part.ordinal, { page.model.setOnly(part.ordinal) }, page.name)
     if (added) HoldButton("Hold to take ${page.name} out", { page.model.removeTrack(part) }, Modifier.fillMaxWidth().padding(top = 8.dp), textSize = 15.sp)
 }
 
@@ -213,21 +219,30 @@ private fun PlayerRow(page: TapePage, modifier: Modifier) = Column(modifier) {
 private fun Sliders(page: TapePage, track: Int, volume: Float, onVolume: (Float) -> Unit, color: Color, spoken: String, byFm1: Boolean, modifier: Modifier) = Column(modifier.fillMaxWidth().padding(top = 10.dp)) {
     var moving by remember(track) { mutableStateOf<Float?>(null) }
     if (moving != null && abs(moving!! - volume) < .004f) moving = null
+    val moves = page.model.sound.moves
+    val ui by moves.state.collectAsState()
     Row(Modifier.fillMaxWidth().weight(1f)) {
-        One("Loudness", moving ?: volume, { moving = it; onVolume(it) }, "Loudness of $spoken", color, off = false)
-        for (knob in TRACK_KNOBS) One(knob.word, page.sound.trackFx(track, knob), { page.model.sound.setTrackFx(track, knob, it) }, "${knob.word} on $spoken", Tomo.Gold, off = byFm1)
+        One(page, ui, levelOf(track), "Loudness", moving ?: volume, { moving = it; onVolume(it) }, "Loudness of $spoken", color, off = false)
+        for (knob in TRACK_KNOBS) One(page, ui, knob.idOn(track), knob.word, page.sound.trackFx(track, knob), { page.model.sound.setTrackFx(track, knob, it) }, "${knob.word} on $spoken", Tomo.Gold, off = byFm1)
     }
     if (byFm1) Line("The FM-1 makes this sound, so phone effects miss it.", 14.sp, 600, Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp), Tomo.Mint)
 }
 
 @Composable
-private fun RowScope.One(word: String, value: Float, onValue: (Float) -> Unit, spoken: String, color: Color, off: Boolean) = Column(Modifier.weight(1f).fillMaxHeight().dim(off), horizontalAlignment = Alignment.CenterHorizontally) {
-    TallSlider(value, { if (!off) onValue(it) }, if (off) "$spoken, not while the FM-1 plays it" else spoken, Modifier.fillMaxWidth().widthIn(max = 80.dp).weight(1f), color)
+private fun RowScope.One(page: TapePage, moves: MovesUi, what: String, word: String, value: Float, onValue: (Float) -> Unit, spoken: String, color: Color, off: Boolean) = Column(Modifier.weight(1f).fillMaxHeight().dim(off), horizontalAlignment = Alignment.CenterHorizontally) {
+    val fit = Modifier.fillMaxWidth().widthIn(max = 80.dp).weight(1f)
+    if (off) TallSlider(value, {}, "$spoken, not while the FM-1 plays it", fit, color)
+    else MovingSlider(page.model.sound.moves, moves, what, page.tape.now.playing, value, onValue, spoken, fit, color)
     Line(word, 15.sp, 700, Modifier.padding(top = 4.dp))
 }
 
+/** Beside the button that records what the sliders do. */
 @Composable
-private fun MuteAndOnly(muted: Boolean, onMute: () -> Unit, only: Boolean, onOnly: () -> Unit, spoken: String) = Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
-    SoftButton(if (muted) "Muted" else "Mute", onMute, Modifier.weight(1f).height(52.dp), on = muted, glyph = if (muted) Glyph.MUTE else Glyph.SOUND, glyphSize = 18.dp, spoken = "Mute $spoken")
-    SoftButton("Only this", onOnly, Modifier.weight(1f).height(52.dp), on = only, spoken = "Hear only $spoken")
+private fun MuteAndOnly(page: TapePage, these: List<String>, muted: Boolean, onMute: () -> Unit, only: Boolean, onOnly: () -> Unit, spoken: String) {
+    val moves = page.model.sound.moves
+    val ui by moves.state.collectAsState()
+    MovesRow(moves, ui, these, Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        SoftButton("", onMute, Modifier.weight(.7f).height(48.dp), on = muted, glyph = if (muted) Glyph.MUTE else Glyph.SOUND, glyphSize = 18.dp, spoken = "Mute $spoken")
+        SoftButton("Only", onOnly, Modifier.weight(.8f).height(48.dp), on = only, textSize = 15.sp, spoken = "Hear only $spoken")
+    }
 }

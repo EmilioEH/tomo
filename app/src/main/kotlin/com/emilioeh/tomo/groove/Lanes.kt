@@ -14,7 +14,9 @@ import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.JamKey
 import com.emilioeh.tomo.contracts.KeyPlace
 import com.emilioeh.tomo.play.CHORD_PADS
+import com.emilioeh.tomo.play.Flavor
 import com.emilioeh.tomo.play.Key
+import com.emilioeh.tomo.play.with
 import com.emilioeh.tomo.play.Scale
 import com.emilioeh.tomo.play.name
 import com.emilioeh.tomo.play.spoken
@@ -93,11 +95,11 @@ fun lanesOf(kind: GroovePart, key: Key, drumPads: List<String> = PartSound.DRUM_
 const val PAD_SOUNDS = 4
 
 /** What lies under his fingers on Play: drums and his own sounds, all of his own sounds, or eight chords for each of the others. */
-fun padsOf(kind: GroovePart, key: Key, seventh: Boolean, drumPads: List<String> = PartSound.DRUM_KIT.pads, soundName: (Int) -> String?): List<Lane> {
+fun padsOf(kind: GroovePart, key: Key, flavor: Flavor?, drumPads: List<String> = PartSound.DRUM_KIT.pads, soundName: (Int) -> String?): List<Lane> {
     fun own(slot: Int, place: KeyPlace?) = (soundName(slot) ?: "").let { Lane(it, it.ifEmpty { "Empty sound ${slot + 1}" }, place = place, sound = slot) }
     if (kind == GroovePart.SAMPLES) return List(SLOTS) { own(it, null) }
     if (kind == GroovePart.DRUMS) return lanesOf(kind, key, drumPads) + List(PAD_SOUNDS) { own(it, soundPlace(it)) }
-    return chordsOf(key).map { if (seventh) it.copy(quality = it.quality.withSeventh) else it }.map { chord ->
+    return chordsOf(key).map { it.copy(quality = it.quality.with(flavor)) }.map { chord ->
         if (kind == GroovePart.BASS) {
             Lane(chord.name, "${chord.spoken}, lowest note", place = key.jam.place(LOWEST_BASS + (chord.root - LOWEST_BASS).mod(12)), strings = chord.quality)
         } else {
@@ -134,19 +136,6 @@ fun Key.string(kind: GroovePart, string: Int): Int {
     return first + scale.steps[string.coerceAtLeast(0) % 7] + 12 * (string.coerceAtLeast(0) / 7)
 }
 
-private val ChordQuality.steps: List<Int>
-    get() = when (this) {
-        ChordQuality.MAJOR -> listOf(0, 4, 7)
-        ChordQuality.MINOR -> listOf(0, 3, 7)
-        ChordQuality.SEVENTH -> listOf(0, 4, 7, 10)
-        ChordQuality.MINOR_SEVENTH -> listOf(0, 3, 7, 10)
-    }
-
-private val ChordQuality.withSeventh: ChordQuality
-    get() = when (this) {
-        ChordQuality.MAJOR, ChordQuality.SEVENTH -> ChordQuality.SEVENTH
-        ChordQuality.MINOR, ChordQuality.MINOR_SEVENTH -> ChordQuality.MINOR_SEVENTH
-    }
 
 /** The name on a note: a chord's, a note's, or one of his [sounds]'. */
 fun nameOf(note: GrooveNote, key: Key, sounds: List<String?> = emptyList()): String {
@@ -181,7 +170,7 @@ fun chordSpans(rhythm: List<HeardNote>, beats: Int, key: Key): List<ChordSpan> {
 }
 
 /** The chord that belongs to a step of the key by itself. */
-private fun own(step: Int, minor: Boolean) = if (minor) (if (step in listOf(2, 5, 6)) ChordQuality.MAJOR else ChordQuality.MINOR) else if (step in listOf(0, 3, 4)) ChordQuality.MAJOR else ChordQuality.MINOR
+internal fun own(step: Int, minor: Boolean) = if (minor) (if (step in listOf(2, 5, 6)) ChordQuality.MAJOR else ChordQuality.MINOR) else if (step in listOf(0, 3, 4)) ChordQuality.MAJOR else ChordQuality.MINOR
 
 /** From sunny to moody or back: a chord that was the key's own becomes the new key's own on the same step. */
 fun GrooveNote.toMode(minor: Boolean): GrooveNote {

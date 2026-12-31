@@ -2,8 +2,10 @@ package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.Glide
+import com.emilioeh.tomo.audio.fx.Moves
 import com.emilioeh.tomo.audio.fx.Rack
 import com.emilioeh.tomo.audio.fx.SetFx
+import com.emilioeh.tomo.audio.fx.SetMove
 import com.emilioeh.tomo.audio.fx.SetTrackFx
 import com.emilioeh.tomo.audio.fx.TrackFx
 import com.emilioeh.tomo.audio.groove.NotePlayer
@@ -91,6 +93,7 @@ class KotlinDspEngine internal constructor(
     private val notes = NotePlayer()
     private val rack = Rack()
     private val trackFx = TrackFx()
+    private val moves = Moves(rack, trackFx, looper)
     private val monitor = Glide(0f, .01)
     private val soundsLevel = Glide(1f, .01)
     private val wholeLevel = Glide(1f, .01)
@@ -223,6 +226,8 @@ class KotlinDspEngine internal constructor(
         insideRight.fill(0f)
         beatLeft.fill(0f)
         beatRight.fill(0f)
+        moves.play(transport.beatsIn - looper.zeroBeat, looper.playing)
+        soundsLevel.target = looper.volumeOf(HIS_SOUNDS)
         trackFx.begin(frames, steady = !looper.held && !looper.pulled && looper.speed == 1.0)
         synth.render(insideLeft, insideRight, frames)
         drums.render(insideLeft, insideRight, frames)
@@ -446,10 +451,11 @@ class KotlinDspEngine internal constructor(
                 is SampleOn -> samples.on(command.slot, command.note, command.velocity)
                 is SampleOff -> samples.off(command.slot, command.note)
                 is SetFx -> {
-                    rack.set(command.knob, command.value)
+                    moves.set(command.knob, command.value)
                     if (command.knob == FxKnob.ECHO_TIME) trackFx.setEchoTime(command.value)
                 }
-                is SetTrackFx -> trackFx.set(command.track, command.knob, command.value)
+                is SetTrackFx -> moves.set(command.track, command.knob, command.value)
+                is SetMove -> moves.use(command.slot, command.move)
                 is SetTempo -> if (!command.bpm.isNaN()) {
                     ownBpm = command.bpm
                     if (following == null) transport.setTempo(command.bpm)

@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.data.storage
 
+import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.LoadedSession
 import com.emilioeh.tomo.contracts.PcmSource
@@ -412,8 +413,8 @@ class RealSessionStore internal constructor(
     }
 
     companion object {
-        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds. */
-        const val CURRENT_SCHEMA_VERSION: Int = 3
+        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves. */
+        const val CURRENT_SCHEMA_VERSION: Int = 4
         const val LAST_JAM_ID: String = "last-jam"
 
         /** The oldest version that knows all of [doc]. An older build then says so, and never opens a part of it. */
@@ -424,6 +425,9 @@ class RealSessionStore internal constructor(
                     part.part > GroovePart.LEAD || part.like != null ||
                         part.patterns.any { pattern -> pattern.takes.any { take -> take.notes.any { it.sound != null } } }
                 }
+            val movesAlong = (doc.fx["chords.follow"] ?: 0f) > 0 || doc.moves.isNotEmpty() ||
+                parts.any { part -> part.patterns.any { pattern -> pattern.takes.any { take -> take.notes.any { (it.chord ?: ChordQuality.MAJOR) > ChordQuality.MINOR_SEVENTH } } } }
+            if (movesAlong) return 4
             return if (moreThanBefore) 3 else if (doc.groove != null) 2 else 1
         }
 
