@@ -182,7 +182,8 @@ internal fun own(step: Int, minor: Boolean) = if (minor) (if (step in listOf(2, 
 /** From sunny to moody or back: a chord that was the key's own becomes the new key's own on the same step. */
 fun GrooveNote.toMode(minor: Boolean): GrooveNote {
     val place = place ?: return this
-    if (chord == null || place.halfUp) return this
+    val chord = chord ?: return this
+    if (place.halfUp) return this
     if (chord.isRich) return copy(chord = chord.inMode(place.step, minor))
     if (chord != own(place.step, !minor)) return this
     return copy(chord = own(place.step, minor))
