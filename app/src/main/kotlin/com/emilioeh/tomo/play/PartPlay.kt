@@ -156,6 +156,8 @@ private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifi
     val lanes = padsOf(kind, page.groove.key, page.groove.seventh, page.groove.drumPads(part)) { page.sound.sounds[it]?.name }
     // When the finger really came down, for whatever follows from it.
     val touched = remember { longArrayOf(0) }
+    val chordNow = rememberChordNow(page)
+    val progression = page.groove.progression
     val grid: @Composable (List<Lane>, Int, Color, TextUnit, Int, Modifier) -> Unit = { some, first, color, words, columns, m ->
         Box(m.fillMaxWidth()) {
             PebbleGrid(
@@ -177,6 +179,7 @@ private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifi
                 gapX = gap,
                 gapY = 10.dp,
                 onTime = { touched[0] = it },
+                guide = { if (kind == GroovePart.DRUMS || kind == GroovePart.SAMPLES) null else chordNow.value.takeIf { it >= 0 }?.let { at -> progression[at] to progression[(at + 1) % progression.size] } },
             )
             PadLights(page, some, columns, words, Modifier.matchParentSize())
         }

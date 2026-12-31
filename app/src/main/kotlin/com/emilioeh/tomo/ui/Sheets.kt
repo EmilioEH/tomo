@@ -1,5 +1,14 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.ui.theme.lozenge
+import androidx.compose.ui.draw.drawBehind
+import com.emilioeh.tomo.play.spoken
+import com.emilioeh.tomo.play.name
+import com.emilioeh.tomo.play.progressionsOf
+import com.emilioeh.tomo.play.progressionName
+import com.emilioeh.tomo.groove.chordsOf
+import com.emilioeh.tomo.groove.GrooveModel
+import com.emilioeh.tomo.groove.GrooveUi
 import com.emilioeh.tomo.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -173,19 +182,28 @@ private fun BpmField(bpm: Int, onBpm: (Int) -> Unit) {
 
 /** Folded: everything that he sets once and then forgets. */
 @Composable
-fun SetupSheet(model: TomoModel, ui: TomoUi, key: com.emilioeh.tomo.play.Key, marks: Boolean, modifier: Modifier = Modifier) = SheetFrame("Set up the jam", model::closeSheet, modifier) {
+fun SetupSheet(model: TomoModel, ui: TomoUi, groove: GrooveUi, modifier: Modifier = Modifier) = SheetFrame("Set up the jam", model::closeSheet, modifier) {
+    val key = groove.key
+    val marks = groove.marks
     val each = Modifier.weight(1f).height(72.dp)
     ButtonRow(Modifier.fillMaxWidth()) {
         SoftButton(key.name, { model.open(Sheet.KEY) }, each, glyph = Glyph.NOTE, spoken = "Key: ${key.spoken}")
         SoftButton("${ui.bpm} a minute", { model.open(Sheet.TEMPO) }, each, spoken = "Tempo ${ui.bpm} beats a minute")
     }
+    val chords = groove.progression
+    SoftButton(
+        if (chords.isEmpty()) "Progression" else "Progression: ${progressionName(chords, key.scale)}", { model.open(Sheet.CHORDS) }, Modifier.fillMaxWidth(),
+        on = chords.isNotEmpty(), spoken = "Progression: ${if (chords.isEmpty()) "none" else progressionName(chords, key.scale)}",
+    )
     ButtonRow(Modifier.fillMaxWidth()) {
         SoftButton("Click", { model.setMetronome(!ui.metronome) }, each, on = ui.metronome, spoken = "Metronome click")
         SoftButton("Show others", { model.groove.setMarks(!marks) }, each, on = marks, glyph = Glyph.MARKS, spoken = "Show what the other tracks play")
     }
     Quiet("The marks on the pads and strings are what your other tracks play right now.")
-    SoftButton("Where the sound comes out", { model.open(Sheet.OUTPUT) }, Modifier.fillMaxWidth(), glyph = Glyph.SOUND)
-    SoftButton("Kid Lock", model::lock, Modifier.fillMaxWidth(), glyph = Glyph.LOCK)
+    ButtonRow(Modifier.fillMaxWidth()) {
+        SoftButton("Sound out", { model.open(Sheet.OUTPUT) }, each, glyph = Glyph.SOUND, spoken = "Where the sound comes out")
+        SoftButton("Kid Lock", model::lock, each, glyph = Glyph.LOCK)
+    }
 }
 
 @Composable
@@ -248,6 +266,45 @@ fun KeySheet(key: Key, onKey: (Key) -> Unit, onClose: () -> Unit, modifier: Modi
                 SoftButton(name, { onKey(key.copy(root = root)) }, Modifier.weight(1f), on = root == key.root, textSize = 20.sp, spoken = spokenNote(name))
             }
         }
+    }
+}
+
+/** Four chords that light up on the pads, one bar each: one of eight by how it feels, or his own. */
+@Composable
+fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Progression", onClose, modifier) {
+    val key = groove.key
+    val pads = groove.progression
+    val chords = remember(key) { chordsOf(key) }
+    fun pick(four: List<Int>) { parts.setProgression(four); if (four.isNotEmpty()) parts.hearProgression() }
+    // The one of the four that he changes.
+    var change by remember { mutableStateOf<Int?>(null) }
+    if (pads.isEmpty()) Quiet("Pick a feeling. The chord to play gets a gold ring on the pads, and the next one gold dots.") else {
+        Quiet(if (change == null) "A bar each. Tap one to change it." else "Now pick the chord that goes there.", Modifier.fillMaxWidth())
+        ButtonRow(Modifier.fillMaxWidth()) {
+            pads.forEachIndexed { i, pad -> SoftButton(chords[pad].name, { change = if (change == i) null else i }, Modifier.weight(1f).height(60.dp), fill = if (change == i) Tomo.Text else Tomo.Gold, textSize = 20.sp, spoken = "Chord ${i + 1}: ${chords[pad].spoken}. Change it") }
+        }
+    }
+    val slot = change?.takeIf { it in pads.indices }
+    if (slot != null) chords.indices.chunked(4).forEach { four ->
+        ButtonRow(Modifier.fillMaxWidth()) {
+            four.forEach { pad -> SoftButton(chords[pad].name, { change = null; pick(pads.toMutableList().also { it[slot] = pad }) }, Modifier.weight(1f).height(60.dp), on = pads[slot] == pad, textSize = 20.sp, spoken = "Put ${chords[pad].spoken} there") }
+        }
+    } else {
+        progressionsOf(key.scale).chunked(2).forEach { two ->
+            ButtonRow(Modifier.fillMaxWidth()) {
+                two.forEach { one ->
+                    val names = one.pads.joinToString(" ") { chords[it].name }
+                    val on = one.pads == pads
+                    Pressable({ pick(one.pads) }, Modifier.weight(1f).height(60.dp).drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), if (on) Tomo.Chosen else Tomo.Control) }, "${one.name}: $names", if (on) "On" else "Off") {
+                        Column(Modifier.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Line(one.name, 17.sp, 700, color = if (on) Tomo.Ink else Tomo.Text)
+                            Line(names, 14.sp, 600, color = if (on) Tomo.Ink else Tomo.QuietText)
+                        }
+                    }
+                }
+            }
+        }
+        if (pads.isNotEmpty()) SoftButton("No progression", { pick(emptyList()) }, Modifier.fillMaxWidth())
     }
 }
 

@@ -79,6 +79,8 @@ fun PebbleGrid(
     gapX: Dp = 22.dp,
     gapY: Dp = 13.dp,
     onTime: (nanos: Long) -> Unit = {},
+    /** The pad to play now, with a gold ring, and the one after it, with gold dots. Asked while it draws. */
+    guide: () -> Pair<Int, Int>? = { null },
 ) {
     val rows = (pads.size + columns - 1) / columns
     val press = remember(pads.size) { List(pads.size) { Animatable(0f) } }
@@ -153,6 +155,7 @@ fun PebbleGrid(
                 val ring = 14.dp.toPx()
                 onDrawBehind {
                     frame.value
+                    val gold = guide()
                     fun draw(i: Int) {
                         val cx = cw * (i % columns + .5f)
                         val cy = ch * (i / columns + .5f)
@@ -164,7 +167,9 @@ fun PebbleGrid(
                             glyph(Glyph.PLUS, cx, cy, minOf(w, h) * .24f, mix(color, Tomo.Night, .2f), Tomo.Night)
                             return
                         }
-                        if (i in down) pictures.draw(this, forms[i].form, cx, cy, wide + ring, high + ring, glow)
+                        if (i == gold?.first) pictures.draw(this, forms[i].form, cx, cy, wide + ring, high + ring, Tomo.Gold)
+                        else if (i in down) pictures.draw(this, forms[i].form, cx, cy, wide + ring, high + ring, glow)
+                        if (i == gold?.second && i != gold.first) drawPath(pictures.trace(forms[i].form, cx, cy, wide + ring * .7f, high + ring * .7f), Tomo.Gold, style = dots)
                         pictures.draw(this, forms[i].form, cx, cy, wide, high, mix(color, light, p), grain)
                         drawWord(names[i], cx, cy)
                     }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.drawBehind
 import com.emilioeh.tomo.ui.theme.lozenge
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.TomoUi
@@ -36,14 +38,14 @@ fun LinkState.inWords(narrow: Boolean): Pair<String, String> = when (this) {
     is LinkState.Failed -> "FM-1 trouble" to "Tap to see why"
 }
 
-class StatusActions(val onDevice: () -> Unit, val onTempo: () -> Unit, val onKey: () -> Unit, val onKidLock: () -> Unit, val onKeysOff: () -> Unit, val onSetup: () -> Unit, val onFm1: () -> Unit, val onBack: () -> Unit)
+class StatusActions(val onDevice: () -> Unit, val onTempo: () -> Unit, val onKey: () -> Unit, val onChords: () -> Unit, val onKidLock: () -> Unit, val onKeysOff: () -> Unit, val onSetup: () -> Unit, val onFm1: () -> Unit, val onBack: () -> Unit)
 
 /**
  * Folded, beside Tomo. Left is the way to the FM-1's page, or back to Play from any other page. Right is one button for
  * all that he sets once: the key, the tempo and the rest of [SetupSheet].
  */
 @Composable
-fun TopRow(ui: TomoUi, key: Key, beat: State<Float>, actions: StatusActions, modifier: Modifier = Modifier, named: Boolean = true) {
+fun TopRow(ui: TomoUi, key: Key, chords: ChordRow?, beat: State<Float>, actions: StatusActions, modifier: Modifier = Modifier, named: Boolean = true) {
     val (name, below) = ui.link.inWords(narrow = true)
     Row((if (named) modifier.fillMaxWidth() else modifier).height(50.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         val half = if (named) Modifier.weight(1f) else Modifier.width(132.dp)
@@ -52,25 +54,42 @@ fun TopRow(ui: TomoUi, key: Key, beat: State<Float>, actions: StatusActions, mod
             else SoftButton("Play", actions.onBack, half.height(48.dp), glyph = Glyph.BACK, textSize = 16.sp, glyphSize = 16.dp, spoken = "Back to Play")
         }
         if (ui.keysPlaySounds) KeysBadge(actions.onKeysOff, Modifier.width(48.dp), small = true)
-        SetupButton(ui, key, beat, actions.onSetup, half)
+        SetupButton(ui, key, chords, beat, actions.onSetup, half)
     }
 }
 
 @Composable
-private fun SetupButton(ui: TomoUi, key: Key, beat: State<Float>, onClick: () -> Unit, modifier: Modifier) = Pressable(
+private fun SetupButton(ui: TomoUi, key: Key, chords: ChordRow?, beat: State<Float>, onClick: () -> Unit, modifier: Modifier) = Pressable(
     onClick, modifier.height(48.dp).drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), Tomo.Control) },
-    spoken = "Setup: ${key.spoken}, ${ui.bpm} beats a minute" + if (ui.metronome) ", metronome on" else "",
+    spoken = "Setup: ${key.spoken}, ${ui.bpm} beats a minute" + (if (ui.metronome) ", metronome on" else "") + chords?.let { ", chords ${it.spoken}" }.orEmpty(),
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Line("${key.name}, ${ui.bpm}", 15.sp, 700, Modifier.padding(horizontal = 8.dp))
-        BeatDots(beat, Tomo.Gold, Modifier.size(52.dp, 13.dp), Tomo.Line)
+        if (chords == null) BeatDots(beat, Tomo.Gold, Modifier.size(52.dp, 13.dp), Tomo.Line)
+        else ChordNames(chords, 0..3, Modifier.fillMaxWidth().padding(horizontal = 8.dp), 13.sp)
     }
+}
+
+/** The four chords to follow, and which one it is now. */
+class ChordRow(val names: List<String>, val now: State<Int>, val spoken: String)
+
+@Composable
+fun ChordNames(row: ChordRow, which: IntRange, modifier: Modifier, size: TextUnit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    val now = row.now.value
+    for (i in which) Box(Modifier.weight(1f), Alignment.Center) { Line(row.names[i], size, if (i == now) 800 else 600, color = if (i == now) Tomo.Gold else Tomo.QuietText) }
 }
 
 /** Unfolded, beside the page: the key and the tempo, which are the whole jam's. */
 @Composable
-fun RailStatus(ui: TomoUi, key: Key, beat: State<Float>, actions: StatusActions) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+fun RailStatus(ui: TomoUi, key: Key, chords: ChordRow?, beat: State<Float>, actions: StatusActions) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
     if (ui.keysPlaySounds) KeysBadge(actions.onKeysOff, Modifier.width(84.dp), small = true) else KeyButton(key, actions.onKey, Modifier.width(88.dp))
+    if (chords == null) SoftButton("Progression", actions.onChords, Modifier.width(92.dp).height(48.dp), textSize = 12.sp, spoken = "Progression: none")
+    else Pressable(actions.onChords, Modifier.size(88.dp, 52.dp).drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), Tomo.Control) }, spoken = "Progression: ${chords.spoken}") {
+        Column(Modifier.padding(horizontal = 12.dp)) {
+            ChordNames(chords, 0..1, Modifier.fillMaxWidth(), 15.sp)
+            ChordNames(chords, 2..3, Modifier.fillMaxWidth(), 15.sp)
+        }
+    }
     TempoButton(ui, beat, actions.onTempo)
 }
 

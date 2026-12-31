@@ -31,5 +31,5 @@ Nothing slides or hides by itself while he plays. Unfolded, chords and strings s
 
 ## Next
 
-1. Chord progressions beside the key, that light up what fits.
+1. Done: [a progression beside the key](2026-12-30-progressions.md).
 2. Chord flavors on a held button, one progression that the tracks follow, recorded knob moves.
