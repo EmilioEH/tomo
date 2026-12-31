@@ -65,10 +65,10 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 17. Every control in its step | [The plan](plans/2026-12-31-every-control-in-its-step.md). He on build 22: "I don't like the way you moved tape stop and record moves" | Done and merged (#67), out as `stage-18-build-23`. Sound to earbuds by itself: merged (#68), out as `stage-19-build-24` |
 | 18. From loop to song | [The plan](plans/2026-12-31-song-and-performance.md): letters in a row as a song, a performance that is kept, and both to share. He on performances: "Yes!" | Done and merged (#69), out as `stage-20-build-25` |
 | 19. Distortion and shaping sounds | He on build 25: "I found myself needing more distortion and the ability to configure instrument sounds" | In work on `claude/tomo-shape-sounds-gmct4v`. First the place for sounds he makes himself (`OwnSound`, `OwnSoundStore`, `PartDoc.own`), which his own drum kits use too |
-| 20. Tomo dances | [The plan](plans/2026-12-31-tomo-dances.md). He: "Tomo should move and react to the music and if a user taps tomo it should go full screen", and "It would be great if the whole app moved or visually indicated quarter note pulse" | Built on `claude/tomo-dances-7nt66l`. No change to `core/contracts` or saving |
-| 21. Names, copies, pitch, his own kits | [The plan](plans/2026-12-31-names-copies-pitch-kits.md). His words: "rename", "duplicate", "pitch shift samples", "custom track instruments packs" | Names, copies and pitch: built on `claude/tomo-own-sounds-4ou4ie`. His own drum kits come next, on top of `OwnSoundStore` |
-| 22. Jazz progressions | [The plan](plans/2026-12-31-jazz-progressions.md). He: "Also add some more progressions. I particularly like jazz" | Built. It adds fields to `core/contracts` and version 9 to saving, so that is checked before the merge |
-| 23. One frame around every page | [The plan](plans/2026-12-31-one-frame.md). He on build 25: "I miss the tabs" | In review on `claude/one-jam-design-4lhjk5`. Next: `Songs` as his catalog |
+| 20. Tomo dances | [The plan](plans/2026-12-31-tomo-dances.md). He: "Tomo should move and react to the music and if a user taps tomo it should go full screen", and "It would be great if the whole app moved or visually indicated quarter note pulse" | Done, out as `stage-21-build-26` |
+| 21. Names, copies, pitch, his own kits | [The plan](plans/2026-12-31-names-copies-pitch-kits.md). His words: "rename", "duplicate", "pitch shift samples", "custom track instruments packs" | Done, out as `stage-21-build-26`. Next: his own kits |
+| 22. Jazz progressions | [The plan](plans/2026-12-31-jazz-progressions.md). He: "Also add some more progressions. I particularly like jazz" | Done, out as `stage-21-build-26` |
+| 23. One frame around every page | [The plan](plans/2026-12-31-one-frame.md). He on build 25: "I miss the tabs" | Done, in main with PR 74, not in a test build yet. Next: `Songs` as his catalog |
 
 ## Handoff Log
 
