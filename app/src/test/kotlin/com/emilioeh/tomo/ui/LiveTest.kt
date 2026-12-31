@@ -73,6 +73,9 @@ class LiveTest {
         if (letsGo) { compose.onRoot().performTouchInput { up() }; settle() }
     }
 
+    /** This clock hands Tomo only a few frames for each second, so its glide takes longer here than on a phone. */
+    private fun OnScreen.tomoArrives() = repeat(8) { settle() }
+
     // ---- switched off
 
     @Test
@@ -129,10 +132,10 @@ class LiveTest {
         tomo.picture("live-$name")
 
         node("Back to the pads").performClick()
-        tomo.settle()
+        tomo.tomoArrives()
         assertNull(tomo.model.ui.value.over)
         node("F major").assertExists()
-        assertTrue(abs(where("Tomo").center.y - home.center.y) < 4 * dp && abs(where("Tomo").width - home.width) < 4 * dp, "Tomo is home")
+        assertTrue(abs(where("Tomo").center.y - home.center.y) < 4 * dp && abs(where("Tomo").width - home.width) < 4 * dp, "Tomo is home: $home, ${where("Tomo")}")
     }
 
     @Test fun open_up_and_down() = up_and_down(OPEN, "open")
@@ -168,10 +171,10 @@ class LiveTest {
 
         compose.onNodeWithText("All out").performClick()
         tomo.run(.2)
-        assertTrue(listOf(DRUMS, BASS, RHYTHM, LEAD).all(tomo::quiet))
+        assertTrue(listOf(DRUMS, BASS, RHYTHM, LEAD).all { tomo.quiet(it) })
         compose.onNodeWithText("All in").performClick()
         tomo.run(.2)
-        assertTrue(listOf(DRUMS, BASS, RHYTHM, LEAD).none(tomo::quiet))
+        assertTrue(listOf(DRUMS, BASS, RHYTHM, LEAD).none { tomo.quiet(it) })
         // The mixer shows the same.
         tomo.model.showMixer(true)
         tomo.settle()
@@ -206,19 +209,20 @@ class LiveTest {
         tomo.model.showLive()
         tomo.model.groove.playOrPause()
         tomo.run(2.6) // it counts in for a moment
+        tomo.tomoArrives()
         val before = tomo.phone.tape.loops.map { it.volume to it.muted }
         node("Tomo").performTouchInput { down(center); up() }
         tomo.run(.1)
         assertFalse(tomo.model.ui.value.tomoBig, "here it does not fill the screen")
-        assertTrue(tomo.phone.tape.turn != null)
+        assertTrue(tomo.phone.tape.turn != null, "plays: ${tomo.phone.tape.playing}, ${where("Tomo")}")
         var waited = 0
         while (!tomo.phone.tape.turnIsOn && waited++ < 60) tomo.run(.1)
         tomo.run(.3)
-        assertEquals(3, listOf(DRUMS, BASS, RHYTHM, LEAD).count(tomo::quiet))
+        assertEquals(3, listOf(DRUMS, BASS, RHYTHM, LEAD).count { tomo.quiet(it) })
         tomo.picture("live-turn")
         while (tomo.phone.tape.turnIsOn && waited++ < 120) tomo.run(.1)
         assertEquals(before, tomo.phone.tape.loops.map { it.volume to it.muted })
-        assertEquals(0, listOf(DRUMS, BASS, RHYTHM, LEAD).count(tomo::quiet))
+        assertEquals(0, listOf(DRUMS, BASS, RHYTHM, LEAD).count { tomo.quiet(it) })
 
         node("Record your song live").performClick()
         tomo.run(.3)
@@ -226,7 +230,9 @@ class LiveTest {
         assertTrue(tomo.model.ui.value.live, "he stays where he is")
         tomo.picture("live-recording")
         node("End the recording").performClick()
-        tomo.run(.3)
+        tomo.run(.5)
+        Thread.sleep(300) // the file closes on another thread
+        tomo.run(.5)
         assertFalse(tomo.model.performances.state.value.on)
     }
 
