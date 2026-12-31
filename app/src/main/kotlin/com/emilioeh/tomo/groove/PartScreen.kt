@@ -37,6 +37,7 @@ import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.dim
 import com.emilioeh.tomo.tape.lengthChoices
 import com.emilioeh.tomo.ui.Layout
+import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.HoldButton
@@ -63,14 +64,14 @@ import kotlin.math.roundToInt
 /** The squares of the chosen part. The bar below still picks which one that is. */
 @Composable
 fun StepsScreen(page: TapePage, layout: Layout, modifier: Modifier) = Column(modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-    if (layout != Layout.COVER) StepsHead(page, Modifier.fillMaxWidth())
+    if (layout == Layout.UNFOLDED) StepsHead(page, Modifier.fillMaxWidth(), back = page.ui.page != Page.ARRANGE)
     if (page.recorded) RecordingInTheWay(page, Modifier.weight(1f)) else Steps(page, layout, Modifier.weight(1f))
 }
 
 /** Back to all of them, whose squares these are, something good to start from, and the way back from a mistake. */
 @Composable
-fun StepsHead(page: TapePage, modifier: Modifier = Modifier) = Row(modifier.height(52.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-    Pressable(page.parts::close, Modifier.size(48.dp), spoken = "All tracks") { GlyphIcon(Glyph.BACK, 20.dp, Tomo.QuietText) }
+fun StepsHead(page: TapePage, modifier: Modifier = Modifier, back: Boolean = true) = Row(modifier.height(50.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    if (back) Pressable(page.parts::close, Modifier.size(48.dp), spoken = "All tracks") { GlyphIcon(Glyph.BACK, 20.dp, Tomo.QuietText) }
     Column(Modifier.weight(1f).fitsHeight(start = true)) {
         Line("${page.name} steps", 19.sp, 800, Modifier.semantics { heading() }, page.color)
         Line(page.soundWord(), 14.sp, 500, color = Tomo.QuietText)
@@ -128,7 +129,7 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
         val sizes = LocalSizes.current
         HintRow(page, bar, Modifier.fillMaxWidth().padding(vertical = if (sizes.air > 0.dp) 0.dp else 2.dp))
         val columns = if (bar.lanes.size > 8) (bar.lanes.size + 1) / 2 else 4
-        LaneRow(page, bar.lanes, lane, columns, Modifier.fillMaxWidth().height(if (sizes.air > 0.dp) (if (bar.lanes.size > columns) 100.dp else 48.dp) else if (bar.lanes.size > columns) 112.dp else 60.dp).padding(bottom = if (sizes.air > 0.dp) 0.dp else 4.dp))
+        LaneRow(page, bar.lanes, lane, columns, Modifier.fillMaxWidth().height(if (sizes.air > 0.dp) (if (bar.lanes.size > columns) 100.dp else 48.dp) else if (bar.lanes.size > columns) 104.dp else 60.dp).padding(bottom = if (sizes.air > 0.dp) 0.dp else 4.dp))
         BarsRow(page, Modifier.fillMaxWidth())
     }
 }

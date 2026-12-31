@@ -1,15 +1,16 @@
 package com.emilioeh.tomo.audio.groove
 
-import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.audio.EngineSnapshot
 import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.audio.tape.LoopSnapshot
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.tape.RecordSource
+import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.audio.tape.TapeSnapshot
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
@@ -18,7 +19,6 @@ import com.emilioeh.tomo.contracts.JamKey
 import com.emilioeh.tomo.contracts.KeyPlace
 import com.emilioeh.tomo.fakes.FakeFm1Link
 import com.emilioeh.tomo.fakes.standInProfile
-import com.emilioeh.tomo.contracts.FirmwareId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -31,7 +31,7 @@ class PartMidiSenderTest {
     private fun snap(
         playing: Boolean = true,
         running: Boolean = true,
-        braking: Boolean = false,
+        pulled: Boolean = false,
         loopBars: Int = 1,
         zeroBeat: Double = 0.0,
         volumes: List<Float> = List(TRACKS) { 0.8f },
@@ -50,7 +50,7 @@ class PartMidiSenderTest {
             playing = playing,
             loopBars = loopBars,
             zeroBeat = zeroBeat,
-            braking = braking,
+            pulled = pulled,
             source = RecordSource.FM1_AND_SAMPLER,
             loops = List(TRACKS) { i ->
                 LoopSnapshot(
@@ -149,7 +149,7 @@ class PartMidiSenderTest {
     }
 
     @Test
-    fun monophonic_overlap_releases_previous_note_and_silence_handles_pause_and_brake() {
+    fun monophonic_overlap_releases_previous_note_and_silence_handles_pause_and_a_finger_on_the_tape() {
         val link = FakeFm1Link().apply { start(); plugIn(standInProfile(FirmwareId.MELODEE)) }
         val sender = PartMidiSender(link).apply {
             setChannels(standInProfile(FirmwareId.MELODEE).partChannels)
@@ -171,7 +171,7 @@ class PartMidiSenderTest {
         assertTrue(firstOffIndex in 0 until secondOnIndex, "previous bass note released before overlapping note: $bassEvents")
 
         val silencesBefore = link.partSilences
-        sender.advance(barOneNanos + 260_000_000L, snap(braking = true))
+        sender.advance(barOneNanos + 260_000_000L, snap(pulled = true))
         assertEquals(silencesBefore + 1, link.partSilences)
         sender.advance(barOneNanos + 300_000_000L, snap(playing = true))
         sender.advance(barOneNanos + 320_000_000L, snap(playing = false))

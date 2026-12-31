@@ -77,7 +77,7 @@ val GrooveUi.progressionWord: String get() = if (feeling.isNotEmpty()) feelingOf
 fun rememberChordNow(page: TapePage): State<Int> {
     val tape = page.tape.now
     val groove = page.groove
-    return remember(tape.playing, tape.loopBars, tape.zeroBeat, tape.pulled, tape.braking, groove.progression, groove.feeling, groove.progressionAt) {
+    return remember(tape.playing, tape.loopBars, tape.zeroBeat, tape.pulled, groove.progression, groove.feeling, groove.progressionAt) {
         derivedStateOf {
             if (!groove.hasChords) return@derivedStateOf -1
             val beat = tape.beatsIn(page.time.tape.doubleValue - page.model.lateBeats) ?: return@derivedStateOf groove.progressionAt

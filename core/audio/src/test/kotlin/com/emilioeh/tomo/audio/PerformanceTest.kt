@@ -3,10 +3,10 @@ package com.emilioeh.tomo.audio
 import com.emilioeh.tomo.audio.groove.PartScore
 import com.emilioeh.tomo.audio.groove.QueuePartsAt
 import com.emilioeh.tomo.audio.groove.SetPartNotes
-import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.audio.tape.Desk
+import com.emilioeh.tomo.audio.tape.PullTape
 import com.emilioeh.tomo.audio.tape.SetLoopBars
-import com.emilioeh.tomo.audio.tape.SetTapeStop
+import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.audio.tape.StopTapeAt
 import com.emilioeh.tomo.audio.tape.onsets
@@ -35,13 +35,13 @@ class PerformanceTest {
             desk.post(SetPartNotes(GroovePart.DRUMS, kicks(0.0, 1.5)), SetMetronome(click), SetWholeLevel(.5f), StartPerformance(ring), StartJam(countIn = false))
             val from = desk.frame.toInt()
             desk.run(96_000)
-            desk.post(SetTapeStop(true))
+            desk.post(PullTape(0.0))
             desk.run(48_000)
             return ring.all() to desk.left.copyOfRange(from, from + 144_000)
         }
         val (kept, heard) = heard(click = false)
         assertEquals(heard.size, kept.size)
-        assertTrue(kept.indices.all { abs(kept[it] - heard[it]) < 2 / 32_767f }, "to the very frame, Tape Stop and loudness too")
+        assertTrue(kept.indices.all { abs(kept[it] - heard[it]) < 2 / 32_767f }, "to the very frame, his finger on the tape and loudness too")
         assertTrue(kept.maxOf { abs(it) } > .05f)
         val (clicked, loud) = heard(click = true)
         assertTrue(kept.contentEquals(clicked), "no click in it")

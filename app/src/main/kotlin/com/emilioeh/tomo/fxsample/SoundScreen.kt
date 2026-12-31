@@ -34,6 +34,7 @@ import com.emilioeh.tomo.ui.Tip
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.Line
+import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
@@ -64,12 +65,16 @@ class SoundPage(
 
 /** Where a new sound comes from. It stands beside Tomo. */
 @Composable
-fun SoundHead(page: SoundPage, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
-    Line("New from", 14.sp, 600, Modifier.padding(end = 2.dp).semantics { heading() }, Tomo.QuietText)
+fun SoundHead(page: SoundPage, modifier: Modifier = Modifier, /** Which pads there are to play stands here too, where all sixteen have no room. */ closed: Boolean = false) = Row(modifier.height(50.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+    if (closed) Column(Modifier.width(30.dp).fitsHeight(5.dp).semantics { heading() }) {
+        Line("New", 13.sp, 600, color = Tomo.QuietText)
+        Line("from", 13.sp, 600, color = Tomo.QuietText)
+    } else Line("New from", 14.sp, 600, Modifier.padding(end = 2.dp).semantics { heading() }, Tomo.QuietText)
     val each = Modifier.weight(1f)
-    SoftButton("Mic", page.actions.onMic, each.height(48.dp), fill = Tomo.Sounds, glyph = Glyph.MIC, textSize = 15.sp, glyphSize = 16.dp, spoken = "Record from the mic")
+    SoftButton("Mic", page.actions.onMic, each.height(48.dp), fill = Tomo.Sounds, glyph = Glyph.MIC.takeIf { !closed }, textSize = 15.sp, glyphSize = 16.dp, spoken = "Record from the mic")
     SoftButton("App", page.actions.onApp, each.height(48.dp), textSize = 15.sp, spoken = "Record from another app")
     SoftButton("File", page.actions.onFile, each.height(48.dp), textSize = 15.sp, spoken = "Take a sound from a file")
+    if (closed && page.ui.split == null) PadsOrKeys(page, all = false, Modifier.width(148.dp))
 }
 
 /** Only his own sounds: playing them, and changing the chosen one. On the open screen that lies beside them, in [SoundPanel]. */
@@ -107,7 +112,7 @@ fun SoundPanel(page: SoundPage, modifier: Modifier = Modifier) = BoxWithConstrai
 /** The effects on all that the phone plays, in the mixer. [named] says so where nothing else does. */
 @Composable
 fun EffectsPane(page: SoundPage, modifier: Modifier, named: Boolean = false) = Column(modifier) {
-    if (named) Line("Effects on the whole jam", 18.sp, 800, Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() }, Tomo.Gold)
+    if (named) Line("Effects on the whole song", 18.sp, 800, Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() }, Tomo.Gold)
     val moves by page.model.moves.state.collectAsState()
     Effects(page.model, page.ui, moves, page.jam.tape.now.playing, page.onXy, page.onMore, Modifier.weight(1f))
 }

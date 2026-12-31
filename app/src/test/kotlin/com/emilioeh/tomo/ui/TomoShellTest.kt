@@ -58,8 +58,8 @@ class TomoShellTest {
 
         tomo.size = COVER
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("No FM-1", substring = true).assertIsDisplayed()
-        compose.onNodeWithText("D minor, 133").assertExists()
+        compose.onNodeWithContentDescription("Key: D minor").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Tempo 133 beats a minute").assertIsDisplayed()
         tomo.size = OPEN
         compose.waitForIdle()
 
@@ -68,32 +68,19 @@ class TomoShellTest {
         assertEquals(com.emilioeh.tomo.contracts.GroovePart.RHYTHM, tomo.model.groove.part)
     }
 
-    /** Folded there is no row of pages, so each one has a way there and a way back. */
     @Test
     @Config(qualifiers = COVER_SCREEN)
-    fun folded_every_page_can_be_reached_and_left() {
+    fun folded_his_sounds_and_the_lock_are_near() {
         val tomo = OnScreen(compose, COVER).show(lessMotion = true)
-        fun page() = tomo.model.ui.value.page
-        compose.onNodeWithContentDescription("No FM-1", substring = true).performClick()
-        tomo.settle()
-        assertEquals(Page.FM1, page())
-        compose.onNodeWithContentDescription("Back to Play").performClick()
-        tomo.settle()
-        assertEquals(Page.PLAY, page())
-        compose.onNodeWithContentDescription("Samples").performClick()
-        tomo.settle()
-        compose.onNodeWithContentDescription("Open your sounds").performClick()
-        tomo.settle()
-        assertEquals(Page.SOUND, page())
-        compose.onNodeWithContentDescription("Back to Play").performClick()
-        tomo.settle()
-        compose.onNodeWithContentDescription("Samples, options").performClick()
-        tomo.settle()
-        compose.onNodeWithContentDescription("Open your sounds").performClick()
-        tomo.settle()
-        assertEquals(Page.SOUND, page())
-        compose.onNodeWithContentDescription("Setup:", substring = true).performClick()
-        tomo.settle()
+        fun tap(spoken: String) { compose.onNodeWithContentDescription(spoken).performClick(); tomo.settle() }
+        tap("Samples")
+        tap("Open your sounds")
+        assertEquals(Page.SAMPLE, tomo.model.ui.value.page)
+        tap("Play")
+        tap("Samples, options")
+        tap("Open your sounds")
+        assertEquals(Page.SAMPLE, tomo.model.ui.value.page)
+        tap("Set up the song: 4 bars")
         compose.onNodeWithText("Kid Lock").performClick()
         assertTrue(tomo.model.ui.value.kidLock)
     }
@@ -104,8 +91,6 @@ class TomoShellTest {
         val groove = tomo.model.groove
         fun tap(spoken: String) { compose.onNodeWithContentDescription(spoken).performTouchInput { down(center); up() }; tomo.settle() }
         tap("Rhythm")
-        compose.onNodeWithContentDescription("Setup:", substring = true).performClick()
-        tomo.settle()
         tap("Progression: none")
         tap("Sunny: C G Am F")
         assertEquals(listOf(1, 2, 5, 0), groove.state.value.progression)
@@ -124,8 +109,6 @@ class TomoShellTest {
         val groove = tomo.model.groove
         fun tap(spoken: String) { compose.onNodeWithContentDescription(spoken).performTouchInput { down(center); up() }; tomo.settle() }
         tap("Rhythm")
-        compose.onNodeWithContentDescription("Setup:", substring = true).performClick()
-        tomo.settle()
         tap("Progression: none")
         tap("Jazz progressions")
         tap("Crooked stairs: Walks down in half steps and trips on purpose")
@@ -138,9 +121,8 @@ class TomoShellTest {
         assertEquals("Your own", groove.state.value.progressionWord)
         tap("Close")
         compose.onNodeWithContentDescription("D thirteenth").assertExists()
-        compose.onNodeWithContentDescription("Setup:", substring = true).performClick()
+        compose.onNodeWithContentDescription("Progression: C", substring = true).performClick()
         tomo.settle()
-        tap("Progression: Your own")
         compose.onNodeWithText("No progression").performClick()
         tomo.settle()
         tap("Close")
@@ -148,8 +130,15 @@ class TomoShellTest {
     }
 
     @Test
-    fun the_rail_opens_every_page() {
-        val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
+    fun the_tabs_open_every_page() = tabs(OPEN)
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun the_tabs_open_every_page_on_the_cover() = tabs(COVER)
+
+    private fun tabs(size: androidx.compose.ui.unit.DpSize) {
+        assertEquals(listOf("Play", "Arrange", "Sample", "Songs", "FM-1"), Page.entries.map { it.word })
+        val tomo = OnScreen(compose, size).show(lessMotion = true)
         for (page in Page.entries) {
             compose.onNodeWithContentDescription(page.word).performClick()
             assertEquals(page, tomo.model.ui.value.page)
@@ -195,7 +184,9 @@ class TomoShellTest {
         tomo.picture("which-firmware-cover")
         compose.onNodeWithContentDescription("Close").performClick()
         compose.onNodeWithText("Which one is on your FM-1?").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Which FM-1?. Tap to choose. Open the FM-1's page").performClick()
+        compose.onNodeWithContentDescription("FM-1").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Choose").performClick()
         compose.onNodeWithText("ORBIT").performClick()
         assertEquals(FirmwareId.ORBIT, (tomo.model.ui.value.link as LinkState.Ready).profile.id)
         assertNull(tomo.model.ui.value.sheet)
@@ -205,7 +196,7 @@ class TomoShellTest {
     @Config(qualifiers = COVER_SCREEN)
     fun badge_reads_uc25hq80_set_by_you() {
         val tomo = OnScreen(compose, COVER, FirmwareId.MELODEE).show()
-        compose.onNodeWithContentDescription("Melodee. Plugged in. Open the FM-1's page").performClick()
+        compose.onNodeWithContentDescription("FM-1").performClick()
         compose.waitForIdle()
         assertEquals(Page.FM1, tomo.model.ui.value.page)
         compose.onNodeWithContentDescription("About this FM-1").performClick()

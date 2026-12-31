@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.groove
 
+import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.Rig
 import com.emilioeh.tomo.audio.groove.PlayPart
 import com.emilioeh.tomo.audio.groove.octavesOf
@@ -34,7 +35,7 @@ class StepsOctaveSwingTest {
         /** Everything by hand: the pitches that went on, and those that are still on. */
         fun played(part: GroovePart) = rig.phone.posted.filterIsInstance<PlayPart>().filter { it.part == part }
         fun hanging(part: GroovePart): Set<Int> = played(part).fold(setOf()) { on, one -> if (one.velocity > 0) on + one.pitch else on - one.pitch }
-        init { model.showArrange(true) }
+        init { model.openPage(Page.ARRANGE) }
     }
 
     private fun test(firmware: FirmwareId? = null, body: suspend All.() -> Unit) = runTest(UnconfinedTestDispatcher()) { All(this, firmware).body() }

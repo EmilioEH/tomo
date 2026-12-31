@@ -1,5 +1,6 @@
 package com.emilioeh.tomo
 
+import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.OutputRoute
@@ -110,10 +111,10 @@ class PerformancesTest {
         val loud = loudness()
         assertTrue(loud.size in 16..19, "$loud")
         assertTrue(loud.take(7).chunked(2).all { it.max() > .05f } && loud.subList(8, 11).max() < .02f && loud.subList(12, 15).max() > .05f, "$loud")
-        assertEquals(Sheet.SHARE, tomo.model.ui.value.sheet)
+        assertEquals(Page.SONGS, tomo.model.ui.value.page)
         assertEquals(tomo.live.kept.single().id, tomo.live.fresh)
         assertNull(tomo.live.message)
-        assertTrue(tomo.performances.nameOf(tomo.live.kept.single()).startsWith("Performance from "))
+        assertTrue(tomo.performances.nameOf(tomo.live.kept.single()).startsWith("Recording from "))
     }
 
     @Test
@@ -226,7 +227,7 @@ class PerformancesTest {
             tomo.performances.send(made) { sent += it }
             tomo.performances.send(made) { sent += it }
             assertEquals(1 to 2, shelf.times to sent.size)
-            assertTrue(shelf.title.startsWith("Performance from "))
+            assertTrue(shelf.title.startsWith("Recording from "))
             val file = music(wav())
             assertContentEquals(ShortArray(file.limit()).also { file.get(it) }, shelf.sound)
 

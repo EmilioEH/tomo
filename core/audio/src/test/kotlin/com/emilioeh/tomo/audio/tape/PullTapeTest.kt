@@ -172,7 +172,6 @@ class PullTapeTest {
         desk.post(PullTape(0.0)); desk.run(256)
         for (beats in listOf(1e6, -1e6, 3.0)) { desk.post(PullTape(beats)); desk.run(9_600) }
         assertTrue((0 until desk.frame.toInt()).all { desk.left[it].isFinite() && abs(desk.left[it]) <= 1f })
-        desk.post(SetTapeStop(true), SetTapeStop(false)); desk.run(256)
         desk.post(SetTapePlaying(false)); desk.run(1_000)
         assertFalse(desk.tape.pulled || desk.tape.playing)
         assertEquals(120, desk.engine.snapshot.clock.bpm.roundToInt())

@@ -74,7 +74,7 @@ class PicturesTest {
     @Test fun play() = both("play-fomni", FirmwareId.FOMNI, Page.PLAY) { model.play.chordDown(1, CHORD_PADS[1]) }
     @Test fun play_melodee() = both("play-melodee", FirmwareId.MELODEE, Page.PLAY) { model.play.padDown(1, 1) }
     @Test fun play_alone() = both("play-alone", null, Page.PLAY) { model.play.chordDown(1, CHORD_PADS[1]) }
-    @Test fun recordings() = both("groove-recordings", FirmwareId.FOMNI, Page.PLAY) { model.showArrange(true) }
+    @Test fun recordings() = both("groove-recordings", FirmwareId.FOMNI, Page.PLAY) { model.openPage(Page.ARRANGE) }
 
     /** The jam of the approved Groove pictures. */
     private fun groove(): OnScreen {
@@ -129,7 +129,7 @@ class PicturesTest {
         model.closeOver()
         tomo.everywhere("tracks-with-names")
         repeat(2) { tomo.rig.recordSound() }
-        model.openPage(Page.SOUND)
+        model.openPage(Page.SAMPLE)
         model.sound.choose(0)
         tomo.everywhere("sound-chosen")
         model.sound.setPitching(true)
@@ -143,7 +143,7 @@ class PicturesTest {
     fun split() {
         val tomo = OnScreen(compose, OPEN)
         tomo.rig.open(recording(5), "Mic 1")
-        tomo.model.openPage(Page.SOUND)
+        tomo.model.openPage(Page.SAMPLE)
         tomo.beatRuns()
         tomo.show()
         tomo.settle()
@@ -166,7 +166,7 @@ class PicturesTest {
 
     @Test
     fun sound_tabs() {
-        val tomo = jam(COVER, FirmwareId.MELODEE, Page.SOUND)
+        val tomo = jam(COVER, FirmwareId.MELODEE, Page.SAMPLE)
         tomo.model.showMixer(true)
         tomo.settle()
         tomo.picture("mixer-loudness-cover")
@@ -193,12 +193,12 @@ class PicturesTest {
         tomo.model.groove.close()
         for (part in GroovePart.entries.take(5)) {
             tomo.model.groove.choose(part)
-            tomo.openFree()
+            tomo.openPlay()
             tomo.everywhere("play-${part.name.lowercase()}")
             tomo.model.openTrack(part)
             tomo.everywhere("options-${part.name.lowercase()}")
         }
-        tomo.openFree()
+        tomo.openPlay()
         tomo.model.groove.choose(GroovePart.LEAD)
         tomo.model.groove.setAllNotes(true)
         tomo.everywhere("play-lead-notes")
@@ -219,7 +219,7 @@ class PicturesTest {
         tomo.model.open(com.emilioeh.tomo.Sheet.SETUP)
         tomo.everywhere("chords-setup")
         tomo.model.closeSheet()
-        tomo.openFree()
+        tomo.openPlay()
         for (part in listOf(GroovePart.RHYTHM, GroovePart.BASS)) {
             groove.choose(part)
             tomo.everywhere("chords-$part")
@@ -238,7 +238,7 @@ class PicturesTest {
         tomo.model.open(Sheet.CHORDS)
         tomo.everywhere("jazz")
         tomo.model.closeSheet()
-        tomo.openFree()
+        tomo.openPlay()
         groove.choose(GroovePart.RHYTHM)
         tomo.everywhere("jazz-RHYTHM")
         groove.openSteps(GroovePart.RHYTHM)
@@ -267,7 +267,7 @@ class PicturesTest {
         tomo.everywhere("steps-samples")
         groove.close()
         tomo.everywhere("groove-eight")
-        tomo.openFree()
+        tomo.openPlay()
         tomo.everywhere("play-samples-full")
         groove.setAllNotes(true)
         tomo.everywhere("play-samples-tune")
@@ -292,7 +292,7 @@ class PicturesTest {
         groove.openSteps(GroovePart.BASS)
         tomo.everywhere("steps-fm1")
         groove.close()
-        tomo.openFree()
+        tomo.openPlay()
         tomo.everywhere("play-fm1")
         tomo.model.openTrack(GroovePart.BASS)
         tomo.everywhere("options-fm1")
@@ -306,7 +306,7 @@ class PicturesTest {
         val rig = tomo.rig
         val groove = tomo.model.groove
         val beat = 60.0 / 96
-        tomo.openFree()
+        tomo.openPlay()
         groove.choose(GroovePart.LEAD)
         tomo.everywhere("live-before")
         groove.record(rig.phone.nanos)
@@ -332,12 +332,12 @@ class PicturesTest {
         val tomo = OnScreen(compose, OPEN).show()
         tomo.openArrange()
         tomo.everywhere("groove-empty")
-        tomo.openFree()
+        tomo.openPlay()
         tomo.everywhere("play-empty")
     }
 
-    @Test fun sound() = both("sound-fomni", FirmwareId.FOMNI, Page.SOUND) { model.tape.choose(2) }
-    @Test fun sound_alone() = both("sound-alone", null, Page.SOUND) { model.sound.setKeys(true) }
+    @Test fun sound() = both("sound-fomni", FirmwareId.FOMNI, Page.SAMPLE) { model.tape.choose(2) }
+    @Test fun sound_alone() = both("sound-alone", null, Page.SAMPLE) { model.sound.setKeys(true) }
     @Test fun fm1_fomni() = both("fm1-fomni", FirmwareId.FOMNI, Page.FM1)
     @Test fun fm1_melodee() = both("fm1-melodee", FirmwareId.MELODEE, Page.FM1) { model.sound.turn("cutoff", .7f) }
 
@@ -405,7 +405,7 @@ class PicturesTest {
         tomo.model.open(Sheet.CHORDS)
         tomo.everywhere("follow")
         tomo.model.closeSheet()
-        tomo.openFree()
+        tomo.openPlay()
         tomo.model.groove.choose(GroovePart.RHYTHM)
         val now = tomo.model.phone.nanos
         tomo.model.groove.flavorDown(Flavor.NINTH, now)

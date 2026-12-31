@@ -52,6 +52,7 @@ import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalSizes
+import com.emilioeh.tomo.ui.theme.Sizes
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
@@ -61,9 +62,9 @@ import kotlin.math.abs
 @Composable
 fun Mixer(page: TapePage, effects: SoundPage, layout: Layout, tab: Int, modifier: Modifier = Modifier) = when (layout) {
     Layout.UNFOLDED -> Column(modifier.fillMaxSize()) {
-        MixerHead(page, 0, {}, wide = true, Modifier.fillMaxWidth().padding(start = 62.dp))
         Row(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp), Arrangement.spacedBy(20.dp)) {
-            Loudness(page, wide = true, Modifier.weight(1.25f))
+            // Every track has to be in reach while he plays, so many tracks take more of the room.
+            Loudness(page, wide = true, Modifier.weight(if (page.groove.tracks.size > 5) 1.9f else 1.25f))
             EffectsPane(effects, Modifier.weight(1f), named = true)
         }
     }
@@ -79,15 +80,15 @@ private val LEVELS = GroovePart.entries.map { levelOf(it.ordinal) }
 private val WHOLE = FxKnob.entries.map { it.id }
 
 @Composable
-private fun Moves(page: TapePage, these: List<String>, modifier: Modifier) {
+private fun Moves(page: TapePage, these: List<String>, modifier: Modifier, small: Boolean) {
     val moves = page.model.sound.moves
     val ui by moves.state.collectAsState()
-    MovesHelp(moves, ui, these, modifier)
+    MovesHelp(moves, ui, these, modifier, small)
 }
 
 /** The way back from what he did with the sliders of this [tab], or of both. */
 @Composable
-fun MixerMoves(page: TapePage, tab: Int?, modifier: Modifier) = Moves(page, when (tab) { null -> LEVELS + WHOLE; 0 -> LEVELS; else -> WHOLE }, modifier)
+fun MixerMoves(page: TapePage, tab: Int?, modifier: Modifier, small: Boolean) = Moves(page, when (tab) { null -> LEVELS + WHOLE; 0 -> LEVELS; else -> WHOLE }, modifier, small)
 
 @Composable
 fun MixerTabs(tab: Int, onTab: (Int) -> Unit, modifier: Modifier) =
@@ -103,7 +104,9 @@ private fun Loudness(page: TapePage, wide: Boolean, modifier: Modifier) = BoxWit
     val moves by model.sound.moves.state.collectAsState()
     val only = now.only
     val tracks = groove.tracks
-    val each = maxOf(maxWidth / (tracks.size + 1), if (wide) 66.dp else 60.dp)
+    val each = maxOf(maxWidth / (tracks.size + 1), Sizes.TOUCH)
+    val tight = each < 60.dp
+    val low = !wide && maxHeight < 300.dp && each > 104.dp
     val scroll = rememberScrollState()
     Row(Modifier.fillMaxSize()) {
         // A finger on a slider moves the slider. The names and the space around them slide the row.
@@ -113,28 +116,40 @@ private fun Loudness(page: TapePage, wide: Boolean, modifier: Modifier) = BoxWit
                 Strip(
                     groove.name(part), groove.color(part), loop.volume, { model.setPartVolume(part, it) }, wide,
                     quiet = now.isQuiet(part.ordinal), muted = loop.muted, onMute = { page.parts.setMuted(part, !loop.muted) },
-                    only = only == part.ordinal, onOnly = { model.setOnly(part.ordinal) }, fm1 = groove.isOnFm1(part), Modifier.width(each), onName = { model.openTrack(part) },
+                    only = only == part.ordinal, onOnly = { model.setOnly(part.ordinal) }, fm1 = groove.isOnFm1(part), Modifier.width(each), tight, low, onName = { model.openTrack(part) },
                     slider = { value, put, color, fat, fit -> MovingSlider(model.sound.moves, moves, levelOf(part.ordinal), now.playing, value, put, "Loudness of ${groove.name(part)}", fit, color, fat) },
                 )
             }
         }
-        Strip("All", Tomo.Gold, levels.whole, { model.setLevels(levels.copy(whole = it)) }, wide, false, false, null, false, null, false, Modifier.width(each), spoken = "The whole jam")
+        Strip("All", Tomo.Gold, levels.whole, { model.setLevels(levels.copy(whole = it)) }, wide, false, false, null, false, null, false, Modifier.width(each), tight, low, spoken = "The whole song")
     }
 }
 
 /** Folded, this stands beside Tomo like the head of any page, with one half of the mixer at a time. */
 @Composable
-fun MixerHead(page: TapePage, tab: Int, onTab: (Int) -> Unit, wide: Boolean, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+fun MixerHead(page: TapePage, tab: Int, onTab: (Int) -> Unit, wide: Boolean, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(if (wide) 12.dp else 5.dp), Alignment.CenterVertically) {
     val only = page.tape.now.only
     if (wide) {
-        Line("Mixer", 25.sp, 800, Modifier.semantics { heading() })
+        Line("Mixer", 25.sp, 800, Modifier.padding(start = 6.dp).semantics { heading() })
         Line(if (only == EVERYTHING) "Tap a name for that track's own options" else "Only ${GroovePart.entries.getOrNull(only)?.let(page.groove::name).orEmpty()}", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
     } else {
         MixerTabs(tab, onTab, Modifier.weight(1f))
     }
-    MixerMoves(page, if (wide) null else tab, if (wide) Modifier.width(212.dp) else Modifier.weight(.6f))
-    SoftButton("Done", { page.model.showMixer(false) }, Modifier.width(78.dp).height(48.dp), textSize = 16.sp)
+    MixerMoves(page, if (wide) null else tab, if (wide) Modifier.width(212.dp) else Modifier, small = !wide)
+    RecordSong(page, Modifier.width(if (wide) 136.dp else 82.dp).height(48.dp), short = !wide)
 }
+
+/** Everything he hears from now on, with his mutes and slider moves, as one recording. It begins and ends here or on Songs. */
+@Composable
+fun RecordSong(page: TapePage, modifier: Modifier, short: Boolean) {
+    val performances = page.model.performances
+    val running = performances.state.collectAsState().value.running
+    if (!performances.possible) return
+    if (running != null) SoftButton("End ${clock(running)}", performances::stop, modifier, fill = Tomo.Record, textSize = 14.sp, spoken = "End the recording of your song")
+    else SoftButton(if (short) "Rec song" else "Record song", page.model::perform, modifier, textSize = 14.sp, spoken = "Record your song live")
+}
+
+fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
 
 @Composable
 private fun Strip(
@@ -150,11 +165,14 @@ private fun Strip(
     onOnly: (() -> Unit)?,
     fm1: Boolean,
     modifier: Modifier,
+    tight: Boolean,
+    /** Mute and Only stand side by side, so that the slider keeps some length. */
+    low: Boolean,
     spoken: String = name,
     onName: (() -> Unit)? = null,
     slider: @Composable (value: Float, put: (Float) -> Unit, color: Color, fat: Dp, modifier: Modifier) -> Unit = { now, put, ink, fat, fit -> TallSlider(now, put, "Loudness of $spoken", fit, ink, fat) },
 ) = Column(
-    modifier.fillMaxHeight().padding(horizontal = 3.dp).drawBehind { if (onMute == null) drawRoundRect(mix(Tomo.Control, Tomo.Line, .3f), cornerRadius = CornerRadius(26.dp.toPx())) }.padding(vertical = if (wide) 8.dp else 3.dp),
+    modifier.fillMaxHeight().padding(horizontal = if (tight) 1.dp else 3.dp).drawBehind { if (onMute == null) drawRoundRect(mix(Tomo.Control, Tomo.Line, .3f), cornerRadius = CornerRadius(26.dp.toPx())) }.padding(vertical = if (wide) 8.dp else 3.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     // The engine answers a moment later, so the slider shows the finger until then.
@@ -165,22 +183,25 @@ private fun Strip(
     }
     slider(moving ?: value, { moving = it; onValue(it) }, if (quiet) mix(color, Tomo.Panel, .62f) else color, if (wide) 46.dp else LocalSizes.current.slider, Modifier.fillMaxWidth().widthIn(max = 72.dp).weight(1f))
     val ink = if (quiet) Tomo.QuietText else Tomo.Text
-    if (onName == null) Box(Modifier.height(48.dp), Alignment.Center) { Line(name, if (wide) 17.sp else 16.sp, 800, color = ink) }
+    if (onName == null) Box(Modifier.height(48.dp), Alignment.Center) { Line(name, if (tight) 12.sp else if (wide) 17.sp else 16.sp, 800, color = ink) }
     else Pressable(onName, Modifier.fillMaxWidth().height(48.dp), spoken = "Options for $spoken") {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Line(name, if (wide) 17.sp else 16.sp, 800, color = ink)
+            Line(name, if (tight) 12.sp else if (wide) 17.sp else 16.sp, 800, color = ink)
             GlyphIcon(Glyph.MORE, 13.dp, ink)
         }
     }
     if (onMute == null || onOnly == null) {
-        Column(Modifier.height(if (wide) 102.dp else 96.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        Column(Modifier.height(if (wide) 102.dp else if (low) 48.dp else 96.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Line("Whole", 14.sp, 600, color = Tomo.QuietText)
-            Line("jam", 14.sp, 600, color = Tomo.QuietText)
+            Line("song", 14.sp, 600, color = Tomo.QuietText)
         }
         return@Column
     }
+    val solo = @Composable { fit: Modifier -> SoftButton("Only", onOnly, fit, on = only, fill = if (only) color else Tomo.Control, textSize = 15.sp, spoken = "Hear only $spoken") }
+    val mute = @Composable { fit: Modifier -> SoftButton("", onMute, fit, on = muted, glyph = if (muted) Glyph.MUTE else Glyph.SOUND, glyphSize = 18.dp, textSize = 15.sp, spoken = "Mute $spoken") }
+    if (low) return@Column Row(Modifier.fillMaxWidth().height(48.dp), Arrangement.spacedBy(3.dp)) { mute(Modifier.weight(1f).fillMaxHeight()); solo(Modifier.weight(1f).fillMaxHeight()) }
     val fit = Modifier.widthIn(max = 112.dp).fillMaxWidth().height(48.dp)
-    SoftButton("", onMute, fit, on = muted, glyph = if (muted) Glyph.MUTE else Glyph.SOUND, glyphSize = 18.dp, textSize = 15.sp, spoken = "Mute $spoken")
+    mute(fit)
     if (wide) Spacer(Modifier.height(6.dp))
-    SoftButton("Only", onOnly, fit, on = only, fill = if (only) color else Tomo.Control, textSize = 15.sp, spoken = "Hear only $spoken")
+    solo(fit)
 }

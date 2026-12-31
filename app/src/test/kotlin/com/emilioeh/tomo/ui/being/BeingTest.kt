@@ -43,15 +43,15 @@ class BeingTest {
             if (i % 37 == 0) moves[chance.nextInt(moves.size)]()
             if (i % 300 == 0) being.parted = chance.nextBoolean()
             if (i % 210 == 0) being.listening = chance.nextBoolean()
-            if (i % 450 == 0) being.melting = chance.nextBoolean()
             if (i % 90 == 0) { being.bass = chance.nextFloat(); being.chords = chance.nextFloat(); being.tune = chance.nextFloat() * 2 - 1; being.loud = chance.nextFloat() }
             being.advance(1 / 60f, if (i % 600 < 300) i / 40f else -1f)
             for (form in listOf(being.left, being.right)) for (b in form.balls) assertTrue(b.seenX.isFinite() && b.seenY.isFinite() && b.seenX in -120f..380f && b.seenY in -120f..380f, "at step $i: ${b.seenX}, ${b.seenY}")
         }
-        being.parted = false; being.listening = false; being.melting = false
+        being.parted = false; being.listening = false
         being.bass = 0f; being.chords = 0f; being.tune = 0f; being.loud = 0f
         repeat(600) { being.advance(1 / 60f) }
-        assertFalse(being.busy)
+        val calm = (0 until 600).count { being.advance(1 / 60f); !being.busy }
+        assertTrue(calm > 400, "$calm of 600") // now and then it does something by itself
         for (form in listOf(being.left, being.right)) assertEquals(1, boxOf(form).pieces)
     }
 

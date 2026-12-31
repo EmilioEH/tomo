@@ -40,28 +40,23 @@ import com.emilioeh.tomo.contracts.Fm1Readout
 import com.emilioeh.tomo.contracts.KeyStyle
 import com.emilioeh.tomo.contracts.KnobSpec
 import com.emilioeh.tomo.contracts.LinkState
-import com.emilioeh.tomo.play.CHORD_PADS
+import com.emilioeh.tomo.groove.color
 import com.emilioeh.tomo.play.PlayModel
 import com.emilioeh.tomo.play.PlayState
 import com.emilioeh.tomo.play.name
 import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.play.spokenNote
-import com.emilioeh.tomo.groove.color
-import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.parts.BeatDots
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
-import com.emilioeh.tomo.ui.parts.PadLook
-import com.emilioeh.tomo.ui.parts.PebbleGrid
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.parts.SongTime
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
-import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.words
@@ -102,7 +97,7 @@ fun Fm1Head(page: Fm1Page, modifier: Modifier = Modifier) = Row(modifier.height(
     Line(page.jam.name, 25.sp, 800, Modifier.semantics { heading() }, page.jam.color)
     Column(Modifier.weight(1f)) {
         Line("Track $track", 15.sp, 700)
-        Line(if (page.jam.recording) "Recording. Play its keys." else "Its keys play this part", 14.sp, 500, color = if (page.jam.recording) mix(Tomo.Record, Color.White, .35f) else Tomo.QuietText)
+        Line(if (page.jam.recording) "Recording. Play its keys." else "Its keys play this track", 14.sp, 500, color = if (page.jam.recording) mix(Tomo.Record, Color.White, .35f) else Tomo.QuietText)
     }
     more()
 }

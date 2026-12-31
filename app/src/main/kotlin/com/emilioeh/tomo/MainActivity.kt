@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
         val groove by model.groove.state.collectAsStateWithLifecycle()
 
         BackHandler(ui.page != Page.PLAY) { model.openPage(Page.PLAY) }
-        BackHandler(ui.page == Page.PLAY && groove.steps) { model.groove.close() }
+        BackHandler((ui.page == Page.PLAY || ui.page == Page.ARRANGE) && groove.steps) { model.groove.close() }
         BackHandler(ui.over != null) { model.closeOver() }
         BackHandler(ui.tomoBig) { model.showTomo(false) }
         BackHandler(ui.sheet != null) { model.closeSheet() }
