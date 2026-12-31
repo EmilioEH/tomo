@@ -1,7 +1,9 @@
 package com.emilioeh.tomo.fxsample
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,12 +112,14 @@ private fun More(what: String, now: String, spoken: String, onClick: () -> Unit,
     }
 }
 
+/** All side by side, and where that would be too narrow for a finger, they slide sideways. */
 @Composable
-private fun Vibes(chosen: FxPreset?, onChoose: (FxPreset) -> Unit, modifier: Modifier, size: TextUnit = 15.sp) = Row(modifier) {
+private fun Vibes(chosen: FxPreset?, onChoose: (FxPreset) -> Unit, modifier: Modifier, size: TextUnit = 15.sp) = BoxWithConstraints(modifier) {
+    val each = (maxWidth / FxPreset.entries.size).let { if (it < 50.dp) maxWidth / 5.5f else it }
     val grain = LocalGrain.current
-    FxPreset.entries.forEachIndexed { i, preset ->
+    Row(Modifier.fillMaxHeight().horizontalScroll(rememberScrollState())) { FxPreset.entries.forEachIndexed { i, preset ->
         val on = preset == chosen
-        Pressable({ onChoose(preset) }, Modifier.weight(1f).fillMaxHeight().semantics { selected = on }, spoken = preset.words) {
+        Pressable({ onChoose(preset) }, Modifier.width(each).fillMaxHeight().semantics { selected = on }, spoken = preset.words) {
             Spacer(
                 Modifier.matchParentSize().drawWithCache {
                     val shape = pebble(if (i % 2 == 0) Side.LEFT else Side.RIGHT, i * 5f + 1, this.size.width / 2, this.size.height / 2, this.size.width - 6.dp.toPx(), this.size.height - 2.dp.toPx())
@@ -125,7 +130,7 @@ private fun Vibes(chosen: FxPreset?, onChoose: (FxPreset) -> Unit, modifier: Mod
                 preset.words.split(" ").forEach { Line(it, size, 700, color = if (on) Tomo.Ink else Tomo.Text) }
             }
         }
-    }
+    } }
 }
 
 /** One finger moves two things. The pebble is where the finger is. */

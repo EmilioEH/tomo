@@ -263,7 +263,7 @@ class PagesTest {
         assertEquals(com.emilioeh.tomo.Over.MIXER, tomo.model.ui.value.over)
         assertTrue(moves.state.value.recording)
         // Away from the sliders there is nothing to keep, and the red button is for notes again.
-        tap("Done", true)
+        tap("Close the mixer")
         tomo.run(.1)
         assertTrue(!moves.state.value.recording)
         compose.onNodeWithContentDescription("Record Bass").assertExists()

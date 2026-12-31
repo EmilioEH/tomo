@@ -90,7 +90,7 @@ fun ColumnScope.ShapeSound(page: TapePage, own: OwnUi, low: Boolean) {
         (listOf("All") + now.sound.pads).mapIndexed { i, name -> Choice(name, spoken = if (i == 0) "Shape all drums" else "Shape only $name") }, drum, { drum = it },
         Modifier.fillMaxWidth().padding(bottom = 6.dp).dim(stopped), color = page.color, tall = 48.dp, textSize = 14.sp,
     )
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp).then(if (low) Modifier.height(220.dp) else Modifier.weight(1f)), if (drums) Arrangement.Center else Arrangement.Start) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp).then(if (low) Modifier.height(196.dp) else Modifier.weight(1f)), if (drums) Arrangement.Center else Arrangement.Start) {
         for (knob in ShapeKnob.of(page.kind)) {
             val name = if (drum == 0 || !drums) knob.id else knob.of(DrumVoice.entries[drum - 1])
             val value = now.own?.shape?.get(name) ?: knob.start
