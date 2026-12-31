@@ -14,9 +14,9 @@ import kotlin.math.log10
 import kotlin.math.max
 
 /**
- * Tomo's ears. It hears every track by itself at the moment he hears it, and turns that into Tomo's moves: drums make it
- * jump, bass makes it swell, chords pull the two together, and a tune leans them over. How loud each is says how much.
- * It never touches Tomo's colors. Main thread only.
+ * Tomo's ears. It hears every track by itself at the moment he hears it, and says how much there is of what: drums, bass,
+ * chords and a tune. All of that rises and falls slowly, over about a bar, and only tells [Sway] how big and how deep to go.
+ * No single hit ever moves Tomo. It never touches Tomo's colors either. Main thread only.
  */
 class Dance(private val being: Being) {
     /** One range of one sound: how loud it is, and whether something just began in it. */
@@ -51,18 +51,27 @@ class Dance(private val being: Being) {
     private val tracks = Listening(HeardLevels.NO_TRACK + 1)
     private val fm1 = Listening(1)
 
-    // What each kind of sound asks for right now.
-    private var bass = 0f
-    private var chords = 0f
-    private var tune = 0f
-    private var all = 0f
-    private var way = 1f
+    /** How much there is of one kind of sound. It remembers the last hit for a while, so that a beat does not make it flutter. */
+    private class Amount {
+        private var last = 0f
+        var now = 0f
+            private set
 
-    // Notes that only the FM-1 plays, where Tomo cannot hear it.
-    private var toldBass = 0f
-    private var toldChords = 0f
-    private var toldTune = 0f
-    private var toldAll = 0f
+        fun hear(loud: Float) { last = max(last, loud) }
+
+        fun step(seconds: Float): Float {
+            now += (last - now) * (1 - exp(-seconds * 1.8f))
+            last *= exp(-seconds)
+            return now
+        }
+    }
+
+    private val drums = Amount()
+    private val bass = Amount()
+    private val chords = Amount()
+    private val tune = Amount()
+    private val all = Amount()
+    private var loudest = 0f
     private var quietFor = 60f
 
     /** There is music, or was a moment ago. */
@@ -98,76 +107,51 @@ class Dance(private val being: Being) {
         val high = one.ears[i + HIGH].hear(one.levels[i + HIGH] * BRIGHT, seconds)
         val lows = one.ears[i + LOW].loud
         val middles = one.ears[i + MIDDLE].loud
-        val whole = max(max(lows, middles), one.ears[i + HIGH].loud)
-        all = max(all, whole)
+        val highs = one.ears[i + HIGH].loud
+        val whole = max(max(lows, middles), highs)
+        all.hear(whole)
+        loudest = max(loudest, whole)
+        val begins = max(low, max(middle, high) * .5f)
+        if (begins > 0) being.sway.hear(begins)
         when (kind) {
-            GroovePart.DRUMS -> {
-                if (low > 0) being.stomp(low)
-                if (max(middle, high) > 0 && low == 0f) being.hop(max(middle, high) * .85f)
-            }
-            GroovePart.BASS -> {
-                bass = max(bass, max(lows, middles * .8f))
-                if (max(low, middle) > 0) being.stomp(max(low, middle) * .3f)
-            }
-            GroovePart.RHYTHM -> {
-                chords = max(chords, whole)
-                if (max(low, middle) > 0) being.hug(max(low, middle))
-            }
-            GroovePart.LEAD -> sing(max(middle, high), whole)
+            GroovePart.DRUMS -> drums.hear(whole)
+            GroovePart.BASS -> bass.hear(max(lows, middles * .8f))
+            GroovePart.RHYTHM -> chords.hear(whole)
+            GroovePart.LEAD -> tune.hear(whole)
             // His own sounds, the FM-1 and what he kept can be anything, so there it goes by how low or high it is.
             else -> {
-                if (low > 0) being.stomp(low * .8f)
-                if (high > 0 && low == 0f) being.hop(high * .7f)
-                bass = max(bass, lows * .7f)
-                chords = max(chords, middles * .75f)
-                sing(middle * .7f, middles * .5f)
+                drums.hear(highs * .6f)
+                bass.hear(lows * .7f)
+                chords.hear(middles * .6f)
+                tune.hear(middles * .5f)
             }
         }
-    }
-
-    /** Each new note leans the other way. */
-    private fun sing(begins: Float, loud: Float) {
-        if (begins > 0) {
-            way = -way
-            being.lean(way * begins)
-        }
-        tune = max(tune, loud)
     }
 
     /** The FM-1 plays this, and Tomo only knows because it sent it. */
     fun told(kind: GroovePart, low: Boolean, much: Float = .7f) {
-        toldAll = max(toldAll, much)
+        all.hear(much)
+        loudest = max(loudest, much)
+        being.sway.hear(if (low || kind != GroovePart.DRUMS) much else much * .5f)
         when (kind) {
-            GroovePart.DRUMS -> if (low) being.stomp(much) else being.hop(much * .85f)
-            GroovePart.BASS -> { toldBass = much; being.stomp(much * .3f) }
-            GroovePart.RHYTHM -> { toldChords = much; being.hug(much) }
-            else -> { way = -way; toldTune = much; being.lean(way * much) }
-        }
+            GroovePart.DRUMS -> drums
+            GroovePart.BASS -> bass
+            GroovePart.RHYTHM -> chords
+            else -> tune
+        }.hear(much)
     }
 
     /** Once for every picture, after [listen]. */
     fun step(seconds: Float) {
-        val fade = exp(-seconds * 2.6f)
-        toldBass *= fade
-        toldChords *= fade
-        toldTune *= fade
-        toldAll *= fade
-        being.bass = follow(being.bass, max(bass, toldBass), seconds)
-        being.chords = follow(being.chords, max(chords, toldChords), seconds)
-        being.tune = follow(being.tune, way * max(tune, toldTune), seconds, up = 9f, down = 9f)
-        val much = max(all, toldAll)
-        being.loud = follow(being.loud, much, seconds, down = 1.6f)
-        quietFor = if (much > HEARABLE) 0f else quietFor + seconds
+        being.drums = drums.step(seconds)
+        being.bass = bass.step(seconds)
+        being.chords = chords.step(seconds)
+        being.tune = tune.step(seconds)
+        being.loud = all.step(seconds)
+        quietFor = if (loudest > HEARABLE) 0f else quietFor + seconds
         hears = quietFor < LINGERS
-        // Measurements come a little less often than pictures may, so nothing drops at once.
-        val between = exp(-seconds * 30)
-        bass *= between
-        chords *= between
-        tune *= between
-        all *= between
+        loudest = 0f
     }
-
-    private fun follow(now: Float, to: Float, seconds: Float, up: Float = 18f, down: Float = 5f) = now + (to - now) * (1 - exp(-seconds * if (to > now) up else down))
 
     companion object {
         /** How loud it sounds from 0 to 1, for a level where 1 is all there is. The ear hears steps, not amounts. */

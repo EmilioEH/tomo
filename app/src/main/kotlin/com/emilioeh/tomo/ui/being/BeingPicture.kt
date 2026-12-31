@@ -86,16 +86,16 @@ class BeingPicture(fine: Int = 42) {
             print(whole, Color.Transparent, grain, alpha)
         }
         if (sparks) for (s in being.sparks) {
-            val vx = s.sx + s.jump.vx * .5f
-            val vy = s.sy + s.jump.vy * .5f
+            val vx = s.sx + s.swung.vx * .5f
+            val vy = s.sy + s.swung.vy * .5f
             val fast = hypot(vx, vy)
             val long = 1 + min(.3f, fast * .0016f)
             val a = if (fast > 1) atan2(vy, vx) * DEGREES else 0f
             withTransform({
-                translate(ox + (s.x + s.jump.x) * ax, oy + (s.y + s.jump.y) * ay)
+                translate(ox + (s.x + s.swung.x) * ax, oy + (s.y + s.swung.y) * ay)
                 rotate(a, Offset.Zero)
                 scale(long, 1 / long, Offset.Zero)
-                rotate(s.turn + s.tip.x - a, Offset.Zero)
+                rotate(s.turn + s.tip - a, Offset.Zero)
                 scale(s.r * k, s.r * k, Offset.Zero)
             }) { drawPath(spark, colors.sparks, alpha) }
         }

@@ -9,7 +9,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlin.math.tanh
 
 /** One ball of wax. Five of them melt into one form. All of it lies in the icon's own 256 x 256 space. */
 class Ball(
@@ -27,15 +26,15 @@ class Ball(
     var sx = 0f
     var sy = 0f
 
-    /** The dance on top of all that: how far it is thrown, on a spring that is quick enough for the beat. */
-    val jump = Jump(when (role) { Role.TOP -> 170f; Role.UPPER -> 215f; Role.CENTER -> 235f; Role.BELLY -> 200f; Role.RUNNER -> 130f })
+    /** The dance on top of all that: how far the sway takes it, and how fast. */
+    val swung = Swung()
 
     /** How much bigger the bass makes it. */
     var swell = 0f
 
     /** Where it is seen, and how big. */
-    val seenX get() = x + jump.x
-    val seenY get() = y + jump.y
+    val seenX get() = x + swung.x
+    val seenY get() = y + swung.y
     val seenR get() = r * (1 + swell)
 
     fun rest(x: Float = homeX, y: Float = homeY) {
@@ -46,7 +45,7 @@ class Ball(
         vy = 0f
         sx = 0f
         sy = 0f
-        jump.rest()
+        swung.rest()
         swell = 0f
     }
 
@@ -64,41 +63,29 @@ class Ball(
     }
 }
 
-/** Something that is thrown and comes back, past the middle once or twice and never far. */
-class Jump(private val stiff: Float, private val damp: Float = 2 * .34f * sqrt(stiff), private val far: Float = 44f) {
-    private var ox = 0f
-    private var oy = 0f
+/** Where the sway takes something, away from where it is by itself. */
+class Swung {
+    var x = 0f
+        private set
+    var y = 0f
+        private set
     var vx = 0f
         private set
     var vy = 0f
         private set
 
-    /** However hard it is thrown, it slows down softly before it is [far] away. */
-    val x get() = far * tanh(ox / far)
-    val y get() = far * tanh(oy / far)
-
-    /** Pushes add up only so far, so fast drums don't throw it out. */
-    fun push(dx: Float, dy: Float) {
-        vx = (vx + dx).coerceIn(-FASTEST, FASTEST)
-        vy = (vy + dy).coerceIn(-FASTEST, FASTEST)
-    }
-
-    fun step(dt: Float, tx: Float, ty: Float) {
-        vx += ((tx - ox) * stiff - vx * damp) * dt
-        vy += ((ty - oy) * stiff - vy * damp) * dt
-        ox += vx * dt
-        oy += vy * dt
+    fun to(dt: Float, x: Float, y: Float) {
+        vx = (x - this.x) / dt
+        vy = (y - this.y) / dt
+        this.x = x
+        this.y = y
     }
 
     fun rest() {
-        ox = 0f
-        oy = 0f
+        x = 0f
+        y = 0f
         vx = 0f
         vy = 0f
-    }
-
-    private companion object {
-        const val FASTEST = 900f
     }
 }
 
@@ -280,8 +267,8 @@ class Melter(private val across: Int, private val left: Float = -22f, private va
     }
 
     private fun add(b: Ball) {
-        val vx = b.sx + b.jump.vx * .45f
-        val vy = b.sy + b.jump.vy * .45f
+        val vx = b.sx + b.swung.vx * .45f
+        val vy = b.sy + b.swung.vy * .45f
         val fast = hypot(vx, vy)
         val long = 1 + min(.42f, fast * .0024f)
         val a = if (fast > 1) atan2(vy, vx) else 0f

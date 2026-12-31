@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -36,6 +37,8 @@ import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.dim
 import com.emilioeh.tomo.ui.parts.BeatDots
 import com.emilioeh.tomo.ui.parts.Pressable
+import com.emilioeh.tomo.ui.parts.PLAY_GROWS
+import com.emilioeh.tomo.ui.parts.PLAY_LIGHTS
 import com.emilioeh.tomo.ui.parts.squeeze
 import com.emilioeh.tomo.ui.parts.touchedAt
 import com.emilioeh.tomo.ui.theme.Glyph
@@ -72,7 +75,7 @@ fun JamBar(page: TapePage, chords: ChordRow?, layout: Layout, modifier: Modifier
     val countingIn by remember(page) { derivedStateOf { page.tape.now.playing && page.time.beats.doubleValue < page.tape.now.zeroBeat } }
     val wide = layout == Layout.UNFOLDED
     Row(
-        modifier.fillMaxWidth().height(if (wide) 64.dp else 54.dp).drawBehind { drawRoundRect(mix(Tomo.Bar, page.color, .2f * page.time.pulse.floatValue), cornerRadius = CornerRadius((if (wide) 28 else 22).dp.toPx())) }.padding(horizontal = if (wide) 8.dp else 4.dp),
+        modifier.fillMaxWidth().height(if (wide) 64.dp else 54.dp).drawBehind { drawRoundRect(Tomo.Bar, cornerRadius = CornerRadius((if (wide) 28 else 22).dp.toPx())) }.padding(horizontal = if (wide) 8.dp else 4.dp),
         Arrangement.spacedBy(if (wide) 10.dp else 5.dp), Alignment.CenterVertically,
     ) {
         val tall = if (wide) 56.dp else 50.dp
@@ -130,8 +133,9 @@ private fun PlayButton(page: TapePage, less: Boolean, modifier: Modifier) {
         Spacer(Modifier.matchParentSize().drawWithCache {
             val shape = pebble(Side.LEFT, 3f, size.width / 2, size.height / 2, size.width, size.height * .96f - 2 * air.toPx())
             onDrawBehind {
-                val s = if (less || !playing) 0f else squeeze(page.time.beat.floatValue)
-                scale(1 + .07f * s, 1 - .08f * s) { print(shape, fill, grain.takeIf { can }) }
+                val beat = if (playing) page.time.pulse.floatValue else 0f
+                val s = if (less) 1f else 1 + PLAY_GROWS * beat
+                scale(s, s) { print(shape, mix(fill, Color.White, PLAY_LIGHTS * beat), grain.takeIf { can }) }
             }
         })
         GlyphIcon(if (playing) Glyph.PAUSE else Glyph.PLAY, LocalSizes.current.glyph(26.dp), if (can) Tomo.Ink else Tomo.QuietText, fill)
