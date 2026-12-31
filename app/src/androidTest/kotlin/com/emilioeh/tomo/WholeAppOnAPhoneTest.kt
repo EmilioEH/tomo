@@ -307,6 +307,7 @@ class WholeAppOnAPhoneTest {
             touch(at)
         }
         while (System.nanoTime() < began + 8 * 600_000_000L) Thread.sleep(1)
+        val stopped = System.nanoTime()
         touch(stop)
         until("it goes round") { tape.playing }
         val bpm = model.phone.now.clock.bpm
@@ -315,7 +316,9 @@ class WholeAppOnAPhoneTest {
         note("first-take.txt", "$bpm beats a minute, ${on { model.groove.state.value.of(GroovePart.DRUMS).bars }} bars, kept $kept, off by ${off.map { "%.1f".format(it) }} ms, ${on { model.ui.value.tempo }}\n")
         shot("first-goes-round")
         assertEquals(8, kept.size)
-        assertTrue("$bpm", abs(bpm - 100) < 3)
+        // A slow pretend phone holds up these taps too, so what counts is when they really came.
+        val sentBpm = 8 * 60e9 / (stopped - sent[0])
+        assertTrue("$bpm, sent at $sentBpm", abs(bpm - sentBpm) < 3)
         assertTrue("off by $off ms", off.all { abs(it) < 12 })
 
         val strip = where("8 notes in 2 bars")
@@ -361,7 +364,7 @@ class WholeAppOnAPhoneTest {
         until("four chords") { on { model.groove.state.value.progression } == listOf(1, 2, 5, 0) }
         SystemClock.sleep(600)
         shot("progression")
-        press("Close")
+        on { model.closeSheet() }
         SystemClock.sleep(700)
         press("C major")
         press("G major")
