@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import com.emilioeh.tomo.audio.groove.HeardNote
 import com.emilioeh.tomo.audio.groove.soundPlace
 import com.emilioeh.tomo.audio.groove.soundSlot
+import com.emilioeh.tomo.audio.sampler.SLOTS
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
 import com.emilioeh.tomo.audio.groove.PartSound
@@ -31,19 +32,25 @@ class Lane(
     /** What the strings under the pad play. On Bass the pad itself is only the lowest note of it. */
     val strings: ChordQuality? = chord,
 ) {
-    fun note(beat: Double, beats: Double) = GrooveNote(beat, beats, drum = drum, place = place, chord = chord)
-    infix fun plays(note: GrooveNote) = note.drum == drum && note.place == place && note.chord == chord
+    /** A sound of his on a pad of the Samples track. Those under the drums have a place instead. */
+    private val sample get() = sound.takeIf { place == null }
+    fun note(beat: Double, beats: Double) = GrooveNote(beat, beats, drum = drum, place = place, chord = chord, sound = sample)
+
+    /** On a row of his sounds lies each note of that sound, whatever key it was played on. */
+    infix fun plays(note: GrooveNote) = if (sample != null) note.sound == sample else note.sound == null && note.drum == drum && note.place == place && note.chord == chord
 
     /** As the engine wants it when it is played by hand. */
     fun pitch(key: JamKey): Int = drum?.ordinal ?: sound?.let { DrumVoice.entries.size + it } ?: key.note(place!!)
 }
 
+/** What the first five tracks are called. For a name on the screen ask [GrooveUi.name], which knows the ones he added. */
 val GroovePart.word: String
     get() = when (this) {
         GroovePart.DRUMS -> "Drums"
         GroovePart.BASS -> "Bass"
         GroovePart.RHYTHM -> "Rhythm"
         GroovePart.LEAD -> "Lead"
+        else -> "Samples"
     }
 
 /** In Tomo's own kit. Others have their own words, see [PartSound.pads]. */
@@ -58,17 +65,19 @@ fun chordsOf(key: Key): List<Chord> {
     return CHORD_PADS.map { it.copy(root = (it.root + up) % 12) }
 }
 
-/** Every part has one color, on every page. */
+/** Each of the first five has one color, on every page. For the screen ask [GrooveUi.color]. */
 val GroovePart.color: Color
     get() = when (this) {
         GroovePart.DRUMS -> Tomo.Drums
         GroovePart.BASS -> Tomo.Bass
         GroovePart.RHYTHM -> Tomo.Rhythm
         GroovePart.LEAD -> Tomo.Lead
+        else -> Tomo.Sounds
     }
 
-/** What a part offers in this key, from low to high. */
-fun lanesOf(part: GroovePart, key: Key, drumPads: List<String> = PartSound.DRUM_KIT.pads): List<Lane> = when (part) {
+/** What each step can be: for a kind of part, which is one of the first five, in this key and from low to high. */
+fun lanesOf(kind: GroovePart, key: Key, drumPads: List<String> = PartSound.DRUM_KIT.pads, sounds: List<String?> = emptyList()): List<Lane> = when (kind) {
+    GroovePart.SAMPLES -> sounds.indices.filter { sounds[it] != null }.ifEmpty { (0 until PAD_SOUNDS).toList() }.map { slot -> (sounds.getOrNull(slot) ?: "Sound ${slot + 1}").let { Lane(it, it, sound = slot) } }
     GroovePart.DRUMS -> DrumVoice.entries.map { Lane(drumPads[it.ordinal], drumPads[it.ordinal], drum = it) }
     GroovePart.RHYTHM -> chordsOf(key).map { chord ->
         // Only which note it is matters: the synth finds the best octave for a chord by itself.
@@ -76,18 +85,20 @@ fun lanesOf(part: GroovePart, key: Key, drumPads: List<String> = PartSound.DRUM_
     }
     else -> List(8) { pad ->
         val name = key.label(pad)
-        Lane(name, spokenNote(name) + if (pad == 7) ", higher" else "", place = KeyPlace(pad % 7, pad / 7 + if (part == GroovePart.BASS) -2 else 0))
+        Lane(name, spokenNote(name) + if (pad == 7) ", higher" else "", place = KeyPlace(pad % 7, pad / 7 + if (kind == GroovePart.BASS) -2 else 0))
     }
 }
 
 /** How many of his own sounds lie under the drums. */
 const val PAD_SOUNDS = 4
 
-/** What lies under his fingers on Play: drums and his own sounds, or eight chords for each of the others. */
-fun padsOf(part: GroovePart, key: Key, seventh: Boolean, drumPads: List<String> = PartSound.DRUM_KIT.pads, soundName: (Int) -> String?): List<Lane> {
-    if (part == GroovePart.DRUMS) return lanesOf(part, key, drumPads) + List(PAD_SOUNDS) { slot -> (soundName(slot) ?: "").let { Lane(it, it.ifEmpty { "Empty sound ${slot + 1}" }, place = soundPlace(slot), sound = slot) } }
+/** What lies under his fingers on Play: drums and his own sounds, all of his own sounds, or eight chords for each of the others. */
+fun padsOf(kind: GroovePart, key: Key, seventh: Boolean, drumPads: List<String> = PartSound.DRUM_KIT.pads, soundName: (Int) -> String?): List<Lane> {
+    fun own(slot: Int, place: KeyPlace?) = (soundName(slot) ?: "").let { Lane(it, it.ifEmpty { "Empty sound ${slot + 1}" }, place = place, sound = slot) }
+    if (kind == GroovePart.SAMPLES) return List(SLOTS) { own(it, null) }
+    if (kind == GroovePart.DRUMS) return lanesOf(kind, key, drumPads) + List(PAD_SOUNDS) { own(it, soundPlace(it)) }
     return chordsOf(key).map { if (seventh) it.copy(quality = it.quality.withSeventh) else it }.map { chord ->
-        if (part == GroovePart.BASS) {
+        if (kind == GroovePart.BASS) {
             Lane(chord.name, "${chord.spoken}, lowest note", place = key.jam.place(LOWEST_BASS + (chord.root - LOWEST_BASS).mod(12)), strings = chord.quality)
         } else {
             Lane(chord.name, chord.spoken, place = key.jam.place(60 + chord.root).copy(octave = 0), chord = chord.quality)
@@ -108,16 +119,16 @@ private val GroovePart.lowestString: Int
         else -> 40
     }
 
-/** One string of a part: the chord's notes upwards, as on Tomo's harp. */
-fun Chord.string(part: GroovePart, string: Int): Int {
+/** One string for a kind of part: the chord's notes upwards, as on Tomo's harp. */
+fun Chord.string(kind: GroovePart, string: Int): Int {
     val steps = quality.steps
-    val all = (part.lowestString..127).filter { (it - root).mod(12) in steps }
+    val all = (kind.lowestString..127).filter { (it - root).mod(12) in steps }
     return all[string.coerceIn(0, all.lastIndex)]
 }
 
 /** One string when all notes of the key lie on them, for a melody. */
-fun Key.string(part: GroovePart, string: Int): Int {
-    val lowest = if (part == GroovePart.BASS) LOWEST_BASS else if (part == GroovePart.LEAD) 60 else 48
+fun Key.string(kind: GroovePart, string: Int): Int {
+    val lowest = if (kind == GroovePart.BASS) LOWEST_BASS else if (kind == GroovePart.LEAD) 60 else 48
     // The first one is the key's own note, so that he finds his way.
     val first = lowest + (root - lowest).mod(12)
     return first + scale.steps[string.coerceAtLeast(0) % 7] + 12 * (string.coerceAtLeast(0) / 7)
@@ -137,8 +148,9 @@ private val ChordQuality.withSeventh: ChordQuality
         ChordQuality.MINOR, ChordQuality.MINOR_SEVENTH -> ChordQuality.MINOR_SEVENTH
     }
 
-/** The name on a note: a chord's or a note's. */
-fun nameOf(note: GrooveNote, key: Key): String {
+/** The name on a note: a chord's, a note's, or one of his [sounds]'. */
+fun nameOf(note: GrooveNote, key: Key, sounds: List<String?> = emptyList()): String {
+    note.sound?.let { return sounds.getOrNull(it) ?: "Sound ${it + 1}" }
     val place = note.place ?: return note.drum?.word.orEmpty()
     place.soundSlot?.let { return "Sound ${it + 1}" }
     val pitch = key.jam.note(place)

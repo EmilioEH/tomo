@@ -13,7 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -39,6 +43,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.sampler.HOME_NOTE
+import com.emilioeh.tomo.audio.sampler.SLOTS
+import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.sampler.noteWord
 import com.emilioeh.tomo.contracts.SampleMode
@@ -72,20 +78,39 @@ import kotlin.math.abs
 /** What the Sound page cannot do by itself, because Android has to ask him something first. */
 class SoundActions(val onMic: () -> Unit = {}, val onApp: () -> Unit = {}, val onFile: () -> Unit = {}, val onKeysPlaySounds: (Boolean) -> Unit = {}, val onRename: () -> Unit = {})
 
-/** His eight sounds, or the chosen one over piano keys. */
+/** His sounds, or the chosen one over piano keys. Without room for [all] of them it is eight at a time. */
 @Composable
-fun SoundsToPlay(page: SoundPage, modifier: Modifier) {
-    if (page.ui.keys && page.ui.sound != null) SoundKeys(page.model, page.ui, modifier.fillMaxWidth())
-    else SoundPads(page.ui, page.model, 4, 8, modifier.fillMaxWidth(), onEmpty = page.actions.onMic)
+fun SoundsToPlay(page: SoundPage, all: Boolean, modifier: Modifier) {
+    if (page.ui.keys && page.ui.sound != null) SoundKeys(page, modifier.fillMaxWidth())
+    else SoundPads(page.ui, page.model::choose, page::down, page::up, 4, if (all) SLOTS else 8, modifier.fillMaxWidth(), first = if (page.ui.secondEight && !all) 8 else 0, onEmpty = page.actions.onMic)
+}
+
+/** What the big area shows: pads, eight at a time or [all], or keys. */
+@Composable
+private fun PadsOrKeys(page: SoundPage, all: Boolean, modifier: Modifier) {
+    val model = page.model
+    if (all) return Choices(listOf(Choice("Pads"), Choice("Keys")), if (page.ui.keys) 1 else 0, { model.setKeys(it == 1) }, modifier.width(122.dp), color = Tomo.Sounds, tall = 48.dp, textSize = 15.sp)
+    Choices(
+        listOf(Choice("1-8", spoken = "Pads 1 to 8"), Choice("9-16", spoken = "Pads 9 to 16"), Choice("Keys")),
+        if (page.ui.keys && page.ui.sound != null) 2 else if (page.ui.secondEight) 1 else 0,
+        { if (it == 2) model.setKeys(true) else model.showEight(it == 1) }, modifier.width(186.dp), color = Tomo.Sounds, tall = 48.dp, textSize = 15.sp,
+    )
 }
 
 /** What can be done with the chosen sound. */
 @Composable
-fun SoundEditor(page: SoundPage, modifier: Modifier, waveTall: Dp) = Column(modifier, Arrangement.spacedBy(9.dp)) {
+fun SoundEditor(page: SoundPage, modifier: Modifier, waveTall: Dp, allPads: Boolean) = Column(modifier, Arrangement.spacedBy(9.dp)) {
     val model = page.model
     val sound = page.ui.sound
+    if (page.ui.filled.isNotEmpty()) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Line("${page.ui.filled.size} new pads from your recording", 15.sp, 600, Modifier.weight(1f).padding(start = 4.dp), Tomo.QuietText)
+        SoftButton("Undo", model::undoSplit, Modifier.width(84.dp).height(48.dp), textSize = 15.sp, spoken = "Take the pieces off their pads again")
+    }
     if (sound == null) {
-        EmptyWords()
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            EmptyWords(Modifier.weight(1f))
+            if (!allPads) PadsOrKeys(page, false, Modifier)
+        }
     } else {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Pressable(page.actions.onRename, Modifier.weight(1f), spoken = "${sound.name}, ${sound.edits.seconds.inWords()}. Rename") {
@@ -94,9 +119,10 @@ fun SoundEditor(page: SoundPage, modifier: Modifier, waveTall: Dp) = Column(modi
                     Line(sound.edits.seconds.inWords(), 14.sp, 500, color = Tomo.QuietText)
                 }
             }
-            Choices(listOf(Choice("Pads", Glyph.PADS), Choice("Keys", Glyph.KEYS)), if (page.ui.keys) 1 else 0, { model.setKeys(it == 1) }, Modifier.width(170.dp), color = Tomo.Sounds, tall = 42.dp, textSize = 15.sp)
+            SoftButton("Split", model::startSplit, Modifier.width(66.dp).height(48.dp), textSize = 15.sp, spoken = "Split it over several pads")
+            PadsOrKeys(page, allPads, Modifier)
         }
-        TrimWave(sound, model::trim, Modifier.fillMaxWidth().height(waveTall))
+        TrimWave(sound, page.ui.chosen, model::trim, Modifier.fillMaxWidth().height(waveTall))
         Choices(listOf(Choice("Play once"), Choice("Repeat"), Choice("While held")), MODES.indexOf(sound.edits.mode), { model.setMode(MODES[it]) }, Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             SoftButton("Backwards", { model.setBackwards(!sound.edits.reversed) }, Modifier.weight(1f).height(48.dp), on = sound.edits.reversed, textSize = 15.sp)
@@ -114,7 +140,7 @@ private val MODES = listOf(SampleMode.ONE_SHOT, SampleMode.LOOP, SampleMode.GATE
 private fun Float.inWords() = String.format(Locale.US, "%.1f seconds", this)
 
 @Composable
-private fun EmptyWords() = Column(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(4.dp)) {
+private fun EmptyWords(modifier: Modifier) = Column(modifier.padding(vertical = 8.dp), Arrangement.spacedBy(4.dp)) {
     Line("This one is empty", 19.sp, 800)
     Line("Tap its plus to record from the mic.", 15.sp, 500, color = Tomo.QuietText)
     Line("The first four are pads under your drums, too.", 15.sp, 500, color = Tomo.QuietText)
@@ -124,7 +150,9 @@ private fun EmptyWords() = Column(Modifier.padding(vertical = 14.dp), Arrangemen
 @Composable
 fun SoundPads(
     ui: SoundUi,
-    model: SoundModel,
+    onChoose: (slot: Int) -> Unit,
+    onDown: (finger: Long, slot: Int) -> Unit,
+    onUp: (finger: Long) -> Unit,
     columns: Int,
     count: Int,
     modifier: Modifier = Modifier,
@@ -140,8 +168,8 @@ fun SoundPads(
     val on = remember { mutableMapOf<Long, Int>() }
     val names = (0 until count).map { ui.sounds[first + it]?.name }
     fun touch(finger: Long, slot: Int) {
-        model.choose(slot)
-        if (ui.sounds[slot] == null) onEmpty() else model.down(finger, slot)
+        onChoose(slot)
+        if (ui.sounds[slot] == null) onEmpty() else onDown(finger, slot)
     }
     Box(
         modifier
@@ -153,7 +181,7 @@ fun SoundPads(
                         if (i < count) touch(finger, first + i)
                     }
                 },
-                onUp = { finger -> if (on.remove(finger) != null) model.up(finger) },
+                onUp = { finger -> if (on.remove(finger) != null) onUp(finger) },
             )
             .drawWithCache {
                 val cw = size.width / columns
@@ -197,7 +225,7 @@ fun SoundPads(
                             role = Role.Button
                             contentDescription = name ?: "Empty sound ${slot + 1}, tap to record"
                             if (slot in ui.pressed) stateDescription = "Playing"
-                            onClick { touch(pretendFinger(slot), slot); model.up(pretendFinger(slot)); true }
+                            onClick { touch(pretendFinger(slot), slot); onUp(pretendFinger(slot)); true }
                         },
                     )
                 }
@@ -208,7 +236,8 @@ fun SoundPads(
 
 /** The chosen sound over piano keys, from the G below to the B above. The dot is on C. */
 @Composable
-private fun SoundKeys(model: SoundModel, ui: SoundUi, modifier: Modifier) {
+private fun SoundKeys(page: SoundPage, modifier: Modifier) {
+    val ui = page.ui
     val grain = LocalGrain.current
     val on = remember { mutableMapOf<Long, Int>() }
     val slot = ui.chosen
@@ -219,10 +248,10 @@ private fun SoundKeys(model: SoundModel, ui: SoundUi, modifier: Modifier) {
                     val note = HOME_NOTE - 5 + noteAt(at.x / size.width, at.y / size.height)
                     if (on[finger] != note) {
                         on[finger] = note
-                        model.down(finger, slot, note)
+                        page.down(finger, slot, note)
                     }
                 },
-                onUp = { finger -> if (on.remove(finger) != null) model.up(finger) },
+                onUp = { finger -> if (on.remove(finger) != null) page.up(finger) },
             )
             .semantics { contentDescription = "Keys for ${ui.sound?.name}" }
             .drawWithCache {
@@ -262,13 +291,18 @@ private fun lozengeTall(x: Float, y: Float, w: Float, h: Float) = Path().apply {
 
 /** The sound as a picture, with a pick at each end to pull in what should be left out. */
 @Composable
-fun TrimWave(sound: MySound, onTrim: (Float, Float) -> Unit, modifier: Modifier = Modifier) {
+fun TrimWave(sound: MySound, slot: Int, onTrim: (Float, Float) -> Unit, modifier: Modifier = Modifier) {
     val edits = sound.edits
-    val frames = edits.sound.frames.toFloat()
-    val a = edits.start / frames
-    val b = edits.end / frames
+    // A short piece of a long recording fills the picture too, with a little of what is around it. It stays put under his finger.
+    var seen by remember(edits.sound, slot) { mutableStateOf(edits.around()) }
+    val first = seen.first
+    val frames = (seen.last - seen.first).toFloat()
+    val a = (edits.start - first) / frames
+    val b = (edits.end - first) / frames
+    fun trim(from: Float, to: Float) = (first + from * frames).let { start -> onTrim(start / edits.sound.frames, (first + to * frames) / edits.sound.frames) }
     val held = remember { mutableMapOf<Long, Boolean>() } // finger to: is it the start
-    val wave = remember(edits.sound) { waveOf(edits.sound) }
+    val now by rememberUpdatedState(edits)
+    val wave = remember(edits.sound, seen) { waveOf(edits.sound, seen) }
     val density = LocalDensity.current.density
     Spacer(
         modifier
@@ -277,9 +311,9 @@ fun TrimWave(sound: MySound, onTrim: (Float, Float) -> Unit, modifier: Modifier 
                     val r = trimHandle(size.height.toFloat(), density)
                     val x = ((at.x - r) / (size.width - 2 * r)).coerceIn(0f, 1f)
                     val isStart = held.getOrPut(finger) { abs(x - a) < abs(x - b) || (a == b && x < a) }
-                    if (isStart) onTrim(minOf(x, b), b) else onTrim(a, maxOf(x, a))
+                    if (isStart) trim(minOf(x, b), b) else trim(a, maxOf(x, a))
                 },
-                onUp = { held -= it },
+                onUp = { held -= it; seen = now.around() },
             )
             .semantics {
                 contentDescription = "Start and end of ${sound.name}"
@@ -310,8 +344,14 @@ fun TrimWave(sound: MySound, onTrim: (Float, Float) -> Unit, modifier: Modifier 
 /** As big as a fingertip can see, however tall the picture is. */
 private fun trimHandle(tall: Float, density: Float) = minOf(tall * .14f, 15 * density)
 
-private fun waveOf(sound: Sound): FloatArray {
-    val wave = sound.wave(52)
+/** All of it, or for a small part of a long recording as much again on both sides. */
+internal fun SampleEdits.around(): IntRange {
+    val long = end - start
+    return if (long * 3 >= sound.frames) 0..sound.frames else (start - long / 2).coerceAtLeast(0)..(end + long / 2).coerceAtMost(sound.frames)
+}
+
+private fun waveOf(sound: Sound, seen: IntRange): FloatArray {
+    val wave = sound.wave(52, seen.first, seen.last)
     val most = wave.max().coerceAtLeast(.01f)
     return FloatArray(wave.size) { wave[it] / most }
 }

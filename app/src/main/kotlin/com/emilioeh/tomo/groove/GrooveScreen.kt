@@ -1,5 +1,11 @@
 package com.emilioeh.tomo.groove
 
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,13 +44,13 @@ import com.emilioeh.tomo.ui.theme.print
 
 private val PATTERN_LETTERS = listOf("A", "B", "C", "D")
 
-/** All four parts of the jam, or the squares of the chosen one. On the open screen this lies beside the pads. */
+/** All tracks of the jam, or the squares of the chosen one. On the open screen this lies beside the pads. */
 @Composable
 fun ArrangeScreen(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout, modifier: Modifier = Modifier) {
     if (page.groove.steps) return StepsScreen(page, layout, modifier)
     val beside = layout == Layout.UNFOLDED
     Column(modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = if (layout == Layout.COVER_SIDEWAYS) 16.dp else 0.dp, top = 4.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             if (beside) Line("Arrange", 21.sp, 800, Modifier.semantics { heading() })
             LettersRow(page, Modifier.weight(1.5f))
             if (!beside) KeepsButton(page, Modifier.weight(1f))
@@ -62,16 +68,31 @@ fun ArrangeScreen(page: TapePage, forms: PartForms, frame: State<Long>, layout: 
                 SourceRow(page.tape.now.source, page.loops::recordFrom)
             }
         }
-        for (row in GroovePart.entries.chunked(if (layout == Layout.COVER_SIDEWAYS) 4 else 2)) Row(Modifier.weight(1f)) {
-            for (part in row) BigPart(
+        val tracks: List<GroovePart?> = page.groove.tracks + if (page.groove.canAdd) listOf(null) else emptyList()
+        val one: @Composable (GroovePart?, Modifier) -> Unit = { part, m ->
+            if (part == null) AddPart(page.model::openAdd, m) else BigPart(
                 part, page, forms, frame,
                 // An empty one is there to be played.
                 onTap = { if (!page.parts.tapPart(part)) { page.parts.choose(part); page.model.showArrange(false) } },
                 onName = { page.model.tapPart(part) },
                 onOptions = { page.model.openTrack(part) },
                 onSteps = { page.model.openSteps(part) },
-                modifier = Modifier.weight(1f).fillMaxSize().padding(bottom = 5.dp),
+                modifier = m, small = true,
             )
+        }
+        if (layout == Layout.COVER_SIDEWAYS) return@Column Row(Modifier.fillMaxWidth().weight(1f).horizontalScroll(rememberScrollState())) {
+            for (part in tracks) key(part) { one(part, Modifier.width(140.dp).fillMaxHeight()) }
+        }
+        val rows = tracks.chunked(3)
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            // Two rows fill the screen. With a third one that would get too small, all of them slide.
+            val tall = maxOf(maxHeight / rows.size, 138.dp)
+            Column(Modifier.fillMaxSize().then(if (tall * rows.size > maxHeight + 1.dp) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
+                for (row in rows) Row(Modifier.fillMaxWidth().height(tall)) {
+                    for (part in row) key(part) { one(part, Modifier.weight(1f).fillMaxHeight().padding(bottom = 5.dp)) }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
 }

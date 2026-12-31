@@ -37,7 +37,7 @@ class ModelsTest {
     }
 
     @Test
-    fun there_are_a_few_for_every_part() = assertEquals(listOf(2, 1, 2, 3), GroovePart.entries.map { part -> made.count { it.part == part } })
+    fun there_are_a_few_for_every_part() = assertEquals(listOf(2, 1, 2, 3), GroovePart.entries.take(4).map { part -> made.count { it.part == part } })
 
     @Test
     fun every_note_and_every_pad_is_there_and_heard_at_once() {

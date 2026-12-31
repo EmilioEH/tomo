@@ -1,7 +1,7 @@
 package com.emilioeh.tomo.audio.fx
 
 import com.emilioeh.tomo.audio.PIECE
-import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
+import com.emilioeh.tomo.audio.tape.TRACKS
 
 /**
  * The warmth, echo and space of each part by itself, and of his own sounds. Every part goes through its own old tape, but
@@ -21,7 +21,7 @@ internal class TrackFx {
         var spaceStep = 0f
     }
 
-    private val channels = Array(HIS_SOUNDS + 1) { Channel() }
+    private val channels = Array(TRACKS) { Channel() }
     private val echo = Echo()
     private val space = Space()
     private val echoLeft = FloatArray(PIECE)

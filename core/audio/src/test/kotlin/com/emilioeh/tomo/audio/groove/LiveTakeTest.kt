@@ -108,7 +108,7 @@ class LiveTakeTest {
 
     @Test
     fun what_he_plays_by_hand_is_heard_with_the_sound_of_the_part_and_not_braked() {
-        for (part in GroovePart.entries) {
+        for (part in GroovePart.entries.take(4)) {
             val desk = Desk()
             desk.post(StartJam(countIn = false), SetTapeStop(true))
             desk.run(48_000)

@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.groove
 
+import androidx.compose.ui.graphics.Color
 import com.emilioeh.tomo.PhoneSound
 import com.emilioeh.tomo.audio.groove.FirstTake
 import com.emilioeh.tomo.audio.groove.HeardNote
@@ -15,6 +16,9 @@ import com.emilioeh.tomo.audio.groove.SetPartNotes
 import com.emilioeh.tomo.audio.groove.SetPartPlayer
 import com.emilioeh.tomo.audio.groove.SetPartSound
 import com.emilioeh.tomo.audio.groove.midiNotes
+import com.emilioeh.tomo.audio.groove.soundPitch
+import com.emilioeh.tomo.audio.sampler.ITS_PAD
+import com.emilioeh.tomo.audio.tape.ClearTrack
 import com.emilioeh.tomo.audio.groove.timing
 import com.emilioeh.tomo.audio.tape.GoRound
 import com.emilioeh.tomo.audio.tape.LetGoOfTape
@@ -40,6 +44,8 @@ import com.emilioeh.tomo.contracts.PartPlayer
 import com.emilioeh.tomo.play.Key
 import com.emilioeh.tomo.play.Scale
 import com.emilioeh.tomo.tape.TapeModel
+import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.mix
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlinx.coroutines.CoroutineScope
@@ -59,17 +65,27 @@ class PartNow(
     val sound: PartSound,
     val timing: PatternTiming,
     val player: PartPlayer = PartPlayer.PHONE,
+    /** The first five always are. The others once he adds them. */
+    val there: Boolean = book.part.ordinal < FIRST_PARTS,
 ) {
+    /** Which of the first five it is like, which its sound says. */
+    val kind: GroovePart get() = sound.part
+
+    fun with(book: PatternBook = this.book, sound: PartSound = this.sound, player: PartPlayer = this.player, there: Boolean = this.there) =
+        PartNow(book, sound, if (book.now === this.book.now) timing else book.now.timing(), player, there)
     val bars get() = book.now.bars
     val beats get() = bars * 4
     val hasNotes get() = book.now.takes.isNotEmpty()
     val count get() = book.now.takes.sumOf { it.notes.size }
 }
 
+/** Drums, Bass, Rhythm, Lead and Samples. */
+const val FIRST_PARTS = 5
+
 data class GrooveUi(
     val key: Key = Key(0, Scale.MAJOR),
     val parts: List<PartNow> = GroovePart.entries.map { PartNow(PatternBook(it), PartSound.first(it), GroovePattern().timing()) },
-    /** The chosen part's squares are open, instead of all four parts. */
+    /** The chosen part's squares are open, instead of all parts. */
     val steps: Boolean = false,
     /** Which bar Tap steps shows. */
     val bar: Int = 0,
@@ -82,7 +98,7 @@ data class GrooveUi(
     /** Active firmware's Groove part MIDI channels (empty when unplugged or on FoMni-1). */
     val fm1Channels: Map<GroovePart, Int> = emptyMap(),
     /** For each part, the drum, note or chord that he taps in. */
-    val lanes: List<Int> = List(4) { 0 },
+    val lanes: List<Int> = List(GroovePart.entries.size) { 0 },
     /** The note he holds to change it. */
     val picked: NoteAt? = null,
     /** The beat he holds to choose three or four squares for it. */
@@ -107,23 +123,49 @@ data class GrooveUi(
     val seventh: Boolean = false,
     /** A chord on the pads goes on after the finger is gone, until the next one. */
     val hold: Boolean = false,
-    /** The strings have every note of the key, for a melody, instead of only the chord's. */
-    val allNotes: Boolean = false,
+    /** The parts he plays note by note: all strings are notes of the key, for a melody, and there are no chords. */
+    val notesOn: Set<GroovePart> = emptySet(),
     /** What the other parts play is marked on the pads, the strings and the strip. */
     val marks: Boolean = true,
+    /** His own sounds, by their pads. */
+    val soundNames: List<String?> = emptyList(),
 ) {
+    /** What there is, in the order of the bar. */
+    val tracks: List<GroovePart> = parts.filter { it.there }.map { it.book.part }
+    val canAdd: Boolean get() = tracks.size < parts.size
+
+    /** Which of the first five [part] is, or is like. */
+    fun kind(part: GroovePart): GroovePart = of(part).kind
+    private fun nth(part: GroovePart): Int = tracks.filter { kind(it) == kind(part) }.indexOf(part) + 1
+
+    /** "Bass", or "Bass 2" for the second one. */
+    fun name(part: GroovePart): String = if (part.ordinal < FIRST_PARTS) part.word else "${kind(part).word} ${nth(part)}"
+
+    /** One he added has a shade of the color of what it is like. */
+    fun color(part: GroovePart): Color = kind(part).color.let { color ->
+        if (part.ordinal < FIRST_PARTS) color else when (nth(part)) {
+            2 -> mix(color, Color.White, .42f)
+            3 -> mix(color, Tomo.Night, .3f)
+            else -> mix(color, Color.White, .68f)
+        }
+    }
+
+    fun showsNotes(part: GroovePart): Boolean = part in notesOn
+    /** His sounds are not chords, so for them each string is a note anyway. */
+    fun hasAllNotes(part: GroovePart): Boolean = part in notesOn || kind(part) == GroovePart.SAMPLES
+
     val hasNotes get() = parts.any { it.hasNotes }
     fun of(part: GroovePart) = parts[part.ordinal]
     fun isOnFm1(part: GroovePart): Boolean = of(part).player == PartPlayer.FM1 && part in fm1Channels
 
-    /** What lies on the drum pads, which depends on the kit. */
-    val drumPads: List<String> get() = (if (isOnFm1(GroovePart.DRUMS)) PartSound.DRUM_KIT else of(GroovePart.DRUMS).sound).pads
+    /** What lies on the drum pads of a part, which depends on its kit. */
+    fun drumPads(part: GroovePart): List<String> = (if (isOnFm1(part)) PartSound.DRUM_KIT else of(part).sound).pads
 }
 
 /** A part as it sounds now, with what he is just playing. */
 fun GrooveUi.shown(part: GroovePart): PartNow = live?.takeIf { it.book.part == part } ?: of(part)
 
-/** The notes of the four parts: tapping them in, playing them live, A-D patterns, ideas, and FM-1 routing. Main thread only. */
+/** The notes of all parts: tapping them in, playing them live, A-D patterns, ideas, and FM-1 routing. Main thread only. */
 class GrooveModel(
     private val phone: PhoneSound,
     private val tape: TapeModel,
@@ -145,9 +187,13 @@ class GrooveModel(
     private val onReleaseFm1Part: (GroovePart) -> Unit = { },
     /** His own sounds, that lie under the drums. */
     private val soundName: (slot: Int) -> String? = { null },
-    private val soundDown: (finger: Long, slot: Int) -> Unit = { _, _ -> },
+    private val soundDown: (finger: Long, slot: Int, key: Int) -> Unit = { _, _, _ -> },
     private val soundUp: (finger: Long) -> Unit = { },
+    /** The sound that the strings of a Samples track play. */
+    private val pickedSound: () -> Int = { 0 },
     private val onMoment: (Moment) -> Unit = { },
+    /** A new track is there, and it has nothing of the last one in its place. */
+    private val onAdded: (GroovePart) -> Unit = { },
     /** Nothing else says how fast the jam is: no click, no drums of the phone's own, and Tomo does not follow the FM-1. */
     private val hisToLead: () -> Boolean = { false },
     /** What he played made the jam this fast. The sound knows it already. */
@@ -160,15 +206,18 @@ class GrooveModel(
     private var queuedTarget: Int? = null
     private var queuedSwapBeat = Double.POSITIVE_INFINITY
     private var queuedScores: List<PartScore?>? = null
-    private val ideaNext = IntArray(4)
+    private val ideaNext = IntArray(GroovePart.entries.size)
     private var ideaStreak: GroovePart? = null
 
     private val _state = MutableStateFlow(GrooveUi(fm1Channels = fm1Channels()))
     val state: StateFlow<GrooveUi> = _state
 
-    /** The four loops and the four parts share their loudness, mute and which one is chosen. */
+    /** The loops and the parts share their loudness, mute and which one is chosen. */
     val part: GroovePart get() = GroovePart.entries[tape.state.value.chosen]
     private val now: PartNow get() = _state.value.of(part)
+
+    /** What the chosen part is like: one of the first five. */
+    private val kind: GroovePart get() = now.kind
 
     fun isOnFm1(part: GroovePart): Boolean = _state.value.of(part).player == PartPlayer.FM1 && part in fm1Channels()
 
@@ -289,7 +338,7 @@ class GrooveModel(
             val nextParts = GroovePart.entries.map { p ->
                 val book = banks[dest][p.ordinal]
                 val old = ui.of(p)
-                PartNow(book, old.sound, book.now.timing(), old.player)
+                old.with(book)
             }
             ui.copy(
                 letter = dest,
@@ -325,7 +374,7 @@ class GrooveModel(
     fun tapSquare(lane: Int, beat: Double, square: Double) {
         val one = lanes().getOrNull(lane) ?: return
         // A chord carries on until the next one. Where it ends in the drawing follows from that.
-        val long = if (part == GroovePart.RHYTHM) 4 - beat % 4 else square
+        val long = if (kind == GroovePart.RHYTHM) 4 - beat % 4 else square
         change { it.tapped(one.note(beat, long)) }
         if (!phone.now.tape.playing) taste(lane)
     }
@@ -376,12 +425,18 @@ class GrooveModel(
 
     fun setThrees(beat: Int, on: Boolean) = change { it.withThrees(beat, on) }
 
+    private fun ideas() = ideasFor(kind, _state.value.key, _state.value.soundNames.let { all -> all.indices.filter { all[it] != null } })
+
+    /** Nothing can be made of sounds that are not there. */
+    val hasIdeas: Boolean get() = ideas().isNotEmpty()
+
     /** Fills the active part with the next curated starter pattern in the jam's key. */
     fun tryIdea() {
         if (first?.waiting == true) dropFirst()
         endTake()
         val p = part
-        val ideas = ideasFor(p, _state.value.key)
+        val ideas = ideas()
+        if (ideas.isEmpty()) return
         val index = ideaNext[p.ordinal] % ideas.size
         ideaNext[p.ordinal] = (index + 1) % ideas.size
         val idea = ideas[index]
@@ -426,7 +481,7 @@ class GrooveModel(
     }
 
     private fun startFirst() {
-        first = FirstTake(part)
+        first = FirstTake(kind)
         _state.update { it.copy(recording = true, first = true, waiting = true, fresh = null, picked = null, pickedBeat = null) }
     }
 
@@ -485,7 +540,7 @@ class GrooveModel(
         seenPlaying = false
         lastBeat = from
         val empty = !now.hasNotes
-        take = LiveTake(part, if (empty) minOf(MOST_BARS, tape.loopBars) else now.bars, empty, from.coerceAtLeast(0.0))
+        take = LiveTake(kind, if (empty) minOf(MOST_BARS, tape.loopBars) else now.bars, empty, from.coerceAtLeast(0.0))
         _state.update { it.copy(recording = true, fresh = null, picked = null, pickedBeat = null) }
     }
 
@@ -534,13 +589,14 @@ class GrooveModel(
     }
 
     /** The pads of the chosen part: drums and his own sounds, notes, or chords. */
-    fun pads(): List<Lane> = padsOf(part, _state.value.key, _state.value.seventh, _state.value.drumPads, soundName)
+    fun pads(): List<Lane> = padsOf(kind, _state.value.key, _state.value.seventh, _state.value.drumPads(part), soundName)
 
     fun setSeventh(on: Boolean) = _state.update { it.copy(seventh = on) }
 
+    /** The chosen part is played note by note, or with chords. For Samples it is as a tune, or on the pads. */
     fun setAllNotes(on: Boolean) {
-        letGoOfStrings()
-        _state.update { it.copy(allNotes = on) }
+        letGo()
+        _state.update { it.copy(notesOn = if (on) it.notesOn + part else it.notesOn - part) }
     }
 
     fun setMarks(on: Boolean) = _state.update { it.copy(marks = on) }
@@ -567,13 +623,13 @@ class GrooveModel(
     }
 
     /** Another finger still plays the same. There is only one chord at a time, so any finger on a chord counts. */
-    private fun isStillDown(lane: Lane): Boolean = fingers.values.any { pad -> pads().getOrNull(pad)?.let { if (lane.chord != null) it.chord != null else it.place == lane.place && it.drum == lane.drum } == true }
+    private fun isStillDown(lane: Lane): Boolean = fingers.values.any { pad -> pads().getOrNull(pad)?.let { if (lane.chord != null) it.chord != null else it.place == lane.place && it.drum == lane.drum && it.sound == lane.sound } == true }
 
     fun padDown(finger: Long, pad: Int, nanos: Long) {
         val lane = pads().getOrNull(pad) ?: return
         wake()
         endHeldChord()
-        if (lane.sound != null) soundDown(finger, lane.sound) else play(lane, VELOCITY)
+        if (lane.sound != null) sampleDown(part, finger, lane.sound) else play(lane, VELOCITY)
         if (lane.strings != null) lastChord = lane
         fingers[finger] = pad
         firstDown(finger, lane.note(0.0, DRUM_BEATS), nanos)
@@ -581,7 +637,7 @@ class GrooveModel(
         val take = take
         if (take != null && beat != null) {
             take.down(finger, lane.note(0.0, DRUM_BEATS), beat)
-            if (part == GroovePart.DRUMS) sendTake(take)
+            if (kind == GroovePart.DRUMS) sendTake(take)
         }
         showPads()
     }
@@ -590,22 +646,51 @@ class GrooveModel(
         val pad = fingers.remove(finger) ?: return
         val lane = pads().getOrNull(pad)
         val last = lane != null && !isStillDown(lane)
-        val goesOn = part != GroovePart.DRUMS && _state.value.hold && last && fingers.isEmpty()
+        val goesOn = kind != GroovePart.DRUMS && kind != GroovePart.SAMPLES && _state.value.hold && last && fingers.isEmpty()
         when {
             lane == null -> Unit
-            lane.sound != null -> soundUp(finger)
+            lane.sound != null -> sampleUp(part, finger, lane.sound)
             goesOn -> { held = lane; heldPad = pad; heldFinger = finger }
-            last && part != GroovePart.DRUMS -> play(lane, 0)
+            last && kind != GroovePart.DRUMS -> play(lane, 0)
         }
         if (!goesOn) first?.up(finger, sane(nanos))
         val beat = heardBeat(nanos)
         val take = take
         if (take != null && beat != null && !goesOn) {
             take.up(finger, beat)
-            if (part != GroovePart.DRUMS) sendTake(take)
+            if (kind != GroovePart.DRUMS) sendTake(take)
         }
         showPads()
     }
+
+    // ---- his own sounds
+
+    /** The first Samples track and the pads under the drums sound like his taps on the Sound page. One he added has its own effects. */
+    private fun sampleDown(part: GroovePart, finger: Long, slot: Int, key: Int = ITS_PAD, velocity: Int = VELOCITY) =
+        if (part.ordinal >= FIRST_PARTS && kind == GroovePart.SAMPLES) phone.post(PlayPart(part, soundPitch(slot, key), null, velocity)) else soundDown(finger, slot, key)
+
+    private fun sampleUp(part: GroovePart, finger: Long, slot: Int, key: Int = ITS_PAD) =
+        if (part.ordinal >= FIRST_PARTS && kind == GroovePart.SAMPLES) phone.post(PlayPart(part, soundPitch(slot, key), null, 0)) else soundUp(finger)
+
+    /** A tap on the Sound page, which goes into a take of a Samples track like one on Play. [key] is a MIDI note, or [ITS_PAD]. */
+    fun tapSound(finger: Long, slot: Int, key: Int, nanos: Long) {
+        soundDown(finger, slot, key)
+        if (kind != GroovePart.SAMPLES || !isRecording) return
+        val note = GrooveNote(0.0, DRUM_BEATS, place = if (key == ITS_PAD) null else _state.value.key.jam.place(key), sound = slot)
+        firstDown(finger, note, nanos)
+        heardBeat(nanos)?.let { take?.down(finger, note, it) }
+    }
+
+    fun letGoOfSound(finger: Long, nanos: Long) {
+        soundUp(finger)
+        first?.up(finger, sane(nanos))
+        val take = take ?: return
+        take.up(finger, heardBeat(nanos) ?: return)
+        sendTake(take)
+    }
+
+    /** What his sounds are called now. */
+    fun useSounds(names: List<String?>) = _state.update { it.copy(soundNames = names) }
 
     // ---- the strings under the chords
 
@@ -613,7 +698,7 @@ class GrooveModel(
     private var strings = 0
 
     /** A string that a finger holds: its note, and its number in the take. */
-    private class HeldString(val part: GroovePart, val pitch: Int, val number: Long)
+    private class HeldString(val part: GroovePart, val pitch: Int, val number: Long, val sound: Int? = null)
     private val heldStrings = HashMap<Long, HeldString>()
 
     /** The chord that the strings belong to: the one he plays, or else the one that goes round, or else his last one. */
@@ -638,21 +723,23 @@ class GrooveModel(
      */
     fun strum(finger: Long, string: Int, nanos: Long) {
         val part = part
-        if (part == GroovePart.DRUMS) return
+        val kind = kind
+        if (kind == GroovePart.DRUMS) return
+        val sound = if (kind == GroovePart.SAMPLES) pickedSound().takeIf { soundName(it) != null } ?: return else null
         wake()
         stringUp(finger, nanos)
         val beat = heardBeat(nanos)
-        val all = _state.value.allNotes
-        val pitch = if (all) _state.value.key.string(part, string) else stringChord(beat).string(part, string)
-        soundNote(part, pitch, STRING_VELOCITY)
+        val all = _state.value.hasAllNotes(part)
+        val pitch = if (all) _state.value.key.string(kind, string) else stringChord(beat).string(kind, string)
         val number = STRING_FINGERS - strings++
-        val note = GrooveNote(0.0, STRING_BEATS, STRING_VELOCITY, place = _state.value.key.jam.place(pitch))
+        if (sound != null) sampleDown(part, number, sound, pitch) else soundNote(part, pitch, STRING_VELOCITY)
+        val note = GrooveNote(0.0, STRING_BEATS, STRING_VELOCITY, place = _state.value.key.jam.place(pitch), sound = sound)
         if (isRecording) {
             firstDown(number, note, nanos, string = true)
             if (beat != null) take?.down(number, note, beat)
         }
         if (all) {
-            heldStrings[finger] = HeldString(part, pitch, number)
+            heldStrings[finger] = HeldString(part, pitch, number, sound)
             return
         }
         scope.launch {
@@ -668,7 +755,8 @@ class GrooveModel(
 
     fun stringUp(finger: Long, nanos: Long) {
         val one = heldStrings.remove(finger) ?: return
-        if (heldStrings.values.none { it.part == one.part && it.pitch == one.pitch }) soundNote(one.part, one.pitch, 0)
+        if (one.sound != null) sampleUp(one.part, one.number, one.sound, one.pitch)
+        else if (heldStrings.values.none { it.part == one.part && it.pitch == one.pitch }) soundNote(one.part, one.pitch, 0)
         first?.up(one.number, sane(nanos))
         val take = take ?: return
         take.up(one.number, heardBeat(nanos) ?: return)
@@ -761,7 +849,7 @@ class GrooveModel(
         endTaste()
         val beat = heardBeat(phone.nanos)
         for ((finger, pad) in fingers.toList()) {
-            pads().getOrNull(pad)?.let { if (it.sound != null) soundUp(finger) else play(it, 0) }
+            pads().getOrNull(pad)?.let { if (it.sound != null) sampleUp(part, finger, it.sound) else play(it, 0) }
             if (beat != null) take?.up(finger, beat)
             first?.up(finger, phone.nanos)
         }
@@ -811,20 +899,20 @@ class GrooveModel(
     fun startWith(sound: PartSound) {
         phone.post(SetPartSound(sound))
         fetch(sound) {}
-        put(sound.part) { PartNow(it.book, sound, it.timing, it.player) }
+        put(sound.part) { it.with(sound = sound) }
     }
 
     /** The old sound plays on until the new one is there, which takes a moment for recordings. */
-    fun setSound(sound: PartSound) {
-        put(sound.part) { PartNow(it.book, sound, it.timing, it.player) }
+    fun setSound(sound: PartSound, part: GroovePart = sound.part) {
+        put(part) { it.with(sound = sound) }
         onKeep()
         _state.value = _state.value.copy(opening = sound.takeIf { it.pack?.ready == false })
         fetch(sound) {
             if (_state.value.opening == sound) _state.value = _state.value.copy(opening = null)
-            if (_state.value.of(sound.part).sound != sound) return@fetch // he is one further already
-            phone.post(SetPartSound(sound))
+            if (_state.value.of(part).sound != sound) return@fetch // he is one further already
+            phone.post(SetPartSound(sound, part))
             val lanes = lanesOf(sound.part, _state.value.key)
-            hear(sound.part, lanes[if (sound.part == GroovePart.RHYTHM) 1 else 0])
+            hear(part, lanes[if (sound.part == GroovePart.RHYTHM) 1 else 0])
         }
     }
 
@@ -832,7 +920,7 @@ class GrooveModel(
         val before = _state.value.of(part).player
         if (player == before) return
         letGo()
-        put(part) { PartNow(it.book, it.sound, it.timing, player) }
+        put(part) { it.with(player = player) }
         val activeOnFm1 = isOnFm1(part)
         if (player == PartPlayer.PHONE && before == PartPlayer.FM1) {
             onReleaseFm1Part(part)
@@ -914,12 +1002,11 @@ class GrooveModel(
         _state.update { it.copy(key = key) }
         if (key.scale != before.scale) {
             for (l in 0 until LETTERS) {
-                val r = GroovePart.RHYTHM.ordinal
-                banks[l][r] = banks[l][r].mapped { it.toMode(key.scale == Scale.MINOR) }
+                for (p in GroovePart.entries) if (_state.value.kind(p) == GroovePart.RHYTHM) banks[l][p.ordinal] = banks[l][p.ordinal].mapped { it.toMode(key.scale == Scale.MINOR) }
             }
         }
         for (p in GroovePart.entries) {
-            if (key.scale != before.scale && p == GroovePart.RHYTHM) {
+            if (key.scale != before.scale && _state.value.kind(p) == GroovePart.RHYTHM) {
                 val book = banks[currentLetter][p.ordinal]
                 put(p) { now -> now.with(book) }
             }
@@ -935,6 +1022,44 @@ class GrooveModel(
         if (_state.value.hasAnyNotes) onKeep()
     }
 
+    // ---- more tracks
+
+    /** One more track like one of the first five, with a sound that no other has yet. He goes on in it at once. */
+    fun add(like: GroovePart) {
+        val ui = _state.value
+        val part = ui.parts.firstOrNull { !it.there }?.book?.part ?: return
+        val taken = ui.parts.filter { it.there }.map { it.sound }
+        val sound = PartSound.of(like).let { all -> all.firstOrNull { it !in taken } ?: all.first() }
+        empty(part)
+        put(part) { it.with(sound = sound, there = true) }
+        phone.post(SetPartSound(sound, part))
+        fetch(sound) { if (_state.value.of(part).sound == sound) phone.post(SetPartSound(sound, part)) }
+        onAdded(part)
+        choose(part)
+        onKeep()
+    }
+
+    /** Takes a track that he added out again, with its notes and its recording. */
+    fun removeTrack(part: GroovePart) {
+        if (part.ordinal < FIRST_PARTS || !_state.value.of(part).there) return
+        endAnyTake()
+        if (part == this.part) choose(_state.value.tracks.let { it[it.indexOf(part) - 1] })
+        empty(part)
+        put(part) { it.with(there = false) }
+        _state.update { it.copy(hasAnyNotes = computeHasAnyNotes(), notesOn = it.notesOn - part) }
+        onMoment(Moment.CLEARED)
+        onKeep()
+    }
+
+    private fun empty(part: GroovePart) {
+        cancelSwap()
+        for (bank in banks) bank[part.ordinal] = PatternBook(part)
+        put(part) { it.with(banks[currentLetter][part.ordinal]) }
+        send(part)
+        phone.post(ClearTrack(part.ordinal))
+        phone.post(SetTrack(part.ordinal, PLAIN_VOLUME, false))
+    }
+
     // ---- saving
 
     /** Null when there are no notes in any letter and every part uses the phone, so recordings-only jams stay schema 1. */
@@ -942,23 +1067,24 @@ class GrooveModel(
         val ui = _state.value
         val hasAnyNotes = computeHasAnyNotes()
         val hasFm1Player = ui.parts.any { it.player == PartPlayer.FM1 }
-        if (!hasAnyNotes && !hasFm1Player) return null
+        if (!hasAnyNotes && !hasFm1Player && ui.tracks.size == FIRST_PARTS) return null
         return GrooveDoc(
             key = ui.key.jam,
             letter = currentLetter,
-            parts = GroovePart.entries.map { p ->
+            parts = ui.tracks.map { p ->
                 val partUi = ui.of(p)
                 PartDoc(
                     part = p,
                     player = partUi.player,
                     sound = partUi.sound.name,
                     patterns = banks.map { it[p.ordinal].now },
+                    like = partUi.kind.takeIf { p.ordinal >= FIRST_PARTS },
                 )
             },
         )
     }
 
-    /** The parts of a jam that is opened. Null empties them. The key has to be there already. */
+    /** The parts of a jam that is opened. Null empties them, and takes out those he added. The key has to be there already. */
     fun load(doc: GrooveDoc?) {
         letGo()
         cancelSwap()
@@ -984,17 +1110,20 @@ class GrooveModel(
         for (l in 0 until LETTERS) {
             for (p in GroovePart.entries) {
                 val saved = doc?.parts?.firstOrNull { it.part == p }
-                val pattern = saved?.patterns?.getOrNull(l)?.takeIf { it.bars in PatternBook.BARS } ?: GroovePattern()
+                val there = p.ordinal < FIRST_PARTS || saved?.like != null
+                val pattern = saved?.patterns?.getOrNull(l)?.takeIf { there && it.bars in PatternBook.BARS } ?: GroovePattern()
                 banks[l][p.ordinal] = PatternBook(p, pattern)
             }
         }
         _state.update { ui ->
             val parts = GroovePart.entries.map { p ->
                 val saved = doc?.parts?.firstOrNull { it.part == p }
-                val sound = if (doc == null) ui.of(p).sound else PartSound.named(p, saved?.sound)
+                // A track that he added says what it is like. Without that it is not there.
+                val like = if (p.ordinal < FIRST_PARTS) p else saved?.like?.takeIf { it.ordinal < FIRST_PARTS }
+                val sound = if (doc == null && p.ordinal < FIRST_PARTS) ui.of(p).sound else PartSound.named(like ?: GroovePart.DRUMS, saved?.sound)
                 val player = if (doc == null) PartPlayer.PHONE else saved?.player ?: PartPlayer.PHONE
                 val book = banks[letter][p.ordinal]
-                PartNow(book, sound, book.now.timing(), player)
+                PartNow(book, sound, book.now.timing(), player, there = like != null)
             }
             ui.copy(
                 parts = parts,
@@ -1011,12 +1140,13 @@ class GrooveModel(
                 live = null,
                 fresh = null,
                 bar = 0,
+                notesOn = emptySet(),
             )
         }
         for (p in GroovePart.entries) {
             val partUi = _state.value.of(p)
             val activeOnFm1 = partUi.player == PartPlayer.FM1 && p in channels
-            phone.post(SetPartSound(partUi.sound))
+            phone.post(SetPartSound(partUi.sound, p))
             fetch(partUi.sound) {}
             phone.post(SetPartPlayer(p, !activeOnFm1))
             onFm1Part(p, activeOnFm1)
@@ -1026,12 +1156,12 @@ class GrooveModel(
 
     // ---- inside
 
-    fun lanes(): List<Lane> = lanesOf(part, _state.value.key)
+    fun lanes(): List<Lane> = lanesOf(kind, _state.value.key, sounds = _state.value.soundNames)
 
     private fun computeHasAnyNotes(): Boolean = banks.any { bank -> bank.any { it.now.takes.isNotEmpty() } }
 
     private fun scoreOf(part: GroovePart, book: PatternBook): PartScore? =
-        if (book.now.takes.isEmpty()) null else PartScore.of(part, book.now, _state.value.key.jam)
+        if (book.now.takes.isEmpty()) null else PartScore.of(_state.value.kind(part), book.now, _state.value.key.jam)
 
     private fun change(step: Boolean = true, fromIdea: Boolean = false, change: (PatternBook) -> PatternBook) {
         if (!fromIdea) ideaStreak = null
@@ -1046,7 +1176,6 @@ class GrooveModel(
         onKeep()
     }
 
-    private fun PartNow.with(book: PatternBook) = PartNow(book, sound, book.now.timing(), player)
     private fun put(part: GroovePart, change: (PartNow) -> PartNow) =
         _state.update { ui -> ui.copy(parts = ui.parts.mapIndexed { i, old -> if (i == part.ordinal) change(old) else old }) }
 
@@ -1063,8 +1192,13 @@ class GrooveModel(
     /** A short taste of a note, so that he knows what he picked. */
     private fun hear(part: GroovePart, lane: Lane) {
         endTaste()
+        if (lane.sound != null && lane.place == null) {
+            sampleDown(part, TASTE_FINGER, lane.sound)
+            sampleUp(part, TASTE_FINGER, lane.sound)
+            return
+        }
         play(lane, VELOCITY, part)
-        if (part == GroovePart.DRUMS) return
+        if (_state.value.kind(part) == GroovePart.DRUMS) return
         tasted = part to lane
         tasting = scope.launch {
             delay(TASTE_MS)
@@ -1132,13 +1266,15 @@ class GrooveModel(
         const val STRING_VELOCITY = 84
         const val STRING_FINGERS = -100_000L
         const val ONE_TRACK_NANOS = 1_500_000_000L
+        const val TASTE_FINGER = -99_999L
+        const val PLAIN_VOLUME = .8f
         const val ODD_NANOS = 3_000_000_000L
     }
 }
 
 /** For drawing: how long a note really sounds. Only the next chord ends a chord; single notes and strings ring beside it. */
-fun List<HeardNote>.soundingBeats(part: GroovePart, beats: Int): Map<NoteAt, Double> {
-    if (part == GroovePart.DRUMS) return emptyMap()
+fun List<HeardNote>.soundingBeats(kind: GroovePart, beats: Int): Map<NoteAt, Double> {
+    if (kind == GroovePart.DRUMS) return emptyMap()
     val chords = filter { it.note.chord != null }.sortedBy { it.beat }
     return filter { it.note.chord == null }.associate { it.at to it.note.beats } + chords.indices.associate { i ->
         val until = if (i < chords.lastIndex) chords[i + 1].beat else chords.first().beat + beats

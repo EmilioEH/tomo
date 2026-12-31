@@ -11,12 +11,20 @@ import com.emilioeh.tomo.play.Key
 import com.emilioeh.tomo.play.Scale
 
 /** Fixed, curated musical starter patterns for "Try an idea". No AI and no randomness. */
-fun ideasFor(part: GroovePart, key: Key): List<GroovePattern> = when (part) {
+fun ideasFor(kind: GroovePart, key: Key, sounds: List<Int> = emptyList()): List<GroovePattern> = when (kind) {
     GroovePart.DRUMS -> DRUM_IDEAS
     GroovePart.BASS -> BASS_IDEAS
     GroovePart.RHYTHM -> rhythmIdeas(key.scale == Scale.MINOR)
     GroovePart.LEAD -> LEAD_IDEAS
+    else -> if (sounds.isEmpty()) emptyList() else SAMPLE_IDEAS.map { tappedPattern(1, it.map { (beat, which) -> GrooveNote(beat, .25, sound = sounds[which % sounds.size]) }) }
 }
+
+/** When something sounds, and the how manieth of his sounds it is. */
+private val SAMPLE_IDEAS = listOf(
+    listOf(0.0 to 0, 1.5 to 1, 2.0 to 0, 3.0 to 1),
+    listOf(.5 to 0, 1.5 to 1, 2.5 to 2, 3.5 to 3),
+    listOf(0.0 to 0, .75 to 1, 1.5 to 2, 2.25 to 1, 3.0 to 3),
+)
 
 private fun tappedPattern(bars: Int, notes: List<GrooveNote>) =
     GroovePattern(bars = bars, takes = listOf(GrooveTake(notes = notes, tapped = true)))

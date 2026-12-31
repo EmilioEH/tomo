@@ -14,8 +14,8 @@ import com.emilioeh.tomo.audio.synth.Patches
 import com.emilioeh.tomo.contracts.GroovePart
 import kotlin.math.pow
 
-/** What the next notes of the sound's part have. Notes that are sounding keep theirs, so it is safe while playing. */
-data class SetPartSound(val sound: PartSound) : EngineCommand
+/** What the next notes of [part] have. A track he added becomes what the sound is for. Notes that are sounding keep theirs, so it is safe while playing. */
+data class SetPartSound(val sound: PartSound, val part: GroovePart = sound.part) : EngineCommand
 
 /** Where a sound comes from, so that a long list can be told apart. */
 enum class SoundFamily(val title: String) { TOMO("Tomo's own"), RECORDED("Recorded"), SYNTH("Synths"), MODELED("Modeled") }
@@ -173,6 +173,9 @@ enum class PartSound(
     SITAR(GroovePart.LEAD, "Sitar", Recorded(Pack("sitar") { Models.SITAR }, level = 0.652, releaseFrames = 24_000, spare = THUMB_PIANO.timbre)),
     MARIMBA(GroovePart.LEAD, "Marimba", Recorded(Pack("marimba") { Models.MARIMBA }, level = 0.572, releaseFrames = 24_000, spare = THUMB_PIANO.timbre)),
     STEEL_BARS(GroovePart.LEAD, "Steel bars", Recorded(Pack("steel-bars") { Models.STEEL_BARS }, level = 0.308, releaseFrames = 38_400, spare = THUMB_PIANO.timbre)),
+
+    /** What he recorded himself. Which one is up to each note. */
+    HIS_OWN(GroovePart.SAMPLES, "Your sounds", null),
     ;
 
     constructor(part: GroovePart, title: String, keys: Recorded) : this(part, title, keys, if (keys.pack.made) SoundFamily.MODELED else SoundFamily.RECORDED)
@@ -190,7 +193,8 @@ enum class PartSound(
 
     companion object {
         fun of(part: GroovePart): List<PartSound> = entries.filter { it.part == part }
-        fun first(part: GroovePart): PartSound = entries.first { it.part == part }
+        /** One he added has the sound of what it is like from the start, so this one never plays. */
+        fun first(part: GroovePart): PartSound = entries.firstOrNull { it.part == part } ?: DRUM_KIT
 
         /** The sound saved as [name], or the part's first one if there is none by that name. */
         fun named(part: GroovePart, name: String?): PartSound = entries.firstOrNull { it.part == part && it.name == name } ?: first(part)

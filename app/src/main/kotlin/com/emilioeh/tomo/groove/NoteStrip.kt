@@ -39,6 +39,7 @@ fun NoteStrip(page: TapePage, modifier: Modifier) = if (page.holdsSound) SoundSt
 private fun Notes(page: TapePage, modifier: Modifier) {
     val groove = page.groove
     val part = page.part
+    val kind = page.kind
     val now = groove.shown(part)
     val measurer = rememberTextMeasurer()
     val tape = page.tape.now
@@ -51,16 +52,18 @@ private fun Notes(page: TapePage, modifier: Modifier) {
         val inset = 7.dp.toPx()
         fun x(beat: Double): Float = (beat / 4).toInt().coerceAtMost(now.bars - 1).let { b -> b * (barWide + gap) + inset + ((beat - b * 4) / 4).toFloat() * (barWide - 2 * inset) }
         val jam = groove.key.jam
-        val drums = part == GroovePart.DRUMS
-        // From low to high: his own sounds lie above the drums, and strings above their chords.
-        fun height(note: com.emilioeh.tomo.contracts.GrooveNote): Int = if (drums) note.drum?.ordinal ?: (4 + (note.place?.soundSlot ?: 0)) else note.place?.let(jam::note) ?: 0
-        val lanes = lanesOf(part, groove.key)
         val heard = now.timing.notes.sortedBy { it.beat }
-        val chords = part == GroovePart.RHYTHM || heard.any { it.note.chord != null }
+        val chords = kind == GroovePart.RHYTHM || heard.any { it.note.chord != null }
+        val drums = kind == GroovePart.DRUMS
+        // From low to high: his own sounds lie above the drums, and strings above their chords.
+        fun height(note: com.emilioeh.tomo.contracts.GrooveNote): Int = if (kind == GroovePart.SAMPLES) note.sound ?: 0 else if (drums) note.drum?.ordinal ?: (4 + (note.place?.soundSlot ?: 0)) else note.place?.let(jam::note) ?: 0
+        val lanes = lanesOf(kind, groove.key)
+        val lowest = if (chords) 40 else if (kind == GroovePart.SAMPLES) 0 else lanes.first().pitch(jam)
+        val highest = if (chords) 90 else if (kind == GroovePart.SAMPLES) 5 else lanes.last().pitch(jam)
         val lines = heard.filter { it.note.chord == null }.map { height(it.note) }
-        val low = minOf(if (chords) 40 else lanes.first().pitch(jam), lines.minOrNull() ?: Int.MAX_VALUE)
-        val span = (maxOf(if (chords) 90 else lanes.last().pitch(jam), lines.maxOrNull() ?: 0) - low).coerceAtLeast(1)
-        val long = now.timing.notes.soundingBeats(part, now.beats)
+        val low = minOf(lowest, lines.minOrNull() ?: Int.MAX_VALUE)
+        val span = (maxOf(highest, lines.maxOrNull() ?: 0) - low).coerceAtLeast(1)
+        val long = now.timing.notes.soundingBeats(kind, now.beats)
         var lastName = ""
         val marks = heard.map { one ->
             val chord = one.note.chord != null
@@ -74,8 +77,8 @@ private fun Notes(page: TapePage, modifier: Modifier) {
             if (chord) lastName = name
             Mark(one.beat, from, y - thick / 2, minOf(wide, x(minOf(one.beat + 8, now.beats.toDouble())) - from + inset / 2), thick, one.note.place?.soundSlot != null, word)
         }.sortedBy { it.word == null && chords && it.h < high * .5f }
-        val behind = if (drums) emptyList() else groove.lines(part).filter { it.part != part && it.sounds.isNotEmpty() && !tape.isQuiet(it.part.ordinal) && tape.loops[it.part.ordinal].bars == 0 }.flatMap { line -> faint(line, now.beats, top, high, ::x, measurer, groove.key) }
-        val color = part.color
+        val behind = if (drums) emptyList() else groove.lines(part).filter { it.part != part && it.sounds.isNotEmpty() && !tape.isQuiet(it.part.ordinal) && tape.loops[it.part.ordinal].bars == 0 }.flatMap { line -> faint(line, groove, now.beats, top, high, ::x, measurer) }
+        val color = page.color
         val string = mix(color, androidx.compose.ui.graphics.Color.White, .6f)
         val dimmed = mix(color, Tomo.Control, .52f)
         val head = pick(0f, 0f, 8.dp.toPx(), 180f)
@@ -110,13 +113,13 @@ private fun Notes(page: TapePage, modifier: Modifier) {
 private class Faint(val round: Int, val of: Int, val x: Float, val y: Float, val w: Float, val h: Float, val color: Color, val word: TextLayoutResult?)
 
 /** Lead lies along the top, Bass along the bottom and chords between them, so that they stay apart from his own. */
-private fun Density.faint(line: PartLine, beats: Int, top: Float, high: Float, x: (Double) -> Float, measurer: TextMeasurer, key: Key): List<Faint> {
+private fun Density.faint(line: PartLine, groove: GrooveUi, beats: Int, top: Float, high: Float, x: (Double) -> Float, measurer: TextMeasurer): List<Faint> {
     val of = maxOf(1, line.beats / beats)
-    val color = mix(line.part.color, Tomo.Control, .58f)
+    val color = mix(groove.color(line.part), Tomo.Control, .58f)
     val single = line.sounds.filter { it.chord == null }
     val low = single.minOfOrNull { it.pitch } ?: 0
     val span = maxOf(5, (single.maxOfOrNull { it.pitch } ?: 0) - low)
-    val (from, room) = when (line.part) {
+    val (from, room) = when (groove.kind(line.part)) {
         GroovePart.LEAD -> .08f to .2f
         GroovePart.BASS -> .74f to .2f
         else -> .34f to .32f
@@ -130,8 +133,8 @@ private fun Density.faint(line: PartLine, beats: Int, top: Float, high: Float, x
         val chord = one.chord != null
         val h = if (chord) high * .3f else 6.dp.toPx()
         val y = if (chord) top + high * .35f else top + high * (from + room * (1 - (one.pitch - low) / span.toFloat())) - h / 2
-        val word = if (chord && wide > 34.dp.toPx()) measurer.oneLine(nameOf(one.note, key), words(13.sp, 700, Tomo.QuietText), wide * .8f) else null
-        found += Faint(round, of, left, y, wide, h, if (chord) mix(line.part.color, Tomo.Control, .76f) else color, word)
+        val word = if (chord && wide > 34.dp.toPx()) measurer.oneLine(nameOf(one.note, groove.key), words(13.sp, 700, Tomo.QuietText), wide * .8f) else null
+        found += Faint(round, of, left, y, wide, h, if (chord) mix(groove.color(line.part), Tomo.Control, .76f) else color, word)
     }
     return found
 }
@@ -140,7 +143,7 @@ private fun Density.faint(line: PartLine, beats: Int, top: Float, high: Float, x
 @Composable
 private fun SoundStrip(page: TapePage, modifier: Modifier) {
     val loop = page.tape.loop
-    val color = page.part.color
+    val color = page.color
     val dimmed = mix(color, Tomo.Control, .52f)
     Spacer(modifier.semantics { contentDescription = "A recording of ${loop.bars} ${if (loop.bars == 1) "bar" else "bars"}" }.drawWithCache {
         val top = 12.dp.toPx()

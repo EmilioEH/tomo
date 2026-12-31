@@ -27,7 +27,7 @@ enum class EchoTime(val beats: Double) {
 /** What one part can have for itself, beside what all of it has. */
 val TRACK_KNOBS = listOf(FxKnob.WARMTH, FxKnob.ECHO, FxKnob.SPACE)
 
-/** The name under which a part's own value is saved. [track] is 0 to 3, or [com.emilioeh.tomo.audio.tape.HIS_SOUNDS]. */
+/** The name under which a part's own value is saved. [track] is its number from 0 on. */
 fun FxKnob.idOn(track: Int) = "track.$track.$id"
 
 /** One of [TRACK_KNOBS] for what the phone plays of this part. */

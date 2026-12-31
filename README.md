@@ -18,7 +18,7 @@ It is designed for someone with limited synth/keyboard experience and to be joyf
 
 ## Repository Guide
 
-- [`AGENTS.md`](AGENTS.md) — Shared rules, hardware safety invariants, and multi-agent git workflow (Antigravity + Claude Duet)
+- [`AGENTS.md`](AGENTS.md) — Shared rules, hardware safety invariants, and git workflow
 - [`CLAUDE.md`](CLAUDE.md) — Quick onboarding guide for Claude Duet
 - [`docs/COLLAB_STATUS.md`](docs/COLLAB_STATUS.md) — Live coordination status, open questions, and handoff log
 - [`docs/specs/2026-12-29-tomo-design.md`](docs/specs/2026-12-29-tomo-design.md) — Full v1 Design Specification

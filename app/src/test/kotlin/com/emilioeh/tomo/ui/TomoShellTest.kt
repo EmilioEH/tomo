@@ -55,13 +55,43 @@ class TomoShellTest {
         tomo.size = COVER
         compose.waitForIdle()
         compose.onNodeWithText("No FM-1").assertIsDisplayed()
-        compose.onNodeWithText("133").assertExists()
+        compose.onNodeWithText("D minor, 133").assertExists()
         tomo.size = OPEN
         compose.waitForIdle()
 
         assertEquals(before, tomo.model.groove.state.value)
         compose.onNodeWithContentDescription("Key: D minor").assertExists()
         assertEquals(com.emilioeh.tomo.contracts.GroovePart.RHYTHM, tomo.model.groove.part)
+    }
+
+    /** Folded there is no row of pages, so each one has a way there and a way back. */
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun folded_every_page_can_be_reached_and_left() {
+        val tomo = OnScreen(compose, COVER).show(lessMotion = true)
+        fun page() = tomo.model.ui.value.page
+        compose.onNodeWithContentDescription("No FM-1", substring = true).performClick()
+        tomo.settle()
+        assertEquals(Page.FM1, page())
+        compose.onNodeWithContentDescription("Back to Play").performClick()
+        tomo.settle()
+        assertEquals(Page.PLAY, page())
+        compose.onNodeWithContentDescription("Samples").performClick()
+        tomo.settle()
+        compose.onNodeWithContentDescription("Open your sounds").performClick()
+        tomo.settle()
+        assertEquals(Page.SOUND, page())
+        compose.onNodeWithContentDescription("Back to Play").performClick()
+        tomo.settle()
+        compose.onNodeWithContentDescription("Samples, options").performClick()
+        tomo.settle()
+        compose.onNodeWithContentDescription("Open your sounds").performClick()
+        tomo.settle()
+        assertEquals(Page.SOUND, page())
+        compose.onNodeWithContentDescription("Setup:", substring = true).performClick()
+        tomo.settle()
+        compose.onNodeWithText("Kid Lock").performClick()
+        assertTrue(tomo.model.ui.value.kidLock)
     }
 
     @Test
@@ -112,7 +142,7 @@ class TomoShellTest {
         tomo.picture("which-firmware-cover")
         compose.onNodeWithContentDescription("Close").performClick()
         compose.onNodeWithText("Which one is on your FM-1?").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Which FM-1?. Tap to choose").performClick()
+        compose.onNodeWithContentDescription("Which FM-1?. Tap to choose. Open the FM-1's page").performClick()
         compose.onNodeWithText("ORBIT").performClick()
         assertEquals(FirmwareId.ORBIT, (tomo.model.ui.value.link as LinkState.Ready).profile.id)
         assertNull(tomo.model.ui.value.sheet)
@@ -122,7 +152,10 @@ class TomoShellTest {
     @Config(qualifiers = COVER_SCREEN)
     fun badge_reads_uc25hq80_set_by_you() {
         val tomo = OnScreen(compose, COVER, FirmwareId.MELODEE).show()
-        compose.onNodeWithContentDescription("Melodee. Plugged in").performClick()
+        compose.onNodeWithContentDescription("Melodee. Plugged in. Open the FM-1's page").performClick()
+        compose.waitForIdle()
+        assertEquals(Page.FM1, tomo.model.ui.value.page)
+        compose.onNodeWithContentDescription("About this FM-1").performClick()
         compose.onNodeWithText("UC25HQ80 (set by you)", useUnmergedTree = true).assertExists()
         tomo.picture("device-cover")
         compose.onNodeWithText("It's another firmware").performClick()

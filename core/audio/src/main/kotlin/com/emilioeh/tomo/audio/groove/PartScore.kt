@@ -1,9 +1,11 @@
 package com.emilioeh.tomo.audio.groove
 
 import com.emilioeh.tomo.audio.EngineCommand
+import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.audio.sampler.SLOTS
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
+import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
 import com.emilioeh.tomo.contracts.JamKey
@@ -15,17 +17,24 @@ class SetPartNotes(val part: GroovePart, val notes: PartScore?) : EngineCommand
 /** Whether the phone plays [part]'s looping notes. False silences the phone lane while keeping playback running for the FM-1. */
 data class SetPartPlayer(val part: GroovePart, val onPhone: Boolean) : EngineCommand
 
-/** Swaps all four parts' scores at [atBeat] on the transport clock. Null [scores] cancels any waiting swap. */
+/** Swaps the scores of all parts at [atBeat] on the transport clock. Null [scores] cancels any waiting swap. */
 class QueuePartsAt(val atBeat: Double, val scores: List<PartScore?>?) : EngineCommand
 
 /**
- * A note played by hand with the part's own sound: [pitch] is a MIDI note, or for Drums the drum's place in `DrumVoice`.
+ * A note played by hand with the part's own sound: [pitch] is a MIDI note, or for Drums the drum's place in `DrumVoice`,
+ * or for Samples what [soundPitch] says.
  * Velocity 0 lets go. It is heard whatever the part's own notes do, and Tape Stop leaves it alone.
  */
 class PlayPart(val part: GroovePart, val pitch: Int, val chord: Chord?, val velocity: Int) : EngineCommand
 
-/** In a [PartScore] of Drums: the first of his own sounds. */
-internal const val SOUND_PITCH = 100
+/** In a [PartScore]: the first of his own sounds. The number goes on with [KEY_STEP] for each key it can be played on. */
+internal const val SOUND_PITCH = 1_000
+private const val KEY_STEP = 64
+
+/** One of his sounds as [PlayPart] and a [PartScore] want it. [key] is a MIDI note, or [ITS_PAD]. */
+fun soundPitch(slot: Int, key: Int = ITS_PAD): Int = SOUND_PITCH + slot + (key + 1) * KEY_STEP
+internal fun slotIn(pitch: Int) = (pitch - SOUND_PITCH) % KEY_STEP
+internal fun keyIn(pitch: Int) = (pitch - SOUND_PITCH) / KEY_STEP - 1
 
 /**
  * A Drums note without a drum is one of his own sounds. Its place then says which: far above any note that can be
@@ -48,7 +57,7 @@ fun Chord.midiNotes(): IntArray {
 }
 
 /** A pattern worked out for the audio thread: plain numbers, in the order in which they are heard. Never changes. */
-class PartScore private constructor(val part: GroovePart, internal val beats: Double, heard: List<HeardNote>, key: JamKey) {
+class PartScore private constructor(/** One of the first five. */ val kind: GroovePart, internal val beats: Double, heard: List<HeardNote>, key: JamKey) {
     private val notes = heard.map { it.note }
     val size = notes.size
     internal val at = DoubleArray(size) { heard[it].beat }
@@ -58,11 +67,15 @@ class PartScore private constructor(val part: GroovePart, internal val beats: Do
     /** A drum's place in `DrumVoice`, one of his sounds from [SOUND_PITCH] on, or a MIDI note. */
     internal val pitch = IntArray(size) { i ->
         val note = notes[i]
-        if (part == GroovePart.DRUMS) note.drum?.ordinal ?: (SOUND_PITCH + note.place!!.soundSlot!!) else key.note(note.place!!).coerceIn(0, 127)
+        when (kind) {
+            GroovePart.DRUMS -> note.drum?.ordinal ?: soundPitch(note.place!!.soundSlot!!)
+            GroovePart.SAMPLES -> soundPitch(note.sound!!, note.place?.let { key.note(it).coerceIn(0, 127) } ?: ITS_PAD)
+            else -> key.note(note.place!!).coerceIn(0, 127)
+        }
     }
 
     /** Some of its notes are his own sounds, which only the phone has. */
-    internal val hasSounds = part == GroovePart.DRUMS && notes.any { it.drum == null }
+    internal val hasSounds = kind == GroovePart.SAMPLES || kind == GroovePart.DRUMS && notes.any { it.drum == null }
 
     internal val chord = Array(size) { i -> notes[i].chord?.let { Chord(pitch[i] % 12, it) } }
 
@@ -80,11 +93,17 @@ class PartScore private constructor(val part: GroovePart, internal val beats: Do
     companion object {
         private const val SHORTEST = 1 / 32.0
 
-        /** Any thread but the audio thread. Notes that make no sense for this part are left out. */
-        fun of(part: GroovePart, pattern: GroovePattern, key: JamKey): PartScore {
+        private fun GrooveNote.fits(kind: GroovePart) = when (kind) {
+            GroovePart.DRUMS -> drum != null || (chord == null && sound == null && place?.soundSlot != null)
+            GroovePart.SAMPLES -> drum == null && chord == null && sound in 0 until SLOTS && (place == null || place!!.step in 0..6)
+            else -> drum == null && sound == null && place?.step in 0..6
+        }
+
+        /** Any thread but the audio thread. [kind] is one of the first five, and notes that make no sense for it are left out. */
+        fun of(kind: GroovePart, pattern: GroovePattern, key: JamKey): PartScore {
             val beats = pattern.bars * 4.0
-            val notes = pattern.timing().notes.filter { (_, note) -> note.beat >= 0 && note.beat < beats && if (part == GroovePart.DRUMS) note.drum != null || (note.chord == null && note.place?.soundSlot != null) else note.drum == null && note.place?.step in 0..6 }
-            return PartScore(part, beats, notes.sortedBy { it.beat }, key)
+            val notes = pattern.timing().notes.filter { (_, note) -> note.beat >= 0 && note.beat < beats && note.fits(kind) }
+            return PartScore(kind, beats, notes.sortedBy { it.beat }, key)
         }
     }
 }

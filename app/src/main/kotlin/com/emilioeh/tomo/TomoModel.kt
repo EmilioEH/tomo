@@ -12,7 +12,6 @@ import com.emilioeh.tomo.audio.sampler.KeyRouter
 import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.RecordSource
 import com.emilioeh.tomo.audio.tape.SetOnly
-import com.emilioeh.tomo.audio.tape.SetSoundsLevel
 import com.emilioeh.tomo.audio.tape.SetTrack
 import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.contracts.BeatClock
@@ -64,18 +63,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { TEMPO, DEVICE, FIRMWARE, KEY, OUTPUT, LINE_UP, JAMS, SHARE, EFFECTS, XY, RENAME }
+enum class Sheet { SETUP, TEMPO, DEVICE, FIRMWARE, KEY, OUTPUT, LINE_UP, JAMS, SHARE, EFFECTS, XY, RENAME }
 
 /** What lies over a page, or beside it on the open screen. The bar stays. */
-enum class Over { MIXER, TRACK, YOURS }
+enum class Over { MIXER, TRACK, ADD }
 
 /** How far lining up recordings has come. */
 data class LineUp(val taps: Int = 0, val trimMs: Int? = null, val failed: Boolean = false) {
     companion object { const val TAPS = 8 }
 }
 
-/** What the mixer turns besides the four parts. .8 leaves a sound as it is. */
-data class Levels(val sounds: Float = LEVEL, val whole: Float = LEVEL, val soundsMuted: Boolean = false) {
+/** What the mixer turns besides the tracks. .8 leaves a sound as it is. */
+data class Levels(val whole: Float = LEVEL) {
     companion object { const val LEVEL = .8f }
 }
 
@@ -126,8 +125,8 @@ data class TomoUi(
     val fm1Ready: Boolean get() = link is LinkState.Ready
     val mixer: Boolean get() = over == Over.MIXER
 
-    /** The options of the chosen part, or of his own sounds. */
-    val track: Boolean get() = over == Over.TRACK || over == Over.YOURS
+    /** The options of the chosen part, or what he can add. */
+    val track: Boolean get() = over == Over.TRACK || over == Over.ADD
 
     /** With an FM-1 the phone may have nothing to play, so he can play along with music from another app. */
     private val phoneMatters get() = !fm1Ready || metronome || beatRuns || monitor
@@ -203,7 +202,7 @@ class TomoModel(
         tell("Those recordings didn't open, so a simpler sound plays instead.")
     }
 
-    /** The notes of the four parts. */
+    /** The notes of all parts. */
     val groove: GrooveModel = GrooveModel(
         phone, tape, scope,
         lateMs = ::trimNow,
@@ -220,9 +219,11 @@ class TomoModel(
         },
         onReleaseFm1Part = partMidi::releasePart,
         soundName = { slot -> sound.state.value.sounds[slot]?.name },
-        soundDown = { finger, slot -> sound.down(finger, slot) },
+        soundDown = { finger, slot, key -> sound.down(finger, slot, key) },
         soundUp = { finger -> sound.up(finger) },
+        pickedSound = { sound.state.value.chosen },
         onMoment = ::happened,
+        onAdded = { sound.clearTrackFx(it.ordinal) },
         hisToLead = { !beatIsOn && !_ui.value.follow },
         onTempo = ::playedTempo,
     )
@@ -289,6 +290,7 @@ class TomoModel(
         follow { router.follow() }
         follow { play.state.map { it.rhythm }.distinctUntilChanged().collect { runBeatIfNeeded() } }
         follow { play.state.map { it.key }.distinctUntilChanged().collect(groove::useKey) }
+        follow { sound.state.map { ui -> ui.sounds.map { it?.name } }.distinctUntilChanged().collect(groove::useSounds) }
         follow { sound.state.map { it.chosen }.distinctUntilChanged().collect { keys.slot = it } }
     }
 
@@ -413,6 +415,8 @@ class TomoModel(
         if (_ui.value.kidLock) return
         sound.letGo()
         groove.letGo() // a take goes on
+        // What he taps there can go into the jam, unless something else is being recorded.
+        if (page == Page.SOUND && !groove.isRecording && groove.state.value.kind(groove.part) != GroovePart.SAMPLES) groove.choose(GroovePart.SAMPLES)
         _ui.update { it.copy(page = page, sheet = null, over = null) }
     }
 
@@ -426,15 +430,26 @@ class TomoModel(
         _ui.update { it.copy(over = Over.TRACK) }
     }
 
-    /** The same for his own sounds. */
-    fun openYours() = _ui.update { it.copy(over = Over.YOURS) }
+    /** Which kinds of track he can add. */
+    fun openAdd() = _ui.update { it.copy(over = Over.ADD) }
+
+    fun addTrack(like: GroovePart) {
+        groove.add(like)
+        closeOver()
+    }
+
+    fun removeTrack(part: GroovePart) {
+        groove.removeTrack(part)
+        closeOver()
+    }
+
     fun closeOver() = _ui.update { it.copy(over = null) }
 
     /** Taps on the bar: the first picks a part, and one on the picked part opens its options, or closes them. */
     fun tapPart(part: GroovePart) = when {
         part != groove.part -> {
             groove.choose(part)
-            if (_ui.value.over == Over.YOURS) _ui.update { it.copy(over = Over.TRACK) } else Unit
+            if (_ui.value.over == Over.ADD) closeOver() else Unit
         }
         _ui.value.over == Over.TRACK -> closeOver()
         else -> openTrack(part)
@@ -468,15 +483,14 @@ class TomoModel(
 
     private fun useLevels(levels: Levels) {
         _ui.update { it.copy(levels = levels) }
-        phone.post(SetSoundsLevel(if (levels.soundsMuted) 0f else levels.sounds))
         phone.post(SetWholeLevel(levels.whole))
         partMidi.whole = (levels.whole / Levels.LEVEL).let { it * it }.coerceAtMost(1f)
     }
 
     /** What a part sounds like. Kid Lock and the old harp play with the Rhythm part's sound too. */
-    fun setPartSound(sound: PartSound) {
-        groove.setSound(sound)
-        if (sound.part == GroovePart.RHYTHM) followRhythmSound()
+    fun setPartSound(sound: PartSound, part: GroovePart = sound.part) {
+        groove.setSound(sound, part)
+        if (part == GroovePart.RHYTHM) followRhythmSound()
     }
 
     private fun followRhythmSound() {

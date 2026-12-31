@@ -164,7 +164,7 @@ class FirstLoop(val bpm: Double, val bars: Int, val notes: List<GrooveNote>, val
  * A first take in an empty jam. No click and no count-in: it waits for his first note, and what he plays makes the
  * loop. Times are when his finger came down, so the phone's delay does not matter: it is the same for all of them.
  */
-class FirstTake(private val part: GroovePart) {
+class FirstTake(/** One of the first five. */ private val kind: GroovePart) {
     private class Held(val finger: Long, val start: Long, val note: GrooveNote, val string: Boolean)
     private class Done(val start: Long, val end: Long, val note: GrooveNote, val string: Boolean = false)
 
@@ -182,7 +182,7 @@ class FirstTake(private val part: GroovePart) {
 
     /** [string] is true for one of many that a finger slides over. */
     fun down(finger: Long, note: GrooveNote, nanos: Long, string: Boolean = false) {
-        if (part == GroovePart.DRUMS) {
+        if (kind == GroovePart.DRUMS) {
             done += Done(nanos, nanos, note)
             return
         }
@@ -230,7 +230,7 @@ class FirstTake(private val part: GroovePart) {
         for (time in 0 until length.timesPlayed) for (one in done) {
             val at = ((one.start - zero) / 1e9 + time * round) / beat
             val held = (one.end - one.start) / 1e9 / beat
-            notes += one.note.copy(beat = at.mod(long).let { if (it < long) it else 0.0 }, beats = if (part == GroovePart.DRUMS) one.note.beats else held.coerceIn(SHORTEST, long))
+            notes += one.note.copy(beat = at.mod(long).let { if (it < long) it else 0.0 }, beats = if (kind == GroovePart.DRUMS) one.note.beats else held.coerceIn(SHORTEST, long))
         }
         val whole = (round * 1e9).toLong()
         val near = if (length.timesPlayed == 1) (beat * .55e9).toLong() else 1_000_000L

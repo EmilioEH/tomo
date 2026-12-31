@@ -25,7 +25,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.emilioeh.tomo.groove.color
+import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.TapeStopButton
 import com.emilioeh.tomo.ui.Layout
@@ -55,7 +55,11 @@ class SoundPage(
     val onXy: () -> Unit,
     val onMore: () -> Unit,
     val jam: TapePage,
-)
+) {
+    /** While a Samples track is recorded, what he taps here goes into it. */
+    fun down(finger: Long, slot: Int, key: Int = ITS_PAD) = jam.parts.tapSound(finger, slot, key, jam.model.phone.nanos)
+    fun up(finger: Long) = jam.parts.letGoOfSound(finger, jam.model.phone.nanos)
+}
 
 /** Where a new sound comes from. It stands beside Tomo. */
 @Composable
@@ -67,20 +71,22 @@ fun SoundHead(page: SoundPage, modifier: Modifier = Modifier) = Row(modifier.hei
     SoftButton("File", page.actions.onFile, each.height(48.dp), textSize = 15.sp, spoken = "Take a sound from a file")
 }
 
-/** Only his own sounds: the eight of them, and changing the chosen one. On the open screen that lies beside them, in [SoundPanel]. */
+/** Only his own sounds: playing them, and changing the chosen one. On the open screen that lies beside them, in [SoundPanel]. */
 @Composable
 fun SoundScreen(page: SoundPage, layout: Layout, modifier: Modifier = Modifier) = Column(modifier.fillMaxSize().padding(horizontal = 4.dp).then(if (layout == Layout.COVER_SIDEWAYS) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
     page.ui.message?.let { Said(it) { page.model.say(null) } }
     if (page.ui.opening) Said("Opening your file") {}
+    val split = page.ui.split
+    if (split != null && layout != Layout.UNFOLDED) return@Column SplitView(page, split, if (layout == Layout.COVER) Modifier.weight(1f) else Modifier.height(470.dp))
     when (layout) {
-        Layout.UNFOLDED -> SoundsToPlay(page, Modifier.weight(1f).padding(top = 10.dp))
+        Layout.UNFOLDED -> SoundsToPlay(page, all = true, Modifier.weight(1f).padding(top = 10.dp))
         Layout.COVER -> {
-            SoundsToPlay(page, Modifier.weight(1f))
-            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp)
+            SoundsToPlay(page, all = false, Modifier.weight(1f))
+            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp, allPads = false)
         }
         Layout.COVER_SIDEWAYS -> {
-            SoundsToPlay(page, Modifier.height(190.dp))
-            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp)
+            SoundsToPlay(page, all = false, Modifier.height(190.dp))
+            SoundEditor(page, Modifier.fillMaxWidth().padding(top = 8.dp), waveTall = 80.dp, allPads = false)
         }
     }
 }
@@ -88,8 +94,9 @@ fun SoundScreen(page: SoundPage, layout: Layout, modifier: Modifier = Modifier) 
 /** The right half of the open screen. */
 @Composable
 fun SoundPanel(page: SoundPage, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
+    page.ui.split?.let { return@BoxWithConstraints SplitView(page, it, Modifier.fillMaxSize().padding(vertical = 4.dp)) }
     val wave = (maxHeight - 300.dp).coerceIn(92.dp, 260.dp)
-    Column(Modifier.verticalScroll(rememberScrollState())) { SoundEditor(page, Modifier.fillMaxWidth(), wave) }
+    Column(Modifier.verticalScroll(rememberScrollState())) { SoundEditor(page, Modifier.fillMaxWidth(), wave, allPads = true) }
 }
 
 /** The effects on all that the phone plays, in the mixer. [named] says so where nothing else does. */

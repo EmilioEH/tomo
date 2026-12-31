@@ -85,7 +85,7 @@ class PartSoundTest {
         for (sound in PartSound.entries) assertEquals(sound, PartSound.named(sound.part, sound.name))
         assertEquals(PartSound.ROUND_BASS, PartSound.named(GroovePart.BASS, null))
         assertEquals(PartSound.WHISTLE, PartSound.named(GroovePart.LEAD, "ROUND_BASS"))
-        assertEquals(listOf(11, 12, 12, 14), GroovePart.entries.map { PartSound.of(it).size })
-        assertTrue(PartSound.entries.all { (it.part == GroovePart.DRUMS) == (it.keys == null) && it.pads.size == 4 })
+        assertEquals(listOf(11, 12, 12, 14, 1, 0, 0, 0), GroovePart.entries.map { PartSound.of(it).size })
+        assertTrue(PartSound.entries.all { (it.part == GroovePart.DRUMS || it.part == GroovePart.SAMPLES) == (it.keys == null) && it.pads.size == 4 })
     }
 }

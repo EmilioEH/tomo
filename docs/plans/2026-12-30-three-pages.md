@@ -40,5 +40,4 @@ Each of the four tracks and his own sounds have their own warmth, and send into 
 
 ## Next
 
-1. A Samples track, and an Add button for up to eight tracks ("Do both together").
-2. Chord progressions beside the key, that light up what fits.
+Done in [A Samples track, up to eight tracks, and a roomier closed screen](2026-12-30-more-tracks.md), which also changes the closed screen described above.

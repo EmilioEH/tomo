@@ -1,10 +1,13 @@
 package com.emilioeh.tomo.ui
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.audio.fx.FxPreset
+import com.emilioeh.tomo.open
+import com.emilioeh.tomo.recording
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.Fm1Readout
 import com.emilioeh.tomo.contracts.GroovePart
@@ -104,6 +107,32 @@ class PicturesTest {
         }
     }
 
+    /** One recording cut into pieces, and the pads after that. */
+    @Test
+    fun split() {
+        val tomo = OnScreen(compose, OPEN)
+        tomo.rig.open(recording(5), "Mic 1")
+        tomo.model.openPage(Page.SOUND)
+        tomo.beatRuns()
+        tomo.show()
+        tomo.settle()
+        compose.onNodeWithContentDescription("Split it over several pads").performClick()
+        tomo.settle()
+        compose.onNodeWithContentDescription("Piece C", substring = true).performClick()
+        tomo.settle()
+        tomo.everywhere("split")
+        for (size in listOf(COVER, SIDEWAYS, OPEN)) { tomo.size = size; tomo.settle(); tomo.everyButtonIsFine(); tomo.noWordIsCut("split $size") }
+        tomo.model.sound.startTapping()
+        tomo.settle()
+        tomo.everywhere("split-tap")
+        for (size in listOf(COVER, SIDEWAYS, OPEN)) { tomo.size = size; tomo.settle(); tomo.everyButtonIsFine(); tomo.noWordIsCut("tap $size") }
+        tomo.model.sound.cutBy(8)
+        tomo.model.sound.sendPieces()
+        tomo.settle()
+        tomo.everywhere("split-sent")
+        for (size in listOf(COVER, SIDEWAYS, OPEN)) { tomo.size = size; tomo.settle(); tomo.everyButtonIsFine(); tomo.noWordIsCut("sent $size") }
+    }
+
     @Test
     fun sound_tabs() {
         val tomo = jam(COVER, FirmwareId.MELODEE, Page.SOUND)
@@ -131,7 +160,7 @@ class PicturesTest {
         tomo.model.groove.pickBeat(3)
         tomo.everywhere("steps-threes")
         tomo.model.groove.close()
-        for (part in GroovePart.entries) {
+        for (part in GroovePart.entries.take(5)) {
             tomo.model.groove.choose(part)
             tomo.openFree()
             tomo.everywhere("play-${part.name.lowercase()}")
@@ -142,12 +171,46 @@ class PicturesTest {
         tomo.model.groove.choose(GroovePart.LEAD)
         tomo.model.groove.setAllNotes(true)
         tomo.everywhere("play-lead-notes")
-        tomo.model.openYours()
-        tomo.everywhere("options-yours")
         tomo.model.showMixer(true)
         tomo.model.setOnly(1)
         tomo.rig.run(.1)
         tomo.everywhere("mixer")
+    }
+
+    /** All eight, with notes in those he added. */
+    @Test
+    fun eight_tracks() {
+        val tomo = groove()
+        val groove = tomo.model.groove
+        tomo.rig.open(recording(5), "Mic 1")
+        tomo.model.sound.startSplit()
+        tomo.model.sound.cutBy(8)
+        tomo.model.sound.sendPieces()
+        tomo.model.openAdd()
+        tomo.everywhere("add")
+        tomo.model.addTrack(GroovePart.BASS)
+        tomo.model.addTrack(GroovePart.LEAD)
+        tomo.model.addTrack(GroovePart.BASS)
+        for ((part, notes) in listOf(GroovePart.SIXTH to listOf(4, 2, 0), GroovePart.SEVENTH to listOf(1, 5, 7), GroovePart.SAMPLES to listOf(0, 3, 1))) {
+            groove.openSteps(part)
+            notes.forEachIndexed { i, lane -> groove.tapSquare(lane, i * 1.25, .25) }
+        }
+        tomo.everywhere("steps-samples")
+        groove.close()
+        tomo.everywhere("groove-eight")
+        tomo.openFree()
+        tomo.everywhere("play-samples-full")
+        groove.setAllNotes(true)
+        tomo.everywhere("play-samples-tune")
+        groove.choose(GroovePart.SIXTH)
+        tomo.everywhere("play-bass-2")
+        tomo.model.openTrack(GroovePart.SIXTH)
+        tomo.everywhere("options-bass-2")
+        tomo.model.showMixer(true)
+        tomo.everywhere("mixer-eight")
+        tomo.model.closeOver()
+        tomo.model.open(com.emilioeh.tomo.Sheet.SETUP)
+        tomo.everywhere("setup")
     }
 
     @Test

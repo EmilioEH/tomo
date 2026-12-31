@@ -93,16 +93,18 @@ class Fm1Page(
 fun Fm1Head(page: Fm1Page, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     val part = page.jam.part
     val track = page.jam.groove.fm1Channels[part]
-    if (page.ui.profile == null) return@Row
-    if (track == null) {
-        Line(page.ui.profile?.displayName.orEmpty(), 25.sp, 800, Modifier.semantics { heading() })
-        return@Row
+    val more: @Composable () -> Unit = { SoftButton("", page.onDevice, Modifier.width(48.dp).height(48.dp), glyph = Glyph.MORE, glyphSize = 18.dp, spoken = "About this FM-1") }
+    if (page.ui.profile == null || track == null) {
+        // Without one, the page itself says so.
+        if (page.ui.profile == null) Spacer(Modifier.weight(1f)) else Line(page.ui.profile!!.displayName, 25.sp, 800, Modifier.weight(1f).semantics { heading() })
+        return@Row more()
     }
-    Line(part.word, 25.sp, 800, Modifier.semantics { heading() }, part.color)
+    Line(page.jam.name, 25.sp, 800, Modifier.semantics { heading() }, page.jam.color)
     Column(Modifier.weight(1f)) {
         Line("Track $track", 15.sp, 700)
         Line(if (page.jam.recording) "Recording. Play its keys." else "Its keys play this part", 14.sp, 500, color = if (page.jam.recording) mix(Tomo.Record, Color.White, .35f) else Tomo.QuietText)
     }
+    more()
 }
 
 @Composable

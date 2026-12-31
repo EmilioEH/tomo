@@ -60,15 +60,15 @@ fun StepsScreen(page: TapePage, layout: Layout, modifier: Modifier) = Column(mod
     if (page.recorded) RecordingInTheWay(page, Modifier.weight(1f)) else Steps(page, layout, Modifier.weight(1f))
 }
 
-/** Back to all four, whose squares these are, something good to start from, and the way back from a mistake. */
+/** Back to all of them, whose squares these are, something good to start from, and the way back from a mistake. */
 @Composable
 private fun StepsHead(page: TapePage, modifier: Modifier = Modifier) = Row(modifier.height(52.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-    Pressable(page.parts::close, Modifier.size(48.dp), spoken = "All four parts") { GlyphIcon(Glyph.BACK, 20.dp, Tomo.QuietText) }
+    Pressable(page.parts::close, Modifier.size(48.dp), spoken = "All tracks") { GlyphIcon(Glyph.BACK, 20.dp, Tomo.QuietText) }
     Column(Modifier.weight(1f)) {
-        Line("${page.part.word} steps", 19.sp, 800, Modifier.semantics { heading() }, page.part.color)
+        Line("${page.name} steps", 19.sp, 800, Modifier.semantics { heading() }, page.color)
         Line(page.soundWord(), 14.sp, 500, color = Tomo.QuietText)
     }
-    if (!page.recorded) SoftButton(if (page.part == GroovePart.DRUMS) "Try a beat" else "Try an idea", page::tryIdea, Modifier.height(48.dp), textSize = 15.sp)
+    if (!page.recorded && page.parts.hasIdeas) SoftButton(if (page.kind == GroovePart.DRUMS || page.kind == GroovePart.SAMPLES) "Try a beat" else "Try an idea", page::tryIdea, Modifier.height(48.dp), textSize = 15.sp)
     SoftButton("", page::undo, Modifier.width(54.dp).height(48.dp).dim(!page.canUndo && !page.groove.recording), glyph = Glyph.UNDO, glyphSize = 18.dp, spoken = "Undo")
 }
 
@@ -76,7 +76,7 @@ private fun StepsHead(page: TapePage, modifier: Modifier = Modifier) = Row(modif
 @Composable
 private fun RecordingInTheWay(page: TapePage, modifier: Modifier) = Column(modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
     val loop = page.tape.loop
-    Line("${page.part.word} is a recording", 21.sp, 800)
+    Line("${page.name} is a recording", 21.sp, 800)
     Line(if (page.groove.of(page.part).hasNotes) "Your notes wait under it. Undo or erase it to hear them." else "Erase it to put notes here instead.", 15.sp, 500, color = Tomo.QuietText)
     val lengths = lengthChoices(page.tape.now.loopBars)
     if (loop.bars > 0) Row(Modifier.fillMaxWidth().widthIn(max = 420.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -100,13 +100,13 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier) {
         onSquare = page.parts::tapSquare, onNote = page.parts::remove, onHold = page.parts::pick, onHoldBeat = page.parts::pickBeat,
         onDraw = page.parts::drawNote, onStretch = page.parts::stretch, onMove = page.parts::move,
     )
-    val grid: @Composable (Modifier) -> Unit = { m -> StepGrid(bar, lane, folded = true, groove.picked, page.tape, page.time, Tomo.Gold, touch, m, partColor = part.color) }
+    val grid: @Composable (Modifier) -> Unit = { m -> StepGrid(bar, lane, folded = true, groove.picked, page.tape, page.time, Tomo.Gold, touch, m, partColor = page.color) }
     if (layout == Layout.COVER_SIDEWAYS) {
         Row(modifier, Arrangement.spacedBy(12.dp)) {
             grid(Modifier.weight(1.25f).fillMaxHeight())
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                 HintRow(page, bar, Modifier.fillMaxWidth(), narrow = true)
-                if (groove.picked != null && part != GroovePart.DRUMS) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+                if (groove.picked != null && page.kind != GroovePart.DRUMS) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
                     SoftButton("Shorter", { page.parts.longer(.5) }, Modifier.weight(1f).height(48.dp), textSize = 14.sp)
                     SoftButton("Longer", { page.parts.longer(2.0) }, Modifier.weight(1f).height(48.dp), textSize = 14.sp)
                 }
@@ -142,7 +142,7 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
         val each = Modifier.weight(1f).height(48.dp)
         SoftButton("Softer", { page.parts.louder(-20) }, each, textSize = 14.sp)
         SoftButton("Louder", { page.parts.louder(20) }, each, textSize = 14.sp)
-        if (page.part != GroovePart.DRUMS && !narrow) {
+        if (page.kind != GroovePart.DRUMS && !narrow) {
             SoftButton("Shorter", { page.parts.longer(.5) }, each, textSize = 14.sp)
             SoftButton("Longer", { page.parts.longer(2.0) }, each, textSize = 14.sp)
         }
@@ -151,11 +151,11 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
         return@Row
     }
     val own = bar.now.book.now.takes.any { !it.tapped }
-    val lit = page.part in listOf(GroovePart.BASS, GroovePart.LEAD) && groove.of(GroovePart.RHYTHM).hasNotes
+    val lit = page.kind in listOf(GroovePart.BASS, GroovePart.LEAD) && groove.of(GroovePart.RHYTHM).hasNotes
     val (first, second) = when {
         own -> "Notes sit where you played them" to "Nothing moves unless you move it"
-        page.part == GroovePart.DRUMS -> "Pick a drum, tap where it goes" to "Hold one to change it"
-        else -> "Pick a ${if (page.part == GroovePart.RHYTHM) "chord" else "note"}, tap where it goes" to if (lit) "Lighter squares fit the chord" else "Hold one to change it"
+        page.kind == GroovePart.DRUMS -> "Pick a drum, tap where it goes" to "Hold one to change it"
+        else -> "Pick a ${if (page.kind == GroovePart.RHYTHM) "chord" else if (page.kind == GroovePart.SAMPLES) "sound" else "note"}, tap where it goes" to if (lit) "Lighter squares fit the chord" else "Hold one to change it"
     }
     Column(Modifier.weight(1f).padding(start = 4.dp)) {
         Line(first, 15.sp, 700)
@@ -168,7 +168,7 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
 private fun LaneRow(page: TapePage, lanes: List<Lane>, chosen: Int, columns: Int, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(4.dp)) {
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
-    val partColor = page.part.color
+    val partColor = page.color
     lanes.chunked(columns).forEachIndexed { row, some ->
         Row(Modifier.weight(1f)) {
             some.forEachIndexed { column, lane ->
