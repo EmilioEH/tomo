@@ -4,6 +4,8 @@ import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.FileWords
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.PcmSource
+import com.emilioeh.tomo.contracts.SessionDoc
+import com.emilioeh.tomo.contracts.SessionStore
 import com.emilioeh.tomo.contracts.SongAbout
 import com.emilioeh.tomo.contracts.SoundFile
 import com.emilioeh.tomo.contracts.WavExporter
@@ -11,6 +13,7 @@ import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.tape.JamKeeper
 import com.emilioeh.tomo.tape.PerformanceFiles
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -76,6 +79,84 @@ class CatalogTest {
         assertEquals(3, tomo.jams.saved.size, "and the three hits are kept, too")
         tomo.model.jams.open(tomo.jams.saved.first { it.name == "First" }.id)
         assertEquals(1, tomo.hits)
+    }
+
+    /** Lets a save go wrong when he is told to. */
+    private class Shaky(private val store: InMemorySessionStore = InMemorySessionStore(), var fails: (SessionDoc) -> Boolean = { false }) : SessionStore by store {
+        override suspend fun save(doc: SessionDoc, pcm: Map<String, PcmSource>) = if (fails(doc)) Result.failure(IOException("Could not save the song because storage is full.")) else store.save(doc, pcm)
+    }
+
+    @Test
+    fun a_changed_song_that_he_takes_back_never_writes_over_the_saved_one() = test {
+        val store = InMemorySessionStore()
+        val tomo = tomo(store)
+        fun saved(name: String) = tomo.jams.saved.first { it.name == name }.id
+        tomo.hit(0); wait()
+        tomo.model.jams.save("B")
+        tomo.model.startSong()
+        tomo.hit(0); wait()
+        tomo.model.jams.save("A")
+        val a = saved("A")
+        tomo.hit(4); wait()
+        tomo.model.jams.open(saved("B"))
+        tomo.model.jams.takeLastJam()
+        assertEquals(2, tomo.hits)
+        tomo.model.jams.save(tomo.model.jams.suggestedName())
+        assertNotEquals(a, tomo.jams.open!!.id)
+        assertEquals(setOf("A", "A, changed", "B"), tomo.jams.saved.map { it.name }.toSet())
+        tomo.model.jams.open(a)
+        assertEquals(1 to "A", tomo.hits to tomo.jams.open?.name)
+    }
+
+    @Test
+    fun a_mix_finds_its_song_after_it_waited() = test {
+        val store = InMemorySessionStore()
+        val tomo = tomo(store)
+        tomo.hit(0); wait()
+        tomo.model.jams.mix(1); wait()
+        tomo.model.startSong()
+        tomo.model.jams.takeLastJam()
+        tomo.model.jams.save("Porch")
+        assertEquals(tomo.jams.open!!.id, tomo.kept.single().about.songId)
+
+        // Also when Tomo was closed in between, and when it became a song by itself.
+        tomo.model.startSong()
+        tomo.hit(1); wait()
+        tomo.model.jams.mix(1); wait()
+        val next = tomo(store)
+        next.hit(2); wait()
+        val filed = next.jams.saved.first { it.name != "Porch" }
+        assertEquals(filed.id, next.kept.first().about.songId)
+        assertNull(store.load(filed.id).getOrThrow().doc.draftId)
+    }
+
+    @Test
+    fun a_full_phone_loses_no_song_that_waits() = test {
+        val store = Shaky()
+        val tomo = Rig(backgroundScope, UnconfinedTestDispatcher(testScheduler), store, recordings = PerformanceFiles(folder))
+        suspend fun waiting() = store.load("last-jam").getOrThrow().doc.groove!!.parts.first().patterns.first().takes.sumOf { it.notes.size }
+        repeat(2) { tomo.hit(it) }
+        tomo.model.startSong()
+        assertEquals(2, waiting())
+        store.fails = { it.id != "last-jam" }
+
+        // He plays on, and wants yet another one. The two hits stay where they are, and so does he.
+        tomo.hit(0); wait()
+        assertEquals(2, waiting())
+        tomo.model.startSong()
+        assertEquals(1 to 2, tomo.hits to waiting())
+        assertNotNull(tomo.jams.message)
+        assertNotNull(tomo.jams.lastJam)
+
+        // His own save works again, but not the one for what waits.
+        store.fails = { it.name != "Porch" }
+        tomo.model.jams.save("Porch")
+        assertEquals("Porch", tomo.jams.open?.name)
+        assertEquals(2, waiting())
+        assertNotNull(tomo.jams.lastJam)
+        store.fails = { false }
+        tomo.model.jams.takeLastJam()
+        assertEquals(2, tomo.hits)
     }
 
     @Test

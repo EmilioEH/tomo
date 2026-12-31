@@ -43,6 +43,7 @@ interface PcmSource {
     val groove: GrooveDoc? = null, // null: saved before Groove, or nothing but recordings
     val moves: List<MoveDoc> = emptyList(),
     val about: SongAbout? = null, // null: nothing written
+    val draftId: String? = null, // only in his last song, which was never saved: the id it gets then, so that its recordings find it
 )
 /** What the list of songs shows. It is worked out from the song, never saved. */
 data class SessionSummary(

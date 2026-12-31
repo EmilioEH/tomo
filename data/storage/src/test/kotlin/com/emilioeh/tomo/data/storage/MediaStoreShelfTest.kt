@@ -88,7 +88,7 @@ class MediaStoreShelfTest {
         assertEquals("Music/Tomo/", row.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
         assertEquals("audio/x-wav", row.getAsString(MediaStore.MediaColumns.MIME_TYPE))
         assertEquals(0, row.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
-        assertEquals(44L + 4_800 * 4, File(media.folder, "1").length())
+        assertTrue(File(media.folder, "1").length() > 44L + 4_800 * 4, "the sound, and the name after it")
         // The name Android gave it, not the one Tomo asked for.
         assertEquals("Jam (1).wav", wav.fileName)
         assertTrue(wav.contentUri.startsWith("content://media/external_primary/audio/media/"), wav.contentUri)

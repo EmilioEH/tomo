@@ -113,9 +113,12 @@ class JamKeeper(
 
     init {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { store.sessions.collect { saved -> _state.update { it.copy(saved = saved) } } }
+        // It has the first turn, so that nothing he plays meanwhile takes the place of what waits there.
         scope.launch {
-            val last = store.load(LAST_JAM).getOrNull()?.takeIf(::hasSomething)
-            _state.update { it.copy(lastJam = last) }
+            turn.withLock {
+                val last = store.load(LAST_JAM).getOrNull()?.takeIf(::hasSomething)
+                _state.update { it.copy(lastJam = last) }
+            }
         }
     }
 
@@ -129,18 +132,22 @@ class JamKeeper(
         keeping = scope.launch {
             delay(KEEP_AFTER_MS)
             turn.withLock {
-                fileUnansweredJam()
-                write(LAST_JAM, nameToKeep())
+                if (fileUnansweredJam()) write(LAST_JAM, nameToKeep())
             }
         }
     }
 
-    /** He started something new without answering, so what he had becomes a jam of its own. Nothing is lost. */
-    private suspend fun fileUnansweredJam() {
-        val last = _state.value.lastJam ?: return
+    /** He started something new without answering, so what he had becomes a jam of its own. When that fails it goes on waiting, and nothing may take its place. */
+    private suspend fun fileUnansweredJam(): Boolean {
+        val last = _state.value.lastJam ?: return true
         val name = last.doc.name.takeIf { it != NO_NAME } ?: "Song from ${dayAndTime(last.doc.savedAtEpochMs)}"
-        if (store.save(last.doc.copy(id = newId(), name = name), last.pcm).isSuccess) _state.update { it.copy(lastJam = null) }
+        val kept = store.save(last.doc.copy(id = freeId(last.doc.draftId), name = name, draftId = null), last.pcm).isSuccess
+        if (kept) _state.update { it.copy(lastJam = null) }
+        return kept
     }
+
+    /** [wanted], unless a song has it already. No song may ever take the place of another. */
+    private fun freeId(wanted: String?): String = wanted?.takeIf { id -> _state.value.saved.none { it.id == id } } ?: newId()
 
     private fun nameToKeep(): String = _state.value.run { open?.let { "${it.name.take(MOST_NAME - 9)}, changed" } ?: draft ?: NO_NAME }
 
@@ -151,7 +158,7 @@ class JamKeeper(
     private suspend fun setAside(): String? {
         if (!_state.value.changed) return null
         keeping?.cancel()
-        fileUnansweredJam()
+        if (!fileUnansweredJam()) return "Your phone could not keep what you have now and what you played before it, so nothing changed. Make some room, and try again."
         write(LAST_JAM, nameToKeep())?.let { return "$it What you have now stays open." }
         val kept = store.load(LAST_JAM).getOrNull()?.takeIf(::hasSomething)
         _state.update { it.copy(lastJam = kept, changed = false) }
@@ -166,9 +173,10 @@ class JamKeeper(
         // What he has now goes to the songs, because the last jam still has its own place.
         if (_state.value.changed) {
             keeping?.cancel()
-            write(newId(), nameToKeep().takeIf { it != NO_NAME } ?: suggestedName())?.let { why -> _state.update { it.copy(lastJam = last) }; return@busy "$why What you have now stays open." }
+            write(if (_state.value.open == null) freeId(songId) else newId(), nameToKeep().takeIf { it != NO_NAME } ?: suggestedName())?.let { why -> _state.update { it.copy(lastJam = last) }; return@busy "$why What you have now stays open." }
         }
         put(last)
+        songId = freeId(last.doc.draftId)
         _state.update { it.copy(open = null, draft = last.doc.name.takeIf { name -> name != NO_NAME }, changed = true) } // it is saved nowhere else
         null
     }
@@ -187,16 +195,18 @@ class JamKeeper(
         val open = _state.value.open
         val typed = oneLine(name).ifEmpty { suggestedName() }
         val clean = if (asNew && typed == open?.name) copyName(typed) else typed
-        val id = if (open == null) songId else if (asNew) newId() else open.id
+        val id = if (open == null) freeId(songId) else if (asNew) newId() else open.id
         busy("Saving") {
             val problem = write(id, clean)
             if (problem == null) {
                 keeping?.cancel()
-                fileUnansweredJam()
-                store.delete(LAST_JAM)
-                _state.update { it.copy(open = OpenJam(id, clean), draft = null, changed = false, lastJam = null) }
+                songId = newId()
+                val alone = fileUnansweredJam()
+                if (alone) store.delete(LAST_JAM)
+                _state.update { it.copy(open = OpenJam(id, clean), draft = null, changed = false) }
                 onMoment(Moment.SAVED)
-                null // the page says so
+                // The page says that it is saved.
+                if (alone) null else "$clean is saved. What you played before it still waits, because your phone could not keep both."
             } else {
                 problem
             }
@@ -209,14 +219,16 @@ class JamKeeper(
         return (2..999).map { "$plain $it" }.firstOrNull { it !in taken } ?: name
     }
 
-    /** [then] comes once it is there. */
-    fun open(id: String, then: () -> Unit = {}) = busy("Opening") {
+    /** [then] comes once it is there. With [tells] he reads where what he had went. */
+    fun open(id: String, tells: Boolean = false, then: () -> Unit = {}) = busy("Opening") {
         val jam = store.load(id).getOrElse { return@busy it.message ?: "Tomo could not open this song." }
+        val had = _state.value.changed
         setAside()?.let { return@busy it }
         put(jam)
+        songId = newId()
         _state.update { it.copy(open = OpenJam(jam.doc.id, jam.doc.name), draft = null) }
         then()
-        null
+        "What you were jamming on is kept. Play offers it back to you.".takeIf { tells && had && _state.value.lastJam != null }
     }
 
     /** Another name, or other words about it. For one that is saved they are kept at once, and nothing else of it is. */
@@ -256,6 +268,7 @@ class JamKeeper(
         phone.post(SetOnly(EVERYTHING))
         useLevels(Levels())
         keeping?.cancel()
+        settling?.cancel() // from here on all is his own
         onMoment(Moment.CLEARED)
         songId = newId()
         _state.update { it.copy(open = null, draft = null, about = SongAbout(), changed = false) }
@@ -429,7 +442,7 @@ class JamKeeper(
         val tunes = ui.sounds.mapIndexedNotNull { slot, mine -> mine?.edits?.tuneCents?.takeIf { it != 0 }?.let { "sound.$slot.tune" to it.toFloat() } }
         val fx = ui.savedFx + more.mapKeys { "track.${it.key}" } + tunes + groove.state.value.progression.mapIndexed { i, pad -> "chords.$i" to pad.toFloat() } + listOf("chords.follow" to 1f).filter { groove.state.value.follows } +
             mapOf("level.whole" to levels().whole)
-        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe(), moves = sound.moves.describe(), about = _state.value.about.takeIf { it != SongAbout() }) to pcm
+        return SessionDoc(id = id, name = name, savedAtEpochMs = now(), bpm = bpm(), loopBars = frozen.loopBars, tracks = (tracks + notes).sortedBy { it.index }, samples = samples, fx = fx, groove = groove.describe(), moves = sound.moves.describe(), about = _state.value.about.takeIf { it != SongAbout() }, draftId = songId.takeIf { id == LAST_JAM && _state.value.open == null }) to pcm
     }
 
     private suspend fun put(jam: LoadedSession) {

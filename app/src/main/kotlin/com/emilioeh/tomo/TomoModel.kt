@@ -627,7 +627,7 @@ class TomoModel(
     fun hearSong(id: String) {
         performances.stopHearing()
         if (jams.state.value.open?.id == id) return groove.playOrPause()
-        jams.open(id) { groove.playOrPause() }
+        jams.open(id, tells = true) { groove.playOrPause() }
     }
 
     fun startSong() {
