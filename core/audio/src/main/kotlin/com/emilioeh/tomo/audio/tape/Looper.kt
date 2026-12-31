@@ -7,6 +7,7 @@ import com.emilioeh.tomo.audio.Transport
 import com.emilioeh.tomo.audio.fx.TrackFx
 import com.emilioeh.tomo.audio.bpmOf
 import com.emilioeh.tomo.audio.groove.PartScore
+import com.emilioeh.tomo.audio.groove.HisKit
 import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.contracts.PcmSource
@@ -888,14 +889,14 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     @Volatile private var saves = 0
     private val beingSaved get() = saves > 0
 
-    fun freeze(notes: List<PartScore?>, sounds: List<PartSound>, onPhone: List<Boolean> = List(TRACKS) { true }, samples: List<SampleEdits?> = emptyList()): FrozenTracks {
+    fun freeze(notes: List<PartScore?>, sounds: List<PartSound>, onPhone: List<Boolean> = List(TRACKS) { true }, samples: List<SampleEdits?> = emptyList(), kits: List<HisKit?> = emptyList()): FrozenTracks {
         val frozen = tracks.indices.mapNotNull { index ->
             val track = tracks[index]
             val take = keep(track) ?: return@mapNotNull null
             FrozenTrack(index, TakeSource(take), take.bars, bpmOf(take.framesPerBeat.toDouble()), track.volume, track.muted, track.times, take)
         }
         synchronized(memory) { saves++ }
-        val parts = notes.mapIndexed { index, score -> FrozenPart(score, sounds[index], tracks[index].volume, tracks[index].muted, onPhone.getOrElse(index) { true }) }
+        val parts = notes.mapIndexed { index, score -> FrozenPart(score, sounds[index], tracks[index].volume, tracks[index].muted, onPhone.getOrElse(index) { true }, kits.getOrNull(index)) }
         return FrozenTracks(loopBars, frozen, parts, samples, only) {
             frozen.forEach { it.take.reel.users.decrementAndGet() }
             synchronized(memory) { saves-- }

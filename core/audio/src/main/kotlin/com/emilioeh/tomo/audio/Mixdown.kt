@@ -108,6 +108,7 @@ private class Mixdown(
                 notes.set(GroovePart.entries[index], if (song.isEmpty()) part.notes else song[0].getOrNull(index))
                 notes.setOnPhone(GroovePart.entries[index], includeOnPhone)
                 notes.use(GroovePart.entries[index], part.sound)
+                notes.use(GroovePart.entries[index], part.kit)
                 set(index, part.volume, part.muted)
             }
             tracks.samples.forEachIndexed(notes::setSample)

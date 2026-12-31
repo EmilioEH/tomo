@@ -13,6 +13,7 @@ import com.emilioeh.tomo.audio.groove.PlayPart
 import com.emilioeh.tomo.audio.groove.QueuePartsAt
 import com.emilioeh.tomo.audio.groove.SetPartNotes
 import com.emilioeh.tomo.audio.groove.SetPartPlayer
+import com.emilioeh.tomo.audio.groove.SetPartKit
 import com.emilioeh.tomo.audio.groove.SetPartSound
 import com.emilioeh.tomo.audio.sampler.SampleOff
 import com.emilioeh.tomo.audio.sampler.SampleOn
@@ -145,7 +146,7 @@ class KotlinDspEngine internal constructor(
         return queue.offer(command)
     }
 
-    override fun freezeTracks(): FrozenTracks = looper.freeze(notes.scores(), notes.sounds(), notes.onPhone(), notes.samples())
+    override fun freezeTracks(): FrozenTracks = looper.freeze(notes.scores(), notes.sounds(), notes.onPhone(), notes.samples(), notes.kits())
 
     override fun startFm1Bounce(bars: Int, bpm: Double): Boolean {
         if (bars !in 1..16 || !bpm.isFinite() || bpm <= 0.0) return false
@@ -547,6 +548,13 @@ class KotlinDspEngine internal constructor(
                         beatDrums.use(command.sound.kit)
                     } else if (command.part == GroovePart.RHYTHM) {
                         command.sound.keys?.let { synth.use(it, command.sound.strings ?: it) }
+                    }
+                }
+                is SetPartKit -> {
+                    notes.use(command.part, command.kit)
+                    if (command.part == GroovePart.DRUMS) {
+                        drums.use(command.kit)
+                        beatDrums.use(command.kit)
                     }
                 }
                 is SetSample -> { samples.set(command.slot, command.sample); notes.setSample(command.slot, command.sample) }
