@@ -11,6 +11,9 @@ import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
 import com.emilioeh.tomo.contracts.GrooveTake
 import com.emilioeh.tomo.contracts.JamKey
+import com.emilioeh.tomo.contracts.OwnKind
+import com.emilioeh.tomo.contracts.OwnPad
+import com.emilioeh.tomo.contracts.OwnSound
 import com.emilioeh.tomo.contracts.PartDoc
 import com.emilioeh.tomo.contracts.PartPlayer
 import com.emilioeh.tomo.contracts.PcmSource
@@ -586,9 +589,9 @@ class RealSessionStoreTest {
         }
     }
 
-    /** Build 25 knows 6 at most, and would lose a name, or play a sound as high as it was recorded. */
+    /** Builds from before know 7 at most, and would lose a name, or play a sound as high as it was recorded. */
     @Test
-    fun names_and_moved_sounds_save_as_schema_7_and_only_those() = runBlocking {
+    fun names_and_moved_sounds_save_as_schema_8_and_only_those() = runBlocking {
         val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
         val tone = TonePcmSource(hz = 220.0, channels = 2, frames = 512)
         val pcm = mapOf("t0" to tone, "t1" to tone)
@@ -599,7 +602,7 @@ class RealSessionStoreTest {
         fun file() = sessionsDir.walkTopDown().first { it.name == "session.json" }
         for (new in listOf(before.copy(groove = GrooveDoc(parts = listOf(bass.copy(name = "Whale song")))), before.copy(samples = listOf(sound.copy(pitchCents = -350))), before.copy(samples = listOf(sound.copy(pitchCents = 1_200, keepsLength = true))))) {
             assertTrue(store.save(new, pcm).isSuccess)
-            assertEquals(new.copy(schemaVersion = 7), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+            assertEquals(new.copy(schemaVersion = 8), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
             assertTrue(store.save(before, pcm).isSuccess)
             assertEquals(before.copy(schemaVersion = 2), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc, "without them it is what it was")
         }
@@ -607,6 +610,43 @@ class RealSessionStoreTest {
         file().writeText(file().readText().replace(Regex(",\\s*\"name\"\\s*:\\s*null"), "").replace(Regex(",\\s*\"(pitchCents|keepsLength)\"\\s*:\\s*(0|false)"), ""))
         file().readText().let { assertTrue("pitchCents" !in it && "keepsLength" !in it) }
         assertEquals(before.copy(schemaVersion = 2), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+    }
+
+    /** Builds up to 25 know 6 at most, and would play the plain sound. A jam keeps all of what he made, also what this build cannot play. */
+    @Test
+    fun distortion_and_sounds_he_made_save_as_schema_7() = runBlocking {
+        val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
+        val tone = TonePcmSource(hz = 220.0, channels = 2, frames = 512)
+        val pcm = mapOf("t0" to tone, "t1" to tone, "own-1" to tone)
+        val shaped = OwnSound(like = GroovePart.BASS, sound = "ACID", shape = mapOf("bright" to .2f, "from tomorrow" to 1f))
+        val kit = OwnSound("own-5", OwnKind.KIT, "Mine", GroovePart.DRUMS, "JAZZ_KIT", pads = listOf(OwnPad(DrumVoice.KICK, sample = SampleDoc(0, "Door", "own-1", 0, 512, SampleMode.ONE_SHOT, false, false))))
+        fun groove(part: GroovePart, own: OwnSound?) = GrooveDoc(parts = listOf(PartDoc(part, sound = "ACID", own = own)))
+        val jams = listOf(
+            7 to plain.copy(groove = groove(GroovePart.BASS, shaped)),
+            7 to plain.copy(groove = groove(GroovePart.DRUMS, kit)),
+            7 to plain.copy(fx = mapOf("track.5.dirt" to .1f)),
+            7 to plain.copy(fx = mapOf("dirt" to 1f)),
+            7 to plain.copy(moves = listOf(MoveDoc("track.1.dirt", 4, listOf(0f, 1f)))),
+            1 to plain.copy(fx = mapOf("dirt" to 0f, "track.5.dirt" to 0f, "track.5.dirtKind" to .2f)),
+            2 to plain.copy(groove = groove(GroovePart.BASS, null)),
+        )
+        for ((version, doc) in jams) {
+            assertTrue(RealSessionStore(sessionsDir).save(doc, pcm).isSuccess)
+            val back = RealSessionStore(sessionsDir).load("jam").getOrThrow()
+            assertEquals(doc.copy(schemaVersion = version), back.doc)
+            assertTrue("own-1" in back.pcm)
+        }
+        val file = sessionsDir.walkTopDown().first { it.name == "session.json" }
+        // Whoever wrote it, no number is where it cannot be.
+        assertTrue(RealSessionStore(sessionsDir).save(plain.copy(groove = groove(GroovePart.BASS, shaped.copy(shape = mapOf("bright" to 9f, "start" to Float.NaN)))), pcm).isSuccess)
+        assertEquals(mapOf("bright" to 1f), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc.groove!!.parts.single().own!!.shape)
+        file.writeText(file.readText().replace(Regex("\"bright\"\\s*:\\s*1.0"), "\"bright\": -4"))
+        assertEquals(mapOf("bright" to 0f), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc.groove!!.parts.single().own!!.shape)
+        // A jam from before says nothing of it.
+        assertTrue(RealSessionStore(sessionsDir).save(jams.last().second, pcm).isSuccess)
+        file.writeText(file.readText().replace(Regex(",\\s*\"own\"\\s*:\\s*null"), ""))
+        assertTrue("\"own\"" !in file.readText())
+        assertEquals(groove(GroovePart.BASS, null), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc.groove)
     }
 
     /** Builds 13 and 14 know 2 at most. They have to say that a jam is newer, and not lose a track without a word. */

@@ -95,6 +95,7 @@ class RealSessionStore internal constructor(
                     validatePcmKeys(pcm.keys)
                     validatePcmKeys(doc.tracks.mapNotNull { it.pcm })
                     validatePcmKeys(doc.samples.map { it.pcm })
+                    validatePcmKeys(padsOf(doc))
                 } catch (e: IllegalArgumentException) {
                     return@withContext Result.failure(e)
                 }
@@ -124,7 +125,7 @@ class RealSessionStore internal constructor(
                         onSaveStep(SaveStep.AfterWriteWav(key))
                     }
 
-                    val docToWrite = doc.copy(
+                    val docToWrite = doc.clean().copy(
                         schemaVersion = maxOf(doc.schemaVersion, versionFor(doc)),
                     )
                     val jsonFile = File(tmpDir, SESSION_JSON)
@@ -210,8 +211,8 @@ class RealSessionStore internal constructor(
                         )
                     }
 
-                    val doc = json.decodeFromJsonElement(SessionDoc.serializer(), rootObj)
-                    val referencedKeys = (doc.tracks.mapNotNull { it.pcm } + doc.samples.map { it.pcm }).distinct()
+                    val doc = json.decodeFromJsonElement(SessionDoc.serializer(), rootObj).clean()
+                    val referencedKeys = (doc.tracks.mapNotNull { it.pcm } + doc.samples.map { it.pcm } + padsOf(doc)).distinct()
                     validatePcmKeys(referencedKeys)
 
                     val loadedPcm = LinkedHashMap<String, PcmSource>()
@@ -391,6 +392,11 @@ class RealSessionStore internal constructor(
         }
     }
 
+    private fun SessionDoc.clean() = if (groove?.parts.orEmpty().none { it.own != null }) this else copy(groove = groove?.let { all -> all.copy(parts = all.parts.map { it.copy(own = it.own?.clean()) }) })
+
+    /** The recordings of his that lie in the kits of the jam. */
+    private fun padsOf(doc: SessionDoc): List<String> = doc.groove?.parts.orEmpty().flatMap { it.own?.pads.orEmpty() }.mapNotNull { it.sample?.pcm }
+
     private fun pcmFileName(key: String): String =
         if (key.endsWith(".wav", ignoreCase = true)) key else "$key.wav"
 
@@ -413,8 +419,8 @@ class RealSessionStore internal constructor(
     }
 
     companion object {
-        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves, 5 has a track with another step size or octave, or another amount of swing, 6 has a song, 7 has a track with a name of his own or a sound that he moved up or down. */
-        const val CURRENT_SCHEMA_VERSION: Int = 7
+        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves, 5 has a track with another step size or octave, or another amount of swing, 6 has a song, 7 has distortion or a sound he made himself, 8 has a track with a name of his own or a sound that he moved up or down. */
+        const val CURRENT_SCHEMA_VERSION: Int = 8
         const val LAST_JAM_ID: String = "last-jam"
 
         /** The oldest version that knows all of [doc]. An older build then says so, and never opens a part of it. */
@@ -427,13 +433,17 @@ class RealSessionStore internal constructor(
                 }
             val movesAlong = (doc.fx["chords.follow"] ?: 0f) > 0 || doc.moves.isNotEmpty() ||
                 parts.any { part -> part.patterns.any { pattern -> pattern.takes.any { take -> take.notes.any { (it.chord ?: ChordQuality.MAJOR) > ChordQuality.MINOR_SEVENTH } } } }
-            if (parts.any { it.name != null } || doc.samples.any { it.pitchCents != 0 || it.keepsLength }) return 7
+            if (parts.any { it.name != null } || doc.samples.any { it.pitchCents != 0 || it.keepsLength }) return 8
+            val dirty = { what: String -> what == DIRT || what.startsWith("track.") && what.endsWith(".$DIRT") }
+            if (parts.any { it.own != null } || doc.fx.any { (what, value) -> value > 0 && dirty(what) } || doc.moves.any { dirty(it.what) }) return 7
             if (doc.groove?.song.orEmpty().isNotEmpty()) return 6
             if (parts.any { it.squares != 4 || it.octave != 0 } || doc.groove?.swing.let { it != null && it != .6 }) return 5
             if (movesAlong) return 4
             return if (moreThanBefore) 3 else if (doc.groove != null) 2 else 1
         }
 
+        /** The name of distortion in a jam's effects. */
+        private const val DIRT = "dirt"
         private const val SESSION_JSON = "session.json"
         private const val COMMIT_MARKER = ".commit"
         private const val TMP_SUFFIX = ".tmp"
