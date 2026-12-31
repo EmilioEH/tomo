@@ -365,6 +365,9 @@ class GrooveModel(
         _state.update { it.copy(steps = true, bar = it.bar.coerceAtMost(it.of(part).bars - 1), picked = null, pickedBeat = null) }
     }
 
+    /** He sees them on Arrange. A take goes on. */
+    fun showSteps(on: Boolean) = _state.update { it.copy(steps = on, bar = it.bar.coerceAtMost(it.of(part).bars - 1), picked = null, pickedBeat = null) }
+
     fun close() {
         letGo()
         _state.update { it.copy(steps = false, picked = null, pickedBeat = null) }
@@ -1755,7 +1758,7 @@ class GrooveModel(
         banks[currentLetter][p.ordinal] = book
         put(p) { it.with(book) }
         _state.update { it.copy(hasAnyNotes = computeHasAnyNotes(), withNotes = withNotes(), swinging = swinging()) }
-        if (step && take == null && _state.value.steps) _state.update { it.copy(fresh = null) }
+        if (step && take == null) _state.update { it.copy(fresh = null) }
         if (p == GroovePart.RHYTHM && _state.value.follows) {
             sendAll() // the others may have been played over its chords
         } else {

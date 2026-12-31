@@ -79,7 +79,7 @@ class OnScreen(
         }
     }
 
-    /** All tracks in big, and the order of the parts. */
+    /** The squares, and the order of the parts. */
     fun openArrange() = model.openPage(Page.ARRANGE)
 
     /** The pads. */
@@ -113,11 +113,10 @@ class OnScreen(
             val (wide, tall) = button.size.run { width / button.layoutInfo.density.density to height / button.layoutInfo.density.density }
             // Sixteen squares beside each other leave a little less, and a finger has no need to be exact there.
             val least = if (button.config.any { ", square " in it.value.toString() }) 44f else 47.5f
-            val isEdge = tall > 150 && button.config.any { "Show the tracks" in it.value.toString() } // slim on purpose, and as high as the page
-            // Eight tracks above each other are each a little lower than a finger, so that none is out of sight. The two under them share a line then.
-            val isTrack = tall > 38 && wide > 59 && button.config.any { "Options for " in it.value.toString() || "Add a track" in it.value.toString() }
-            val isUnderTracks = wide > 38 && tall > least && button.config.any { "Tap tracks to mute them" in it.value.toString() || "Hide the tracks" in it.value.toString() }
-            assertTrue(isString || isEdge || isTrack || isUnderTracks || (wide > least && tall > least), "$wide by $tall dp: ${button.config}")
+            // Put away, his tracks are a line that he slides along, over the whole width. And only a screen reader has a button for the swipe that does it.
+            val isLine = wide > 300 && tall > 27 && button.config.any { "Show the tracks" in it.value.toString() }
+            val isSwiped = button.config.any { "Hide the tracks" in it.value.toString() }
+            assertTrue(isString || isLine || isSwiped || (wide > least && tall > least), "$wide by $tall dp: ${button.config}")
             assertTrue(button.config.any { it.key.name in listOf("Text", "ContentDescription", "EditableText") }, "says nothing: ${button.config}")
         }
     }

@@ -119,10 +119,8 @@ data class TomoUi(
     /** Tomo fills the screen, over every page. The pages stay as they are. */
     val tomoBig: Boolean = false,
     val sheet: Sheet? = null,
-    /** He put the bar with the tracks away. */
+    /** He put the row with the tracks away. */
     val tracksHidden: Boolean = false,
-    /** A tap on a track in that bar mutes it or brings it back, instead of picking it. */
-    val tapMutes: Boolean = false,
     /** On the page of songs, the one he looks at: [THIS_SONG] is the one he is in. Null is the list, and where there is room for both, his own. */
     val song: String? = null,
     /** All recordings, whatever song they are of. */
@@ -534,7 +532,7 @@ class TomoModel(
         if (_ui.value.kidLock) return
         sound.letGo()
         groove.letGo() // a take goes on
-        if (page == Page.ARRANGE && page == _ui.value.page) groove.close() // back to all tracks
+        groove.showSteps(page == Page.ARRANGE)
         // What he taps there can go into the jam, unless something else is being recorded.
         if (page == Page.SAMPLE && !groove.isRecording && groove.state.value.kind(groove.part) != GroovePart.SAMPLES) groove.choose(GroovePart.SAMPLES)
         _ui.update { it.copy(page = page, sheet = null, over = null) }
@@ -675,27 +673,20 @@ class TomoModel(
         scope.launch { settings.update { it.copy(artist = clean) } }
     }
 
-    /** Taps on the bar: the first picks a part, and one on the picked part opens its options, or closes them. */
+    /** Taps on the row: the first picks a part, and one on the picked part opens its options, or closes them. */
     fun tapPart(part: GroovePart) = when {
         part != groove.part -> {
             groove.choose(part)
             if (_ui.value.over == Over.ADD) closeOver() else Unit
         }
         _ui.value.over == Over.TRACK -> closeOver()
+        // From between the sliders, those of the track are what comes next.
+        _ui.value.mixer -> openTrack(part, TrackTab.EFFECTS)
         else -> openTrack(part)
     }
 
-    /** The squares of a part. */
-    fun openSteps(part: GroovePart) {
-        openPage(Page.ARRANGE)
-        groove.openSteps(part)
-    }
-
-    fun letTapMute(on: Boolean) = _ui.update { it.copy(tapMutes = on) }
-
-    /** The bar with the tracks. He finds it the way he left it. */
+    /** The row with the tracks. He finds it the way he left it. */
     fun showTracks(on: Boolean) {
-        _ui.update { it.copy(tapMutes = false) }
         _ui.update { it.copy(tracksHidden = !on) }
         scope.launch { settings.update { it.copy(tracksHidden = !on) } }
     }

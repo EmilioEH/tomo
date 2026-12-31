@@ -121,14 +121,3 @@ fun TapeSnapshot.beatsIn(beats: Double): Double? = when {
     pulled -> (beats - zeroBeat).mod(loopBars * 4.0) // he may pull it back past bar 1
     else -> beats - zeroBeat
 }
-
-/** How much of one loop's own sound has gone by, from 0 to 1. */
-fun TapeSnapshot.progressOf(loop: LoopSnapshot, beats: Double): Float {
-    val long = when (loop.state) {
-        LoopState.RECORDING -> return if (loop.firstSeconds != null) 1f else ((beats - loop.fromBeat) / (loop.untilBeat - loop.fromBeat).coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
-        else -> loop.bars * 4.0
-    }
-    val since = beatsIn(beats) ?: return 0f
-    if (long <= 0) return 0f
-    return (since.mod(loopBars * loop.times * 4.0).mod(long) / long).toFloat()
-}

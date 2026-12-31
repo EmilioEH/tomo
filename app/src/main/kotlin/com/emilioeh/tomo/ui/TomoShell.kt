@@ -70,11 +70,10 @@ import com.emilioeh.tomo.fxsample.SoundPage
 import com.emilioeh.tomo.fxsample.SoundPanel
 import com.emilioeh.tomo.fxsample.SoundScreen
 import com.emilioeh.tomo.groove.ArrangeScreen
-import com.emilioeh.tomo.groove.LettersRow
+import com.emilioeh.tomo.groove.ArrangeBeside
+import com.emilioeh.tomo.groove.ArrangeHead
 import com.emilioeh.tomo.groove.Moment
 import com.emilioeh.tomo.groove.PartForms
-import com.emilioeh.tomo.groove.StepsHead
-import com.emilioeh.tomo.groove.StepsScreen
 import com.emilioeh.tomo.groove.rememberPartFrames
 import com.emilioeh.tomo.kidlock.KidLockScreen
 import com.emilioeh.tomo.play.PadsSwitch
@@ -132,7 +131,7 @@ class ShellActions(
 )
 
 /** Everything the pages draw from, gathered once. */
-private class Now(val model: TomoModel, val ui: TomoUi, val time: SongTime, val play: PlayPage, val tape: TapePage, val jams: JamsUi, val sound: SoundPage, val actions: ShellActions, val forms: PartForms, val frame: State<Long>, val own: MutableState<Boolean>, val tab: MutableIntState, val chords: ChordRow?) {
+private class Now(val model: TomoModel, val ui: TomoUi, val time: SongTime, val play: PlayPage, val tape: TapePage, val jams: JamsUi, val sound: SoundPage, val actions: ShellActions, val forms: PartForms, val frame: State<Long>, val own: MutableState<Boolean>, val tab: MutableIntState, val chords: ChordRow?, val room: TracksRoom) {
     /** Pages are about the chosen part, so Play carries its color. His sounds and the FM-1 have their own. */
     val color get() = when (ui.page) {
         Page.PLAY, Page.ARRANGE -> tape.color
@@ -170,8 +169,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     val forms = remember { PartForms() }
     // What the FM-1 plays by itself. Where Tomo hears it, that says it already.
     forms.onNote = { part, note -> if (groove.isOnFm1(part) && !model.fm1IsHeard) model.dance.told(groove.kind(part), low = note.drum == DrumVoice.KICK) }
-    var open by remember { mutableStateOf(false) }
-    val frame = rememberPartFrames(forms, groove, tape, time, less, always = ui.page == Page.ARRANGE || open && ui.page == Page.PLAY && !groove.steps)
+    val frame = rememberPartFrames(forms, groove, tape, time, less, always = false)
     val soundActions = SoundActions(
         onMic = { actions.withMicrophone { model.sound.record(SoundFrom.MIC) } },
         onApp = { actions.withMicrophone(actions.onRecordApp) },
@@ -187,13 +185,14 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     val chords = remember(groove.progression, groove.feeling, groove.key, chordNow) {
         groove.progressionChords.takeIf { it.isNotEmpty() }?.let { four -> ChordRow(four.map { it.name }, chordNow, four.joinToString(" ") { it.spoken }, long = groove.feeling.isNotEmpty()) }
     }
+    val room = remember { TracksRoom() }
     val now = Now(
         model, ui, time,
         PlayPage(ui, playing, model.play),
         jam,
         jams,
         SoundPage(model.sound, sound, ui.fm1Ready, ui.profile?.keyStyle == KeyStyle.STRUM, ui.keysPlaySounds, soundActions, onXy = { model.open(Sheet.XY) }, onMore = { model.open(Sheet.EFFECTS) }, jam),
-        actions, forms, frame, own, tab, chords,
+        actions, forms, frame, own, tab, chords, room,
     )
     val being = model.being
     LaunchedEffect(model, less) {
@@ -211,7 +210,6 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
 
     BoxWithConstraints(modifier.fillMaxSize().drawBehind { drawRect(if (ui.kidLock) Tomo.Night else night) }) {
         val layout = layoutFor(maxWidth.value, maxHeight.value)
-        SideEffect { open = layout == Layout.UNFOLDED }
         if (ui.kidLock) {
             KidLockScreen(model.play, playing, time.beat, pairs = if (layout == Layout.UNFOLDED) 3 else 2, strings = if (layout == Layout.UNFOLDED) 9 else 6, actions.onPin, model::unlock, bars)
             return@BoxWithConstraints
@@ -242,9 +240,9 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         // With nothing plugged in, the FM-1's page is all about waiting for it, and there Tomo has the floor.
         val waits = ui.page == Page.FM1 && ui.profile == null && ui.over == null
         val home = when (layout) {
-            Layout.UNFOLDED -> if (waits) Spot(across / 2, 112 + (down - 112 - 146) * .33f, minOf(330f, (down - 258) * .62f)) else Spot(74f, 62f, 112f)
-            Layout.COVER -> if (waits) Spot(across / 2, 100 + (down - 100 - 116) * .37f, minOf(320f, (down - 216) * .6f)) else Spot(62f, 50f, 92f)
-            Layout.COVER_SIDEWAYS -> if (waits) Spot(across * .27f, 52 + (down - 52 - 112) / 2, minOf(210f, down - 172)) else Spot(38f, 29f, 54f)
+            Layout.UNFOLDED -> if (waits) Spot(across / 2, 112 + (down - 112 - 146) * .33f, minOf(330f, (down - 258) * .62f)) else Spot(8 + MARK_OPEN / 2, 28f, MARK_OPEN)
+            Layout.COVER -> if (waits) Spot(across / 2, 100 + (down - 100 - 116) * .37f, minOf(320f, (down - 216) * .6f)) else Spot(5 + MARK / 2, 24f, MARK)
+            Layout.COVER_SIDEWAYS -> if (waits) Spot(across * .27f, 52 + (down - 52 - 112) / 2, minOf(210f, down - 172)) else Spot(5 + MARK / 2, 24f, MARK)
         }
         val bpm = ui.tempo
         val wide = maxWidth.value
@@ -326,7 +324,7 @@ private fun Sheets(now: Now, inside: Modifier) {
 
 // ---- the page, however it is folded
 
-/** The second row, beside Tomo: what is needed for the page he is on. */
+/** The second row: what is needed for the page he is on. */
 @Composable
 private fun Tools(now: Now, layout: Layout, modifier: Modifier) {
     val page = now.tape
@@ -340,7 +338,7 @@ private fun Tools(now: Now, layout: Layout, modifier: Modifier) {
             if (now.ownPads) Line("The FM-1 plays these", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
             else PlayTools(page, layout, Modifier.weight(1f), named = wide || !now.hasOwnPads && (layout == Layout.COVER || page.kind == GroovePart.DRUMS))
         }
-        ui.page == Page.ARRANGE -> if (page.groove.steps && !wide) StepsHead(page, modifier) else LettersRow(page, modifier)
+        ui.page == Page.ARRANGE -> ArrangeHead(page, layout, modifier)
         ui.page == Page.SAMPLE -> SoundHead(now.sound, modifier, closed = layout == Layout.COVER)
         ui.page == Page.SONGS -> SongsHead(page, now.jams, layout != Layout.COVER, modifier)
         else -> Fm1Head(fm1Page(now), modifier)
@@ -349,31 +347,18 @@ private fun Tools(now: Now, layout: Layout, modifier: Modifier) {
 
 @Composable
 private fun Body(now: Now, layout: Layout, modifier: Modifier) = when (now.ui.page) {
-    Page.PLAY -> if (now.ownPads) PlayScreen(now.play, layout, modifier) else PartPlay(now.tape, layout, { slot -> now.model.sound.choose(slot); now.sound.actions.onMic() }, modifier)
-    Page.ARRANGE -> ArrangeScreen(now.tape, now.forms, now.frame, layout, modifier)
+    Page.PLAY -> if (now.ownPads) PlayScreen(now.play, layout, modifier) { now.room.spare } else PartPlay(now.tape, layout, { slot -> now.model.sound.choose(slot); now.sound.actions.onMic() }, modifier) { now.room.spare }
+    Page.ARRANGE -> ArrangeScreen(now.tape, layout, modifier)
     Page.SAMPLE -> SoundScreen(now.sound, layout, modifier)
     Page.SONGS -> SongsScreen(now.tape, now.jams, now.hasAnything, now.actions.onSend, layout, modifier)
     Page.FM1 -> Fm1Screen(fm1Page(now), layout, modifier)
 }
 
-/** The tracks stand beside a page that is about one of them. Arrange has them all in big, and a song is all of them. */
-private fun Now.besideTracks(layout: Layout) = when {
-    ui.mixer -> false
-    ui.track -> true
-    else -> when (ui.page) {
-        Page.PLAY, Page.SAMPLE -> true
-        Page.ARRANGE -> tape.groove.steps && layout != Layout.UNFOLDED
-        Page.SONGS -> false
-        Page.FM1 -> ui.profile != null
-    }
-}
-
-/** His tracks, or the slim edge that is left of them. */
-@Composable
-private fun Tracks(now: Now, layout: Layout) {
-    if (!now.besideTracks(layout)) return
-    if (now.ui.tracksHidden) TracksEdge(now.tape, { now.model.showTracks(true) }, Modifier.fillMaxHeight())
-    else TracksBar(now.tape, now.forms, now.frame, { now.model.showTracks(false) }, Modifier.width(tracksWide(layout)).fillMaxHeight())
+/** The tracks have their row on every page that is about one of them. A saved song is all of them. */
+private val Now.hasTracks get() = ui.over != null || when (ui.page) {
+    Page.PLAY, Page.ARRANGE, Page.SAMPLE -> true
+    Page.SONGS -> false
+    Page.FM1 -> ui.profile != null
 }
 
 /** The mixer or a part's options slide in where the page was, never over what stands around it. */
@@ -392,16 +377,23 @@ private fun PageOrOver(now: Now, layout: Layout, modifier: Modifier, content: @C
     }
 }
 
-/** Tomo has the corner to itself: nothing begins further left than this in the rows beside it. */
-private val BESIDE_TOMO = 112.dp
-private val BESIDE_TOMO_OPEN = 132.dp
-private val BESIDE_TOMO_LOW = 74.dp
+/** Tomo is one small mark in line with the tabs. This is how big, and where the tabs begin beside it. */
+private const val MARK = 50f
+private const val MARK_OPEN = 56f
+private val BESIDE_TOMO = 58.dp
+private val BESIDE_TOMO_OPEN = 70.dp
 
-/** The foot of every page: the timeline, and right under it what counts for the whole song. */
+/** The foot of every page: his tracks, the timeline, and right under it what counts for the whole song. */
 @Composable
 private fun Foot(now: Now, layout: Layout) {
+    val gap = if (layout == Layout.UNFOLDED) 5.dp else 3.dp
+    if (now.hasTracks) {
+        val beside = now.ui.mixer && layout == Layout.UNFOLDED
+        TracksRow(now.tape, now.forms, now.frame, layout, now.room, if (beside) now.tape.slidersShare else 1f, if (beside) MIXER_GAP else 0.dp)
+        Spacer(Modifier.height(gap))
+    } else SideEffect { now.room.counts = false }
     Timeline(now.tape, layout == Layout.UNFOLDED)
-    Spacer(Modifier.height(if (layout == Layout.UNFOLDED) 5.dp else 3.dp))
+    Spacer(Modifier.height(gap))
     JamBar(now.tape, now.chords, layout)
 }
 
@@ -411,10 +403,10 @@ private fun Unfolded(now: Now, bars: PaddingValues) {
     val ui = now.ui
     // How the room is shared between the page and what lies beside it.
     val (left, right) = when {
-        covered || ui.page == Page.SONGS || ui.page == Page.FM1 -> 1f to 0f
-        ui.page == Page.ARRANGE -> 456f to 400f
+        covered || ui.page != Page.PLAY && ui.page != Page.SAMPLE -> 1f to 0f
         ui.page == Page.SAMPLE -> 460f to 396f
-        else -> 480f to 376f
+        // Eight notes fit beside each other there, and the squares over them stay high enough.
+        else -> 456f to 400f
     }
     PulseLight(now.time.pulse, now.color) // under everything
     Column(Modifier.fillMaxSize().padding(bars).padding(start = 8.dp, end = 10.dp, bottom = 6.dp)) {
@@ -425,25 +417,21 @@ private fun Unfolded(now: Now, bars: PaddingValues) {
         }
         Row(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp, bottom = 6.dp)) {
             Column(Modifier.weight(left).fillMaxHeight()) {
-                Tools(now, Layout.UNFOLDED, Modifier.fillMaxWidth().height(50.dp).padding(start = BESIDE_TOMO_OPEN - 8.dp))
-                Spacer(Modifier.height(10.dp))
+                Tools(now, Layout.UNFOLDED, Modifier.fillMaxWidth().height(50.dp).padding(horizontal = 4.dp))
+                Spacer(Modifier.height(6.dp))
                 Tips(now)
-                Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(10.dp)) {
-                    Tracks(now, Layout.UNFOLDED)
-                    PageOrOver(now, Layout.UNFOLDED, Modifier.weight(1f).fillMaxHeight()) { Body(now, Layout.UNFOLDED, Modifier.fillMaxSize()) }
-                }
+                PageOrOver(now, Layout.UNFOLDED, Modifier.fillMaxWidth().weight(1f)) { Body(now, Layout.UNFOLDED, Modifier.fillMaxSize()) }
             }
             if (right > 0) Box(Modifier.weight(right).fillMaxHeight().padding(start = 14.dp)) {
                 SidePanel(Modifier.matchParentSize())
-                Box(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 3.dp)) {
+                Box(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 3.dp)) {
                     when {
                         ui.page == Page.SAMPLE -> SoundPanel(now.sound)
-                        ui.page == Page.ARRANGE -> StepsScreen(now.tape, Layout.UNFOLDED, Modifier)
                         ui.track -> Column {
                             TrackHead(now.tape, Modifier.fillMaxWidth())
                             TrackOptions(now.tape, Modifier.weight(1f).padding(top = 6.dp))
                         }
-                        else -> ArrangeScreen(now.tape, now.forms, now.frame, Layout.UNFOLDED)
+                        else -> ArrangeBeside(now.tape)
                     }
                 }
             }
@@ -461,16 +449,11 @@ private fun fm1Page(now: Now): Fm1Page {
 
 @Composable
 private fun Cover(now: Now, bars: PaddingValues) = Column(Modifier.fillMaxSize().padding(bars).padding(horizontal = 6.dp)) {
-    // Two rows share their height with Tomo, so its size costs the pages nothing.
-    val beside = Modifier.fillMaxWidth().padding(start = BESIDE_TOMO - 6.dp)
-    Tabs(now.tape, now.color, wide = false, beside)
-    Tools(now, Layout.COVER, beside.height(48.dp))
+    Tabs(now.tape, now.color, wide = false, Modifier.fillMaxWidth().padding(start = BESIDE_TOMO - 6.dp))
+    Tools(now, Layout.COVER, Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(48.dp))
     Spacer(Modifier.height(4.dp))
     Tips(now)
-    Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp), Arrangement.spacedBy(4.dp)) {
-        Tracks(now, Layout.COVER)
-        PageOrOver(now, Layout.COVER, Modifier.weight(1f).fillMaxHeight()) { Body(now, Layout.COVER, Modifier.fillMaxSize()) }
-    }
+    PageOrOver(now, Layout.COVER, Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp)) { Body(now, Layout.COVER, Modifier.fillMaxSize()) }
     Foot(now, Layout.COVER)
     Spacer(Modifier.height(2.dp))
 }
@@ -478,16 +461,13 @@ private fun Cover(now: Now, bars: PaddingValues) = Column(Modifier.fillMaxSize()
 /** On its side the screen is low, so the tabs and the page's own things share one row. */
 @Composable
 private fun Sideways(now: Now, bars: PaddingValues) = Column(Modifier.fillMaxSize().padding(bars).padding(horizontal = 6.dp)) {
-    Row(Modifier.fillMaxWidth().padding(start = BESIDE_TOMO_LOW - 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = BESIDE_TOMO - 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Tabs(now.tape, now.color, wide = false, Modifier.weight(1f))
         Tools(now, Layout.COVER_SIDEWAYS, Modifier.weight(1.05f).height(48.dp))
     }
     Spacer(Modifier.height(4.dp))
     Tips(now)
-    Row(Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp), Arrangement.spacedBy(4.dp)) {
-        Tracks(now, Layout.COVER_SIDEWAYS)
-        PageOrOver(now, Layout.COVER_SIDEWAYS, Modifier.weight(1f).fillMaxHeight()) { Body(now, Layout.COVER_SIDEWAYS, Modifier.fillMaxSize()) }
-    }
+    PageOrOver(now, Layout.COVER_SIDEWAYS, Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp)) { Body(now, Layout.COVER_SIDEWAYS, Modifier.fillMaxSize()) }
     Foot(now, Layout.COVER_SIDEWAYS)
     Spacer(Modifier.height(3.dp))
 }
