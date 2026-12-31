@@ -4,7 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
-import android.hardware.usb.UsbManager
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
@@ -14,6 +13,7 @@ import android.media.AudioRecord
 import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.midi.MidiManager
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -29,7 +29,7 @@ internal class AndroidAudioBackend(private val context: Context) : AudioBackend 
     override var onChanged: () -> Unit = {}
 
     // Below onChanged, because Android may call back while this line still runs.
-    private val devices = RouteWatcher(audio, context.getSystemService(UsbManager::class.java), main) { onChanged() }
+    private val devices = RouteWatcher(audio, context.getSystemService(MidiManager::class.java), main) { onChanged() }
     private var focus: AudioFocusRequest? = null
 
     override fun mayRecord() =

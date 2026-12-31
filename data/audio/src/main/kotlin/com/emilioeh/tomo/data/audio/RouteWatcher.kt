@@ -1,10 +1,10 @@
 package com.emilioeh.tomo.data.audio
 
-import android.hardware.usb.UsbConstants
-import android.hardware.usb.UsbManager
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.midi.MidiDeviceInfo
+import android.media.midi.MidiManager
 import android.os.Handler
 import com.emilioeh.tomo.contracts.OutputRoute
 
@@ -31,7 +31,7 @@ internal fun routeOf(type: Int, name: String, midi: List<String> = emptyList()):
 internal fun isFm1Name(name: String) = name.contains("FM-1", ignoreCase = true) || name.contains("Felucca", ignoreCase = true)
 
 /** Knows which sound devices are there, and says when that changes. */
-internal class RouteWatcher(private val audio: AudioManager, private val usb: UsbManager?, handler: Handler, onChanged: () -> Unit) {
+internal class RouteWatcher(private val audio: AudioManager, private val midi: MidiManager?, handler: Handler, onChanged: () -> Unit) {
     init {
         audio.registerAudioDeviceCallback(
             object : AudioDeviceCallback() {
@@ -48,9 +48,9 @@ internal class RouteWatcher(private val audio: AudioManager, private val usb: Us
     }
 
     /** Blank for one that does not say its name. */
-    private fun midiNames(): List<String> = usb?.deviceList?.values.orEmpty()
-        .filter { device -> (0 until device.interfaceCount).any { i -> device.getInterface(i).let { it.interfaceClass == UsbConstants.USB_CLASS_AUDIO && it.interfaceSubclass == MIDI_STREAMING } } }
-        .map { it.productName.orEmpty() }
+    private fun midiNames(): List<String> = midi?.getDevicesForTransport(MidiManager.TRANSPORT_MIDI_BYTE_STREAM).orEmpty()
+        .filter { it.type == MidiDeviceInfo.TYPE_USB }
+        .map { it.properties.getString(MidiDeviceInfo.PROPERTY_PRODUCT).orEmpty() }
 
     fun output(route: OutputRoute): AudioDeviceInfo? =
         audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in CHOICES && routeOf(it) == route }
@@ -69,9 +69,6 @@ internal class RouteWatcher(private val audio: AudioManager, private val usb: Us
         audio.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
 
     private companion object {
-        /** From the USB audio class. */
-        const val MIDI_STREAMING = 3
-
         /** Android also lists the earpiece, the phone line and the like. Nobody plays music through those. */
         val CHOICES = setOf(
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET,
