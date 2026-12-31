@@ -1,14 +1,5 @@
 package com.emilioeh.tomo.ui
 
-import com.emilioeh.tomo.ui.theme.fitsHeight
-import androidx.compose.ui.platform.LocalDensity
-import com.emilioeh.tomo.ui.theme.LocalSizes
-import com.emilioeh.tomo.ui.theme.lozenge
-import com.emilioeh.tomo.ui.parts.HoldButton
-import com.emilioeh.tomo.contracts.GroovePart
-import com.emilioeh.tomo.groove.FIRST_PARTS
-import com.emilioeh.tomo.play.ToSounds
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -20,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -28,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -40,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -50,30 +44,43 @@ import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
 import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.fx.levelOf
 import com.emilioeh.tomo.audio.groove.PartSound
-import com.emilioeh.tomo.audio.groove.octavesOf
+import com.emilioeh.tomo.audio.sampler.Sound
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.PartPlayer
+import com.emilioeh.tomo.fxsample.MovesUi
 import com.emilioeh.tomo.fxsample.word
+import com.emilioeh.tomo.groove.FIRST_PARTS
 import com.emilioeh.tomo.groove.color
+import com.emilioeh.tomo.groove.jam
 import com.emilioeh.tomo.groove.word
+import com.emilioeh.tomo.play.ToSounds
+import com.emilioeh.tomo.play.spoken
+import com.emilioeh.tomo.play.with
+import com.emilioeh.tomo.recording
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.dim
+import com.emilioeh.tomo.tape.under
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
-import com.emilioeh.tomo.ui.parts.Pressable
-import com.emilioeh.tomo.ui.parts.MovesRow
+import com.emilioeh.tomo.ui.parts.HoldButton
+import com.emilioeh.tomo.ui.parts.MovesHelp
 import com.emilioeh.tomo.ui.parts.MovingSlider
-import com.emilioeh.tomo.fxsample.MovesUi
+import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.parts.TallSlider
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.fitsHeight
+import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
 import kotlin.math.abs
+import kotlin.math.max
 
 /** One part's own options: what it sounds like, who plays it, its effects and its place in the mix. Or what can be added. */
 @Composable
@@ -149,8 +156,6 @@ private fun ColumnScope.PartOptions(page: TapePage, low: Boolean) {
     ))
     // The FM-1 has four tracks, for the first four.
     if (part.ordinal < GroovePart.SAMPLES.ordinal) PlayerRow(page, Modifier.fillMaxWidth().padding(top = 8.dp))
-    // A recording keeps the pitch it has.
-    if (!page.holdsSound && octavesOf(page.kind) != 0..0) OctaveRow(page, Modifier.fillMaxWidth().padding(top = 8.dp))
     Sliders(page, part.ordinal, loop.volume, { page.model.setPartVolume(part, it) }, page.color, page.name, byFm1, if (low) Modifier.height(190.dp) else Modifier.weight(1.4f))
     if (part == GroovePart.SAMPLES) Line("On the Sound page and under your drums, too.", 14.sp, 500, Modifier.padding(start = 4.dp, top = 6.dp), Tomo.QuietText)
     MuteAndOnly(page, TRACK_KNOBS.map { it.idOn(part.ordinal) } + levelOf(part.ordinal), loop.muted, { page.parts.setMuted(part, !loop.muted) }, now.only == part.ordinal, { page.model.setOnly(part.ordinal) }, page.name)
@@ -228,17 +233,6 @@ private fun PlayerRow(page: TapePage, modifier: Modifier) = Column(modifier) {
     )
 }
 
-/** The whole track lower or higher: what is in it, the pads and the strings. */
-@Composable
-private fun OctaveRow(page: TapePage, modifier: Modifier) = Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-    val all = octavesOf(page.kind).toList()
-    Line("Octave", 15.sp, 700, Modifier.padding(start = 6.dp))
-    Choices(
-        all.map { by -> Choice(if (by > 0) "+$by" else "$by", spoken = if (by == 0) "Its own octave" else "${abs(by)} ${if (abs(by) == 1) "octave" else "octaves"} ${if (by > 0) "up" else "down"}") },
-        all.indexOf(page.groove.of(page.part).octave), { page.parts.setOctave(all[it]) }, Modifier.weight(1f), color = page.color, tall = 48.dp,
-    )
-}
-
 /** How loud, and its own warmth, echo and space. */
 @Composable
 private fun Sliders(page: TapePage, track: Int, volume: Float, onVolume: (Float) -> Unit, color: Color, spoken: String, byFm1: Boolean, modifier: Modifier) = Column(modifier.fillMaxWidth().padding(top = 10.dp)) {
@@ -261,13 +255,12 @@ private fun RowScope.One(page: TapePage, moves: MovesUi, what: String, word: Str
     Line(word, 15.sp, 700, Modifier.padding(top = 4.dp))
 }
 
-/** Beside the button that records what the sliders do. */
+/** Beside the way back from what he did with the sliders. */
 @Composable
-private fun MuteAndOnly(page: TapePage, these: List<String>, muted: Boolean, onMute: () -> Unit, only: Boolean, onOnly: () -> Unit, spoken: String) {
+private fun MuteAndOnly(page: TapePage, these: List<String>, muted: Boolean, onMute: () -> Unit, only: Boolean, onOnly: () -> Unit, spoken: String) = Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(6.dp)) {
     val moves = page.model.sound.moves
     val ui by moves.state.collectAsState()
-    MovesRow(moves, ui, these, Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        SoftButton("", onMute, Modifier.weight(.7f).height(48.dp), on = muted, glyph = if (muted) Glyph.MUTE else Glyph.SOUND, glyphSize = 18.dp, spoken = "Mute $spoken")
-        SoftButton("Only", onOnly, Modifier.weight(.8f).height(48.dp), on = only, textSize = 15.sp, spoken = "Hear only $spoken")
-    }
+    SoftButton("", onMute, Modifier.weight(.7f).height(48.dp), on = muted, glyph = if (muted) Glyph.MUTE else Glyph.SOUND, glyphSize = 18.dp, spoken = "Mute $spoken")
+    SoftButton("Only", onOnly, Modifier.weight(.8f).height(48.dp), on = only, textSize = 15.sp, spoken = "Hear only $spoken")
+    MovesHelp(moves, ui, these, Modifier.weight(1.7f))
 }

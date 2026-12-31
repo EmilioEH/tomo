@@ -136,4 +136,22 @@ class MovesModelTest {
         model.removeTrack(GroovePart.SIXTH)
         assertTrue(ui.moves.isEmpty())
     }
+
+    @Test
+    fun undo_takes_back_one_move_at_a_time() = test {
+        moves.record(true)
+        until(1.0); slide(.2f); until(2.0); moves.letGo(BRIGHT)
+        val first = assertNotNull(ui.moves[BRIGHT])
+        until(4.0); slide(.8f); until(5.0); moves.letGo(BRIGHT)
+        moves.undo()
+        assertTrue(ui.moves[BRIGHT] === first, "the one before is back")
+        until(rig.phone.now.tape.loopBars * 4 + 1.5)
+        assertTrue(abs(assertNotNull(moves.now(BRIGHT)) - .2f) < .01f, "and it can be heard")
+        moves.forget(listOf(BRIGHT))
+        moves.undo()
+        assertTrue(ui.moves[BRIGHT] === first, "forgetting can be taken back too")
+        moves.undo()
+        assertTrue(ui.moves.isEmpty() && !ui.canUndo)
+        moves.undo()
+    }
 }

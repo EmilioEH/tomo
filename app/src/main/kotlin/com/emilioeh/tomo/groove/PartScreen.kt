@@ -1,7 +1,5 @@
 package com.emilioeh.tomo.groove
 
-import com.emilioeh.tomo.ui.theme.fitsHeight
-import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,19 +22,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.Sheet
+import com.emilioeh.tomo.audio.groove.timing
 import com.emilioeh.tomo.audio.tape.LoopState
+import com.emilioeh.tomo.audio.tape.Undo
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.play.soundWord
+import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.play.tryIdea
+import com.emilioeh.tomo.play.with
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.dim
 import com.emilioeh.tomo.tape.lengthChoices
+import com.emilioeh.tomo.tape.under
+import com.emilioeh.tomo.ui.COVER
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
@@ -47,16 +53,19 @@ import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.bar
 import com.emilioeh.tomo.ui.theme.drawWord
+import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.pick
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.words
+import kotlin.math.roundToInt
 
 /** The squares of the chosen part. The bar below still picks which one that is. */
 @Composable
@@ -170,6 +179,8 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
     val own = bar.now.book.now.takes.any { !it.tapped }
     val lit = page.kind in listOf(GroovePart.BASS, GroovePart.LEAD) && groove.of(GroovePart.RHYTHM).hasNotes
     val (first, second) = when {
+        // On its side there is only room for the most important half.
+        narrow -> (if (own) "As you played it" else "Tap where it goes") to "Hold to change it"
         own -> "Notes sit where you played them" to "Nothing moves unless you move it"
         page.kind == GroovePart.DRUMS -> "Pick a drum, tap where it goes" to "Hold one to change it"
         else -> "Pick a ${if (page.kind == GroovePart.RHYTHM) "chord" else if (page.kind == GroovePart.SAMPLES) "sound" else "note"}, tap where it goes" to if (lit) "Lighter squares fit the chord" else "Hold one to change it"
@@ -178,6 +189,8 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
         Line(first, 15.sp, 700)
         Line(second, 14.sp, 500, color = Tomo.QuietText)
     }
+    val swings = page.part in groove.swinging
+    SoftButton(if (swings) "Swing ${(groove.swing * 100).roundToInt()}%" else "Swing", { page.model.open(Sheet.TIMING) }, Modifier.width(if (swings) 88.dp else 70.dp).height(48.dp), on = swings, fill = if (swings) page.color else Tomo.Control, textSize = 15.sp, spoken = "Swing and timing of ${page.name}")
     SoftButton(steps.title, { choosing = true }, Modifier.width(78.dp).height(48.dp), textSize = 15.sp, spoken = "Step size: ${steps.title}, ${steps.count}. Change")
 }
 

@@ -411,14 +411,14 @@ class WholeAppOnAPhoneTest {
         shot("ideas-follow")
         on { model.closeSheet(); model.openTrack(GroovePart.BASS) }
         SystemClock.sleep(700)
-        press("Record moves of the sliders")
+        press("Record slider moves")
         until("the jam starts by itself") { tape.playing && on { model.sound.moves.state.value.recording } }
         until("it is under way") { on { (model.groove.heardBeat() ?: -1.0) > .5 } }
         val slider = where("Loudness of Bass")
         slide(slider.exactCenterX(), slider.top + slider.height() * .3f, slider.top + slider.height() * .85f)
         until("the move is kept") { on { "level.1" in model.sound.moves.state.value.moves } }
         shot("ideas-recording")
-        press("Stop recording moves")
+        press("Stop recording slider moves")
         until("and comes round again") { on { (model.sound.moves.now("level.1") ?: 1f) < .4f } }
         shot("ideas-moves")
         assertTrue("his slider is back where it was", tape.loops[1].volume > .75f)
@@ -462,17 +462,17 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(600)
         shot("his-4ths")
         assertEquals("no note moved", listOf(.5, .625, 1.25), beats(GroovePart.DRUMS))
-        on { model.closeOver(); model.groove.openSteps(GroovePart.BASS); model.groove.tapSquare(0, .5, .25); model.openTrack(GroovePart.BASS) }
-        SystemClock.sleep(900)
-        press("1 octave up")
+        on { model.closeOver(); model.groove.openSteps(GroovePart.BASS); model.groove.tapSquare(0, .5, .25) }
+        free()
+        press("One octave up")
         until("an octave up") { on { model.groove.state.value.of(GroovePart.BASS).octave } == 1 }
-        shot("his-options")
-        on { model.closeOver() }
-        SystemClock.sleep(700)
+        shot("his-octave")
         press("Setup: C major, ${on { model.ui.value.bpm }} beats a minute")
         SystemClock.sleep(900)
         shot("his-setup")
-        press("How much the jam swings")
+        on { model.closeSheet(); model.openSteps(GroovePart.BASS) }
+        SystemClock.sleep(900)
+        press("Swing and timing of Bass")
         SystemClock.sleep(900)
         press("Swing Drums")
         press("Swing Bass")
@@ -493,8 +493,20 @@ class WholeAppOnAPhoneTest {
         on { model.showMixer(false) }
         press("Play the jam")
         until("it plays") { tape.playing }
-        SystemClock.sleep(3_000)
+        SystemClock.sleep(2_000)
+        val stop = where("Tape Stop. Hold to slow it down")
+        var slowed = false
+        val watch = Thread { repeat(40) { slowed = slowed || tape.braking; SystemClock.sleep(25) } }.apply { start() }
+        touch(stop, 700)
+        watch.join()
+        assertTrue("the tape slows down under his thumb", slowed)
+        until("and runs again") { !tape.braking && tape.playing }
+        shot("his-play-now")
         press("Pause the jam")
+        press("Share or save")
+        SystemClock.sleep(900)
+        shot("his-share")
+        on { model.closeSheet() }
         on { model.jams.save("Swings") }
         until("saved") { on { model.jams.state.value.open?.name } == "Swings" }
         on { model.jams.startNew() }

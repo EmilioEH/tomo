@@ -1,24 +1,27 @@
 package com.emilioeh.tomo.tape
 
-import com.emilioeh.tomo.ui.theme.LocalSizes
-import com.emilioeh.tomo.audio.tape.LoopState
-import com.emilioeh.tomo.groove.shown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -27,30 +30,28 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.TomoModel
 import com.emilioeh.tomo.TomoUi
-import com.emilioeh.tomo.audio.fx.FxKnob
+import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.tape.TapeSnapshot
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.fxsample.SoundUi
 import com.emilioeh.tomo.groove.GrooveUi
-import com.emilioeh.tomo.ui.parts.Choice
-import com.emilioeh.tomo.ui.parts.Choices
-import com.emilioeh.tomo.ui.parts.Pressable
+import com.emilioeh.tomo.groove.shown
 import com.emilioeh.tomo.ui.parts.SongTime
-import com.emilioeh.tomo.ui.parts.StringSlider
 import com.emilioeh.tomo.ui.parts.fingers
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
-import com.emilioeh.tomo.ui.theme.Side
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.bar
+import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.lozenge
-import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
 
 /** Everything the Groove page shows. */
@@ -86,7 +87,7 @@ class TapePage(val model: TomoModel, val ui: TomoUi, val tape: TapeUi, val groov
 
 /** The loops slow down like a cassette under a thumb, for as long as he holds it. */
 @Composable
-fun TapeStopButton(page: TapePage, modifier: Modifier, small: Boolean = false) {
+fun TapeStopButton(page: TapePage, modifier: Modifier, small: Boolean) {
     val held = page.tape.now.braking
     val down = remember { booleanArrayOf(false) }
     val air = LocalSizes.current.air
@@ -95,6 +96,7 @@ fun TapeStopButton(page: TapePage, modifier: Modifier, small: Boolean = false) {
     val ink = if (held) Tomo.Ink else Tomo.Text
     Box(
         modifier
+            .dim(!page.tape.now.playing && !held)
             .fingers(
                 onTouch = { _, _, _ -> if (!down[0]) { down[0] = true; page.loops.tapeStop(true) } },
                 onUp = { down[0] = false; page.loops.tapeStop(false) },
@@ -111,12 +113,9 @@ fun TapeStopButton(page: TapePage, modifier: Modifier, small: Boolean = false) {
             },
         Alignment.Center,
     ) {
-        Column(Modifier.padding(horizontal = if (small) 8.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(horizontalArrangement = Arrangement.spacedBy(if (small) 5.dp else 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                GlyphIcon(Glyph.TAPE, if (small) 20.dp else 29.dp, ink, fill)
-                Line("Tape Stop", if (small) 15.sp else 20.sp, 700, Modifier.weight(1f, fill = false), ink)
-            }
-            if (!small) Line("Hold to slow it down", 14.sp, 500, color = if (held) Tomo.Ink else Tomo.QuietText)
+        Column(Modifier.fitsHeight(air + 1.dp).padding(horizontal = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (small) 1.dp else 5.dp)) {
+            GlyphIcon(Glyph.TAPE, if (small) 17.dp else 26.dp, ink, fill)
+            Line("Tape Stop", if (small) 12.sp else 14.sp, 700, color = ink)
         }
     }
 }

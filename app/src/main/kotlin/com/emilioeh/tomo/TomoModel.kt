@@ -6,9 +6,11 @@ import com.emilioeh.tomo.audio.SetMonitor
 import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.audio.SyncBarOne
 import com.emilioeh.tomo.audio.check.tapAlong
+import com.emilioeh.tomo.audio.fx.levelOf
 import com.emilioeh.tomo.audio.groove.PartMidiSender
 import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.audio.sampler.KeyRouter
+import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.RecordSource
 import com.emilioeh.tomo.audio.tape.SetOnly
@@ -33,22 +35,24 @@ import com.emilioeh.tomo.contracts.SettingsStore
 import com.emilioeh.tomo.contracts.TomoSettings
 import com.emilioeh.tomo.contracts.WavExporter
 import com.emilioeh.tomo.data.audio.AudioHost
-import com.emilioeh.tomo.data.audio.Instruments
 import com.emilioeh.tomo.data.audio.CaptureOwner
 import com.emilioeh.tomo.data.audio.CaptureStatus
 import com.emilioeh.tomo.data.audio.HostStatus
+import com.emilioeh.tomo.data.audio.Instruments
 import com.emilioeh.tomo.data.audio.SoundCatcher
-import com.emilioeh.tomo.audio.fx.levelOf
 import com.emilioeh.tomo.fxsample.MovesModel
 import com.emilioeh.tomo.fxsample.SoundModel
 import com.emilioeh.tomo.groove.GrooveModel
 import com.emilioeh.tomo.groove.Moment
 import com.emilioeh.tomo.play.PlayModel
+import com.emilioeh.tomo.play.with
 import com.emilioeh.tomo.tape.Heard
 import com.emilioeh.tomo.tape.JamKeeper
 import com.emilioeh.tomo.tape.TapeModel
+import com.emilioeh.tomo.tape.under
 import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.being.Being
+import com.emilioeh.tomo.ui.theme.Tomo
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -61,15 +65,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { SETUP, TEMPO, SWING, DEVICE, FIRMWARE, KEY, CHORDS, OUTPUT, LINE_UP, JAMS, SHARE, EFFECTS, XY, RENAME }
+enum class Sheet { SETUP, TEMPO, TIMING, DEVICE, FIRMWARE, KEY, CHORDS, OUTPUT, LINE_UP, JAMS, SHARE, EFFECTS, XY, RENAME }
 
 /** What lies over a page, or beside it on the open screen. The bar stays. */
 enum class Over { MIXER, TRACK, ADD }
+
+/** What the red button keeps: what he plays, what he does with the sliders, or both where he sees both. */
+enum class Catches { NOTES, MOVES, BOTH }
 
 /** How far lining up recordings has come. */
 data class LineUp(val taps: Int = 0, val trimMs: Int? = null, val failed: Boolean = false) {
@@ -137,6 +145,13 @@ data class TomoUi(
     /** Why he hears nothing, in plain words. */
     val soundProblem: String? get() = phoneProblem.takeIf { phoneMatters }
     val soundNeedsATap: Boolean get() = phoneNeedsATap && phoneMatters
+
+    /** Only sliders are on the screen, unless a track's options lie [beside] the pads. */
+    fun catches(beside: Boolean): Catches = when {
+        over == Over.TRACK && beside && page == Page.PLAY -> Catches.BOTH
+        over == Over.TRACK || over == Over.MIXER -> Catches.MOVES
+        else -> Catches.NOTES
+    }
 
     /** With no FM-1, the phone has chords and strings. */
     val surface: PlaySurface get() = profile?.playSurface ?: PlaySurface.CHORDS_AND_RIBBON
@@ -231,7 +246,7 @@ class TomoModel(
         onTempo = ::playedTempo,
     )
 
-    private val moves = MovesModel(phone, heardBeat = { groove.heardBeat() }, start = { if (groove.state.value.hasNotes || phone.now.tape.loops.any { it.bars > 0 }) phone.post(StartJam(countIn = false)) }, onKeep = { jams.keepSoon() })
+    private val moves = MovesModel(phone, heardBeat = { groove.heardBeat() }, start = { if (groove.canPlay(phone.now.tape)) phone.post(StartJam(countIn = false)) }, onKeep = { jams.keepSoon() })
 
     val sound: SoundModel = SoundModel(
         phone, SoundCatcher(audio), settings, scope,
@@ -302,6 +317,7 @@ class TomoModel(
         follow { play.state.map { it.key }.distinctUntilChanged().collect(groove::useKey) }
         follow { sound.state.map { ui -> ui.sounds.map { it?.name } }.distinctUntilChanged().collect(groove::useSounds) }
         follow { sound.state.map { it.chosen }.distinctUntilChanged().collect { keys.slot = it } }
+        follow { ui.map { it.over }.distinctUntilChanged().collect { if (it != Over.MIXER && it != Over.TRACK) moves.record(false) } }
     }
 
     private fun onLink(state: LinkState) {
@@ -368,6 +384,10 @@ class TomoModel(
         groove.look(now.tape)
         partMidi.advance(nanos(), now, trimNow() * 1_000_000L)
         syncPartMidiTicker(now.tape.playing && groove.hasActiveFm1Parts)
+        if (movesGoWithTake && !groove.isRecording) {
+            movesGoWithTake = false
+            moves.record(false)
+        }
         moves.look()
         sound.look()
         if (now.clock.running != _ui.value.beatRuns) _ui.update { it.copy(beatRuns = now.clock.running) }
@@ -432,6 +452,28 @@ class TomoModel(
     }
 
     // ---- the bar and the mixer, the same on every page
+
+    private var movesGoWithTake = false
+
+    /** The one red button. It ends whatever is being kept, and otherwise begins to keep what he can see: [what]. */
+    fun record(what: Catches, nanos: Long) {
+        val moving = moves.state.value.recording
+        if (groove.isRecording) {
+            moves.record(false)
+            groove.record(nanos)
+            return
+        }
+        if (moving) return moves.record(false)
+        if (what == Catches.MOVES) {
+            if (groove.canPlay(phone.now.tape)) moves.record(true) else tell("Make a part first. Then the red button keeps what you do with the sliders.")
+            return
+        }
+        groove.record(nanos)
+        if (what == Catches.BOTH) {
+            movesGoWithTake = true
+            moves.record(true, starts = false)
+        }
+    }
 
     fun showMixer(on: Boolean) = _ui.update { it.copy(over = Over.MIXER.takeIf { on }) }
 

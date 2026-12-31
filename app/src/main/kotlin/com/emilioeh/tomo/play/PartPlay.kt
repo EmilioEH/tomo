@@ -1,18 +1,5 @@
 package com.emilioeh.tomo.play
 
-import com.emilioeh.tomo.Sheet
-import com.emilioeh.tomo.ui.theme.LocalSizes
-import com.emilioeh.tomo.ui.theme.lozenge
-import com.emilioeh.tomo.ui.parts.fingers
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.TextUnit
-import com.emilioeh.tomo.ui.Page
-import com.emilioeh.tomo.groove.lines
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,8 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -35,9 +21,19 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.Sheet
+import com.emilioeh.tomo.audio.groove.octavesOf
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.Feel
 import com.emilioeh.tomo.contracts.GroovePart
@@ -46,24 +42,38 @@ import com.emilioeh.tomo.groove.NoteStrip
 import com.emilioeh.tomo.groove.PadLights
 import com.emilioeh.tomo.groove.StringLights
 import com.emilioeh.tomo.groove.color
+import com.emilioeh.tomo.groove.lines
 import com.emilioeh.tomo.groove.padsOf
-import com.emilioeh.tomo.groove.shown
 import com.emilioeh.tomo.groove.string
 import com.emilioeh.tomo.groove.stringCount
+import com.emilioeh.tomo.groove.word
+import com.emilioeh.tomo.recording
 import com.emilioeh.tomo.tape.TapePage
+import com.emilioeh.tomo.tape.dim
+import com.emilioeh.tomo.ui.COVER_SIDEWAYS
 import com.emilioeh.tomo.ui.Layout
+import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.Harp
 import com.emilioeh.tomo.ui.parts.PART_HARP
 import com.emilioeh.tomo.ui.parts.PadLook
 import com.emilioeh.tomo.ui.parts.PebbleGrid
+import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
+import com.emilioeh.tomo.ui.parts.fingers
 import com.emilioeh.tomo.ui.theme.Glyph
+import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.fitsHeight
+import com.emilioeh.tomo.ui.theme.glyph
+import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
+import kotlin.math.abs
+import kotlinx.coroutines.flow.map
 
 /** How the timing of a take can be heard, as he picks it by ear. */
 val FEELS = listOf(Feel.AS_PLAYED to "As I played it", Feel.A_LITTLE_TIGHTER to "A bit tighter", Feel.TIGHT to "Tight", Feel.SWUNG to "Swung")
@@ -71,7 +81,7 @@ val FEELS = listOf(Feel.AS_PLAYED to "As I played it", Feel.A_LITTLE_TIGHTER to 
 private val Feel.short get() = when (this) { Feel.AS_PLAYED -> "Mine"; Feel.A_LITTLE_TIGHTER -> "Closer"; Feel.TIGHT -> "Tight"; Feel.SWUNG -> "Swung" }
 
 /** Its last take was played by hand, so its timing can be picked by ear. */
-private val TapePage.playedTake get() = groove.of(part).book.now.takes.lastOrNull()?.takeIf { !it.tapped && !holdsSound && !recording }
+val TapePage.playedTake get() = groove.of(part).book.now.takes.lastOrNull()?.takeIf { !it.tapped && !holdsSound && !recording }
 
 /** What the part sounds like, or who plays it. */
 fun TapePage.soundWord(): String = if (groove.isOnFm1(part)) "Played by the FM-1" else groove.of(part).sound.title
@@ -112,7 +122,7 @@ fun NotesButton(page: TapePage, modifier: Modifier) {
 @Composable
 fun PartPlay(page: TapePage, layout: Layout, onEmptySound: (slot: Int) -> Unit, modifier: Modifier = Modifier) = when (layout) {
     Layout.COVER_SIDEWAYS -> Column(modifier.fillMaxSize()) {
-        Strip(page, Modifier.fillMaxWidth().padding(start = 16.dp), tall = 54.dp)
+        Strip(page, Modifier.fillMaxWidth().padding(start = 16.dp), tall = 54.dp, octave = true)
         Surface(page, 12.dp, onEmptySound, Modifier.weight(1f).padding(top = 4.dp), layout)
     }
     else -> Column(modifier.fillMaxSize().padding(horizontal = 4.dp)) {
@@ -124,7 +134,7 @@ fun PartPlay(page: TapePage, layout: Layout, onEmptySound: (slot: Int) -> Unit, 
 
 /** What is in the part, to see and to drag like tape. An empty one can start from something that is already good. */
 @Composable
-fun Strip(page: TapePage, modifier: Modifier, tall: Dp = 64.dp) {
+fun Strip(page: TapePage, modifier: Modifier, tall: Dp = 64.dp, /** For where the strings have no room for it. */ octave: Boolean = false) {
     val groove = page.groove
     val empty = !page.has(page.part) && !page.recording
     // With nothing of its own yet, it is good to see what the others play.
@@ -138,6 +148,7 @@ fun Strip(page: TapePage, modifier: Modifier, tall: Dp = 64.dp) {
         Row(modifier.height(tall), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             NoteStrip(page, Modifier.weight(1f).fillMaxHeight())
             if (empty && ideas) SoftButton("", page::tryIdea, button.width(54.dp), fill = page.color, glyph = Glyph.IDEA, glyphSize = 22.dp, spoken = idea)
+            if (octave) OctaveKeys(page, Modifier.height(48.dp))
             page.playedTake?.let { TimingButton(page, it.feel, button.width(if (small) 62.dp else 68.dp)) }
             if (!empty && page.canUndo && !page.recording) SoftButton(
                 "", page::undo, button.width(if (small) 48.dp else 54.dp), glyph = Glyph.UNDO, glyphSize = 20.dp,
@@ -152,6 +163,7 @@ fun Strip(page: TapePage, modifier: Modifier, tall: Dp = 64.dp) {
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
         Line(if (loop.state == LoopState.NO_ROOM) "No room. Erase a loop first." else "Nothing here yet", 15.sp, 600, Modifier.weight(1f), Tomo.QuietText)
+        if (octave) OctaveKeys(page, Modifier.height(48.dp))
         if (ideas) SoftButton(idea, page::tryIdea, Modifier.height(48.dp), fill = page.color, glyph = Glyph.IDEA, textSize = 15.sp, glyphSize = 18.dp)
     }
 }
@@ -162,13 +174,10 @@ fun TapePage.tryIdea() {
     if (!tape.now.playing && !recording) parts.playOrPause()
 }
 
-/** The timing of his last take, picked by ear: each tap is the next way to hear it. Held, it says how much swings. */
+/** How his last take sits on the beat now. A tap shows all the ways to hear it, and the swing. */
 @Composable
-private fun TimingButton(page: TapePage, feel: Feel, modifier: Modifier) {
-    val at = FEELS.indexOfFirst { it.first == feel }
-    val next = FEELS[(at + 1) % FEELS.size]
-    SoftButton(feel.short, { page.parts.setFeel(next.first) }, modifier, on = feel != Feel.AS_PLAYED, textSize = 14.sp, spoken = "Timing: ${FEELS[at].second}. Change to ${next.second.replaceFirstChar(Char::lowercase)}", onHold = { page.model.open(Sheet.SWING) }, holdWord = "How much the jam swings")
-}
+private fun TimingButton(page: TapePage, feel: Feel, modifier: Modifier) =
+    SoftButton(feel.short, { page.model.open(Sheet.TIMING) }, modifier, on = feel != Feel.AS_PLAYED, textSize = 14.sp, spoken = "Timing: ${FEELS.first { it.first == feel }.second}. Change")
 
 private fun look(i: Int, lane: Lane, part: GroovePart) = PadLook(lane.label, lane.spoken, if (i % 2 == 0) Side.LEFT else Side.RIGHT, (i + part.ordinal) * 4.3f + 1, empty = lane.sound != null && lane.label.isEmpty())
 
@@ -216,7 +225,7 @@ private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifi
             // The open screen has room for both, so there only what lies on the strings changes.
             notes && !open -> Column(modifier) {
                 if (kind == GroovePart.SAMPLES) TuneOf(page)
-                Strings(page, Modifier.fillMaxWidth().weight(1f))
+                Strings(page, Modifier.fillMaxWidth().weight(1f), octave = !low)
             }
             kind == GroovePart.DRUMS -> if (low) Row(modifier, Arrangement.spacedBy(14.dp)) {
                 grid(lanes.take(4), 0, page.color, 22.sp, 4, Modifier.weight(1.3f).fillMaxHeight())
@@ -238,7 +247,7 @@ private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifi
             }
             low -> Row(modifier, Arrangement.spacedBy(14.dp)) {
                 grid(lanes, 0, page.color, 28.sp, 4, Modifier.weight(1.2f).fillMaxHeight())
-                Strings(page, Modifier.weight(1f).fillMaxHeight())
+                Strings(page, Modifier.weight(1f).fillMaxHeight(), octave = false)
             }
             else -> Column(modifier) {
                 grid(lanes, 0, page.color, 34.sp, 4, Modifier.weight(1.3f))
@@ -270,7 +279,7 @@ private fun TuneOf(page: TapePage) = Row(Modifier.fillMaxWidth().padding(vertica
 
 /** The strings: the chord's notes under the pads, or all notes of the key. */
 @Composable
-private fun Strings(page: TapePage, modifier: Modifier) {
+private fun Strings(page: TapePage, modifier: Modifier, octave: Boolean = true) {
     val groove = page.groove
     val kind = page.kind
     val all = groove.hasAllNotes(page.part)
@@ -279,7 +288,11 @@ private fun Strings(page: TapePage, modifier: Modifier) {
     val letters = if (all) List(count) { groove.key.nameOf(groove.key.string(kind, it)) } else null
     Column(modifier) {
         // Between the pads and the strings, so that one hand holds a flavor while the other plays.
-        if (!all) Flavors(page, Modifier.fillMaxWidth().padding(bottom = 6.dp))
+        if (!all) Flavors(page, octave, Modifier.fillMaxWidth().padding(bottom = 6.dp))
+        else if (octave && page.hasOctaves) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Line("All notes of ${groove.key.name}", 15.sp, 500, Modifier.weight(1f).padding(start = 6.dp), Tomo.QuietText)
+            OctaveKeys(page, Modifier.height(48.dp))
+        }
         Box(Modifier.weight(1f)) {
             Harp(
                 List(count) { string }, Tomo.Gold,
@@ -295,11 +308,36 @@ private fun Strings(page: TapePage, modifier: Modifier) {
 
 /** What a second button adds to a chord: for as long as he holds it, or from tap to tap. [Hold] keeps the chord itself. */
 @Composable
-private fun Flavors(page: TapePage, modifier: Modifier) = Row(modifier.height(48.dp), Arrangement.spacedBy(4.dp)) {
+private fun Flavors(page: TapePage, octave: Boolean, modifier: Modifier) = Row(modifier.height(48.dp), Arrangement.spacedBy(4.dp)) {
     val groove = page.groove
     for (flavor in Flavor.entries) FlavorButton(flavor, groove.flavor == flavor, { page.parts.flavorDown(flavor, it) }, { page.parts.flavorUp(flavor, it) }, Modifier.weight(1f).fillMaxHeight())
     SoftButton("Hold", { page.parts.setHold(!groove.hold) }, Modifier.weight(1.25f).fillMaxHeight(), on = groove.hold, textSize = 14.sp, spoken = "Hold the chord")
+    if (octave) OctaveKeys(page, Modifier.fillMaxHeight())
 }
+
+/** A recording keeps the pitch it has, and so do his sounds and the drums. */
+private val TapePage.hasOctaves get() = !holdsSound && octavesOf(kind) != 0..0
+
+/** The whole track lower or higher: these pads and strings, and what is in it. */
+@Composable
+private fun OctaveKeys(page: TapePage, modifier: Modifier) {
+    if (!page.hasOctaves) return
+    val now = page.groove.of(page.part).octave
+    val can = octavesOf(page.kind)
+    val air = LocalSizes.current.air
+    val state = if (now == 0) "Its own octave" else "${abs(now)} ${if (abs(now) == 1) "octave" else "octaves"} ${if (now > 0) "up" else "down"}"
+    Row(modifier.width(OCTAVE_WIDE).drawBehind { drawPath(lozenge(0f, air.toPx(), size.width, size.height - 2 * air.toPx()), Tomo.Control) }, verticalAlignment = Alignment.CenterVertically) {
+        val key = Modifier.width(48.dp).fillMaxHeight()
+        Pressable({ if (now > can.first) page.parts.setOctave(now - 1) }, key.dim(now == can.first), spoken = "One octave down", state = state) { GlyphIcon(Glyph.MINUS, 15.dp, Tomo.Text, Tomo.Control) }
+        Column(Modifier.weight(1f).fitsHeight(air + 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Line("Octave", 12.sp, 600, color = Tomo.QuietText)
+            Line(if (now > 0) "+$now" else "$now", 15.sp, 800, color = if (now == 0) Tomo.Text else page.color)
+        }
+        Pressable({ if (now < can.last) page.parts.setOctave(now + 1) }, key.dim(now == can.last), spoken = "One octave up", state = state) { GlyphIcon(Glyph.PLUS, 15.dp, Tomo.Text, Tomo.Control) }
+    }
+}
+
+private val OCTAVE_WIDE = 138.dp
 
 @Composable
 private fun FlavorButton(flavor: Flavor, on: Boolean, onDown: (Long) -> Unit, onUp: (Long) -> Unit, modifier: Modifier) {

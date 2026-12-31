@@ -133,9 +133,11 @@ These are from before the change to one jam, so colors and the bar differ.
 | FM-1 | [08](screens/08-fm1-open.webp) | [09](screens/09-fm1-cover.webp) | [14](screens/14-fm1-open-no-fm1.webp) |
 | Kid Lock | [10](screens/10-kidlock-open.webp) | [11](screens/11-kidlock-cover.webp) | Same page |
 
-**The bar.** The same on every page: play or pause, record, the tracks (five, up to eight), `Add`, the mixer. Record goes into the chosen part, and a take goes on when he changes page. Choosing another part ends the take and keeps it. On the cover the tracks have a row of their own above the buttons, so all eight can be seen. Unfolded the bar is one row.
+**Where a control goes.** In the step of making a jam where he reaches for it: set up, play and record, fix the notes, shape the sound, perform, finish and share. Never where there is room ([every control](../plans/2026-12-31-every-control-in-its-step.md)).
 
-**The mixer.** Opens from the bar over any page, and the bar stays. One strip for each track, and All, which stays put when the strips slide. Each has a loudness, `Mute` and `Only`. A second tab, beside it when unfolded, has the effects of the whole jam and Tape Stop.
+**The bar.** The same on every page: play or pause, Tape Stop, record, the tracks (five, up to eight), `Add`, the mixer, `Share`. Record keeps what is on the screen: a dot in it means notes, sliders mean moves. Notes go into the chosen part, and a take goes on when he changes page. Choosing another part ends the take and keeps it. On the cover the tracks have a row of their own above the buttons, so all eight can be seen. Unfolded the bar is one row.
+
+**The mixer.** Opens from the bar over any page, and the bar stays. One strip for each track, and All, which stays put when the strips slide. Each has a loudness, `Mute` and `Only`. A second tab, beside it when unfolded, has the effects of the whole jam.
 
 **One track's own options.** Hold a track in the bar, a big shape or a name in the mixer, or tap the chosen track once more. They open where the page was, in the track's color: its sound, who plays it, loudness, warmth, echo, space. The Samples track begins with a button to his sounds, and an added track ends with one that takes it out.
 
@@ -143,9 +145,9 @@ These are from before the change to one jam, so colors and the bar differ.
 
 **A progression to follow.** Gold, because it is what everybody plays together: a ring around the pad to play now, dots around the next one, and a ring at the foot of each string that fits. The four chords stand in the setup button or in the rail, the current one in gold ([how](../plans/2026-12-30-progressions.md)).
 
-**Flavors.** Between the pads and the strings: `sus`, `6`, `7`, `9` and `Hold`. White is on.
+**Flavors and the octave.** Between the pads and the strings: `sus`, `6`, `7`, `9`, `Hold`, and the octave with a minus and a plus. White is on.
 
-**Sliders that move.** `Record moves` under the sliders turns red while it records, and `Forget` stands beside it once there is something to forget. A slider with a move goes up and down by itself while the jam plays ([how](../plans/2026-12-31-playing-ideas.md)).
+**Sliders that move.** In the mixer and a track's options the red button keeps what he does with a slider, and the slider he holds is red. Beside them are an undo and `Forget moves`. A slider with a move goes up and down by itself while the jam plays ([how](../plans/2026-12-31-playing-ideas.md)).
 
 **Shell.** Unfolded has a slim left rail: Play, Sound, FM-1, and Kid Lock at the bottom. The rail has the key and the tempo too. On the cover there is no row of pages: the FM-1's name at the top opens its page, every page but Play has `Play` in that place, and one button beside it (key and tempo) opens everything else, Kid Lock included ([why](../plans/2026-12-30-more-tracks.md)). Folded sideways, the rail is on the left.
 

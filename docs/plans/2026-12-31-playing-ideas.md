@@ -1,5 +1,7 @@
 # Three playing ideas
 
+> Where the controls stand has changed since: see [every control in its step](2026-12-31-every-control-in-its-step.md).
+
 On 2026-12-30 Emilio asked which ideas of the FM-1 2026 Firmware Awards fit Tomo, and said yes to these. Only the ideas come from there: those projects are GPL-3.0, so Tomo's code is its own. It builds on [Progressions](2026-12-30-progressions.md).
 
 ## Chord flavors

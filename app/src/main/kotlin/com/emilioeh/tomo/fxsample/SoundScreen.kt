@@ -21,15 +21,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
+import com.emilioeh.tomo.audio.tape.Recording
+import com.emilioeh.tomo.contracts.PlayGesture.Throw
+import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.tape.TapePage
-import com.emilioeh.tomo.tape.TapeStopButton
+import com.emilioeh.tomo.ui.COVER
+import com.emilioeh.tomo.ui.COVER_SIDEWAYS
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.Tip
 import com.emilioeh.tomo.ui.parts.SoftButton
@@ -40,11 +46,13 @@ import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.bar
 import com.emilioeh.tomo.ui.theme.drawWord
+import com.emilioeh.tomo.ui.theme.glyph
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.words
+import kotlinx.coroutines.flow.map
 
 class SoundPage(
     val model: SoundModel,
@@ -106,7 +114,7 @@ fun SoundPanel(page: SoundPage, modifier: Modifier = Modifier) = BoxWithConstrai
 fun EffectsPane(page: SoundPage, modifier: Modifier, named: Boolean = false) = Column(modifier) {
     if (named) Line("Effects on the whole jam", 18.sp, 800, Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() }, Tomo.Gold)
     val moves by page.model.moves.state.collectAsState()
-    Effects(page.model, page.ui, moves, page.jam.tape.now.playing, page.onXy, page.onMore, Modifier.weight(1f)) { TapeStopButton(page.jam, Modifier.weight(.8f).height(48.dp), small = true) }
+    Effects(page.model, page.ui, moves, page.jam.tape.now.playing, page.onXy, page.onMore, Modifier.weight(1f))
 }
 
 @Composable
