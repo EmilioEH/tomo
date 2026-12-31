@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,11 +26,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.emilioeh.tomo.audio.fx.Echo
 import com.emilioeh.tomo.audio.fx.EchoTime
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
-import com.emilioeh.tomo.groove.color
 import com.emilioeh.tomo.ui.parts.MovingSlider
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.fingers

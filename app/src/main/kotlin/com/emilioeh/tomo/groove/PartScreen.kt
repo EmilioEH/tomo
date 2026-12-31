@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -30,19 +29,13 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.Sheet
-import com.emilioeh.tomo.audio.groove.timing
 import com.emilioeh.tomo.audio.tape.LoopState
-import com.emilioeh.tomo.audio.tape.Undo
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.play.soundWord
-import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.play.tryIdea
-import com.emilioeh.tomo.play.with
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.dim
 import com.emilioeh.tomo.tape.lengthChoices
-import com.emilioeh.tomo.tape.under
-import com.emilioeh.tomo.ui.COVER
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices

@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -41,8 +40,6 @@ import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.fxsample.EffectsPane
 import com.emilioeh.tomo.fxsample.SoundPage
 import com.emilioeh.tomo.groove.color
-import com.emilioeh.tomo.groove.jam
-import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
@@ -59,7 +56,6 @@ import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
 import kotlin.math.abs
-import kotlinx.coroutines.flow.map
 
 /** Everything that sounds, side by side, and the effects on all of it. It lies over any page, and the bar under it stays. */
 @Composable

@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,22 +43,16 @@ import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
 import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.fx.levelOf
 import com.emilioeh.tomo.audio.groove.PartSound
-import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.PartPlayer
 import com.emilioeh.tomo.fxsample.MovesUi
 import com.emilioeh.tomo.fxsample.word
 import com.emilioeh.tomo.groove.FIRST_PARTS
 import com.emilioeh.tomo.groove.color
-import com.emilioeh.tomo.groove.jam
 import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.play.ToSounds
-import com.emilioeh.tomo.play.spoken
-import com.emilioeh.tomo.play.with
-import com.emilioeh.tomo.recording
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.dim
-import com.emilioeh.tomo.tape.under
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.HoldButton
@@ -80,7 +73,6 @@ import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
 import kotlin.math.abs
-import kotlin.math.max
 
 /** One part's own options: what it sounds like, who plays it, its effects and its place in the mix. Or what can be added. */
 @Composable

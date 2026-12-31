@@ -22,15 +22,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.fxsample.MovesModel
 import com.emilioeh.tomo.fxsample.MovesUi
-import com.emilioeh.tomo.groove.color
-import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.tape.dim
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.fitsHeight
-import com.emilioeh.tomo.ui.theme.glyph
 import kotlin.math.roundToInt
 
 /** A [TallSlider] that he can record: it moves by itself while the jam goes round, until he takes it. */

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -21,7 +20,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -46,11 +44,8 @@ import com.emilioeh.tomo.groove.lines
 import com.emilioeh.tomo.groove.padsOf
 import com.emilioeh.tomo.groove.string
 import com.emilioeh.tomo.groove.stringCount
-import com.emilioeh.tomo.groove.word
-import com.emilioeh.tomo.recording
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.dim
-import com.emilioeh.tomo.ui.COVER_SIDEWAYS
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.parts.Choice
@@ -69,11 +64,9 @@ import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.fitsHeight
-import com.emilioeh.tomo.ui.theme.glyph
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
 import kotlin.math.abs
-import kotlinx.coroutines.flow.map
 
 /** How the timing of a take can be heard, as he picks it by ear. */
 val FEELS = listOf(Feel.AS_PLAYED to "As I played it", Feel.A_LITTLE_TIGHTER to "A bit tighter", Feel.TIGHT to "Tight", Feel.SWUNG to "Swung")

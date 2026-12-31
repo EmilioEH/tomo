@@ -76,7 +76,6 @@ import com.emilioeh.tomo.groove.Moment
 import com.emilioeh.tomo.groove.PartForms
 import com.emilioeh.tomo.groove.StepsHead
 import com.emilioeh.tomo.groove.rememberPartFrames
-import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.kidlock.KidLockScreen
 import com.emilioeh.tomo.play.NotesButton
 import com.emilioeh.tomo.play.NotesSwitch
@@ -90,7 +89,6 @@ import com.emilioeh.tomo.play.name
 import com.emilioeh.tomo.play.progressionChords
 import com.emilioeh.tomo.play.rememberChordNow
 import com.emilioeh.tomo.play.spoken
-import com.emilioeh.tomo.recording
 import com.emilioeh.tomo.tape.JamsUi
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.beatsIn
@@ -112,12 +110,9 @@ import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Sizes
 import com.emilioeh.tomo.ui.theme.Tomo
-import com.emilioeh.tomo.ui.theme.glyph
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
-import kotlin.math.max
-import kotlinx.coroutines.flow.map
 
 /** The three pages, in the order of the rail. */
 enum class Page(val word: String, val glyph: Glyph) {

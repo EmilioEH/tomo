@@ -1,17 +1,14 @@
 package com.emilioeh.tomo.fxsample
 
-import androidx.compose.ui.unit.coerceAtLeast
 import com.emilioeh.tomo.PhoneSound
 import com.emilioeh.tomo.audio.fx.MOVABLE
 import com.emilioeh.tomo.audio.fx.Move
 import com.emilioeh.tomo.audio.fx.SetMove
 import com.emilioeh.tomo.contracts.MoveDoc
-import com.emilioeh.tomo.ui.theme.STILL
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 data class MovesUi(

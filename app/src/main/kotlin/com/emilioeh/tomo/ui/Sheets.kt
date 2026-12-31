@@ -31,17 +31,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.test.click
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -52,24 +49,16 @@ import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.TomoModel
 import com.emilioeh.tomo.TomoUi
-import com.emilioeh.tomo.audio.Metronome
 import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.audio.groove.SWINGS
-import com.emilioeh.tomo.audio.groove.swings
-import com.emilioeh.tomo.audio.sampler.Sound
-import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
-import com.emilioeh.tomo.contracts.PlayGesture.Rhythm
 import com.emilioeh.tomo.groove.GrooveModel
 import com.emilioeh.tomo.groove.GrooveUi
 import com.emilioeh.tomo.groove.chordsOf
 import com.emilioeh.tomo.groove.color
-import com.emilioeh.tomo.groove.jam
-import com.emilioeh.tomo.open
 import com.emilioeh.tomo.play.FEELS
 import com.emilioeh.tomo.play.Key
-import com.emilioeh.tomo.play.Progression
 import com.emilioeh.tomo.play.Scale
 import com.emilioeh.tomo.play.name
 import com.emilioeh.tomo.play.playedTake
@@ -77,7 +66,6 @@ import com.emilioeh.tomo.play.progressionName
 import com.emilioeh.tomo.play.progressionsOf
 import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.play.spokenNote
-import com.emilioeh.tomo.play.with
 import com.emilioeh.tomo.profiles.Profiles
 import com.emilioeh.tomo.tape.SourceRow
 import com.emilioeh.tomo.tape.TapePage
@@ -93,10 +81,8 @@ import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
-import com.emilioeh.tomo.ui.theme.bar
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.words
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** A panel over the page. Tapping beside it closes it. */

@@ -29,9 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.groove.color
-import com.emilioeh.tomo.groove.jam
-import com.emilioeh.tomo.open
-import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.tape.JamKeeper
 import com.emilioeh.tomo.tape.JamsUi
 import com.emilioeh.tomo.ui.parts.ButtonRow
@@ -45,15 +42,11 @@ import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
-import com.emilioeh.tomo.ui.theme.glyph
-import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.words
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.min
-import kotlinx.coroutines.flow.first
 
 /** Something he can type over. */
 @Composable

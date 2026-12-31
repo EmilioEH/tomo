@@ -45,17 +45,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.Catches
 import com.emilioeh.tomo.Sheet
-import com.emilioeh.tomo.audio.modeled.Played
 import com.emilioeh.tomo.audio.tape.LoopState
-import com.emilioeh.tomo.audio.tape.Recording
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.groove.FormPicture
 import com.emilioeh.tomo.groove.PartForms
 import com.emilioeh.tomo.groove.color
-import com.emilioeh.tomo.groove.jam
 import com.emilioeh.tomo.groove.side
-import com.emilioeh.tomo.play.with
-import com.emilioeh.tomo.recording
 import com.emilioeh.tomo.tape.BarStrip
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.TapeStopButton
