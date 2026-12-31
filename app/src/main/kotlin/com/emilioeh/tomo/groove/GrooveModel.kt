@@ -1256,7 +1256,7 @@ class GrooveModel(
         endAnyTake()
         if (part == this.part) choose(_state.value.tracks.let { it[it.indexOf(part) - 1] })
         empty(part)
-        put(part) { it.with(there = false) }
+        put(part) { it.with(there = false, steps = StepSize.SIXTEENTHS, octave = 0) }
         _state.update { it.copy(hasAnyNotes = computeHasAnyNotes(), withNotes = withNotes(), swinging = swinging(), notesOn = it.notesOn - part) }
         onMoment(Moment.CLEARED)
         onKeep()

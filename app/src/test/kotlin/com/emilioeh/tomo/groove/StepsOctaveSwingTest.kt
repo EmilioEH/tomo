@@ -230,6 +230,22 @@ class StepsOctaveSwingTest {
         assertEquals(Feel.SWUNG, bass.book.now.takes.single().feel)
     }
 
+    /** Or the jam would be saved as newer than it is, and an older Tomo would not open it. */
+    @Test
+    fun a_track_that_he_takes_out_leaves_nothing_behind() = test {
+        groove.openSteps(GroovePart.BASS)
+        groove.tapSquare(0, .5, .25)
+        val before = groove.describe()
+        model.addTrack(GroovePart.LEAD)
+        val added = groove.part
+        groove.setOctave(1)
+        groove.setSteps(StepSize.TRIPLETS)
+        assertTrue(groove.describe()!!.parts.any { it.octave == 1 && it.squares == 3 })
+        model.removeTrack(added)
+        assertEquals(before, groove.describe())
+        assertEquals(StepSize.SIXTEENTHS to 0, ui.of(added).let { it.steps to it.octave })
+    }
+
     /** Its own keys already sound as they do there, so only what is kept of them has to fit. */
     @Test
     fun what_the_fm1_plays_is_heard_as_it_was_played() = test(FirmwareId.MELODEE) {
