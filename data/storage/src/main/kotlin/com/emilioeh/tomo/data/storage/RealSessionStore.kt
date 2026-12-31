@@ -192,7 +192,7 @@ class RealSessionStore internal constructor(
                 val sessionFile = File(liveDir, SESSION_JSON)
                 if (!liveDir.isDirectory || !sessionFile.isFile) {
                     return@withContext Result.failure(
-                        NoSuchElementException("There is no saved jam called $id."),
+                        NoSuchElementException("There is no saved song called $id."),
                     )
                 }
 
@@ -200,13 +200,13 @@ class RealSessionStore internal constructor(
                     val rawJson = sessionFile.readText(Charsets.UTF_8)
                     val rootObj = json.parseToJsonElement(rawJson) as? JsonObject
                         ?: return@withContext Result.failure(
-                            StorageException("Could not read this saved jam."),
+                            StorageException("Could not read this saved song."),
                         )
                     val schemaVersion = rootObj["schemaVersion"]?.jsonPrimitive?.intOrNull ?: 1
                     if (schemaVersion > CURRENT_SCHEMA_VERSION) {
                         return@withContext Result.failure(
                             UnsupportedSchemaException(
-                                "This jam was saved by a newer version of Tomo (version $schemaVersion) and cannot be opened here.",
+                                "This song was saved by a newer version of Tomo (version $schemaVersion) and cannot be opened here.",
                             ),
                         )
                     }
@@ -267,7 +267,7 @@ class RealSessionStore internal constructor(
                 } catch (e: IllegalArgumentException) {
                     Result.failure(e)
                 } catch (e: Exception) {
-                    Result.failure(StorageException("Could not open this saved jam.", e))
+                    Result.failure(StorageException("Could not open this saved song.", e))
                 }
             }
         }
@@ -411,10 +411,10 @@ class RealSessionStore internal constructor(
     private fun buildSaveFailureMessage(error: Exception, hadOld: Boolean): String {
         val full = isDiskFullError(error)
         return when {
-            full && hadOld -> "Could not save the jam because storage is full. Your older saved jam is still safe."
-            full -> "Could not save the jam because storage is full."
-            hadOld -> "Could not save the jam. Your older saved jam is still safe."
-            else -> "Could not save the jam."
+            full && hadOld -> "Could not save the song because storage is full. Your older saved song is still safe."
+            full -> "Could not save the song because storage is full."
+            hadOld -> "Could not save the song. Your older saved song is still safe."
+            else -> "Could not save the song."
         }
     }
 

@@ -83,7 +83,7 @@ class JamTest {
             var full = false
             override val sessions get() = real.sessions
             override suspend fun save(doc: SessionDoc, pcm: Map<String, PcmSource>): Result<Unit> =
-                if (full) Result.failure(IOException("Could not save the jam because storage is full. Your older saved jam is still safe.")) else real.save(doc, pcm)
+                if (full) Result.failure(IOException("Could not save the song because storage is full. Your older saved song is still safe.")) else real.save(doc, pcm)
             override suspend fun load(id: String) = real.load(id)
             override suspend fun delete(id: String) = real.delete(id)
         }
@@ -93,7 +93,7 @@ class JamTest {
         wait()
         store.full = true
         tomo.model.jams.save("Kitchen")
-        assertEquals("Could not save the jam because storage is full. Your older saved jam is still safe.", tomo.model.jams.state.value.message)
+        assertEquals("Could not save the song because storage is full. Your older saved song is still safe.", tomo.model.jams.state.value.message)
         assertEquals("Kitchen", store.sessions.first().single().name)
     }
 

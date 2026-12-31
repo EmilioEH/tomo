@@ -478,7 +478,7 @@ class WholeAppOnAPhoneTest {
     fun tomo_dances_and_fills_the_screen() {
         shell("wm size 1247x1971")
         SystemClock.sleep(4_000)
-        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause(); model.setBpm(96); model.showArrange(false) }
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause(); model.setBpm(96) }
         SystemClock.sleep(500)
         on {
             model.groove.openSteps(GroovePart.DRUMS); for (beat in 0 until 4) model.groove.tapSquare(beat % 2, beat.toDouble(), .25)
