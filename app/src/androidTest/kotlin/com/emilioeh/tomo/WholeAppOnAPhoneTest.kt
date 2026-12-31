@@ -580,7 +580,7 @@ class WholeAppOnAPhoneTest {
         press("Tracks follow the chords")
         until("it goes along") { on { model.groove.state.value.heard(GroovePart.BASS).timing.notes.size } == 8 }
         shot("ideas-follow")
-        on { model.closeSheet(); model.openTrack(GroovePart.BASS) }
+        on { model.closeSheet(); model.openTrack(GroovePart.BASS, TrackTab.EFFECTS) }
         SystemClock.sleep(700)
         press("Record slider moves")
         until("the jam starts by itself") { tape.playing && on { model.sound.moves.state.value.recording } }

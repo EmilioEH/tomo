@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -124,20 +125,46 @@ val EDGE_WIDE = 28.dp
  * one, or a tap on the picked one, opens its options. At the foot is the way to put them away.
  */
 @Composable
-fun TracksBar(page: TapePage, forms: PartForms, frame: State<Long>, onHide: () -> Unit, modifier: Modifier) = Column(
+fun TracksBar(page: TapePage, forms: PartForms, frame: State<Long>, onHide: () -> Unit, modifier: Modifier) = BoxWithConstraints(
     modifier.drawBehind { drawRoundRect(Tomo.Bar, cornerRadius = CornerRadius(22.dp.toPx())) },
 ) {
     val groove = page.groove
+    val places = groove.tracks.size + if (groove.canAdd) 1 else 0
+    // On the open screen the two buttons under many tracks share a line, so he sees all eight and none has to slide.
+    val tight = maxWidth > 70.dp && (maxHeight - 96.dp) / places < 46.dp
+    val mutes = page.ui.tapMutes
+    val tapMute = { page.model.letTapMute(!mutes) }
+    Column(Modifier.fillMaxSize()) {
+        TracksOf(page, forms, frame, places, Modifier.fillMaxWidth().weight(1f))
+        // To bring tracks in and out while he plays.
+        if (!tight) SoftButton("Mute", tapMute, Modifier.fillMaxWidth().padding(horizontal = 3.dp).height(48.dp), on = mutes, textSize = 14.sp, spoken = TAP_MUTES)
+        Row(Modifier.fillMaxWidth().height(48.dp)) {
+            if (tight) Pressable(tapMute, Modifier.weight(1f).fillMaxHeight().semantics { selected = mutes }, spoken = TAP_MUTES) {
+                if (mutes) Spacer(Modifier.matchParentSize().padding(vertical = 5.dp).drawBehind { drawRoundRect(Tomo.Text, cornerRadius = CornerRadius(16.dp.toPx())) })
+                GlyphIcon(Glyph.MUTE, 17.dp, if (mutes) Tomo.Ink else Tomo.Text, if (mutes) Tomo.Text else Tomo.Bar)
+            }
+            Pressable(onHide, Modifier.weight(1f).fillMaxHeight(), spoken = "Hide the tracks") { GlyphIcon(Glyph.BACK, 16.dp, Tomo.QuietText, Tomo.Bar) }
+        }
+    }
+}
+
+private const val TAP_MUTES = "Tap tracks to mute them"
+
+/** So low can a track get before they slide, which happens only with the phone on its side. */
+private val LOWEST = 38.dp
+
+@Composable
+private fun TracksOf(page: TapePage, forms: PartForms, frame: State<Long>, places: Int, modifier: Modifier) {
+    val groove = page.groove
     val tracks = groove.tracks
-    val places = tracks.size + if (groove.canAdd) 1 else 0
     val taffy = rememberTaffy(tracks.indexOf(page.part).coerceAtLeast(0))
     val color = page.color
     val ring = page.recording
     val shape = remember { Path() }
-    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-        val each = (maxHeight / places).coerceIn(Sizes.TOUCH, 84.dp)
+    BoxWithConstraints(modifier) {
+        val slides = maxHeight / places < LOWEST
+        val each = if (slides) Sizes.TOUCH else minOf(maxHeight / places, 84.dp)
         val scroll = rememberScrollState()
-        val slides = each * places > maxHeight + 1.dp
         val tall = with(LocalDensity.current) { each.toPx() }
         if (slides) LaunchedEffect(page.part, scroll.maxValue) { scroll.scrollTo((tall * (tracks.indexOf(page.part) - 1.5f)).toInt().coerceIn(0, scroll.maxValue)) }
         Column(
@@ -150,7 +177,7 @@ fun TracksBar(page: TapePage, forms: PartForms, frame: State<Long>, onHide: () -
                 }
             },
         ) {
-            for (part in tracks) key(part) { Track(page, forms, part, frame, ring, Modifier.weight(1f).fillMaxWidth()) }
+            for (part in tracks) key(part) { Track(page, forms, part, frame, ring, each < 52.dp, Modifier.weight(1f).fillMaxWidth()) }
             if (groove.canAdd) Pressable(page.model::openAdd, Modifier.weight(1f).fillMaxWidth(), spoken = "Add a track") {
                 Column(Modifier.fitsHeight(2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     GlyphIcon(Glyph.PLUS, LocalSizes.current.glyph(20.dp), Tomo.QuietText, Tomo.Bar, Modifier.padding(vertical = 4.dp))
@@ -159,14 +186,10 @@ fun TracksBar(page: TapePage, forms: PartForms, frame: State<Long>, onHide: () -
             }
         }
     }
-    // To bring tracks in and out while he plays.
-    val mutes = page.ui.tapMutes
-    SoftButton("Mute", { page.model.letTapMute(!mutes) }, Modifier.fillMaxWidth().padding(horizontal = 3.dp).height(48.dp), on = mutes, textSize = 14.sp, spoken = "Tap tracks to mute them")
-    Pressable(onHide, Modifier.fillMaxWidth().height(48.dp), spoken = "Hide the tracks") { GlyphIcon(Glyph.BACK, 16.dp, Tomo.QuietText, Tomo.Bar) }
 }
 
 @Composable
-private fun Track(page: TapePage, forms: PartForms, part: GroovePart, frame: State<Long>, ring: Boolean, modifier: Modifier) {
+private fun Track(page: TapePage, forms: PartForms, part: GroovePart, frame: State<Long>, ring: Boolean, low: Boolean, modifier: Modifier) {
     val groove = page.groove
     val name = groove.name(part)
     val own = groove.color(part)
@@ -184,18 +207,18 @@ private fun Track(page: TapePage, forms: PartForms, part: GroovePart, frame: Sta
     ) {
         if (mutes && full) GlyphIcon(if (loop.muted) Glyph.MUTE else Glyph.SOUND, 14.dp, if (on) Tomo.Ink else if (loop.muted) Tomo.QuietText else own, if (on) own else Tomo.Bar, Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 5.dp))
         else if (on) GlyphIcon(Glyph.MORE, 12.dp, Tomo.Ink, own, Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 8.dp))
-        Column(Modifier.fitsHeight(3.dp).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            MiniForm(forms, part, frame, full || (on && ring), if (on) Tomo.Ink else if (full) own else Tomo.QuietText, if (quiet) (if (on) own else Tomo.Bar) else null, if (onFm1) (if (on) Tomo.Ink else Tomo.Mint) else null)
+        Column(Modifier.fitsHeight(if (low) 1.dp else 3.dp).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            MiniForm(forms, part, frame, low, full || (on && ring), if (on) Tomo.Ink else if (full) own else Tomo.QuietText, if (quiet) (if (on) own else Tomo.Bar) else null, if (onFm1) (if (on) Tomo.Ink else Tomo.Mint) else null)
             Line(name, 14.sp, 700, color = if (on) Tomo.Ink else if (full) Tomo.Text else Tomo.QuietText)
         }
     }
 }
 
 @Composable
-private fun MiniForm(forms: PartForms, part: GroovePart, frame: State<Long>, full: Boolean, color: Color, fadeTo: Color?, dot: Color?) {
+private fun MiniForm(forms: PartForms, part: GroovePart, frame: State<Long>, low: Boolean, full: Boolean, color: Color, fadeTo: Color?, dot: Color?) {
     val picture = remember { FormPicture(16) }
     val sizes = LocalSizes.current
-    Spacer(Modifier.size(sizes.glyph(40.dp), sizes.glyph(29.dp)).drawWithCache {
+    Spacer(Modifier.size(sizes.glyph(40.dp), if (low) 21.dp else sizes.glyph(29.dp)).drawWithCache {
         val empty = pebble(part.side, part.ordinal * 3f + 1, size.width / 2, size.height / 2, size.height * .74f, size.height * .86f)
         val dots = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(.6.dp.toPx(), 4.dp.toPx())))
         val ink = if (fadeTo != null) mix(color, fadeTo, .5f) else color

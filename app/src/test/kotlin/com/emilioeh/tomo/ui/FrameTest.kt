@@ -78,6 +78,30 @@ class FrameTest {
         assertFalse(tomo.keptHidden())
     }
 
+    private fun eightInReach(screen: androidx.compose.ui.unit.DpSize) {
+        val tomo = OnScreen(compose, screen).show()
+        repeat(3) { tomo.model.addTrack(GroovePart.DRUMS) }
+        tomo.model.openPage(Page.SAMPLE)
+        tomo.settle()
+        // Also at the bottom end: with the last one picked, the first one must not slide away.
+        tomo.model.groove.choose(GroovePart.EIGHTH)
+        tomo.settle()
+        val groove = tomo.model.groove.state.value
+        assertEquals(8, groove.tracks.size)
+        for (part in groove.tracks) {
+            val spoken = groove.name(part) + if (part == GroovePart.EIGHTH) ", options" else ""
+            val track = compose.onNodeWithContentDescription(spoken).assertIsDisplayed().fetchSemanticsNode()
+            assertEquals(track.size.height.toFloat(), track.boundsInRoot.height, .6f, "$spoken is cut off")
+        }
+    }
+
+    @Test
+    fun all_eight_tracks_are_in_reach_on_the_open_screen() = eightInReach(OPEN)
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun all_eight_tracks_are_in_reach_on_the_closed_screen() = eightInReach(COVER)
+
     @Test
     fun the_timeline_has_every_chord_where_it_is_heard() {
         val groove = OnScreen(compose, OPEN).model.groove
