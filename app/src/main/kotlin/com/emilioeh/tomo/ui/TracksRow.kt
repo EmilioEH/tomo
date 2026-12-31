@@ -256,7 +256,7 @@ private fun Cells(page: TapePage, forms: PartForms, frame: State<Long>, low: Boo
             val each = size.width / places
             val edge = 3.dp.toPx()
             val top = 2 * edge // the handle stands over it
-            taffyPath(each * (taffy.lead.value + .5f), each * (taffy.tail.value + .5f), top, each - 2 * edge, size.height - top - edge, 16.dp.toPx(), shape)
+            taffyPath(each * (taffy.lead.value + .5f), each * (taffy.tail.value + .5f), top, each - 2 * asideOf(places).toPx(), size.height - top - edge, cornerOf(places).toPx(), shape)
             if (ring) drawPath(shape, Tomo.Record, style = Stroke(5.dp.toPx()))
             print(shape, color, grain)
         },
@@ -277,7 +277,7 @@ private fun PictureAndName(low: Boolean, name: String, ink: Color, tight: Boolea
     val word = @Composable { Line(name, if (tight) 12.sp else 14.sp, 700, color = ink) }
     // Many names have no room beside their pictures.
     if (low && !tight) Row(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { picture(); word() }
-    else Column(Modifier.fitsHeight(3.dp).padding(start = 2.dp, end = 2.dp, top = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    else Column(Modifier.fitsHeight(3.dp).padding(start = 1.5.dp, end = 1.5.dp, top = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.height(25.dp), Alignment.Center) { picture() }
         word()
     }
@@ -304,6 +304,10 @@ private fun Track(page: TapePage, forms: PartForms, part: GroovePart, frame: Sta
         }
     }
 }
+
+/** Around long names in narrow places, rounder corners would cut into the words, and more air would shorten them. */
+private fun cornerOf(places: Int) = if (places > 7) 10.dp else 16.dp
+private fun asideOf(places: Int) = if (places > 7) 1.dp else 3.dp
 
 /** Alive while it plays, dotted while it is empty, and crossed out while it is muted. */
 @Composable
@@ -438,7 +442,8 @@ private fun NamesOver(page: TapePage, groove: GrooveUi, forms: PartForms, frame:
             drawRoundRect(mix(Tomo.Line, Tomo.QuietText, .3f), cornerRadius = round, style = Stroke(1.5.dp.toPx()))
             val each = size.width / groove.tracks.size
             val edge = 3.dp.toPx()
-            drawRoundRect(color, Offset(at * each + edge, edge), androidx.compose.ui.geometry.Size(each - 2 * edge, size.height - 2 * edge), CornerRadius(16.dp.toPx()))
+            val aside = asideOf(groove.tracks.size).toPx()
+            drawRoundRect(color, Offset(at * each + aside, edge), androidx.compose.ui.geometry.Size(each - 2 * aside, size.height - 2 * edge), CornerRadius(cornerOf(groove.tracks.size).toPx()))
         },
     ) {
         groove.tracks.forEachIndexed { i, part ->
