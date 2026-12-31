@@ -438,21 +438,31 @@ class WholeAppOnAPhoneTest {
         until("his sound with its fuzz") { on { model.groove.state.value.of(GroovePart.BASS).soundName } == "Angry whale" && dirt() > .3f }
         SystemClock.sleep(700)
         shot("track-sounds")
-        // Seven tracks at once.
+        // Seven tracks at once: as they are, with distortion, shaped, and with both.
         on {
             model.closeOver()
             repeat(3) { model.addTrack(listOf(GroovePart.DRUMS, GroovePart.RHYTHM, GroovePart.LEAD)[it]) }
             for (part in model.groove.state.value.tracks - GroovePart.SAMPLES) {
                 model.groove.openSteps(part)
                 repeat(8) { model.groove.tapSquare(it % 3, it * .5, .5) }
-                model.groove.shape(part, if (model.groove.state.value.kind(part) == GroovePart.DRUMS) "tone" else "thick", .8f)
-                model.sound.setTrackFx(part.ordinal, FxKnob.DIRT, .6f)
             }
             model.groove.close()
         }
-        val before = graph.life.played()
-        SystemClock.sleep(10_000)
-        note("seven-tracks.txt", "10 seconds of seven tracks, all shaped and with distortion\nbefore: $before\nafter: ${graph.life.played()}\n")
+        fun all(dirt: Float, shape: Float) = on {
+            for (part in model.groove.state.value.tracks - GroovePart.SAMPLES) {
+                if (model.groove.state.value.kind(part) == GroovePart.DRUMS) model.groove.shape(part, "tone", if (shape == 0f) .5f else shape) else model.groove.shape(part, "thick", shape)
+                model.sound.setTrackFx(part.ordinal, FxKnob.DIRT, dirt)
+            }
+        }
+        val gaps = StringBuilder("Seven tracks, 8 seconds each\n")
+        for ((words, dirt, shape) in listOf(Triple("plain", 0f, 0f), Triple("distortion", .6f, 0f), Triple("shaped", 0f, .8f), Triple("both", .6f, .8f))) {
+            all(dirt, shape)
+            SystemClock.sleep(2_000)
+            val before = graph.life.played()
+            SystemClock.sleep(8_000)
+            gaps.append("$words: $before to ${graph.life.played()}\n")
+        }
+        note("seven-tracks.txt", gaps.toString())
         on { if (tape.playing) model.groove.playOrPause(); model.jams.save("Whale fuzz") }
         until("it is saved") { on { model.jams.state.value.let { it.open?.name == "Whale fuzz" && it.busy == null } } }
     }
@@ -642,7 +652,7 @@ class WholeAppOnAPhoneTest {
         press("Tracks follow the chords")
         until("it goes along") { on { model.groove.state.value.heard(GroovePart.BASS).timing.notes.size } == 8 }
         shot("ideas-follow")
-        on { model.closeSheet(); model.openTrack(GroovePart.BASS) }
+        on { model.closeSheet(); model.openTrack(GroovePart.BASS, TrackTab.EFFECTS) }
         SystemClock.sleep(700)
         press("Record slider moves")
         until("the jam starts by itself") { tape.playing && on { model.sound.moves.state.value.recording } }

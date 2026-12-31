@@ -65,9 +65,12 @@ internal class Afterwards {
             val wet = minOf(1f, -t * 12).coerceAtLeast(0f)
             turns += RATE
             if (turns >= 1) turns -= 1
-            val sway = sin(2 * PI * turns).toFloat()
-            val behind = w * DEEP * (1 + sway)
-            val loud = level.next() * (1 - .16f * w * (1 + sin(2 * PI * turns + 1.2).toFloat()))
+            var behind = 0f
+            var loud = level.next()
+            if (w != 0f) {
+                behind = w * DEEP * (1 + sin(2 * PI * turns).toFloat())
+                loud *= 1 - .16f * w * (1 + sin(2 * PI * turns + 1.2).toFloat())
+            }
             toLeft[i] = left.next(toLeft[i], at, b, wet, behind) * loud
             toRight[i] = right.next(toRight[i], at, b, wet, behind) * loud
             at = (at + 1) and MASK
