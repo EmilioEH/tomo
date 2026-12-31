@@ -178,7 +178,8 @@ class PartMidiSender(private val link: Fm1Link) {
                     releasePartAt(part, swapNanos)
                     scores[i] = incoming
                 }
-                fromBeat[i] = maxOf(swapBeat, zero)
+                // Sent again after it was due, it goes on from what was planned already.
+                fromBeat[i] = maxOf(fromBeat[i], swapBeat, zero)
             }
             queuedScores = null
             queuedBeat = Double.POSITIVE_INFINITY

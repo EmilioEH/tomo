@@ -433,6 +433,46 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(3_000)
     }
 
+    /** Letters in a row, played once through, and what he does meanwhile kept as a file. */
+    @Test
+    fun a_song_and_a_performance() {
+        shell("wm size 1247x1971")
+        shell("settings put system font_scale 1.15")
+        SystemClock.sleep(4_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause(); model.setBpm(180); model.tape.setBars(2) }
+        SystemClock.sleep(500)
+        on {
+            model.groove.openSteps(GroovePart.DRUMS); for (beat in 0 until 4) model.groove.tapSquare(0, beat.toDouble(), .25)
+            model.groove.chooseLetter(1); model.groove.tapSquare(1, 2.0, .25); model.groove.chooseLetter(0); model.groove.close()
+        }
+        arrange()
+        press("Song")
+        press("Add A to the song")
+        press("Add A to the song")
+        press("Add B to the song")
+        until("three places") { on { model.groove.state.value.song } == listOf(0, 0, 1) }
+        press("Share or save")
+        SystemClock.sleep(900)
+        shot("song-share")
+        press("Record a performance")
+        until("he performs") { on { model.performances.state.value.on } }
+        press("Play the jam")
+        until("the last place") { on { model.groove.state.value.songAt } == 2 }
+        shot("song-plays")
+        until("the song is over") { !tape.playing }
+        press("End the performance")
+        until("it is kept") { on { model.performances.state.value.fresh } != null }
+        SystemClock.sleep(900)
+        shot("song-performance")
+        val made = on { model.performances.state.value.kept.first() }
+        assertTrue("three rounds of 8 beats at 180: ${made.seconds}", made.seconds in 7..9)
+        on { model.performances.hear(made.id) }
+        until("he hears it") { on { model.performances.state.value.playing } == made.id }
+        until("to its end") { on { model.performances.state.value.playing } == null }
+        on { model.performances.delete(made.id); model.closeSheet(); model.jams.startNew() }
+        until("it is gone") { on { model.performances.state.value.kept.none { it.id == made.id } } }
+    }
+
     /** Folded, with words as big as on his phone: other squares, a track an octave up, and how much it swings. */
     @Test
     fun step_sizes_an_octave_and_swing() {

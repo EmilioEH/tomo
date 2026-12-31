@@ -41,6 +41,7 @@ import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
 import com.emilioeh.tomo.audio.tape.SetTrack
 import com.emilioeh.tomo.audio.tape.StartJam
+import com.emilioeh.tomo.audio.tape.StopTapeAt
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.TapeSnapshot
 import com.emilioeh.tomo.contracts.Chord
@@ -110,6 +111,9 @@ enum class StepSize(val squares: Int, val title: String) {
 /** Drums, Bass, Rhythm, Lead and Samples. */
 const val FIRST_PARTS = 5
 
+/** A song has no more places than this. */
+const val MOST_PLACES = 32
+
 data class GrooveUi(
     val key: Key = Key(0, Scale.MAJOR),
     val parts: List<PartNow> = GroovePart.entries.map { PartNow(PatternBook(it), PartSound.first(it), GroovePattern().timing()) },
@@ -121,6 +125,14 @@ data class GrooveUi(
     val letter: Int = 0,
     /** Pattern letter queued to swap in at the next Bar 1 while playing. */
     val queuedLetter: Int? = null,
+    /** The letters one after the other, each for one round of the jam. */
+    val song: List<Int> = emptyList(),
+    /** The letters belong to the song now: a tap puts one at its end, and Play goes through it once. */
+    val songOn: Boolean = false,
+    /** Which place of the song is heard. */
+    val songAt: Int? = null,
+    /** The letters he has been to. The others are still blank and wait to be a copy of the one he comes from. */
+    val opened: Set<Int> = setOf(0),
     /** True when any part in any letter A..D holds notes. */
     val hasAnyNotes: Boolean = false,
     /** Active firmware's Groove part MIDI channels (empty when unplugged or on FoMni-1). */
@@ -208,10 +220,9 @@ data class GrooveUi(
         return heardOf[part.ordinal] ?: his.with(PatternBook(part, following(part, his.book.now))).also { heardOf[part.ordinal] = it }
     }
 
-    fun following(part: GroovePart, pattern: GroovePattern): GroovePattern {
+    fun following(part: GroovePart, pattern: GroovePattern, rhythm: PartNow = shown(GroovePart.RHYTHM)): GroovePattern {
         val chords = chordsNow
         if (!follows || chords == null) return pattern
-        val rhythm = shown(GroovePart.RHYTHM)
         return pattern.following(kind(part), chords, rhythm.timing.notes, rhythm.beats)
     }
     fun of(part: GroovePart) = parts[part.ordinal]
@@ -281,11 +292,11 @@ class GrooveModel(
     fun isOnFm1(part: GroovePart): Boolean = _state.value.of(part).player == PartPlayer.FM1 && part in fm1Channels()
 
     val hasActiveFm1Parts: Boolean
-        get() = GroovePart.entries.any { isOnFm1(it) && _state.value.of(it).hasNotes }
+        get() = GroovePart.entries.any { part -> isOnFm1(part) && (_state.value.of(part).hasNotes || _state.value.songOn && _state.value.song.any { banks[it][part.ordinal].now.takes.isNotEmpty() }) }
 
-    /** Unmuted FM-1-played note parts that are not hidden behind a recorded audio loop. */
-    fun activeFm1Parts(tape: TapeSnapshot): List<GroovePart> =
-        GroovePart.entries.filter { isOnFm1(it) && _state.value.of(it).hasNotes && !tape.loops[it.ordinal].muted && tape.loops[it.ordinal].bars == 0 }
+    /** Unmuted FM-1-played note parts of a letter that are not hidden behind a recorded audio loop. */
+    fun activeFm1Parts(tape: TapeSnapshot, letter: Int = currentLetter): List<GroovePart> =
+        GroovePart.entries.filter { isOnFm1(it) && banks[letter][it.ordinal].now.takes.isNotEmpty() && !tape.loops[it.ordinal].muted && tape.loops[it.ordinal].bars == 0 }
 
     /** True if [part] has notes in any pattern letter A..D. */
     fun hasNotesOn(part: GroovePart): Boolean = banks.any { it[part.ordinal].now.takes.isNotEmpty() }
@@ -343,6 +354,7 @@ class GrooveModel(
     // ---- A, B, C, D patterns
 
     fun chooseLetter(target: Int) {
+        if (_state.value.songOn) return
         val dest = target.coerceIn(0, LETTERS - 1)
         ideaStreak = null
         endTake()
@@ -355,26 +367,33 @@ class GrooveModel(
                 banks[dest][p.ordinal] = PatternBook(p, banks[currentLetter][p.ordinal].now)
             }
             visited += dest
+            _state.update { it.copy(opened = visited.toSet()) }
         }
-        val snap = phone.now
-        val since = if (snap.clock.running && snap.tape.playing) {
-            (phone.nanos - snap.clock.barOneNanos) * snap.clock.bpm / 60e9 - snap.tape.zeroBeat
-        } else {
-            -1.0
-        }
-        if (!snap.tape.playing || !snap.clock.running || since < 0.0) {
+        if (beatNow()?.let { it >= phone.now.tape.zeroBeat } != true) {
             applyLetter(dest, postScores = true)
         } else {
-            val loopBeats = snap.tape.loopBars * 4.0
-            val nextBarOne = snap.tape.zeroBeat + (floor((since + 0.05) / loopBeats) + 1.0) * loopBeats
-            val scores = GroovePart.entries.map { p -> scoreOf(p, banks[dest][p.ordinal]) }
-            queuedTarget = dest
-            queuedSwapBeat = nextBarOne
-            queuedScores = scores
+            queue(dest, nextBarOne())
             _state.update { it.copy(queuedLetter = dest) }
-            phone.post(QueuePartsAt(nextBarOne, scores))
-            onQueueSwap(nextBarOne, scores)
         }
+    }
+
+    /** Where the jam is on the clock's count, or null while it stands still. */
+    private fun beatNow(): Double? = phone.now.run { if (tape.playing && clock.running && clock.bpm > 0) (phone.nanos - clock.barOneNanos) * clock.bpm / 60e9 else null }
+
+    /** Where the jam begins again, seen from now. */
+    private fun nextBarOne(): Double {
+        val tape = phone.now.tape
+        val round = tape.loopBars * 4.0
+        return tape.zeroBeat + (floor((((beatNow() ?: 0.0) - tape.zeroBeat).coerceAtLeast(0.0) + 0.05) / round) + 1.0) * round
+    }
+
+    private fun queue(letter: Int, atBeat: Double) {
+        val scores = scoresUnder(letter)
+        queuedTarget = letter
+        queuedSwapBeat = atBeat
+        queuedScores = scores
+        phone.post(QueuePartsAt(atBeat, scores))
+        onQueueSwap(atBeat, scores)
     }
 
     private fun cancelSwap() {
@@ -387,9 +406,11 @@ class GrooveModel(
         onQueueSwap(Double.POSITIVE_INFINITY, null)
     }
 
-    private fun applyLetter(dest: Int, postScores: Boolean) {
-        val scores = queuedScores ?: GroovePart.entries.map { p -> scoreOf(p, banks[dest][p.ordinal]) }
+    /** Quietly is for the song: Tomo does not turn around for it, and there is nothing new to keep. */
+    private fun applyLetter(dest: Int, postScores: Boolean, quietly: Boolean = false) {
+        val scores = queuedScores ?: scoresUnder(dest)
         currentLetter = dest
+        scores.toTypedArray().copyInto(sent)
         queuedTarget = null
         queuedSwapBeat = Double.POSITIVE_INFINITY
         queuedScores = null
@@ -411,7 +432,7 @@ class GrooveModel(
             )
         }
         if (postScores) {
-            onMoment(Moment.SWAPPED)
+            if (!quietly) onMoment(Moment.SWAPPED)
             phone.post(QueuePartsAt(Double.POSITIVE_INFINITY, null))
             onQueueSwap(Double.POSITIVE_INFINITY, null)
             GroovePart.entries.forEachIndexed { i, p ->
@@ -419,7 +440,161 @@ class GrooveModel(
                 onFm1Score(p, scores[i])
             }
         }
+        if (!quietly) onKeep()
+    }
+
+    // ---- the song
+
+    /** The song on its way. [next] is the place that comes after the one that is heard, and nothing of the song was heard before it [began]. */
+    private class SongRun(var next: Int, var began: Boolean, var zero: Double, var bars: Int) {
+        /** The end is planned: here everything stops. */
+        var end = Double.POSITIVE_INFINITY
+        var swapped = Double.NEGATIVE_INFINITY
+        var beat = Double.NEGATIVE_INFINITY
+    }
+
+    private var run: SongRun? = null
+
+    /** Something else needs the jam to go round as it is, like recording the FM-1 for a mix. */
+    private var songRests = false
+
+    /** With it on, Play goes through the song once. When the jam plays already, the song begins at the next bar 1. */
+    fun setSongOn(on: Boolean) {
+        if (on == _state.value.songOn) return
+        ideaStreak = null
+        if (on) {
+            endAnyTake()
+            cancelSwap()
+        } else {
+            leaveSong()
+        }
+        _state.update { it.copy(songOn = on, picked = null, pickedBeat = null) }
+        if (!on) return
+        if (phone.now.tape.playing) run = newRun(0) else toFirstPlace()
+    }
+
+    /** Puts a letter at the end. One that he has never opened is still blank, so there is nothing to put. */
+    fun addToSong(letter: Int): Boolean {
+        val ui = _state.value
+        if (letter !in ui.opened || ui.song.size >= MOST_PLACES) return false
+        songIs(ui.song + letter)
+        return true
+    }
+
+    /** Takes out one place. When it is the one he hears, that goes on to its end. */
+    fun takeOutOfSong(place: Int) {
+        val song = _state.value.song
+        if (place !in song.indices) return
+        run?.let { if (place < it.next) it.next-- }
+        _state.update { ui -> ui.copy(songAt = ui.songAt?.let { if (place < it) it - 1 else it.takeIf { place != it } }) }
+        songIs(song.filterIndexed { i, _ -> i != place })
+    }
+
+    private fun songIs(song: List<Int>) {
+        _state.update { it.copy(song = song) }
+        val run = run
+        when {
+            run == null -> toFirstPlace()
+            song.isEmpty() -> { run.next = 0; run.began = false; planAgain(run) } // goes round as it is
+            else -> planAgain(run)
+        }
         onKeep()
+    }
+
+    private fun newRun(next: Int) = phone.now.tape.run { SongRun(next, began = next > 0, zeroBeat, loopBars) }
+
+    /** While nothing plays, he sees what Play begins with. */
+    private fun toFirstPlace() {
+        val ui = _state.value
+        if (ui.songOn && !songRests && !phone.now.tape.playing) ui.song.firstOrNull()?.let { if (it != currentLetter) applyLetter(it, postScores = true, quietly = true) }
+    }
+
+    private fun leaveSong() {
+        val run = run ?: return
+        dropPlans(run)
+        this.run = null
+        _state.update { it.copy(songAt = null) }
+    }
+
+    private fun dropPlans(run: SongRun) {
+        cancelSwap()
+        if (run.end.isInfinite()) return
+        run.end = Double.POSITIVE_INFINITY
+        phone.post(StopTapeAt(Double.POSITIVE_INFINITY))
+        onQueueSwap(Double.POSITIVE_INFINITY, null)
+    }
+
+    /** What comes next is another one now, or it comes at another time. Too close to it, the old plan stands. */
+    private fun planAgain(run: SongRun) {
+        val due = minOf(queuedSwapBeat, run.end)
+        if (due.isInfinite() || due - (beatNow() ?: return) < TOO_CLOSE) return
+        dropPlans(run)
+        plan(run)
+    }
+
+    /** A whole round ahead, so that a slow moment of the phone never plays a letter twice. */
+    private fun plan(run: SongRun) {
+        val at = nextBarOne()
+        run.zero = phone.now.tape.zeroBeat
+        run.bars = phone.now.tape.loopBars
+        val letter = _state.value.song.getOrNull(run.next)
+        if (letter != null) return queue(letter, at)
+        if (!run.began) return
+        run.end = at
+        phone.post(StopTapeAt(at))
+        onQueueSwap(at, List(GroovePart.entries.size) { null }) // the FM-1 gets its notes a little ahead, and here there are none
+    }
+
+    /** Goes along with what is heard, many times a second. */
+    private fun followSong(playing: Boolean) {
+        val beat = beatNow().takeIf { playing }
+        val before = run
+        if (beat == null || before != null && beat < before.beat - 1) { // it stopped, or it began again
+            if (before != null) endSong()
+            if (beat == null) return
+        }
+        val run = run ?: newRun(if (_state.value.song.firstOrNull() == currentLetter) 1 else 0).also { new ->
+            run = new
+            _state.update { it.copy(songAt = 0.takeIf { new.began }) }
+        }
+        run.beat = beat!!
+        queuedTarget?.let { letter ->
+            if (beat < queuedSwapBeat) return@let
+            run.swapped = queuedSwapBeat
+            applyLetter(letter, postScores = false, quietly = true)
+            // He may have taken it out in the last moment.
+            val here = run.next.takeIf { _state.value.song.getOrNull(it) == letter }
+            if (here != null) { run.next = here + 1; run.began = true }
+            _state.update { it.copy(songAt = here) }
+        }
+        val tape = phone.now.tape
+        if (run.zero != tape.zeroBeat || run.bars != tape.loopBars) planAgain(run)
+        if (queuedTarget == null && run.end.isInfinite() && beat >= run.swapped + SETTLED) plan(run)
+    }
+
+    /** It is over or he stopped it, and the next Play begins at the first place again. */
+    private fun endSong() {
+        leaveSong()
+        val first = _state.value.song.firstOrNull() ?: currentLetter
+        // Also when it is the same letter, because at the end the FM-1 was left with nothing.
+        applyLetter(first, postScores = true, quietly = true)
+    }
+
+    /** What each place plays, for a mix. Equal letters are one and the same. */
+    fun songScores(): List<List<PartScore?>> = _state.value.song.toSet().associateWith(::scoresUnder).let { all -> _state.value.song.map(all::getValue) }
+
+    /** While [work] runs, the letters stand still, and it may show any of them. Then he has the one from before again. */
+    suspend fun <T> letterByLetter(work: suspend (show: (Int) -> Unit) -> T): T {
+        val before = currentLetter
+        songRests = true
+        leaveSong()
+        cancelSwap()
+        return try {
+            work { applyLetter(it, postScores = true, quietly = true) }
+        } finally {
+            if (currentLetter != before) applyLetter(before, postScores = true, quietly = true)
+            songRests = false
+        }
     }
 
     // ---- tapping steps
@@ -586,6 +761,7 @@ class GrooveModel(
 
     /** The one record button: starts a take in the chosen part, or ends it. */
     fun record(nanos: Long) {
+        if (_state.value.songOn) return // the letter under his fingers would change
         ideaStreak = null
         wake()
         if (phone.now.tape.pulled) phone.post(LetGoOfTape)
@@ -1143,14 +1319,16 @@ class GrooveModel(
     val swapBeat: Double get() = queuedSwapBeat
 
     /** There is something to play. */
-    fun canPlay(tape: TapeSnapshot): Boolean = tape.playing || tape.hasLoops || _state.value.hasNotes
+    fun canPlay(tape: TapeSnapshot): Boolean = tape.playing || tape.hasLoops || _state.value.hasNotes || songHasNotes()
+
+    private fun songHasNotes() = _state.value.run { songOn && song.any { letter -> banks[letter].any { it.now.takes.isNotEmpty() } } }
 
     /** Runs or stops the jam. An empty one has nothing to run. */
     fun playOrPause() {
         wake()
         if (first != null) return endTake() // he wants to hear it
         if (!canPlay(phone.now.tape)) return
-        if (phone.now.tape.playing) endAnyTake()
+        if (phone.now.tape.playing) endAnyTake() else toFirstPlace()
         if (phone.now.tape.playing) phone.post(SetTapePlaying(false)) else phone.post(StartJam(countIn = false))
     }
 
@@ -1161,14 +1339,10 @@ class GrooveModel(
             if (_state.value.follows) sendAll()
         }
         val target = queuedTarget
-        if (target != null) {
-            val clock = phone.now.clock
-            val transportBeat = if (clock.running && clock.bpm > 0.0) {
-                (phone.nanos - clock.barOneNanos) * clock.bpm / 60e9
-            } else {
-                Double.POSITIVE_INFINITY
-            }
-            if (!now.playing || transportBeat >= queuedSwapBeat) {
+        if (_state.value.songOn) {
+            if (!songRests) followSong(now.playing)
+        } else if (target != null) {
+            if (!now.playing || (beatNow() ?: Double.POSITIVE_INFINITY) >= queuedSwapBeat) {
                 applyLetter(target, postScores = !now.playing)
             }
         }
@@ -1226,10 +1400,7 @@ class GrooveModel(
     private fun requeue() {
         val qt = queuedTarget
         if (qt != null && phone.now.tape.playing) {
-            val nextScores = GroovePart.entries.map { p -> scoreOf(p, banks[qt][p.ordinal]) }
-            queuedScores = nextScores
-            phone.post(QueuePartsAt(queuedSwapBeat, nextScores))
-            onQueueSwap(queuedSwapBeat, nextScores)
+            queue(qt, queuedSwapBeat)
         }
     }
 
@@ -1263,22 +1434,23 @@ class GrooveModel(
     }
 
     private fun empty(part: GroovePart) {
-        cancelSwap()
+        if (run == null) cancelSwap()
         for (bank in banks) bank[part.ordinal] = PatternBook(part)
         put(part) { it.with(banks[currentLetter][part.ordinal]) }
         send(part)
+        requeue()
         phone.post(ClearTrack(part.ordinal))
         phone.post(SetTrack(part.ordinal, PLAIN_VOLUME, false))
     }
 
     // ---- saving
 
-    /** Null when there are no notes in any letter, no chords to follow, no other step size, octave or swing, and every part uses the phone, so recordings-only jams stay schema 1. */
+    /** Null when there are no notes in any letter, no chords to follow, no song, no other step size, octave or swing, and every part uses the phone, so recordings-only jams stay schema 1. */
     fun describe(): GrooveDoc? {
         val ui = _state.value
         val hasAnyNotes = computeHasAnyNotes()
         val hasFm1Player = ui.parts.any { it.player == PartPlayer.FM1 }
-        if (!hasAnyNotes && !hasFm1Player && ui.tracks.size == FIRST_PARTS && ui.progression.isEmpty() && ui.swing == SWING && ui.parts.none { it.there && (it.octave != 0 || it.steps != StepSize.SIXTEENTHS) }) return null
+        if (!hasAnyNotes && !hasFm1Player && ui.tracks.size == FIRST_PARTS && ui.progression.isEmpty() && ui.song.isEmpty() && ui.swing == SWING && ui.parts.none { it.there && (it.octave != 0 || it.steps != StepSize.SIXTEENTHS) }) return null
         return GrooveDoc(
             key = ui.key.jam,
             letter = currentLetter,
@@ -1295,12 +1467,14 @@ class GrooveModel(
                 )
             },
             swing = ui.swing,
+            song = ui.song,
         )
     }
 
     /** The parts of a jam that is opened. Null empties them, and takes out those he added. The key has to be there already. */
     fun load(doc: GrooveDoc?) {
         letGo()
+        leaveSong()
         cancelSwap()
         ideaStreak = null
         take = null
@@ -1320,6 +1494,8 @@ class GrooveModel(
                 }
             }
         }
+        val song = doc?.song.orEmpty().filter { it in 0 until LETTERS }.take(MOST_PLACES)
+        visited += song // an empty letter in it is a rest, and stays one
         val channels = fm1Channels()
         for (l in 0 until LETTERS) {
             for (p in GroovePart.entries) {
@@ -1344,6 +1520,10 @@ class GrooveModel(
             ui.copy(
                 parts = parts,
                 letter = letter,
+                song = song,
+                songOn = false,
+                songAt = null,
+                opened = visited.toSet(),
                 swing = swing,
                 queuedLetter = null,
                 hasAnyNotes = computeHasAnyNotes(), withNotes = withNotes(), swinging = swinging(),
@@ -1380,8 +1560,18 @@ class GrooveModel(
     private fun swinging(): Set<GroovePart> = withNotes().filterTo(mutableSetOf()) { p -> banks.all { bank -> bank[p.ordinal].now.let { it.takes.isEmpty() || it.swings } } }
     private fun computeHasAnyNotes(): Boolean = banks.any { bank -> bank.any { it.now.takes.isNotEmpty() } }
 
-    private fun scoreOf(part: GroovePart, book: PatternBook): PartScore? =
-        if (book.now.takes.isEmpty()) null else _state.value.let { PartScore.of(it.kind(part), it.following(part, book.now), it.key.jam, it.of(part).octave, it.swing) }
+    private fun scoreOf(part: GroovePart, book: PatternBook, letter: Int = currentLetter): PartScore? {
+        if (book.now.takes.isEmpty()) return null
+        val ui = _state.value
+        val rhythm = if (letter == currentLetter) ui.shown(GroovePart.RHYTHM) else ui.of(GroovePart.RHYTHM).with(banks[letter][GroovePart.RHYTHM.ordinal])
+        return PartScore.of(ui.kind(part), ui.following(part, book.now, rhythm), ui.key.jam, ui.of(part).octave, ui.swing)
+    }
+
+    /** What the parts play of the letter he sees. */
+    private val sent = arrayOfNulls<PartScore>(GroovePart.entries.size)
+
+    /** The same letter again is the very same notes, so that one that is held rings on into the next round. */
+    private fun scoresUnder(letter: Int): List<PartScore?> = if (letter == currentLetter) sent.toList() else GroovePart.entries.map { p -> scoreOf(p, banks[letter][p.ordinal], letter) }
 
     private fun change(step: Boolean = true, fromIdea: Boolean = false, change: (PatternBook) -> PatternBook) {
         if (!fromIdea) ideaStreak = null
@@ -1392,7 +1582,12 @@ class GrooveModel(
         put(p) { it.with(book) }
         _state.update { it.copy(hasAnyNotes = computeHasAnyNotes(), withNotes = withNotes(), swinging = swinging()) }
         if (step && take == null && _state.value.steps) _state.update { it.copy(fresh = null) }
-        send(p)
+        if (p == GroovePart.RHYTHM && _state.value.follows) {
+            sendAll() // the others may have been played over its chords
+        } else {
+            send(p)
+            requeue()
+        }
         onKeep()
     }
 
@@ -1407,6 +1602,7 @@ class GrooveModel(
 
     private fun send(part: GroovePart, book: PatternBook = _state.value.of(part).book) {
         val score = scoreOf(part, book)
+        sent[part.ordinal] = score
         phone.post(SetPartNotes(part, score))
         onFm1Score(part, score)
     }
@@ -1481,6 +1677,10 @@ class GrooveModel(
 
     private companion object {
         const val LETTERS = 4
+
+        /** In beats: nearer than this to its turn, what is planned is as good as heard, because the sound is made a little ahead. */
+        const val TOO_CLOSE = .3
+        const val SETTLED = .25
         const val VELOCITY = 100
         const val HEAR_CHORD_MS = 520L
         const val FLAVOR_TAP_NANOS = 350_000_000L

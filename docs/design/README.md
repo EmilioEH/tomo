@@ -147,6 +147,8 @@ These are from before the change to one jam, so colors and the bar differ.
 
 **Flavors and the octave.** Between the pads and the strings: `sus`, `6`, `7`, `9`, `Hold`, and the octave with a minus and a plus. White is on.
 
+**A song.** `Song` stands under the letters on `Arrange`. On, the letters read `+A` to `+D` and the song is a row of them, the one he hears in gold. The bar counts `Song, 2 of 9`. **A performance** is red while it is kept: `Performing 1:24` in the bar and `End` in the place of `Share` ([how](../plans/2026-12-31-song-and-performance.md)).
+
 **Sliders that move.** In the mixer and a track's options the red button keeps what he does with a slider, and the slider he holds is red. Beside them are an undo and `Forget moves`. A slider with a move goes up and down by itself while the jam plays ([how](../plans/2026-12-31-playing-ideas.md)).
 
 **Shell.** Unfolded has a slim left rail: Play, Sound, FM-1, and Kid Lock at the bottom. The rail has the key and the tempo too. On the cover there is no row of pages: the FM-1's name at the top opens its page, every page but Play has `Play` in that place, and one button beside it (key and tempo) opens everything else, Kid Lock included ([why](../plans/2026-12-30-more-tracks.md)). Folded sideways, the rail is on the left.

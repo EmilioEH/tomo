@@ -62,8 +62,8 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 14. Playing ideas | [Playing ideas plan](plans/2026-12-31-playing-ideas.md): chord flavors, tracks that follow the progression, sliders that repeat what he did | Done and merged (#64), out as `stage-15-build-20`. He: "Dude this is awesome!" |
 | 15. Presets that sound right | He on build 20: "when I turn on a preset effect it sounds all warbly and messed up", "like all the effects are peaking or over signal" | Done and merged (#65), out as `stage-16-build-21`. He: "Sounds great." |
 | 16. Smaller when closed, step size, octave, swing | [The plan](plans/2026-12-31-smaller-steps-octave-swing.md). He on the closed screen: "Every thing is too big" | Done and merged (#66), out as `stage-17-build-22` |
-| 17. Every control in its step | [The plan](plans/2026-12-31-every-control-in-its-step.md). He on build 22: "I don't like the way you moved tape stop and record moves" | Done and merged (#67), out as `stage-18-build-23` |
-| 18. From loop to song | Letters in a row as a song, a performance that is kept, and both to share | Its shape is agreed on before it is built, because it changes saved jams |
+| 17. Every control in its step | [The plan](plans/2026-12-31-every-control-in-its-step.md). He on build 22: "I don't like the way you moved tape stop and record moves" | Done and merged (#67), out as `stage-18-build-23`. Sound to earbuds by itself: merged (#68), out as `stage-19-build-24` |
+| 18. From loop to song | [The plan](plans/2026-12-31-song-and-performance.md): letters in a row as a song, a performance that is kept, and both to share. He on performances: "Yes!" | Built. It adds a field to `core/contracts` and version 6 to saving, so that is checked before the merge |
 
 ## Handoff Log
 
@@ -200,3 +200,9 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - While anything is recorded the sound stays where it is, and moves when the take ends, so no note shifts.
   - For Bluetooth and headphones the output keeps more sound in hand (`AndroidAudioBackend.openOutput`): the few blocks that are enough for the speaker may be less than Android takes at once there.
   - *Not tried on real earbuds. Short list for the Fold: put the earbuds in while a jam plays; open Tomo with them in; take them out; put them in during a take.*
+- **2026-12-31 (from loop to song):** a jam becomes something to send, in two ways ([plan](plans/2026-12-31-song-and-performance.md)).
+  - **A song:** `Song` on `Arrange` puts the letters in a row, up to 32. Play goes through them once, `Share` makes a mix of all of it. New in `core/contracts`: `GrooveDoc.song`. A jam with a song is saved as version 6; without one it keeps its version. New in the engine: `StopTapeAt`.
+  - An unused letter stays silent, record is off while Song is on, and recorded loops go on through the whole song.
+  - **A performance:** `Share` > `Record a performance` keeps what comes out of Tomo, with his mutes, Tape Stop, sliders and playing, as a sound file in Tomo's own folder (`Performances`, `PerformanceFiles`). A call, a full phone or a crash leaves what was played until then.
+  - `PartMidiSender`: notes that are sent again after they were due go on from what was planned already, so none is played twice.
+  - *Not tried on a real Fold or FM-1.*

@@ -42,6 +42,9 @@ internal class NotePlayer(
         return false
     }
 
+    /** The notes that wait for their beat have not had it yet. */
+    val hasQueue: Boolean get() = queuedScores != null
+
     val hasQueuedNotes: Boolean get() {
         val queued = queuedScores ?: return false
         for (score in queued) if ((score?.size ?: 0) > 0) return true

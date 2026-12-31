@@ -71,7 +71,7 @@ class TapePage(val model: TomoModel, val ui: TomoUi, val tape: TapeUi, val groov
     fun erase() = if (holdsSound) loops.erase() else parts.erase()
 
     /** There is something to play right now. */
-    val canPlay get() = GroovePart.entries.any(::has)
+    val canPlay get() = GroovePart.entries.any(::has) || groove.songOn && groove.song.isNotEmpty() && groove.hasAnyNotes
 
     /** There is something to hear, save or share. */
     val hasMusic get() = tape.now.hasLoops || groove.hasAnyNotes

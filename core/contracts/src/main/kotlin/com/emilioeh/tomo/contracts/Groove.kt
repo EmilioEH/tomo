@@ -92,4 +92,6 @@ import kotlinx.serialization.Serializable
     val letter: Int = 0, // 0 = A .. 3 = D
     val parts: List<PartDoc> = GroovePart.entries.map { PartDoc(it) },
     val swing: Double = .6, // where in a beat its second half starts, for the takes that are Swung
+    /** The letters one after the other, each for one round of the jam: 0 = A .. 3 = D. Empty without a song. */
+    val song: List<Int> = emptyList(),
 )

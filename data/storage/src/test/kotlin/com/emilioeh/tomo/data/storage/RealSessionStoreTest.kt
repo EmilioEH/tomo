@@ -553,6 +553,39 @@ class RealSessionStoreTest {
         assertEquals(groove(), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc.groove)
     }
 
+    /** Builds up to 24 know 5 at most, and would lose the song without a word. Taking it out gives the jam back to them. */
+    @Test
+    fun a_song_saves_as_schema_6_and_jams_from_before_open_as_they_were() = runBlocking {
+        val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
+        val tone = TonePcmSource(hz = 220.0, channels = 2, frames = 512)
+        val pcm = mapOf("t0" to tone, "t1" to tone)
+        fun bass(like: GroovePart? = null, squares: Int = 4) = GrooveDoc(
+            parts = listOf(PartDoc(if (like == null) GroovePart.BASS else GroovePart.SIXTH, patterns = List(4) { GroovePattern(takes = listOf(GrooveTake(listOf(GrooveNote(it.toDouble(), .5, place = KeyPlace(it)))))) }, like = like, squares = squares)),
+        )
+        val before = mapOf(
+            1 to plain,
+            2 to plain.copy(groove = bass()),
+            3 to plain.copy(groove = bass(like = GroovePart.BASS)),
+            4 to plain.copy(groove = bass(), moves = listOf(MoveDoc("level.1", 4, listOf(-1f, .25f, .5f, 1f)))),
+            5 to plain.copy(groove = bass(squares = 3)),
+        )
+        val store = RealSessionStore(sessionsDir)
+        fun file() = sessionsDir.walkTopDown().first { it.name == "session.json" }
+        for ((version, doc) in before) {
+            if (version > 1) {
+                val song = doc.copy(groove = doc.groove!!.copy(song = listOf(0, 0, 1, 0, 3)))
+                assertTrue(store.save(song, pcm).isSuccess)
+                assertEquals(song.copy(schemaVersion = 6), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+            }
+            assertTrue(store.save(doc, pcm).isSuccess)
+            assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc, "without the song it is what it was")
+            // The file as an older build wrote it says nothing of songs.
+            file().writeText(file().readText().replace(Regex(",\\s*\"song\"\\s*:\\s*\\[\\s*]"), ""))
+            assertTrue("song" !in file().readText())
+            assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+        }
+    }
+
     /** Builds 13 and 14 know 2 at most. They have to say that a jam is newer, and not lose a track without a word. */
     @Test
     fun whatever_older_builds_do_not_know_saves_as_schema_3() = runBlocking {

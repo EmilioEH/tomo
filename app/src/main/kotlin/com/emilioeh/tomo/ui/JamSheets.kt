@@ -14,7 +14,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +33,9 @@ import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.groove.color
 import com.emilioeh.tomo.tape.JamKeeper
 import com.emilioeh.tomo.tape.JamsUi
+import com.emilioeh.tomo.tape.Performance
+import com.emilioeh.tomo.tape.Performances
+import com.emilioeh.tomo.tape.PerformancesUi
 import com.emilioeh.tomo.ui.parts.ButtonRow
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
@@ -101,9 +106,21 @@ private val ROUNDS = listOf(1, 2, 4, 8)
 
 /** The last step: one file with everything he hears, or the jam itself kept in Tomo. */
 @Composable
-fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, somethingToSave: Boolean, seconds: (Int) -> Int, onSend: (ExportedWav) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Share or save", onClose, modifier) {
+fun ShareSheet(jams: JamKeeper, ui: JamsUi, performances: Performances, onPerform: () -> Unit, hasMusic: Boolean, somethingToSave: Boolean, song: Int, onSend: (ExportedWav) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Share or save", onClose, modifier) {
     var rounds by remember { mutableStateOf(2) }
+    var wholeSong by remember(song > 0) { mutableStateOf(song > 0) }
     var name by remember(ui.open) { mutableStateOf(jams.suggestedName()) }
+    val live by performances.state.collectAsState()
+    DisposableEffect(performances) { onDispose { performances.stopHearing(); performances.settle() } }
+    val made = live.kept.firstOrNull { it.id == live.fresh }
+    live.message?.let { Notice(it, Modifier.fillMaxWidth()) }
+    if (made != null) {
+        // He has just played it, so this is about nothing else. The next time the rest is here again.
+        Line("Your performance", 16.sp, 700, color = Tomo.QuietText)
+        PerformanceRow(made, performances, live, onSend, big = true)
+        SoftButton("Record another", onPerform, Modifier.fillMaxWidth(), spoken = "Record another performance")
+        return@SheetFrame
+    }
     val mixed = ui.mixed
     val mixing = ui.mixing
     LaunchedEffect(Unit) { if (mixed == null && mixing == null) jams.quietMessage() } // what was said about saving is old by now
@@ -124,16 +141,25 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, somethingToSave: 
         }
         else -> {
             Line("Send it as music", 16.sp, 700, color = Tomo.QuietText)
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (song > 0) Choices(listOf(Choice("The song"), Choice("Just this loop")), if (wholeSong) 0 else 1, { wholeSong = it == 0 }, Modifier.fillMaxWidth())
+            if (!wholeSong) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Line("Rounds", 16.sp, 700)
                 Choices(ROUNDS.map { Choice("$it", spoken = if (it == 1) "Once" else "$it times") }, ROUNDS.indexOf(rounds), { rounds = ROUNDS[it] }, Modifier.weight(1f), textSize = 19.sp)
             }
-            val long = seconds(rounds)
-            Notice("That makes ${if (long >= 60) "${long / 60} min ${long % 60} s" else "$long seconds"} of music, with your effects.", Modifier.fillMaxWidth())
-            SoftButton("Make the mix", { jams.mix(rounds) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, textSize = 20.sp)
+            val long = if (wholeSong) jams.secondsOfSong() else jams.secondsOf(rounds)
+            val fits = long <= JamKeeper.LONGEST_MIX_SECONDS
+            Notice(if (fits) "That makes ${if (long >= 60) "${long / 60} min ${long % 60} s" else "$long seconds"} of music, with your effects." else "A mix can be 15 minutes at most, and this is longer.", Modifier.fillMaxWidth())
+            if (fits) SoftButton("Make the mix", { jams.mix(rounds, wholeSong) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, textSize = 20.sp)
         }
     }
-    if (!somethingToSave || mixing != null || mixed != null) return@SheetFrame
+    if (mixing != null || mixed != null) return@SheetFrame
+    if (performances.possible && (hasMusic || live.kept.isNotEmpty())) {
+        Line("Play it live", 16.sp, 700, color = Tomo.QuietText)
+        SoftButton("Record a performance", onPerform, Modifier.fillMaxWidth(), fill = Tomo.Record, spoken = "Record a performance")
+        Notice("Keeps your mutes, Tape Stop and slider moves.", Modifier.fillMaxWidth())
+        live.kept.forEach { PerformanceRow(it, performances, live, onSend, big = false) }
+    }
+    if (!somethingToSave) return@SheetFrame
     Line("Keep it in Tomo", 16.sp, 700, color = Tomo.QuietText)
     NameField(name, { name = it }, "Name of this jam", { jams.save(name) })
     ButtonRow(Modifier.fillMaxWidth()) {
@@ -141,4 +167,23 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, hasMusic: Boolean, somethingToSave: 
         if (ui.open != null) SoftButton("Save as new", { if (ui.busy == null) jams.save(name, asNew = true) }, Modifier.weight(1f))
     }
     ui.message?.let { Notice(it, Modifier.fillMaxWidth()) }
+}
+
+/** One he has made: hear it, send it, or let it go. */
+@Composable
+private fun PerformanceRow(it: Performance, performances: Performances, live: PerformancesUi, onSend: (ExportedWav) -> Unit, big: Boolean) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+    val name = performances.nameOf(it)
+    val playing = live.playing == it.id
+    var asked by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Pressable({ performances.hear(it.id) }, spoken = if (playing) "Stop $name" else "Hear $name") { GlyphIcon(if (playing) Glyph.STOP else Glyph.PLAY, 22.dp, Tomo.Gold, Tomo.Panel) }
+        Column(Modifier.weight(1f)) {
+            Line(name.removePrefix("Performance from "), 17.sp, 700)
+            Line("%d:%02d, %d MB".format(it.seconds / 60, it.seconds % 60, maxOf(1, it.bytes / 1_000_000)), 14.sp, 500, color = Tomo.QuietText)
+        }
+        if (!big) Pressable({ performances.send(it, onSend) }, spoken = "Send $name") { GlyphIcon(Glyph.SHARE, 20.dp, if (live.sending == it.id) Tomo.QuietText else Tomo.Text, Tomo.Panel) }
+        Pressable({ asked = !asked }, spoken = "Delete $name") { GlyphIcon(Glyph.CLOSE, 16.dp, Tomo.QuietText, Tomo.Panel) }
+    }
+    if (big) SoftButton(if (live.sending == it.id) "One moment" else "Send this performance", { performances.send(it, onSend) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, glyph = Glyph.SHARE)
+    if (asked) HoldButton("Hold to delete it for good", { asked = false; performances.delete(it.id) }, Modifier.fillMaxWidth())
 }

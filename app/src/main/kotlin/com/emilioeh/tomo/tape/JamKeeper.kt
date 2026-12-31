@@ -206,12 +206,15 @@ class JamKeeper(
 
     // ---- a mix to share
 
-    /** Everything he hears, [repeats] times round, as a file other apps can open. */
-    fun mix(repeats: Int) {
+    /** Everything he hears, [repeats] times round or once through the song, as a file other apps can open. */
+    fun mix(repeats: Int, wholeSong: Boolean = false) {
         val exporter = exporter ?: return
         if (mixing?.isActive == true) return
-        val fm1Parts = groove.activeFm1Parts(phone.now.tape)
-        val hasFm1Parts = fm1Parts.isNotEmpty()
+        val song = if (wholeSong) groove.songScores() else emptyList()
+        val places = if (wholeSong) groove.state.value.song else emptyList()
+        /** What the FM-1 plays has to be heard first: once for every letter. Null is the one he sees. */
+        val passes = if (wholeSong) places.distinct().filter { groove.activeFm1Parts(phone.now.tape, it).isNotEmpty() } else listOf(null).filter { groove.activeFm1Parts(phone.now.tape).isNotEmpty() }
+        val hasFm1Parts = passes.isNotEmpty()
         val hearFm1 = hasFm1Parts && phone.now.fm1Heard
         _state.update {
             it.copy(
@@ -222,57 +225,46 @@ class JamKeeper(
             )
         }
         mixing = scope.launch {
-            var bounceActive = false
             val wasPlaying = phone.now.tape.playing
             val wasClick = isMetronomeOn()
             val result = try {
                 val extraTracks: List<ExtraTrack> = if (hearFm1) {
-                    val passBars = maxOf(phone.now.tape.loopBars, fm1Parts.maxOf { groove.state.value.of(it).bars }).coerceIn(1, 16)
-                    val tempo = bpm()
                     tape.pause()
                     if (wasClick) setMetronome(false)
-                    bounceActive = phone.startFm1Bounce(passBars, tempo)
-                    if (!bounceActive) {
-                        return@launch _state.update { it.copy(message = "Tomo could not record the FM-1's parts.") }
+                    val tracks = ArrayList<ExtraTrack>()
+                    if (wholeSong) {
+                        groove.letterByLetter { show ->
+                            for ((i, letter) in passes.withIndex()) {
+                                show(letter!!)
+                                val heard = hearFm1Once(phone.now.tape.loopBars, i, passes.size) ?: break
+                                tracks += ExtraTrack(heard, phone.now.tape.loopBars, bpm(), places = places.indices.filterTo(mutableSetOf()) { places[it] == letter })
+                                tape.pause()
+                            }
+                        }
+                    } else {
+                        val parts = groove.activeFm1Parts(phone.now.tape)
+                        val bars = maxOf(phone.now.tape.loopBars, parts.maxOf { groove.state.value.of(it).bars }).coerceIn(1, 16)
+                        hearFm1Once(bars, 0, 1)?.let { tracks += ExtraTrack(it, bars, bpm()) }
+                        if (!wasPlaying) tape.pause()
                     }
-                    phone.post(StartJam(countIn = false))
-                    val maxPolls = (((passBars * 4 * 60_000.0 / tempo) + 10_000.0) / 50.0).toLong().coerceAtLeast(1L)
-                    var sawPlaying = false
-                    var polls = 0L
-                    while (polls < maxPolls) {
-                        val progress = phone.fm1BounceProgress()
-                        if (progress < 0f) break
-                        _state.update { it.copy(mixing = progress * 0.7f) }
-                        if (progress >= 1f) break
-                        if (phone.now.tape.playing) sawPlaying = true
-                        else if (sawPlaying) break
-                        delay(50L)
-                        polls++
-                    }
-                    val captured = phone.finishFm1Bounce()
-                    bounceActive = false
-                    if (!wasPlaying) tape.pause()
                     if (wasClick) setMetronome(true)
-                    if (captured == null) {
-                        return@launch _state.update { it.copy(message = "Tomo could not record the FM-1's parts.") }
-                    }
+                    if (tracks.size < passes.size) return@launch _state.update { it.copy(message = "Tomo could not record the FM-1's parts.") }
                     _state.update { it.copy(mixingNote = "Making your mix") }
-                    listOf(ExtraTrack(captured, passBars, tempo))
+                    tracks
                 } else {
                     emptyList()
                 }
-                val startShare = if (extraTracks.isNotEmpty()) 0.7f else 0f
+                val startShare = if (extraTracks.isNotEmpty()) FM1_SHARE else 0f
                 val span = 1f - startShare
                 withContext(work) { phone.freezeTracks() }.use { frozen ->
                     val fx = sound.state.value.savedFx
-                    val mix = mixdown(frozen, fx, bpm(), repeats, extraTracks, sound.moves.state.value.moves)
+                    val mix = mixdown(frozen, fx, bpm(), repeats, extraTracks, sound.moves.state.value.moves, song)
                     exporter.export(
                         _state.value.open?.name ?: "Tomo ${dayAndTime(now())}",
                         Watched(mix) { done -> _state.update { it.copy(mixing = startShare + done * span) } },
                     )
                 }
             } finally {
-                if (bounceActive) phone.stopFm1Bounce()
                 if (hearFm1) {
                     if (!wasPlaying) tape.pause()
                     if (wasClick) setMetronome(true)
@@ -290,6 +282,35 @@ class JamKeeper(
             )
         }
     }
+
+    /** Plays the jam once and listens to the FM-1 meanwhile. Null when nothing came. This is the [turn]th of [turns] times. */
+    private suspend fun hearFm1Once(bars: Int, turn: Int, turns: Int): PcmSource? {
+        val tempo = bpm()
+        if (!phone.startFm1Bounce(bars, tempo)) return null
+        var over = false
+        try {
+            phone.post(StartJam(countIn = false))
+            val maxPolls = (((bars * 4 * 60_000.0 / tempo) + 10_000.0) / 50.0).toLong().coerceAtLeast(1L)
+            var sawPlaying = false
+            var polls = 0L
+            while (polls < maxPolls) {
+                val progress = phone.fm1BounceProgress()
+                if (progress < 0f) break
+                _state.update { it.copy(mixing = (turn + progress) / turns * FM1_SHARE) }
+                if (progress >= 1f) break
+                if (phone.now.tape.playing) sawPlaying = true
+                else if (sawPlaying) break
+                delay(50L)
+                polls++
+            }
+            return phone.finishFm1Bounce().also { over = true }
+        } finally {
+            if (!over) phone.stopFm1Bounce()
+        }
+    }
+
+    /** How long the song is, without the last echo. */
+    fun secondsOfSong(): Int = secondsOf(groove.state.value.song.size)
 
     /** How long a mix of [repeats] times round is, without the last echo. */
     fun secondsOf(repeats: Int): Int = (phone.now.tape.loopBars * 4 * 60.0 / bpm() * repeats).roundToInt()
@@ -400,6 +421,11 @@ class JamKeeper(
 
     companion object {
         const val LAST_JAM = "last-jam"
+        /** How much of the bar that fills is for hearing the FM-1. */
+        private const val FM1_SHARE = 0.7f
+
+        /** Longer than this is not one mix any more. */
+        const val LONGEST_MIX_SECONDS = 15 * 60
         private const val KEEP_AFTER_MS = 1_500L
         private const val SETTLES_MS = 1_000L
     }

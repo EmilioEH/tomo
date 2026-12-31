@@ -30,6 +30,8 @@ import com.emilioeh.tomo.data.midi.createMidiCheck
 import com.emilioeh.tomo.data.storage.TomoStorage
 import com.emilioeh.tomo.data.storage.createStorage
 import com.emilioeh.tomo.fxsample.SoundFrom
+import com.emilioeh.tomo.tape.PerformanceFiles
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +63,7 @@ class TomoGraph(
     val model = TomoModel(
         link, EngineSound(engine), storage.settings, audio, restartSound = { audio.start(render) }, scope, storage.sessions, storage.exporter,
         instruments = InstrumentShelf(context),
+        performanceFiles = PerformanceFiles(File(context.filesDir, "performances")),
     )
 
     /** The opening plays once each time Tomo starts, not when he folds or comes back. */

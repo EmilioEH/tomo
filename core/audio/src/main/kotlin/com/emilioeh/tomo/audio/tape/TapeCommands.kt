@@ -18,6 +18,9 @@ data class SetTapePlaying(val playing: Boolean) : EngineCommand
 /** Starts the jam even when it is still empty, so that he can tap or play along. [countIn] gives him a bar to get ready. */
 data class StartJam(val countIn: Boolean) : EngineCommand
 
+/** Stops the loops at [beat] on the transport's clock, to the very frame: the end of a song. Infinity takes that back, and so does anything else that stops them. */
+data class StopTapeAt(val beat: Double) : EngineCommand
+
 /**
  * For an empty jam that stands still: the recording waits for the first sound, and [TapTrack] ends it. How long he played
  * makes the loop's bars and the tempo, and it goes round at once.
