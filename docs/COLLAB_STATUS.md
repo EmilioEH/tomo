@@ -215,3 +215,4 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - **The pulse:** `LocalPulse` is a number from 0 to 1 that anything on the screen can read while it draws. Read it only there, so nothing is laid out again. `PulseLight`, `PebbleGrid` and the bar use it.
   - A tap on Tomo in the corner used to bounce it. Now it opens.
   - *Not tried on a real Fold, earbuds or FM-1. The pretend phone has no graphics chip, so how smooth it runs is open.*
+  - The pretend phone found an old gap: after a stop, a loop could say "recording" for a moment before its count-in, and a quick second tap then threw the recording away. Fixed in `Looper.arm`, with a test.

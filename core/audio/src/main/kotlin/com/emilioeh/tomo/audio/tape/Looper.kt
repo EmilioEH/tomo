@@ -181,6 +181,8 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         val rounds = ceil((maxOf(now, zeroBeat) - zeroBeat) / beats - 1e-6)
         var start = zeroBeat + rounds * beats
         while (start < now + 1e-6) start += beats
+        // From standstill the clock still shows where it stopped, which would look like recording already.
+        if (!transport.running) seenBeat = -4.0
         free.arm(index, start, beats)
         track.wantedFrames = beats * round(transport.framesPerBeat).toInt()
         order(track, BLANK)
