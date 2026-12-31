@@ -496,8 +496,9 @@ class WholeAppOnAPhoneTest {
         press("Make your own kit from Jazz")
         SystemClock.sleep(700)
         shot("kit-new")
+        val acoustic = where("Kick from Acoustic")
         val began = SystemClock.uptimeMillis()
-        press("Kick from Acoustic")
+        touch(acoustic)
         until("another kick") { drums().own?.pads?.any { it.kit == "ACOUSTIC_KIT" } == true }
         note("kit.txt", "the first drum from a kit that was not open took ${SystemClock.uptimeMillis() - began} ms, the tap too\n")
         press("Change Ride")
@@ -510,7 +511,7 @@ class WholeAppOnAPhoneTest {
         until("his sound") { drums().own?.pads?.any { it.sample?.name == "Door" } == true }
         SystemClock.sleep(700)
         shot("kit-his")
-        press("Keep my kit")
+        press("Keep my kit, for any song")
         SystemClock.sleep(1_500)
         on { model.closeSheet(); model.own.keep(GroovePart.DRUMS, "Door kit") }
         until("it is kept") { on { model.own.state.value.kept.any { it.name == "Door kit" } } }

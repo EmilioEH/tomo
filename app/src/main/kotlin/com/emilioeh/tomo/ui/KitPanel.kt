@@ -100,7 +100,7 @@ fun KitPanel(page: TapePage, ui: KitUi, sounds: List<MySound?>, modifier: Modifi
     val worth = now.isHisKit && page.model.own.worthKeeping(part)
     ButtonRow(Modifier.fillMaxWidth()) {
         SoftButton("Start over", { model.startOver(page.model::plainDrums) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(!now.isHisKit), textSize = 15.sp, spoken = "All drums from ${now.sound.title} again")
-        SoftButton(if (now.isHisKit && !worth) "Kept" else "Keep my kit", { if (worth) page.model.open(Sheet.KEEP_SOUND) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(!worth), fill = if (worth) Tomo.Gold else Tomo.Control, textSize = 15.sp)
+        SoftButton(if (now.isHisKit && !worth) "Kept" else "Keep my kit", { if (worth) page.model.open(Sheet.KEEP_SOUND) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(!worth), fill = if (worth) Tomo.Gold else Tomo.Control, textSize = 15.sp, spoken = if (worth) "Keep my kit, for any song" else null)
     }
 }
 

@@ -677,7 +677,7 @@ class PagesTest {
         press("Change Hat")
         press("Hat from Lo-fi")
         assertEquals(listOf("ACOUSTIC_KIT", "LO_FI_KIT"), drums().own!!.pads.map { it.kit })
-        tap("Keep my kit", true); tomo.settle()
+        press("Keep my kit, for any song")
         compose.onNodeWithText("Keep this kit").assertIsDisplayed()
         tap("Keep it", true)
         tomo.settle()
