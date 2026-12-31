@@ -305,10 +305,11 @@ private fun Flavors(page: TapePage, modifier: Modifier) = Row(modifier.height(48
 private fun FlavorButton(flavor: Flavor, on: Boolean, onDown: (Long) -> Unit, onUp: (Long) -> Unit, modifier: Modifier) {
     val at = remember { longArrayOf(0) }
     val fingers = remember { mutableSetOf<Long>() }
+    val air = LocalSizes.current.air
     Box(
         modifier
             .fingers({ at[0] = it }, { finger, _, _ -> if (fingers.add(finger) && fingers.size == 1) onDown(at[0]) }, { finger -> if (fingers.remove(finger) && fingers.isEmpty()) onUp(at[0]) })
-            .drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), if (on) Tomo.Chosen else Tomo.Control) }
+            .drawBehind { drawPath(lozenge(0f, air.toPx(), size.width, size.height - 2 * air.toPx()), if (on) Tomo.Chosen else Tomo.Control) }
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = flavor.spoken
