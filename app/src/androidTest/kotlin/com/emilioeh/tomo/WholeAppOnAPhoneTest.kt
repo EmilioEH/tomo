@@ -406,7 +406,7 @@ class WholeAppOnAPhoneTest {
         on { model.groove.openSteps(GroovePart.BASS); model.groove.tapSquare(0, 0.0, .25); model.groove.tapSquare(4, 2.0, .25) }
         on { model.groove.setProgression(listOf(1, 2, 5, 0)); model.open(Sheet.CHORDS) }
         SystemClock.sleep(700)
-        press("Tracks follow")
+        press("Tracks follow the chords")
         until("it goes along") { on { model.groove.state.value.heard(GroovePart.BASS).timing.notes.size } == 8 }
         shot("ideas-follow")
         on { model.closeSheet(); model.openTrack(GroovePart.BASS) }
