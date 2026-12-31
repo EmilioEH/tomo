@@ -141,7 +141,7 @@ class TomoShellTest {
         compose.onNodeWithContentDescription("Setup:", substring = true).performClick()
         tomo.settle()
         tap("Progression: Your own")
-        compose.onNodeWithContentDescription("No progression").performClick()
+        compose.onNodeWithText("No progression").performClick()
         tomo.settle()
         tap("Close")
         compose.onNodeWithContentDescription("G major").assertExists()
