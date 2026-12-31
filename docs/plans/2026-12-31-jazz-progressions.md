@@ -41,7 +41,7 @@ Picking one makes a jam of two bars four bars long. If he makes it two again, th
 
 ## Saving
 
-`GrooveDoc.chords`, `GrooveTake.over` and `GrooveTake.overMinor`, all with defaults. A jam that uses one of them, or one of the new chords, is saved as **version 7**. Every other jam keeps its version, and older jams open as before. A progression in a file that makes no sense (too many chords, not four bars, a step outside the octave) is no progression. If a file has both kinds and both make sense, the jazz one counts.
+`GrooveDoc.chords`, `GrooveTake.over` and `GrooveTake.overMinor`, all with defaults. A jam that uses one of them, or one of the new chords, is saved as **version 9**. Every other jam keeps its version, and older jams open as before. A progression in a file that makes no sense (too many chords, not four bars, a step outside the octave) is no progression. If a file has both kinds and both make sense, the jazz one counts.
 
 ## Not tried
 
