@@ -8,7 +8,7 @@ Emilio on 2026-12-30: "Wait are sounds not recordable to the loop? Do we need to
 - A note of Samples has `GrooveNote.sound`, the number of the pad. With a `place` as well, it was played as a tune.
 - An added track has its own sound, notes, loop, loudness, mute, warmth, echo and space, and starts with a sound that no other track has. Its name is "Bass 2", and its color a lighter shade. Holding a button in its options takes it out.
 - The loudness and effects of the Samples track are also those of his sounds on the Sound page and under the drums. The "Yours" slider is gone. Older jams keep the loudness they had: `level.sounds` is read into the new track.
-- Older jams open as before. A jam saved from now on does not open in build 13 or older.
+- Older jams open as before. A jam with something new in it (every jam with notes has the Samples track) is saved as `schemaVersion` 3. Builds up to 14 say that it is from a newer Tomo.
 - The FM-1 plays only the first four. Added tracks and Samples are the phone's.
 - Opening the Sound page picks the Samples track, unless something is being recorded, and taps there go into a take. The FM-1's keys play his sounds as before, but that is not kept as notes.
 

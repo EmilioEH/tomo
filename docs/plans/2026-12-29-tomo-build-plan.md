@@ -77,7 +77,7 @@ Results go into `docs/hardware/fold8-results.md`: numbers and firmware only, not
 
 ## 2. Who owns what
 
-Emilio chose this split on 2026-12-29. **Only the owner edits a folder.** To change something in the other builder's folder, ask in the handoff log or open an issue.
+**No longer in force.** Emilio stopped using Antigravity on 2026-12-30, so every folder is Claude Duet's, and the rules for pull requests are those in [`AGENTS.md`](../../AGENTS.md). What follows, up to Section 3, is how the work was split until then.
 
 | Folder | Owner | Holds |
 |---|---|---|
