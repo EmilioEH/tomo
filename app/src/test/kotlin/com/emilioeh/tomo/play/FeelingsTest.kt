@@ -363,6 +363,24 @@ class FeelingsTest {
         assertTrue(ui.progression.isEmpty() && ui.progressionWord == "Paper kite")
     }
 
+    @Test
+    fun a_copied_track_follows_like_the_one_it_came_from() = test {
+        model.play.setKey(Key(2, Scale.MINOR))
+        groove.setFeeling(named("Smoke"))
+        groove.openSteps(GroovePart.BASS)
+        groove.tapSquare(0, .0, .25)
+        groove.tapSquare(3, 1.5, .25)
+        val copy = groove.copyTrack(GroovePart.BASS)!!
+        val takes = ui.of(copy).book.now.takes
+        assertEquals(ui.of(GroovePart.BASS).book.now.takes, takes)
+        assertTrue(takes.all { it.over == named("Smoke") && it.overMinor })
+        groove.setFollows(true)
+        assertEquals(bass.size, 8)
+        assertEquals(heard(GroovePart.BASS), heard(copy))
+        model.play.setKey(Key(2, Scale.MAJOR))
+        assertEquals(heard(GroovePart.BASS), heard(copy))
+    }
+
     /** What a letter plays in the song and in a mix is worked out the same way as what he hears. */
     @Test
     fun every_letter_of_a_song_follows_the_same_chords() = test {

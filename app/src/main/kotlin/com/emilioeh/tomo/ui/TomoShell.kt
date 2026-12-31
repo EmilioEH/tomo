@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.fxsample.PadsOrKeys
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -332,6 +333,7 @@ private fun Sheets(now: Now, inside: Modifier) {
         Sheet.EFFECTS -> EffectsSheet(model.sound, now.sound.ui, model::closeSheet, inside)
         Sheet.XY -> XySheet(model.sound, now.sound.ui, ui.profile?.displayName, model::closeSheet, inside)
         Sheet.RENAME -> RenameSheet(model.sound, now.sound.ui, model::closeSheet, inside)
+        Sheet.RENAME_TRACK -> RenameTrackSheet(now.tape, model::closeSheet, inside)
         null -> Unit
     }
 }
@@ -394,7 +396,10 @@ private fun PageOrOver(now: Now, layout: Layout, places: Places, modifier: Modif
         exit = ExitTransition.None,
     ) {
         if (now.ui.track) Column {
-            if (layout == Layout.UNFOLDED) TrackHead(now.tape, Modifier.fillMaxWidth().padding(start = 62.dp))
+            if (layout == Layout.UNFOLDED) {
+                TrackHead(now.tape, Modifier.fillMaxWidth().padding(start = 62.dp))
+                Tips(now, Modifier.padding(start = 62.dp))
+            }
             TrackOptions(now.tape, Modifier.weight(1f).widthIn(max = 560.dp).padding(horizontal = 4.dp))
         } else {
             Mixer(now.tape, now.sound, layout, places.tab)
@@ -474,6 +479,7 @@ private fun CoverChoices(now: Now, places: Places) {
     when {
         now.ui.mixer -> SoftButton("Done", { now.model.showMixer(false) }, Modifier.width(72.dp).height(48.dp), textSize = 16.sp)
         now.ui.track -> SoftButton(if (now.ui.over == Over.ADD) "Not now" else "Done", now.model::closeOver, Modifier.width(72.dp).height(48.dp), textSize = 16.sp)
+        now.ui.page == Page.SOUND -> if (now.sound.ui.split == null) PadsOrKeys(now.sound, all = false, Modifier.width(158.dp))
         now.ui.page != Page.PLAY -> Unit
         else -> {
             ViewSwitch(page, places.view, now.hasOwnPads, wide = false, places.onView, Modifier.width(if (now.hasOwnPads) 158.dp else 130.dp))

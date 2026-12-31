@@ -419,7 +419,7 @@ class RealSessionStore internal constructor(
     }
 
     companion object {
-        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves, 5 has a track with another step size or octave, or another amount of swing, 6 has a song, 7 has distortion or a sound he made himself, 8 has a track with a name of its own or a sound in another pitch, 9 has a progression or chords that may leave the key. */
+        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves, 5 has a track with another step size or octave, or another amount of swing, 6 has a song, 7 has distortion or a sound he made himself, 8 has a track with a name of his own or a sound that he moved up or down, 9 has a progression or chords that may leave the key. */
         const val CURRENT_SCHEMA_VERSION: Int = 9
         const val LAST_JAM_ID: String = "last-jam"
 
@@ -436,6 +436,7 @@ class RealSessionStore internal constructor(
             val leavesTheKey = doc.groove?.chords.orEmpty().isNotEmpty() ||
                 parts.any { part -> part.patterns.any { pattern -> pattern.takes.any { take -> take.over.isNotEmpty() || take.notes.any { (it.chord ?: ChordQuality.MAJOR) > ChordQuality.MINOR_SUS } } } }
             if (leavesTheKey) return 9
+            if (parts.any { it.name != null } || doc.samples.any { it.pitchCents != 0 || it.keepsLength }) return 8
             val dirty = { what: String -> what == DIRT || what.startsWith("track.") && what.endsWith(".$DIRT") }
             if (parts.any { it.own != null } || doc.fx.any { (what, value) -> value > 0 && dirty(what) } || doc.moves.any { dirty(it.what) }) return 7
             if (doc.groove?.song.orEmpty().isNotEmpty()) return 6

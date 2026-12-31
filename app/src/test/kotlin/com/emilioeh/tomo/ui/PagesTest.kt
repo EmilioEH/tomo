@@ -13,6 +13,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import com.emilioeh.tomo.groove.word
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipe
@@ -882,11 +885,110 @@ class PagesTest {
         tomo.model.openPage(Page.SOUND)
         tomo.model.sound.setKeys(true)
         tomo.settle()
+        tap("Pitch: as recorded. Change it")
+        tomo.settle()
         compose.onNodeWithText("In tune: A").assertIsDisplayed()
         assertEquals(300, tomo.model.sound.state.value.sounds[0]!!.edits.tuneCents)
         tap("Keys in tune. This sound is A")
         tomo.settle()
         assertEquals(0, tomo.model.sound.state.value.sounds[0]!!.edits.tuneCents)
+    }
+
+    @Test
+    fun a_sound_goes_up_and_back_and_gets_a_copy_and_a_name() {
+        for (size in listOf(OPEN, COVER, SIDEWAYS)) moveAndCopy(size)
+    }
+
+    private var shown: OnScreen? = null
+
+    /** The same few taps on each screen. */
+    private fun moveAndCopy(size: androidx.compose.ui.unit.DpSize) {
+        val tomo = shown ?: OnScreen(compose, size).show(lessMotion = true).also { shown = it }
+        tomo.size = size
+        val sound = tomo.model.sound
+        if (sound.state.value.sounds[0] == null) tomo.rig.recordSound()
+        sound.choose(0)
+        tomo.model.openPage(Page.SOUND)
+        tomo.settle()
+        // Sideways the page is longer than the screen.
+        fun reach(what: String, seen: Boolean = false) = (if (seen) compose.onNodeWithText(what) else compose.onNodeWithContentDescription(what)).run { if (size == COVER) this else performScrollTo() }.performClick()
+        fun edits() = sound.state.value.sound!!.edits
+        reach("Pitch: as recorded. Change it")
+        tomo.settle()
+        reach("A half step higher")
+        tomo.settle()
+        reach("A half step higher")
+        reach("A tenth of a half step lower")
+        tomo.settle()
+        assertEquals(190, edits().pitchCents)
+        tomo.everyButtonIsFine()
+        tomo.noWordIsCut("pitch on $size")
+        reach("Keep its length")
+        assertTrue(edits().keepsLength)
+        tomo.settle()
+        tomo.noWordIsCut("keeps its length on $size")
+        reach("Keep its length")
+        reach("Back to how it was recorded")
+        assertEquals(0, edits().pitchCents)
+        tomo.settle()
+        reach("Done", seen = true)
+        tomo.settle()
+        val name = sound.state.value.sound!!.name
+        val before = sound.state.value.sounds.count { it != null }
+        reach("Put a copy of $name on an empty pad")
+        tomo.settle()
+        assertEquals(before + 1, sound.state.value.sounds.count { it != null })
+        assertEquals(before, sound.state.value.chosen)
+        tomo.everyButtonIsFine()
+        tomo.noWordIsCut("a copy on $size")
+        reach("${sound.state.value.sound!!.run { "${this.name}, " + "%.1f".format(edits.heardSeconds) }} seconds. Rename")
+        tomo.settle()
+        compose.onNodeWithContentDescription("Name of the sound").performTextReplacement("Whale $before")
+        tap("Save", seen = true)
+        tomo.settle()
+        assertEquals("Whale $before", sound.state.value.sound!!.name)
+    }
+
+    @Test
+    fun a_track_gets_his_name_and_a_copy() {
+        val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
+        val groove = tomo.model.groove
+        tomo.openArrange()
+        for ((size, part) in listOf(OPEN to GroovePart.BASS, COVER to GroovePart.LEAD, SIDEWAYS to GroovePart.RHYTHM)) {
+            tomo.size = size
+            tomo.model.openTrack(part)
+            tomo.settle()
+            tap("${part.word}. Rename")
+            tomo.settle()
+            compose.onNodeWithContentDescription("Name of the track").performTextReplacement("My long ${part.word} name")
+            tomo.everyButtonIsFine()
+            tap("Save", seen = true)
+            tomo.settle()
+            val name = groove.state.value.name(part)
+            assertEquals("My long ${part.word} name".take(18), name)
+            tomo.noWordIsCut("a track's name on $size", unlessName = name)
+            tap("Make a copy of $name")
+            tomo.settle()
+            assertEquals(part, groove.state.value.kind(groove.part))
+            assertTrue(groove.part > GroovePart.SAMPLES && groove.state.value.name(groove.part).endsWith(" 2"))
+            tomo.everyButtonIsFine()
+            tomo.model.closeOver()
+        }
+        assertEquals(8, groove.state.value.tracks.size)
+        // Every page and both ways to hold it, with eight names.
+        for (size in listOf(OPEN, COVER, SIDEWAYS)) for (page in Page.entries) {
+            tomo.size = size
+            tomo.model.openPage(page)
+            tomo.settle()
+            tomo.everyButtonIsFine()
+        }
+        tomo.size = OPEN
+        tomo.model.openTrack(GroovePart.BASS)
+        tomo.settle()
+        tap("My long Bass name. Rename")
+        tomo.settle()
+        tap("Back to Bass", seen = true)
+        assertEquals("Bass", groove.state.value.name(GroovePart.BASS))
     }
 
     @Test

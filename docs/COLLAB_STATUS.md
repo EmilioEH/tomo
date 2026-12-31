@@ -66,6 +66,7 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 18. From loop to song | [The plan](plans/2026-12-31-song-and-performance.md): letters in a row as a song, a performance that is kept, and both to share. He on performances: "Yes!" | Done and merged (#69), out as `stage-20-build-25` |
 | 19. Distortion and shaping sounds | He on build 25: "I found myself needing more distortion and the ability to configure instrument sounds" | In work on `claude/tomo-shape-sounds-gmct4v`. First the place for sounds he makes himself (`OwnSound`, `OwnSoundStore`, `PartDoc.own`), which his own drum kits use too |
 | 20. Tomo dances | [The plan](plans/2026-12-31-tomo-dances.md). He: "Tomo should move and react to the music and if a user taps tomo it should go full screen", and "It would be great if the whole app moved or visually indicated quarter note pulse" | Built on `claude/tomo-dances-7nt66l`. No change to `core/contracts` or saving |
+| 21. Names, copies, pitch, his own kits | [The plan](plans/2026-12-31-names-copies-pitch-kits.md). His words: "rename", "duplicate", "pitch shift samples", "custom track instruments packs" | Names, copies and pitch: built on `claude/tomo-own-sounds-4ou4ie`. His own drum kits come next, on top of `OwnSoundStore` |
 | 22. Jazz progressions | [The plan](plans/2026-12-31-jazz-progressions.md). He: "Also add some more progressions. I particularly like jazz" | Built. It adds fields to `core/contracts` and version 9 to saving, so that is checked before the merge |
 
 ## Handoff Log
@@ -217,6 +218,9 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - A tap on Tomo in the corner used to bounce it. Now it opens.
   - *Not tried on a real Fold, earbuds or FM-1. The pretend phone has no graphics chip, so how smooth it runs is open.*
   - The pretend phone found an old gap: after a stop, a loop could say "recording" for a moment before its count-in, and a quick second tap then threw the recording away. Fixed in `Looper.arm`, with a test.
+- **2026-12-31 (names, copies, pitch):** tracks and sounds get his own names and copies, and a sound goes up to two octaves up or down, like a tape or as long as it was ([plan](plans/2026-12-31-names-copies-pitch-kits.md)). New in `core/contracts`: `PartDoc.name`, `SampleDoc.pitchCents`, `SampleDoc.keepsLength`. A jam that uses one of them is saved as version 8; every other jam keeps its version. New in the engine: `TomoAudioEngine.copyTrack`, `SampleEdits.withLength`.
+  - Split no longer takes each wave of a low, steady note for a new sound.
+  - *Not tried on a real Fold or FM-1.*
 - **2026-12-31 (jazz progressions):** 32 more progressions, 24 of them jazz, whose chords may leave the key ([plan](plans/2026-12-31-jazz-progressions.md)).
   - **The saved format is version 9** for jams that use one of them or one of the 16 new `ChordQuality` names: `GrooveDoc.chords`, `GrooveTake.over` and `GrooveTake.overMinor`, all with defaults. Other jams keep versions 1 to 8.
   - `GrooveUi.feeling` is the new kind and `GrooveUi.progression` the four pads from before; only one is there at a time. Ask `padChords`, `progressionChords` and `progressionPads`, which know both.

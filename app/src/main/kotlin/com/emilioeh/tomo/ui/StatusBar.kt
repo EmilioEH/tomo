@@ -57,7 +57,8 @@ fun TopRow(ui: TomoUi, key: Key, chords: ChordRow?, beat: State<Float>, actions:
             if (ui.page == Page.PLAY) SoftButton("", if (ui.link is LinkState.AskWhichFirmware) actions.onDevice else actions.onFm1, Modifier.size(48.dp), fill = if (here) Tomo.Mint else Tomo.Control, glyph = Glyph.FM, glyphSize = 22.dp, spoken = "$name. $below. Open the FM-1's page")
             else SoftButton("Play", actions.onBack, Modifier.width(84.dp).height(48.dp), glyph = Glyph.BACK, textSize = 16.sp, glyphSize = 14.dp, spoken = "Back to Play")
         }
-        if (ui.keysPlaySounds) KeysBadge(actions.onKeysOff, Modifier.width(48.dp), small = true)
+        // The Sound page has the switch itself.
+        if (ui.keysPlaySounds && !(named && ui.page == Page.SOUND)) KeysBadge(actions.onKeysOff, Modifier.width(48.dp), small = true)
         SetupButton(ui, key, chords, beat, actions.onSetup, if (named) Modifier.weight(1f) else Modifier.width(118.dp))
         more()
     }

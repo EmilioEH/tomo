@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.ui.theme
 
+import com.emilioeh.tomo.groove.shortened
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -26,13 +27,27 @@ import androidx.compose.ui.unit.sp
 fun words(size: TextUnit, weight: Int, color: Color = Tomo.Text) =
     TextStyle(color = color, fontSize = size, fontWeight = FontWeight(weight), fontFamily = Gabarito)
 
-/** One line that gets smaller, never cut off, when it has less than its full width. */
+/**
+ * One line that gets smaller when it has less than its full width. Tomo's own words always fit like that. A name that he made up
+ * may still be too long, and then its end is left out, because nobody can read it any smaller.
+ */
 fun TextMeasurer.oneLine(text: String, style: TextStyle, maxWidth: Float): TextLayoutResult {
     val full = measure(AnnotatedString(text), style, softWrap = false, maxLines = 1)
     if (full.size.width <= maxWidth) return full
     val smaller = style.fontSize.value * (maxWidth / full.size.width) * .98f
-    return measure(AnnotatedString(text), style.copy(fontSize = smaller.coerceAtLeast(1f).sp), softWrap = false, maxLines = 1)
+    val least = minOf(style.fontSize.value, SMALLEST / full.layoutInput.density.fontScale)
+    if (smaller >= least || text.length <= 2) return measure(AnnotatedString(text), style.copy(fontSize = smaller.coerceAtLeast(1f).sp), softWrap = false, maxLines = 1)
+    val small = style.copy(fontSize = least.sp)
+    var fits = (text.length * smaller / least).toInt().coerceIn(1, text.length - 1)
+    while (true) {
+        val cut = measure(AnnotatedString(text.shortened(fits) + if (fits > 1) "…" else ""), small, softWrap = false, maxLines = 1)
+        if (cut.size.width <= maxWidth || fits == 1) return cut
+        fits--
+    }
 }
+
+/** In dp: what he can still read without holding the phone closer. */
+private const val SMALLEST = 10f
 
 /** Centered on ([cx], [cy]) by the height of its capitals, as in the approved pictures. */
 fun DrawScope.drawWord(measured: TextLayoutResult, cx: Float, cy: Float, color: Color = Color.Unspecified) {

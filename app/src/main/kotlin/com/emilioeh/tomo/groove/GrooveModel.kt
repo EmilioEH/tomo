@@ -94,12 +94,14 @@ class PartNow(
     val octave: Int = 0,
     /** The jam's, for what swings on it. */
     val swing: Double = SWING,
+    /** His own word for it. Null: what it is always called. */
+    val name: String? = null,
 ) {
     /** Which of the first five it is like, which its sound says. */
     val kind: GroovePart get() = sound.part
 
-    fun with(book: PatternBook = this.book, sound: PartSound = this.sound, player: PartPlayer = this.player, there: Boolean = this.there, steps: StepSize = this.steps, octave: Int = this.octave, swing: Double = this.swing) =
-        PartNow(book, sound, if (book.now === this.book.now && swing == this.swing) timing else book.now.timing(swing), player, there, steps, octave, swing)
+    fun with(book: PatternBook = this.book, sound: PartSound = this.sound, player: PartPlayer = this.player, there: Boolean = this.there, steps: StepSize = this.steps, octave: Int = this.octave, swing: Double = this.swing, name: String? = this.name) =
+        PartNow(book, sound, if (book.now === this.book.now && swing == this.swing) timing else book.now.timing(swing), player, there, steps, octave, swing, name)
     val bars get() = book.now.bars
     val beats get() = bars * 4
     val hasNotes get() = book.now.takes.isNotEmpty()
@@ -200,8 +202,11 @@ data class GrooveUi(
     fun kind(part: GroovePart): GroovePart = of(part).kind
     private fun nth(part: GroovePart): Int = tracks.filter { kind(it) == kind(part) }.indexOf(part) + 1
 
+    /** His own word for it, or else [usualName]. */
+    fun name(part: GroovePart): String = of(part).name ?: usualName(part)
+
     /** "Bass", or "Bass 2" for the second one. */
-    fun name(part: GroovePart): String = if (part.ordinal < FIRST_PARTS) part.word else "${kind(part).word} ${nth(part)}"
+    fun usualName(part: GroovePart): String = if (part.ordinal < FIRST_PARTS) part.word else "${kind(part).word} ${nth(part)}"
 
     /** One he added has a shade of the color of what it is like. */
     fun color(part: GroovePart): Color = kind(part).color.let { color ->
@@ -1439,11 +1444,49 @@ class GrooveModel(
         val taken = ui.parts.filter { it.there }.map { it.sound }
         val sound = PartSound.of(like).let { all -> all.firstOrNull { it !in taken } ?: all.first() }
         empty(part)
-        put(part) { it.with(sound = sound, there = true, steps = StepSize.SIXTEENTHS, octave = 0) }
+        put(part) { it.with(sound = sound, there = true, steps = StepSize.SIXTEENTHS, octave = 0, name = null) }
         phone.post(SetPartSound(sound, part))
         fetch(sound) { if (_state.value.of(part).sound == sound) phone.post(SetPartSound(sound, part)) }
         onAdded(part)
         choose(part)
+        onKeep()
+    }
+
+    /**
+     * One more track just like [from]: its sound, its notes under every letter, and all that is about them. From then on each goes its
+     * own way. The FM-1 has only four tracks, so the phone plays this one. Null when there is no room. Its loudness, effects and
+     * recording are not in here.
+     */
+    fun copyTrack(from: GroovePart): GroovePart? {
+        endTake()
+        val ui = _state.value
+        val old = ui.of(from).takeIf { it.there } ?: return null
+        val to = ui.parts.firstOrNull { !it.there }?.book?.part ?: return null
+        letGo()
+        ideaStreak = null
+        for (bank in banks) bank[to.ordinal] = PatternBook(to, bank[from.ordinal].now)
+        put(to) { old.with(banks[currentLetter][to.ordinal], player = PartPlayer.PHONE, name = old.name?.let { name -> nameOfCopy(name, ui.tracks.map(ui::name)) }) }
+        _state.update {
+            it.copy(
+                hasAnyNotes = computeHasAnyNotes(), withNotes = withNotes(), swinging = swinging(),
+                notesOn = if (from in it.notesOn) it.notesOn + to else it.notesOn - to,
+                lanes = it.lanes.toMutableList().also { lanes -> lanes[to.ordinal] = lanes[from.ordinal] },
+            )
+        }
+        phone.post(SetPartSound(old.sound, to))
+        fetch(old.sound) { if (_state.value.of(to).sound == old.sound) phone.post(SetPartSound(old.sound, to)) }
+        phone.post(SetPartPlayer(to, true))
+        send(to)
+        requeue()
+        onKeep()
+        return to
+    }
+
+    /** What he calls a track from now on. Nothing brings the usual name back. */
+    fun rename(part: GroovePart, name: String) {
+        val clean = name.asName().takeIf { it.isNotEmpty() && it != _state.value.usualName(part) }
+        if (clean == _state.value.of(part).name) return
+        set(part) { it.with(name = clean) }
         onKeep()
     }
 
@@ -1453,7 +1496,7 @@ class GrooveModel(
         endAnyTake()
         if (part == this.part) choose(_state.value.tracks.let { it[it.indexOf(part) - 1] })
         empty(part)
-        put(part) { it.with(there = false, steps = StepSize.SIXTEENTHS, octave = 0) }
+        put(part) { it.with(there = false, steps = StepSize.SIXTEENTHS, octave = 0, name = null) }
         _state.update { it.copy(hasAnyNotes = computeHasAnyNotes(), withNotes = withNotes(), swinging = swinging(), notesOn = it.notesOn - part) }
         onMoment(Moment.CLEARED)
         onKeep()
@@ -1471,12 +1514,12 @@ class GrooveModel(
 
     // ---- saving
 
-    /** Null when there are no notes in any letter, no chords to follow, no song, no other step size, octave or swing, and every part uses the phone, so recordings-only jams stay schema 1. */
+    /** Null when there are no notes in any letter, no chords to follow, no song, no other step size, octave or swing, no name of his own, and every part uses the phone, so recordings-only jams stay schema 1. */
     fun describe(): GrooveDoc? {
         val ui = _state.value
         val hasAnyNotes = computeHasAnyNotes()
         val hasFm1Player = ui.parts.any { it.player == PartPlayer.FM1 }
-        if (!hasAnyNotes && !hasFm1Player && ui.tracks.size == FIRST_PARTS && !ui.hasChords && ui.song.isEmpty() && ui.swing == SWING && ui.parts.none { it.there && (it.octave != 0 || it.steps != StepSize.SIXTEENTHS) }) return null
+        if (!hasAnyNotes && !hasFm1Player && ui.tracks.size == FIRST_PARTS && !ui.hasChords && ui.song.isEmpty() && ui.swing == SWING && ui.parts.none { it.there && (it.octave != 0 || it.steps != StepSize.SIXTEENTHS || it.name != null) }) return null
         return GrooveDoc(
             key = ui.key.jam,
             letter = currentLetter,
@@ -1490,6 +1533,7 @@ class GrooveModel(
                     like = partUi.kind.takeIf { p.ordinal >= FIRST_PARTS },
                     squares = partUi.steps.squares,
                     octave = partUi.octave,
+                    name = partUi.name,
                 )
             },
             swing = ui.swing,
@@ -1542,7 +1586,7 @@ class GrooveModel(
                 val sound = if (doc == null && p.ordinal < FIRST_PARTS) ui.of(p).sound else PartSound.named(like ?: GroovePart.DRUMS, saved?.sound)
                 val player = if (doc == null) PartPlayer.PHONE else saved?.player ?: PartPlayer.PHONE
                 val book = banks[letter][p.ordinal]
-                PartNow(book, sound, book.now.timing(swing), player, there = like != null, swing = swing, steps = StepSize.of(saved?.squares ?: 4), octave = (saved?.octave ?: 0).coerceIn(octavesOf(sound.part)))
+                PartNow(book, sound, book.now.timing(swing), player, there = like != null, swing = swing, steps = StepSize.of(saved?.squares ?: 4), octave = (saved?.octave ?: 0).coerceIn(octavesOf(sound.part)), name = saved?.name?.asName()?.ifEmpty { null })
             }
             ui.copy(
                 parts = parts,

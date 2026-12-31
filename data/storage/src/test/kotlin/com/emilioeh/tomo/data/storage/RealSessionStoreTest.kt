@@ -605,6 +605,9 @@ class RealSessionStoreTest {
         for ((version, doc) in listOf(
             2 to rhythm(), 4 to rhythm(ChordQuality.MINOR_SUS), 6 to rhythm(song = listOf(0, 1)),
             9 to rhythm(chords = steps), 9 to rhythm(over = steps), 9 to rhythm(ChordQuality.MINOR_SEVENTH_NINTH), 9 to rhythm(chords = steps, song = listOf(0, 1)),
+            // Together with what 8 brought it is still 9.
+            9 to rhythm(chords = steps).let { doc -> doc.copy(groove = doc.groove!!.copy(parts = doc.groove!!.parts.map { it.copy(name = "Whale song") })) },
+            9 to rhythm(over = steps).copy(samples = listOf(SampleDoc(1, "Bell", "t1", 0, 512, SampleMode.ONE_SHOT, reversed = false, normalized = false, pitchCents = -350))),
         )) {
             assertTrue(store.save(doc, pcm).isSuccess)
             assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
@@ -614,6 +617,29 @@ class RealSessionStoreTest {
             assertTrue("over" !in file().readText() && "chords" !in file().readText())
             assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
         }
+    }
+
+    /** Builds from before know 7 at most, and would lose a name, or play a sound as high as it was recorded. */
+    @Test
+    fun names_and_moved_sounds_save_as_schema_8_and_only_those() = runBlocking {
+        val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
+        val tone = TonePcmSource(hz = 220.0, channels = 2, frames = 512)
+        val pcm = mapOf("t0" to tone, "t1" to tone)
+        val sound = SampleDoc(1, "Bell", "t1", 0, 512, SampleMode.ONE_SHOT, reversed = false, normalized = false)
+        val bass = PartDoc(GroovePart.BASS, patterns = List(4) { GroovePattern(takes = listOf(GrooveTake(listOf(GrooveNote(it.toDouble(), .5, place = KeyPlace(it)))))) })
+        val before = plain.copy(samples = listOf(sound), groove = GrooveDoc(parts = listOf(bass)))
+        val store = RealSessionStore(sessionsDir)
+        fun file() = sessionsDir.walkTopDown().first { it.name == "session.json" }
+        for (new in listOf(before.copy(groove = GrooveDoc(parts = listOf(bass.copy(name = "Whale song")))), before.copy(samples = listOf(sound.copy(pitchCents = -350))), before.copy(samples = listOf(sound.copy(pitchCents = 1_200, keepsLength = true))))) {
+            assertTrue(store.save(new, pcm).isSuccess)
+            assertEquals(new.copy(schemaVersion = 8), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+            assertTrue(store.save(before, pcm).isSuccess)
+            assertEquals(before.copy(schemaVersion = 2), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc, "without them it is what it was")
+        }
+        // The file as an older build wrote it knows neither.
+        file().writeText(file().readText().replace(Regex(",\\s*\"name\"\\s*:\\s*null"), "").replace(Regex(",\\s*\"(pitchCents|keepsLength)\"\\s*:\\s*(0|false)"), ""))
+        file().readText().let { assertTrue("pitchCents" !in it && "keepsLength" !in it) }
+        assertEquals(before.copy(schemaVersion = 2), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
     }
 
     /** Builds up to 25 know 6 at most, and would play the plain sound. A jam keeps all of what he made, also what this build cannot play. */

@@ -120,16 +120,19 @@ class OnScreen(
         }
     }
 
-    /** Every word fits where it is, and was not shrunk to a crumb for that. */
-    fun noWordIsCut(where: String, mayBeNone: Boolean = false) {
+    /** Every word fits where it is, and was not shrunk to a crumb for that. Only a long name of his own may end in dots. */
+    fun noWordIsCut(where: String, mayBeNone: Boolean = false, unlessName: String? = null) {
         val nodes = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()
         assertTrue(mayBeNone || nodes.isNotEmpty())
         val cut = nodes.mapNotNull { node ->
             val result = mutableListOf<TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(result)
-            result.firstOrNull()?.takeIf { it.hasVisualOverflow || it.layoutInput.run { with(density) { style.fontSize.toDp() } } < 10.dp || (0 until it.lineCount).any(it::isLineEllipsized) }
-                ?.layoutInput?.run { "$text at ${style.fontSize}" }
+            result.firstOrNull()?.takeIf { it.leavesItsPlace() || it.layoutInput.run { with(density) { style.fontSize.toDp() } } < 10.dp || (0 until it.lineCount).any(it::isLineEllipsized) }
+                ?.layoutInput?.takeIf { unlessName == null || unlessName !in it.text.text }?.run { "$text at ${style.fontSize}" }
         }
         assertEquals(emptyList(), cut, where)
     }
+
+    /** By where the words end. A line that was laid out in more room than it took says it overflows, though all of it is there. */
+    private fun TextLayoutResult.leavesItsPlace() = multiParagraph.height > size.height + 1 || (0 until lineCount).any { getLineRight(it) > size.width + 1 || getLineLeft(it) < -1 }
 }
