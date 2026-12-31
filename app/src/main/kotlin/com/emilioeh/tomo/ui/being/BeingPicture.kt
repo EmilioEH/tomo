@@ -45,8 +45,8 @@ class PathPen(val path: Path = Path()) : Pen {
 }
 
 /** The paths of one Tomo on the screen, kept from frame to frame. */
-class BeingPicture(fine: Int = 40) {
-    private val melter = Melter(fine, -56f, -28f, 312f, 284f)
+class BeingPicture(fine: Int = 42) {
+    private val melter = Melter(fine, -64f, -52f, 320f, 300f)
     private val left = PathPen()
     private val right = PathPen()
     private val whole = Path()
@@ -78,7 +78,7 @@ class BeingPicture(fine: Int = 40) {
                 drawCircle(if (bubbleRight) one else two, (b.r + 3) * k * 1.35f, Offset(ox + b.x * ax, oy + b.y * ay), alpha * much)
             }
         }
-        clipPath(left.path) { drawPath(right.path, if (being.flash > .03f) mix(colors.both, Color.White, being.flash * .4f) else colors.both, alpha) }
+        clipPath(left.path) { drawPath(right.path, if (being.glow > .03f) mix(colors.both, Color.White, being.glow * .4f) else colors.both, alpha) }
         if (grain != null) {
             whole.rewind()
             whole.addPath(left.path)
@@ -86,14 +86,16 @@ class BeingPicture(fine: Int = 40) {
             print(whole, Color.Transparent, grain, alpha)
         }
         if (sparks) for (s in being.sparks) {
-            val fast = hypot(s.sx, s.sy)
+            val vx = s.sx + s.jump.vx * .5f
+            val vy = s.sy + s.jump.vy * .5f
+            val fast = hypot(vx, vy)
             val long = 1 + min(.3f, fast * .0016f)
-            val a = if (fast > 1) atan2(s.sy, s.sx) * DEGREES else 0f
+            val a = if (fast > 1) atan2(vy, vx) * DEGREES else 0f
             withTransform({
-                translate(ox + s.x * ax, oy + s.y * ay)
+                translate(ox + (s.x + s.jump.x) * ax, oy + (s.y + s.jump.y) * ay)
                 rotate(a, Offset.Zero)
                 scale(long, 1 / long, Offset.Zero)
-                rotate(s.turn - a, Offset.Zero)
+                rotate(s.turn + s.tip.x - a, Offset.Zero)
                 scale(s.r * k, s.r * k, Offset.Zero)
             }) { drawPath(spark, colors.sparks, alpha) }
         }

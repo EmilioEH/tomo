@@ -102,11 +102,12 @@ class MainActivity : ComponentActivity() {
         BackHandler(ui.page != Page.PLAY) { model.openPage(Page.PLAY) }
         BackHandler(ui.page == Page.PLAY && groove.steps) { model.groove.close() }
         BackHandler(ui.over != null) { model.closeOver() }
+        BackHandler(ui.tomoBig) { model.showTomo(false) }
         BackHandler(ui.sheet != null) { model.closeSheet() }
         BackHandler(sound.catching != null, model.sound::throwAway)
         BackHandler(ui.kidLock) { } // the lock is the only way out
         KidProof(ui.kidLock)
-        StayLit(ui.kidLock || ui.beatRuns || ui.metronome || play.rhythm || sound.catching != null)
+        StayLit(ui.kidLock || ui.beatRuns || ui.metronome || play.rhythm || sound.catching != null || ui.tomoBig && model.dance.hears)
 
         val pinned = remember(ui.kidLock) { isPinned() }
         val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()

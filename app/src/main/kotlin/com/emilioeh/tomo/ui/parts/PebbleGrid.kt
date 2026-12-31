@@ -116,6 +116,7 @@ fun PebbleGrid(
         forms.forEachIndexed { i, one -> repeat(steps) { one.step(seconds.coerceAtMost(.1f) / steps, i in nowDown) } }
     }
 
+    val pulse = LocalPulse.current
     val on = remember { mutableMapOf<Long, Int>() }
     val scope = rememberCoroutineScope()
     val sizes = LocalSizes.current
@@ -155,15 +156,20 @@ fun PebbleGrid(
                 val glow = mix(color, Tomo.Night, .6f)
                 val dots = Stroke(2.1.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 6.2.dp.toPx())))
                 val ring = 14.dp.toPx()
+                val room = minOf(6.dp.toPx(), gapY.toPx() * .5f)
                 onDrawBehind {
                     frame.value
                     val gold = guide()
+                    // The beat goes through all of them. Where they lie and what a touch hits stays as it is.
+                    val beat = pulse.value
+                    val bigger = if (less) 0f else beat
+                    val lit = mix(color, Color.White, .1f * beat)
                     fun draw(i: Int) {
                         val cx = cw * (i % columns + .5f)
                         val cy = ch * (i / columns + .5f)
                         val p = press[i].value
-                        val wide = w * (1 + .09f * p)
-                        val high = h * (1 + .03f * p)
+                        val wide = w * (1 + .09f * p) + room * bigger
+                        val high = h * (1 + .03f * p) + room * bigger
                         if (looks[i].second) {
                             drawPath(pictures.trace(forms[i].form, cx, cy, w * .92f, h * .92f), mix(color, Tomo.Night, .35f), style = dots)
                             glyph(Glyph.PLUS, cx, cy, minOf(w, h) * .24f, mix(color, Tomo.Night, .2f), Tomo.Night)
@@ -172,7 +178,7 @@ fun PebbleGrid(
                         if (i == gold?.first) pictures.draw(this, forms[i].form, cx, cy, wide + ring, high + ring, Tomo.Gold)
                         else if (i in down) pictures.draw(this, forms[i].form, cx, cy, wide + ring, high + ring, glow)
                         if (i == gold?.second && i != gold.first) drawPath(pictures.trace(forms[i].form, cx, cy, wide + ring * .7f, high + ring * .7f), Tomo.Gold, style = dots)
-                        pictures.draw(this, forms[i].form, cx, cy, wide, high, mix(color, light, p), grain)
+                        pictures.draw(this, forms[i].form, cx, cy, wide, high, mix(lit, light, p), grain)
                         drawWord(names[i], cx, cy)
                     }
                     // Pressed pads are bigger, so they lie on top.

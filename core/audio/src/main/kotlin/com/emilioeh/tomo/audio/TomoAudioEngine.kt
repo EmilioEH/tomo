@@ -13,6 +13,12 @@ interface TomoAudioEngine : PlayTarget {
     /** The latest copy. Any thread. */
     val snapshot: EngineSnapshot
 
+    /** How loud each track is, and last what belongs to none ([HeardLevels.NO_TRACK]). Any thread. */
+    val levels: HeardLevels
+
+    /** The same for the FM-1, as long as its sound comes in. It has one sound. */
+    val fm1Levels: HeardLevels
+
     /** Any thread, never waits. False when too many are waiting already. */
     fun post(command: EngineCommand): Boolean
 

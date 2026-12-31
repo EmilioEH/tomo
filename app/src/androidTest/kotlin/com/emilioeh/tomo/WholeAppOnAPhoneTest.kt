@@ -473,6 +473,43 @@ class WholeAppOnAPhoneTest {
         until("it is gone") { on { model.performances.state.value.kept.none { it.id == made.id } } }
     }
 
+    /** A tap on Tomo, all of the screen for it while the jam goes on, and Android's own way back. On both screens. */
+    @Test
+    fun tomo_dances_and_fills_the_screen() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(4_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause(); model.setBpm(96); model.showArrange(false) }
+        SystemClock.sleep(500)
+        on {
+            model.groove.openSteps(GroovePart.DRUMS); for (beat in 0 until 4) model.groove.tapSquare(beat % 2, beat.toDouble(), .25)
+            model.groove.openSteps(GroovePart.RHYTHM); model.groove.tapSquare(1, 0.0, .25); model.groove.tapSquare(5, 2.0, .25); model.groove.close()
+        }
+        free()
+        press("Play the jam")
+        until("it hears the jam") { on { model.dance.hears } }
+        until("the drums move it") { on { model.being.sparks.any { it.jump.y < -6 } } }
+        until("the chords move it") { on { model.being.chords > .3f } }
+        shot("dance-corner")
+        for ((name, size) in listOf("cover" to "1247x1971", "open" to "2448x1848")) {
+            shell("wm size $size")
+            SystemClock.sleep(4_000)
+            press("Tomo")
+            until("it is big") { on { model.ui.value.tomoBig } }
+            SystemClock.sleep(2_500)
+            shell("dumpsys gfxinfo ${context.packageName} reset")
+            SystemClock.sleep(3_000)
+            note("frames-big-tomo-$name.txt", frames())
+            assertTrue("the jam goes on", tape.playing)
+            for (i in 1..3) shot("dance-$name-$i")
+            here.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            until("it is home") { on { !model.ui.value.tomoBig } }
+            assertTrue("and still goes on", tape.playing)
+        }
+        shell("wm size 1247x1971")
+        SystemClock.sleep(4_000)
+        on { model.groove.playOrPause(); model.jams.startNew() }
+    }
+
     /** Folded, with words as big as on his phone: other squares, a track an octave up, and how much it swings. */
     @Test
     fun step_sizes_an_octave_and_swing() {
