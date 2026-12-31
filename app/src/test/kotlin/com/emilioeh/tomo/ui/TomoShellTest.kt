@@ -55,7 +55,7 @@ class TomoShellTest {
 
         tomo.size = COVER
         compose.waitForIdle()
-        compose.onNodeWithText("No FM-1").assertIsDisplayed()
+        compose.onNodeWithContentDescription("No FM-1", substring = true).assertIsDisplayed()
         compose.onNodeWithText("D minor, 133").assertExists()
         tomo.size = OPEN
         compose.waitForIdle()

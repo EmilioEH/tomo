@@ -79,7 +79,7 @@ internal class NotePlayer(
     fun use(part: GroovePart, sound: PartSound) = lanes[part.ordinal].use(sound)
 
     /** Played by hand, so it sounds at once. */
-    fun touch(part: GroovePart, pitch: Int, chord: Chord?, velocity: Int) = lanes[part.ordinal].touch(pitch, chord, velocity)
+    fun touch(part: GroovePart, pitch: Int, chord: Chord?, velocity: Int, octaves: Int) = lanes[part.ordinal].touch(pitch, chord, velocity, octaves)
 
     /** Adds what is played by hand to both. */
     fun renderHands(looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
@@ -310,7 +310,7 @@ internal class NotePlayer(
             val key = if (chord != null) CHORD else score.pitch[i]
             // Only the same key makes way, and a chord for a chord.
             for (k in held - 1 downTo 0) if (keys[k] == key) forget(k)
-            if (chord != null) synth.chord(chord, score.velocity[i], audible = true) else synth.press(key, score.velocity[i])
+            if (chord != null) synth.chord(chord, score.velocity[i], audible = true, octaves = score.octaves) else synth.press(key, score.velocity[i])
             hold(key, score, i)
         }
 
@@ -335,11 +335,11 @@ internal class NotePlayer(
             }
         }
 
-        fun touch(pitch: Int, chord: Chord?, velocity: Int) {
+        fun touch(pitch: Int, chord: Chord?, velocity: Int, octaves: Int) {
             when {
                 sound.part == GroovePart.SAMPLES -> if (velocity > 0) handSamples?.on(slotIn(pitch), keyIn(pitch), velocity) else handSamples?.off(slotIn(pitch), keyIn(pitch))
                 sound.part == GroovePart.DRUMS -> if (velocity > 0) handDrums?.hit(DRUMS[pitch], velocity)
-                chord != null || pitch < 0 -> hand?.chord(chord.takeIf { velocity > 0 }, velocity, audible = true)
+                chord != null || pitch < 0 -> hand?.chord(chord.takeIf { velocity > 0 }, velocity, audible = true, octaves = octaves)
                 velocity > 0 -> hand?.press(pitch, velocity)
                 else -> hand?.letGo(pitch)
             }

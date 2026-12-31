@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.ui
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -157,6 +158,59 @@ class PagesTest {
         assertEquals(5 / 3.0, tomo.beats(GroovePart.DRUMS).single(), 1e-6)
     }
 
+    /** Folded, with the smallest squares that there are. */
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun a_step_size_is_picked_and_32nds_can_be_hit() {
+        val tomo = openSteps(GroovePart.DRUMS, COVER)
+        square("Kick", 1, 2).performTouchInput { click() }
+        tomo.settle()
+        fun pick(name: String) {
+            compose.onNodeWithContentDescription("Step size:", substring = true).performClick()
+            tomo.settle()
+            compose.onNodeWithContentDescription("$name,", substring = true).performClick()
+            tomo.settle()
+        }
+        pick("32nds")
+        tomo.everyButtonIsFine()
+        square("Kick", 1, 3).assertExists()
+        for (k in 5..8) { square("Kick", 2, k).performTouchInput { click() }; tomo.settle() }
+        assertEquals(listOf(.25, 1.5, 1.625, 1.75, 1.875), tomo.beats(GroovePart.DRUMS))
+        pick("4ths")
+        square("Kick", 2, 2).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Kick, beat 1, between two squares").performTouchInput { click() }
+        tomo.settle()
+        assertEquals(listOf(1.5, 1.625, 1.75, 1.875), tomo.beats(GroovePart.DRUMS))
+        pick("Triplets")
+        square("Kick", 3, 3).performTouchInput { click() }
+        tomo.settle()
+        assertEquals(2 + 2 / 3.0, tomo.beats(GroovePart.DRUMS).last(), 1e-9)
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun octave_and_swing_are_a_few_taps_away() {
+        val tomo = openSteps(GroovePart.BASS, COVER)
+        square("C", 1, 3).performTouchInput { click() }
+        tomo.settle()
+        tomo.model.openTrack(GroovePart.BASS)
+        tomo.settle()
+        compose.onNodeWithContentDescription("1 octave up").performClick()
+        compose.onNodeWithText("Done").performClick()
+        tomo.settle()
+        assertEquals(1, tomo.model.groove.state.value.of(GroovePart.BASS).octave)
+        compose.onNodeWithContentDescription("Setup:", substring = true).performClick()
+        tomo.settle()
+        compose.onNodeWithContentDescription("How much the jam swings").performClick()
+        tomo.settle()
+        compose.onNodeWithContentDescription("Swing Bass").performClick()
+        tomo.settle()
+        compose.onNodeWithContentDescription("How much swing").performTouchInput { click(percentOffset(.9f, .5f)) }
+        tomo.settle()
+        assertTrue(tomo.model.groove.state.value.swing > .7)
+        assertEquals(tomo.model.groove.state.value.swing, tomo.beats(GroovePart.BASS).single(), 1e-9)
+    }
+
     @Test
     @Config(qualifiers = COVER_SCREEN)
     fun folded_all_notes_of_a_melody_are_there_to_tap() {
@@ -206,8 +260,18 @@ class PagesTest {
     @Config(qualifiers = COVER_SIDEWAYS)
     fun groove_draws_without_cut_text_sideways() = grooveFits(SIDEWAYS, "sideways")
 
-    private fun grooveFits(size: androidx.compose.ui.unit.DpSize, name: String) {
-        val tomo = OnScreen(compose, size).show(lessMotion = true)
+    /** His phone: words 15 percent bigger, and Android's own bars over and under the page. */
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun groove_draws_without_cut_text_on_his_cover() = grooveFits(COVER, "his cover", 1.15f, HIS_BARS)
+
+    /** As big as Android makes them. */
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun groove_draws_without_cut_text_on_the_cover_with_the_biggest_words() = grooveFits(COVER, "biggest words", 2f, HIS_BARS)
+
+    private fun grooveFits(size: androidx.compose.ui.unit.DpSize, name: String, words: Float = 1f, bars: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+        val tomo = OnScreen(compose, size).show(words, bars, lessMotion = true)
         tomo.openArrange()
         tomo.settle()
         tomo.noWordIsCut("all four $name")
@@ -244,6 +308,10 @@ class PagesTest {
         tomo.model.open(com.emilioeh.tomo.Sheet.SETUP)
         tomo.settle()
         tomo.noWordIsCut("setup $name")
+        tomo.everyButtonIsFine()
+        tomo.model.open(com.emilioeh.tomo.Sheet.SWING)
+        tomo.settle()
+        tomo.noWordIsCut("swing $name")
         tomo.everyButtonIsFine()
         tomo.model.closeSheet()
         tomo.model.openAdd()

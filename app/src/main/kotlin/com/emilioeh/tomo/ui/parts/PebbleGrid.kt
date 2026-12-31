@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.ui.parts
 
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -117,6 +118,7 @@ fun PebbleGrid(
 
     val on = remember { mutableMapOf<Long, Int>() }
     val scope = rememberCoroutineScope()
+    val sizes = LocalSizes.current
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
     val looks = pads.map { it.label to it.empty }
@@ -145,7 +147,7 @@ fun PebbleGrid(
                 val ch = size.height / rows
                 val w = cw - gapX.toPx()
                 val h = minOf(ch - gapY.toPx(), cw * 1.7f)
-                val style = words(labelSize, 800, Tomo.Ink)
+                val style = words(sizes.words(labelSize), 800, Tomo.Ink)
                 // One size for all of them, small enough for the longest.
                 val fits = looks.minOfOrNull { (label) -> measurer.oneLine(label.ifEmpty { "C" }, style, w * .74f).layoutInput.style.fontSize.value } ?: 1f
                 val names = looks.map { (label) -> measurer.oneLine(label, style.copy(fontSize = fits.sp), w) }

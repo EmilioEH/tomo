@@ -65,7 +65,7 @@ class SoundPage(
 
 /** Where a new sound comes from. It stands beside Tomo. */
 @Composable
-fun SoundHead(page: SoundPage, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+fun SoundHead(page: SoundPage, modifier: Modifier = Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
     Line("New from", 14.sp, 600, Modifier.padding(end = 2.dp).semantics { heading() }, Tomo.QuietText)
     val each = Modifier.weight(1f)
     SoftButton("Mic", page.actions.onMic, each.height(48.dp), fill = Tomo.Sounds, glyph = Glyph.MIC, textSize = 15.sp, glyphSize = 16.dp, spoken = "Record from the mic")
@@ -105,13 +105,8 @@ fun SoundPanel(page: SoundPage, modifier: Modifier = Modifier) = BoxWithConstrai
 @Composable
 fun EffectsPane(page: SoundPage, modifier: Modifier, named: Boolean = false) = Column(modifier) {
     if (named) Line("Effects on the whole jam", 18.sp, 800, Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() }, Tomo.Gold)
-    else Row(Modifier.padding(start = 4.dp, bottom = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Line("On the whole jam", 16.sp, 800, color = Tomo.Gold)
-        Line("Hold a track for its own", 14.sp, 500, color = Tomo.QuietText)
-    }
     val moves by page.model.moves.state.collectAsState()
-    Effects(page.model, page.ui, moves, page.jam.tape.now.playing, page.onXy, page.onMore, Modifier.weight(1f))
-    TapeStopButton(page.jam, Modifier.fillMaxWidth().padding(top = 8.dp).height(56.dp))
+    Effects(page.model, page.ui, moves, page.jam.tape.now.playing, page.onXy, page.onMore, Modifier.weight(1f)) { TapeStopButton(page.jam, Modifier.weight(.8f).height(48.dp), small = true) }
 }
 
 @Composable

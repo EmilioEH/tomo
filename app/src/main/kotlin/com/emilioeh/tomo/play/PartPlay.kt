@@ -1,5 +1,7 @@
 package com.emilioeh.tomo.play
 
+import com.emilioeh.tomo.Sheet
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.parts.fingers
 import androidx.compose.ui.semantics.onClick
@@ -95,6 +97,17 @@ fun NotesSwitch(page: TapePage, modifier: Modifier = Modifier) {
     )
 }
 
+/** The same in one button, that says which of the two comes next. */
+@Composable
+fun NotesButton(page: TapePage, modifier: Modifier) {
+    val samples = page.kind == GroovePart.SAMPLES
+    val notes = page.groove.showsNotes(page.part)
+    SoftButton(
+        if (!notes) "Notes" else if (samples) "Pads" else "Chords", { page.parts.setAllNotes(!notes) }, modifier, textSize = 14.sp,
+        spoken = if (!notes) (if (samples) "One sound as a tune" else "Single notes for a melody") else if (samples) "All your sounds on pads" else "Chords to strum",
+    )
+}
+
 /** The part he picked, to be played: drums, his own sounds, chords with strings under them, or only strings. Nothing here moves while he plays. */
 @Composable
 fun PartPlay(page: TapePage, layout: Layout, onEmptySound: (slot: Int) -> Unit, modifier: Modifier = Modifier) = when (layout) {
@@ -103,29 +116,31 @@ fun PartPlay(page: TapePage, layout: Layout, onEmptySound: (slot: Int) -> Unit, 
         Surface(page, 12.dp, onEmptySound, Modifier.weight(1f).padding(top = 4.dp), layout)
     }
     else -> Column(modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-        // Tomo reaches down beside it on the open screen.
-        Strip(page, Modifier.fillMaxWidth().padding(start = if (layout == Layout.UNFOLDED) 24.dp else 0.dp))
-        Surface(page, if (layout == Layout.UNFOLDED) 16.dp else 12.dp, onEmptySound, Modifier.weight(1f).padding(top = 8.dp), layout)
+        // Tomo reaches down beside it on the open screen. Folded, it is beside Tomo already.
+        if (layout == Layout.UNFOLDED) Strip(page, Modifier.fillMaxWidth().padding(start = 24.dp))
+        Surface(page, if (layout == Layout.UNFOLDED) 16.dp else 12.dp, onEmptySound, Modifier.weight(1f).padding(top = if (layout == Layout.UNFOLDED) 8.dp else 0.dp), layout)
     }
 }
 
 /** What is in the part, to see and to drag like tape. An empty one can start from something that is already good. */
 @Composable
-private fun Strip(page: TapePage, modifier: Modifier, tall: Dp = 64.dp) {
+fun Strip(page: TapePage, modifier: Modifier, tall: Dp = 64.dp) {
     val groove = page.groove
     val empty = !page.has(page.part) && !page.recording
     // With nothing of its own yet, it is good to see what the others play.
     val others = groove.marks && groove.lines(page.part).any { it.part != page.part && it.sounds.isNotEmpty() }
     val ideas = page.parts.hasIdeas
     val idea = if (page.kind == GroovePart.DRUMS || page.kind == GroovePart.SAMPLES) "Try a beat" else "Try an idea"
-    val button = Modifier.padding(top = 12.dp).height(minOf(52.dp, tall - 2.dp))
+    // The strip leaves a little room on top for the hand of the tape.
+    val button = if (tall < 60.dp) Modifier.height(48.dp) else Modifier.padding(top = 12.dp).height(minOf(52.dp, tall - 2.dp))
+    val small = LocalSizes.current.air > 0.dp
     if (!empty || others) {
         Row(modifier.height(tall), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             NoteStrip(page, Modifier.weight(1f).fillMaxHeight())
             if (empty && ideas) SoftButton("", page::tryIdea, button.width(54.dp), fill = page.color, glyph = Glyph.IDEA, glyphSize = 22.dp, spoken = idea)
-            page.playedTake?.let { TimingButton(page, it.feel, button.width(68.dp)) }
+            page.playedTake?.let { TimingButton(page, it.feel, button.width(if (small) 62.dp else 68.dp)) }
             if (!empty && page.canUndo && !page.recording) SoftButton(
-                "", page::undo, button.width(54.dp), glyph = Glyph.UNDO, glyphSize = 20.dp,
+                "", page::undo, button.width(if (small) 48.dp else 54.dp), glyph = Glyph.UNDO, glyphSize = 20.dp,
                 spoken = if (groove.fresh == page.part) "Undo take" else "Undo",
             )
         }
@@ -133,11 +148,11 @@ private fun Strip(page: TapePage, modifier: Modifier, tall: Dp = 64.dp) {
     }
     val loop = page.tape.loop
     Row(
-        modifier.height(tall).drawBehind { drawRoundRect(Tomo.Panel, Offset(0f, 6.dp.toPx()), Size(size.width, size.height - 6.dp.toPx()), CornerRadius(18.dp.toPx())) }.padding(start = 16.dp, end = 6.dp, top = 6.dp),
+        modifier.height(tall).drawBehind { drawRoundRect(Tomo.Panel, Offset(0f, 6.dp.toPx()), Size(size.width, size.height - 6.dp.toPx()), CornerRadius(18.dp.toPx())) }.padding(start = 16.dp, end = 6.dp, top = if (small) 0.dp else 6.dp),
         Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
         Line(if (loop.state == LoopState.NO_ROOM) "No room. Erase a loop first." else "Nothing here yet", 15.sp, 600, Modifier.weight(1f), Tomo.QuietText)
-        if (ideas) SoftButton(idea, page::tryIdea, Modifier.height(minOf(48.dp, tall - 6.dp)), fill = page.color, glyph = Glyph.IDEA, textSize = 15.sp, glyphSize = 18.dp)
+        if (ideas) SoftButton(idea, page::tryIdea, Modifier.height(48.dp), fill = page.color, glyph = Glyph.IDEA, textSize = 15.sp, glyphSize = 18.dp)
     }
 }
 
@@ -147,12 +162,12 @@ fun TapePage.tryIdea() {
     if (!tape.now.playing && !recording) parts.playOrPause()
 }
 
-/** The timing of his last take, picked by ear: each tap is the next way to hear it. */
+/** The timing of his last take, picked by ear: each tap is the next way to hear it. Held, it says how much swings. */
 @Composable
 private fun TimingButton(page: TapePage, feel: Feel, modifier: Modifier) {
     val at = FEELS.indexOfFirst { it.first == feel }
     val next = FEELS[(at + 1) % FEELS.size]
-    SoftButton(feel.short, { page.parts.setFeel(next.first) }, modifier, on = feel != Feel.AS_PLAYED, textSize = 14.sp, spoken = "Timing: ${FEELS[at].second}. Change to ${next.second.replaceFirstChar(Char::lowercase)}")
+    SoftButton(feel.short, { page.parts.setFeel(next.first) }, modifier, on = feel != Feel.AS_PLAYED, textSize = 14.sp, spoken = "Timing: ${FEELS[at].second}. Change to ${next.second.replaceFirstChar(Char::lowercase)}", onHold = { page.model.open(Sheet.SWING) }, holdWord = "How much the jam swings")
 }
 
 private fun look(i: Int, lane: Lane, part: GroovePart) = PadLook(lane.label, lane.spoken, if (i % 2 == 0) Side.LEFT else Side.RIGHT, (i + part.ordinal) * 4.3f + 1, empty = lane.sound != null && lane.label.isEmpty())
@@ -280,7 +295,7 @@ private fun Strings(page: TapePage, modifier: Modifier) {
 
 /** What a second button adds to a chord: for as long as he holds it, or from tap to tap. [Hold] keeps the chord itself. */
 @Composable
-private fun Flavors(page: TapePage, modifier: Modifier) = Row(modifier.height(48.dp), Arrangement.spacedBy(6.dp)) {
+private fun Flavors(page: TapePage, modifier: Modifier) = Row(modifier.height(48.dp), Arrangement.spacedBy(4.dp)) {
     val groove = page.groove
     for (flavor in Flavor.entries) FlavorButton(flavor, groove.flavor == flavor, { page.parts.flavorDown(flavor, it) }, { page.parts.flavorUp(flavor, it) }, Modifier.weight(1f).fillMaxHeight())
     SoftButton("Hold", { page.parts.setHold(!groove.hold) }, Modifier.weight(1.25f).fillMaxHeight(), on = groove.hold, textSize = 14.sp, spoken = "Hold the chord")

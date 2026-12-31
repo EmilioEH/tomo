@@ -1,5 +1,7 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.ui.theme.fitsHeight
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -96,33 +98,35 @@ fun TapePage.inWords(countingIn: Boolean): String {
 fun JamBar(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout, onMixer: () -> Unit, modifier: Modifier = Modifier) {
     val less = LocalLessMotion.current
     val countingIn by remember(page) { derivedStateOf { page.tape.now.playing && page.time.beats.doubleValue < page.tape.now.zeroBeat } }
-    val big = LocalDensity.current.fontScale.coerceIn(1f, 1.2f)
+    val sizes = LocalSizes.current
+    // Room for bigger words, once they are bigger than these are small.
+    val big = (LocalDensity.current.fontScale * (if (sizes.air > 0.dp) .86f else 1f)).coerceIn(1f, 1.2f)
     val wide = layout == Layout.UNFOLDED
-    val back = modifier.fillMaxWidth().drawBehind { drawRoundRect(Tomo.Bar, cornerRadius = CornerRadius(30.dp.toPx())) }.padding(horizontal = if (wide) 8.dp else 5.dp)
-    if (layout == Layout.COVER) Column(back.height((112 * big).dp).padding(vertical = 3.dp)) {
-        Row(Modifier.fillMaxWidth().height(50.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            val each = Modifier.size(72.dp, 48.dp)
+    val back = modifier.fillMaxWidth().drawBehind { drawRoundRect(Tomo.Bar, cornerRadius = CornerRadius((if (wide) 30 else 26).dp.toPx())) }.padding(horizontal = if (wide) 8.dp else 5.dp)
+    if (layout == Layout.COVER) Column(back.height((98 * big).dp).padding(vertical = 1.dp)) {
+        Row(Modifier.fillMaxWidth().height(48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            val each = Modifier.size(58.dp, 48.dp)
             PlayButton(page, less, each)
             RecordButton(page, countingIn, less, each)
             Column(Modifier.weight(1f).padding(start = 4.dp, end = 2.dp)) {
-                WhatGoesOn(page, countingIn, Modifier.height(20.dp))
-                Bars(page, Modifier.fillMaxWidth().height(26.dp))
+                WhatGoesOn(page, countingIn, Modifier.height(18.dp))
+                Bars(page, Modifier.fillMaxWidth().height(24.dp))
             }
-            MixerButton(page, onMixer, Modifier.size(62.dp, 48.dp), small = true)
+            MixerButton(page, onMixer, Modifier.size(56.dp, 48.dp), small = true)
         }
         Parts(page, forms, frame, less, Modifier.fillMaxWidth().weight(1f))
-    } else Row(back.height((80 * big).dp), Arrangement.spacedBy(if (wide) 10.dp else 5.dp), Alignment.CenterVertically) {
-        val each = Modifier.size(if (wide) 80.dp else 56.dp, 66.dp)
+    } else Row(back.height(((if (wide) 80 else 68) * big).dp), Arrangement.spacedBy(if (wide) 10.dp else 5.dp), Alignment.CenterVertically) {
+        val each = Modifier.size(if (wide) 80.dp else 54.dp, if (wide) 66.dp else 56.dp)
         PlayButton(page, less, each)
         RecordButton(page, countingIn, less, each)
         Column(Modifier.weight(1f).padding(start = 2.dp)) {
-            Row(Modifier.fillMaxWidth().height(25.dp).padding(start = 6.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(if (wide) 25.dp else 19.dp).padding(start = 6.dp, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 WhatGoesOn(page, countingIn, Modifier)
                 Bars(page, Modifier.weight(1f).fillMaxHeight())
             }
             Parts(page, forms, frame, less, Modifier.fillMaxWidth().weight(1f))
         }
-        MixerButton(page, onMixer, Modifier.size(if (wide) 62.dp else 54.dp, 66.dp))
+        MixerButton(page, onMixer, Modifier.size(if (wide) 62.dp else 54.dp, if (wide) 66.dp else 56.dp), small = !wide)
     }
 }
 
@@ -143,15 +147,16 @@ private fun PlayButton(page: TapePage, less: Boolean, modifier: Modifier) {
     val playing = page.tape.now.playing
     val can = page.canPlay || playing
     val fill = if (can) Tomo.Gold else Tomo.Line
+    val air = LocalSizes.current.air
     Pressable(page.parts::playOrPause, modifier, spoken = if (playing) "Pause the jam" else "Play the jam", state = if (can) null else "Nothing to play yet") {
         Spacer(Modifier.matchParentSize().drawWithCache {
-            val shape = pebble(Side.LEFT, 3f, size.width / 2, size.height / 2, size.width, size.height * .96f)
+            val shape = pebble(Side.LEFT, 3f, size.width / 2, size.height / 2, size.width, size.height * .96f - 2 * air.toPx())
             onDrawBehind {
                 val s = if (less || !playing) 0f else squeeze(page.time.beat.floatValue)
                 scale(1 + .07f * s, 1 - .08f * s) { print(shape, fill, grain.takeIf { can }) }
             }
         })
-        GlyphIcon(if (playing) Glyph.PAUSE else Glyph.PLAY, 26.dp, if (can) Tomo.Ink else Tomo.QuietText, fill)
+        GlyphIcon(if (playing) Glyph.PAUSE else Glyph.PLAY, LocalSizes.current.glyph(26.dp), if (can) Tomo.Ink else Tomo.QuietText, fill)
     }
 }
 
@@ -162,11 +167,12 @@ private fun RecordButton(page: TapePage, countingIn: Boolean, less: Boolean, mod
     val measurer = rememberTextMeasurer()
     val on = page.recording
     val part = page.name
+    val air = LocalSizes.current.air
     // He aims with the touch, and the click comes a moment after it.
     val touched = remember { longArrayOf(0) }
     Pressable({ page.parts.record(touched[0].takeIf { it != 0L } ?: page.model.phone.nanos); touched[0] = 0 }, modifier.touchedAt { touched[0] = it }, spoken = if (on) "Stop recording $part" else "Record $part") {
         Spacer(Modifier.matchParentSize().drawWithCache {
-            val shape = pebble(Side.RIGHT, 5f, size.width / 2, size.height / 2, size.width, size.height * .96f)
+            val shape = pebble(Side.RIGHT, 5f, size.width / 2, size.height / 2, size.width, size.height * .96f - 2 * air.toPx())
             val count = (1..4).map { measurer.oneLine("$it", words((size.height * .5f / density / fontScale).sp, 900, Tomo.Ink), size.width) }
             val middle = Offset(size.width / 2, size.height / 2)
             val r = size.height * .15f
@@ -225,7 +231,7 @@ private fun Parts(page: TapePage, forms: PartForms, frame: State<Long>, less: Bo
         }
         if (groove.canAdd) Pressable(page.model::openAdd, Modifier.weight(1f).fillMaxHeight(), spoken = "Add a track") {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                GlyphIcon(Glyph.PLUS, 20.dp, Tomo.QuietText, Tomo.Bar, Modifier.padding(vertical = 4.5.dp))
+                GlyphIcon(Glyph.PLUS, LocalSizes.current.glyph(20.dp), Tomo.QuietText, Tomo.Bar, Modifier.padding(vertical = 4.dp))
                 Line("Add", words, 700, color = Tomo.QuietText)
             }
         }
@@ -235,7 +241,8 @@ private fun Parts(page: TapePage, forms: PartForms, frame: State<Long>, less: Bo
 @Composable
 private fun MiniForm(forms: PartForms, part: GroovePart, frame: State<Long>, full: Boolean, color: Color, fadeTo: Color?, dot: Color?) {
     val picture = remember { FormPicture(16) }
-    Spacer(Modifier.size(40.dp, 29.dp).drawWithCache {
+    val sizes = LocalSizes.current
+    Spacer(Modifier.size(sizes.glyph(40.dp), sizes.glyph(29.dp)).drawWithCache {
         val empty = pebble(part.side, part.ordinal * 3f + 1, size.width / 2, size.height / 2, size.height * .74f, size.height * .86f)
         val dots = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(.6.dp.toPx(), 4.dp.toPx())))
         val ink = if (fadeTo != null) mix(color, fadeTo, .5f) else color
@@ -257,9 +264,9 @@ private fun MixerButton(page: TapePage, onMixer: () -> Unit, modifier: Modifier,
     val on = page.ui.mixer
     val ink = if (on) Tomo.Ink else Tomo.Text
     Pressable(onMixer, modifier.semantics { selected = on }, spoken = if (on) "Close the mixer" else "Open the mixer") {
-        if (on) Spacer(Modifier.matchParentSize().drawBehind { drawRoundRect(Tomo.Chosen, cornerRadius = CornerRadius(22.dp.toPx())) })
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (small) 2.dp else 6.dp)) {
-            GlyphIcon(Glyph.SLIDERS, if (small) 20.dp else 24.dp, ink, if (on) Tomo.Chosen else Tomo.Bar)
+        if (on) Spacer(Modifier.matchParentSize().padding(vertical = LocalSizes.current.air).drawBehind { drawRoundRect(Tomo.Chosen, cornerRadius = CornerRadius(18.dp.toPx())) })
+        Column(Modifier.fitsHeight(4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (small) 1.dp else 6.dp)) {
+            GlyphIcon(Glyph.SLIDERS, if (small) 17.dp else 24.dp, ink, if (on) Tomo.Chosen else Tomo.Bar)
             Line("Mixer", 14.sp, 700, color = ink)
         }
     }

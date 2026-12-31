@@ -1,5 +1,7 @@
 package com.emilioeh.tomo.groove
 
+import com.emilioeh.tomo.ui.theme.fitsHeight
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -95,19 +97,20 @@ fun BigPart(part: GroovePart, page: TapePage, forms: PartForms, frame: State<Lon
             Shape(part, page, forms, frame, page.has(part) || takes || loop.state == LoopState.WAITING || loop.state == LoopState.RECORDING, Modifier.matchParentSize())
         }
         val grain = LocalGrain.current
+        val sizes = LocalSizes.current
         val fill = if (chosen) color else Tomo.Control
         val ink = if (chosen) Tomo.Ink else Tomo.Text
         val quiet = if (chosen) Tomo.Ink else Tomo.QuietText
         Row(
-            Modifier.padding(horizontal = 4.dp).widthIn(max = 232.dp).fillMaxWidth().height(52.dp).drawWithCache {
-                val shape = lozenge(0f, 0f, size.width, size.height)
+            Modifier.padding(horizontal = 4.dp).widthIn(max = 232.dp).fillMaxWidth().height(sizes.tall(52.dp)).drawWithCache {
+                val shape = lozenge(0f, sizes.air.toPx(), size.width, size.height - 2 * sizes.air.toPx())
                 onDrawBehind { print(shape, fill, grain.takeIf { chosen }) }
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Pressable(onName, Modifier.weight(1f).fillMaxHeight().semantics { selected = chosen }, spoken = if (chosen) options else "Pick $name", onHold = onOptions, holdWord = options) {
                 Row(Modifier.fillMaxWidth().padding(start = if (small) 9.dp else 18.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                    Column(Modifier.weight(1f).fitsHeight(sizes.air, start = true)) {
                         Line(name, if (small) 14.sp else 17.sp, 800, color = ink)
                         Line(said, if (small) 12.sp else 14.sp, 600, color = quiet)
                     }
@@ -115,8 +118,8 @@ fun BigPart(part: GroovePart, page: TapePage, forms: PartForms, frame: State<Lon
                 }
             }
             Pressable(onSteps, Modifier.width(if (small) 48.dp else 56.dp).fillMaxHeight(), spoken = "$name steps") {
-                Spacer(Modifier.size(if (small) 38.dp else 44.dp, 36.dp).drawBehind { drawRoundRect(if (chosen) Tomo.Ink.copy(alpha = .16f) else Tomo.Line, cornerRadius = CornerRadius(14.dp.toPx())) })
-                GlyphIcon(Glyph.GROOVE, 20.dp, ink, fill)
+                Spacer(Modifier.size(if (small) 38.dp else 44.dp, if (sizes.air > 0.dp) 32.dp else 36.dp).drawBehind { drawRoundRect(if (chosen) Tomo.Ink.copy(alpha = .16f) else Tomo.Line, cornerRadius = CornerRadius(14.dp.toPx())) })
+                GlyphIcon(Glyph.GROOVE, sizes.glyph(20.dp), ink, fill)
             }
         }
     }

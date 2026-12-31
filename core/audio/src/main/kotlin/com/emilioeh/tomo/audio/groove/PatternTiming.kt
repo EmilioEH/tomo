@@ -8,8 +8,11 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
 
-/** A note and the beat it is heard on, which is where it was played unless he picked another feel. */
-data class HeardNote(val at: NoteAt, val note: GrooveNote, val beat: Double)
+/**
+ * A note and the beat it is heard on, which is where it was played unless he picked another feel. [drawn] is where the
+ * squares show it: the same, but one that swings stays on the square it swings from.
+ */
+data class HeardNote(val at: NoteAt, val note: GrooveNote, val beat: Double, val drawn: Double = beat)
 
 /** When the notes of a pattern are heard, and for each beat whether it is drawn with four squares or three. */
 class PatternTiming internal constructor(val notes: List<HeardNote>, val squares: List<Int>)
@@ -19,13 +22,16 @@ class PatternTiming internal constructor(val notes: List<HeardNote>, val squares
  * shuffles and swing, so every beat is held against four even parts and three, and against the take's own swing if it
  * has one. The rest of the take helps when a beat is unclear. What fits nothing stays as it was played.
  *
- * The answer depends on the notes alone, not on the tempo, so nothing shifts when he makes the jam faster.
+ * The answer depends on the notes alone, not on the tempo, so nothing shifts when he makes the jam faster. What he tapped is
+ * already where he meant it, on whatever squares, so it can only swing.
+ *
+ * [swing] is where in a beat its second half starts for the takes that swing. No note is changed for it.
  */
-fun GroovePattern.timing(): PatternTiming {
+fun GroovePattern.timing(swing: Double = SWING): PatternTiming {
     val beats = bars * 4
     val squares = IntArray(beats) { if (it in beatsInThrees) 3 else 4 }
     val heard = takes.flatMapIndexed { index, take ->
-        val meant = Meant(take, beats, beatsInThrees)
+        val meant = Meant(take, beats, beatsInThrees, swing.coerceIn(SWINGS))
         if (!take.tapped) for (beat in meant.inThrees) squares[beat] = 3
         take.notes.mapIndexed { i, note ->
             val tight = meant.beats[i]
@@ -35,19 +41,29 @@ fun GroovePattern.timing(): PatternTiming {
                 Feel.TIGHT -> tight
                 Feel.SWUNG -> meant.swung[i]
             }
-            HeardNote(NoteAt(index, i), note, beat.mod(beats.toDouble()))
+            val drawn = if (take.feel == Feel.SWUNG) tight else beat
+            HeardNote(NoteAt(index, i), note, beat.mod(beats.toDouble()), drawn.mod(beats.toDouble()))
         }
     }
     return PatternTiming(heard, squares.toList())
 }
 
-/** Swing is the same for all parts of a jam: the second half of a beat starts here, and what lies between moves along. */
-internal const val SWING = .6
+/**
+ * How much a jam swings before he changes it. It is the same for all its parts, or they would rub against each other: the
+ * second half of a beat starts here, and what lies between moves along.
+ */
+const val SWING = .6
 
-private fun swing(part: Double) = if (part < .5) part / .5 * SWING else SWING + (part - .5) / .5 * (1 - SWING)
+/** From straight to as far as a dotted note goes. */
+val SWINGS = .5.. .75
+
+private fun swung(part: Double, by: Double) = if (part < .5) part / .5 * by else by + (part - .5) / .5 * (1 - by)
+
+/** The way back, for a place in the beat that is heard: which place in a straight beat it comes from. */
+fun straight(part: Double, swing: Double): Double = if (part < swing) part / swing * .5 else .5 + (part - swing) / (1 - swing) * .5
 
 /** Where the notes of a take were meant to be. They may lie a little before the first beat, so that half the way there is short. */
-private class Meant(take: GrooveTake, private val beatsLong: Int, threes: List<Int>) {
+private class Meant(take: GrooveTake, private val beatsLong: Int, threes: List<Int>, private val swing: Double) {
     val beats = DoubleArray(take.notes.size) { take.notes[it].beat }
     val swung = beats.copyOf()
     val inThrees = mutableSetOf<Int>()
@@ -58,7 +74,16 @@ private class Meant(take: GrooveTake, private val beatsLong: Int, threes: List<I
         val part = middle - beat
     }
 
-    init {
+    init { if (take.tapped) onlySwing() else guess(take, threes) }
+
+    /** Thirds of a beat bounce by themselves, so those stay. */
+    private fun onlySwing() = beats.forEachIndexed { i, it ->
+        val whole = floor(it + 1e-6)
+        val part = it - whole
+        if (THREES.none { abs(it - part) < 1e-4 }) swung[i] = whole + swung(part, swing)
+    }
+
+    private fun guess(take: GrooveTake, threes: List<Int>) {
         val order = take.notes.indices.sortedWith(compareBy({ take.notes[it].drum?.ordinal ?: -1 }, { take.notes[it].beat }))
         val groups = ArrayList<Group>()
         var open = mutableListOf<Int>()
@@ -79,7 +104,6 @@ private class Meant(take: GrooveTake, private val beatsLong: Int, threes: List<I
             val sure = (signs.getValue(beat) + lean)
             val grid = when {
                 beat in threes -> THREES
-                take.tapped -> FOURS
                 own != null && those.cost(own) < minOf(those.cost(FOURS), those.cost(THREES)) -> own
                 sure > SURE -> FOURS
                 sure < -SURE -> THREES
@@ -89,7 +113,7 @@ private class Meant(take: GrooveTake, private val beatsLong: Int, threes: List<I
             for (group in those) {
                 val square = grid?.nearest(group.part) ?: FOURS.nearest(group.part).takeIf { abs(FOURS[it] - THREES[THREES.nearest(group.part)]) < 1e-9 } ?: continue
                 val target = (grid ?: FOURS)[square]
-                val bounced = if (grid === THREES) target else swing(FOURS_OF[(grid ?: FOURS).size]!![square])
+                val bounced = if (grid === THREES) target else swung(FOURS_OF[(grid ?: FOURS).size]!![square], swing)
                 for (i in group.notes) {
                     beats[i] = take.notes[i].beat - group.part + target
                     swung[i] = take.notes[i].beat - group.part + bounced

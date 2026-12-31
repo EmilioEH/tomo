@@ -93,4 +93,18 @@ class PatternBookTest {
         assertEquals(emptyList(), short.notes)
         assertEquals(listOf(kick(5.0)), short.undo().notes)
     }
+
+    @Test
+    fun what_he_taps_into_a_track_that_swings_swings_too() {
+        val swings = PatternBook(GroovePart.BASS).played(listOf(bass(.5))).tapped(bass(1.0)).withSwing(true)
+        assertTrue(swings.now.swings)
+        assertTrue(swings.tapped(bass(2.0)).now.swings)
+        assertTrue(swings.tapped(bass(2.0), on = listOf(1)).now.let { it.swings && it.takes.size == 3 })
+        val straight = swings.withSwing(false)
+        assertTrue(straight.now.takes.all { it.feel == Feel.AS_PLAYED })
+        assertEquals(Feel.AS_PLAYED, straight.tapped(bass(2.0), on = listOf(1)).now.takes.last().feel)
+        // It's only how the notes are heard, so undo still takes off the last one.
+        assertEquals(1, swings.undo().now.takes.size)
+        assertTrue(swings.undo().now.swings)
+    }
 }

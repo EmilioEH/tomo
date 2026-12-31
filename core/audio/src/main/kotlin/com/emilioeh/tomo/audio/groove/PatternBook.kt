@@ -10,6 +10,9 @@ import kotlin.math.abs
 /** Which note: the take it came in with, and its place there. */
 data class NoteAt(val take: Int, val index: Int)
 
+/** All that is in it swings. */
+val GroovePattern.swings: Boolean get() = takes.isNotEmpty() && takes.all { it.feel == Feel.SWUNG }
+
 /**
  * One part under one letter while he works on it: what it is now, and the way back. Every change gives a new book and
  * leaves the old one as it was, so undo brings back exactly what was there.
@@ -43,7 +46,8 @@ class PatternBook private constructor(val part: GroovePart, val now: GroovePatte
         val cleared = now.takes.map { take -> take.copy(notes = take.notes.filterNot { abs(it.beat - note.beat) < SAME_STEP && it.drum == note.drum }) }
         val last = cleared.lastOrNull()
         val takes = if (last != null && last.tapped && last.on == on) cleared.dropLast(1) + last.copy(notes = last.notes + note)
-        else cleared + GrooveTake(listOf(note), tapped = true, on = on)
+        // On a track that swings, what he adds swings too.
+        else cleared + GrooveTake(listOf(note), if (now.swings) Feel.SWUNG else Feel.AS_PLAYED, tapped = true, on = on)
         return to(now.copy(takes = takes.withoutEmpty()))
     }
 
@@ -77,6 +81,12 @@ class PatternBook private constructor(val part: GroovePart, val now: GroovePatte
     /** Only how a take is heard, so it is no step for undo: that takes off the take, whatever he picked for it. */
     fun withFeel(take: Int, feel: Feel): PatternBook {
         fun GroovePattern.picked() = takes.getOrNull(take)?.let { old -> copy(takes = takes.toMutableList().also { it[take] = old.copy(feel = feel) }) } ?: this
+        return PatternBook(part, now.picked(), before.map { it.picked() })
+    }
+
+    /** Everything swings, or nothing does. No step for undo either. */
+    fun withSwing(on: Boolean): PatternBook {
+        fun GroovePattern.picked() = copy(takes = takes.map { if (on) it.copy(feel = Feel.SWUNG) else if (it.feel == Feel.SWUNG) it.copy(feel = Feel.AS_PLAYED) else it })
         return PatternBook(part, now.picked(), before.map { it.picked() })
     }
 

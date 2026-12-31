@@ -1,5 +1,7 @@
 package com.emilioeh.tomo.groove
 
+import androidx.compose.ui.unit.TextUnit
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,15 +52,16 @@ fun ArrangeScreen(page: TapePage, forms: PartForms, frame: State<Long>, layout: 
     if (page.groove.steps) return StepsScreen(page, layout, modifier)
     val beside = layout == Layout.UNFOLDED
     Column(modifier.fillMaxSize().padding(horizontal = 4.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = if (layout == Layout.COVER_SIDEWAYS) 16.dp else 0.dp, top = 4.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        // Folded, this stands beside Tomo.
+        if (layout != Layout.COVER) Row(Modifier.fillMaxWidth().padding(start = if (layout == Layout.COVER_SIDEWAYS) 16.dp else 0.dp, top = 4.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             if (beside) Line("Arrange", 21.sp, 800, Modifier.semantics { heading() })
             LettersRow(page, Modifier.weight(1.5f))
-            if (!beside) KeepsButton(page, Modifier.weight(1f))
+            if (!beside) KeepsButton(page.groove, page.parts, Modifier.weight(1f).height(48.dp))
         }
         if (beside) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), Arrangement.spacedBy(6.dp)) {
             BarsButton(page, Modifier.weight(.8f))
             SaveButton(page, Modifier.weight(.8f))
-            KeepsButton(page, Modifier.weight(1.3f))
+            KeepsButton(page.groove, page.parts, Modifier.weight(1.3f).height(48.dp))
         }
         // Only the sound itself can come from two places.
         if (page.ui.fm1Ready && page.groove.keepsSound) {
@@ -97,6 +100,14 @@ fun ArrangeScreen(page: TapePage, forms: PartForms, frame: State<Long>, layout: 
     }
 }
 
+/** Folded: the letters and what is the whole jam's. What the record button keeps is in the setup sheet there. */
+@Composable
+fun ArrangeHead(page: TapePage, modifier: Modifier) = Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    LettersRow(page, Modifier.weight(2.7f))
+    BarsButton(page, Modifier.weight(1f))
+    SaveButton(page, Modifier.weight(.9f))
+}
+
 /** How long the jam is. */
 @Composable
 fun BarsButton(page: TapePage, modifier: Modifier = Modifier) {
@@ -109,9 +120,9 @@ fun SaveButton(page: TapePage, modifier: Modifier = Modifier) = SoftButton("Save
 
 /** What the record button keeps. */
 @Composable
-private fun KeepsButton(page: TapePage, modifier: Modifier) {
-    val sound = page.groove.keepsSound
-    SoftButton(if (sound) "Keeps sound" else "Keeps notes", { page.parts.setKeepsSound(!sound) }, modifier.height(48.dp), on = sound, textSize = 14.sp, spoken = if (sound) "Record keeps the sound itself. Change to notes" else "Record keeps notes. Change to the sound itself")
+fun KeepsButton(groove: GrooveUi, parts: GrooveModel, modifier: Modifier, textSize: TextUnit = 14.sp) {
+    val sound = groove.keepsSound
+    SoftButton(if (sound) "Keeps sound" else "Keeps notes", { parts.setKeepsSound(!sound) }, modifier, on = sound, textSize = textSize, spoken = if (sound) "Record keeps the sound itself. Change to notes" else "Record keeps notes. Change to the sound itself")
 }
 
 /** A, B, C, D pattern selector. Swapping while playing happens at the next Bar 1. */
@@ -120,11 +131,12 @@ fun LettersRow(page: TapePage, modifier: Modifier = Modifier) {
     val active = page.groove.letter
     val queued = page.groove.queuedLetter
     val grain = LocalGrain.current
+    val air = LocalSizes.current.air
     Row(
         modifier
             .height(48.dp)
             .drawWithCache {
-                val shape = lozenge(0f, 0f, size.width, size.height)
+                val shape = lozenge(0f, air.toPx(), size.width, size.height - 2 * air.toPx())
                 onDrawBehind { drawPath(shape, Tomo.Control) }
             },
         verticalAlignment = Alignment.CenterVertically,
@@ -146,7 +158,8 @@ fun LettersRow(page: TapePage, modifier: Modifier = Modifier) {
                 Spacer(
                     Modifier.matchParentSize().drawWithCache {
                         val inset = 3.dp.toPx()
-                        val shape = lozenge(inset, inset, size.width - 2 * inset, size.height - 2 * inset)
+                        val top = inset + air.toPx()
+                        val shape = lozenge(inset, top, size.width - 2 * inset, size.height - 2 * top)
                         val ring = Stroke(2.dp.toPx())
                         onDrawBehind {
                             when {

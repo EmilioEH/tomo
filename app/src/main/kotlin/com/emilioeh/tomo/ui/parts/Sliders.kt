@@ -1,6 +1,7 @@
 package com.emilioeh.tomo.ui.parts
 
-import androidx.compose.foundation.layout.Spacer
+import com.emilioeh.tomo.ui.theme.LocalSizes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
@@ -29,7 +30,8 @@ fun StringSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifie
     val grain = LocalGrain.current
     val shape = remember { Path() }
     val thumb = remember { Path() }
-    Spacer(
+    // A Spacer would be flat here, and no finger would find it.
+    Box(
         modifier.heightIn(min = 48.dp).slides(value, onValue, spoken) { at, size, inset -> (at.x - inset) / (size.width - 2 * inset) }.drawBehind {
             val r = fat.toPx() * .92f
             val long = size.width - 2 * r
@@ -43,11 +45,11 @@ fun StringSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifie
 
 /** The same string standing up. */
 @Composable
-fun TallSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Chosen, fat: Dp = 42.dp, onUp: () -> Unit = {}) {
+fun TallSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Chosen, fat: Dp = LocalSizes.current.slider, onUp: () -> Unit = {}) {
     val grain = LocalGrain.current
     val shape = remember { Path() }
     val thumb = remember { Path() }
-    Spacer(
+    Box(
         modifier.widthIn(min = 48.dp).slides(value, onValue, spoken, across = false, onUp) { at, size, inset -> 1 - (at.y - inset) / (size.height - 2 * inset) }.drawBehind {
             val r = fat.toPx() * .44f
             val tall = size.height - 2 * r

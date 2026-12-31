@@ -261,7 +261,7 @@ class PartMidiSender(private val link: Fm1Link) {
         val chord = score.chord[index]
         val notes = when {
             part == GroovePart.DRUMS -> intArrayOf((DRUMS.getOrNull(score.pitch[index]) ?: return).note) // his own sounds are the phone's
-            chord != null -> chord.midiNotes()
+            chord != null -> chord.midiNotes(score.octaves)
             else -> intArrayOf(score.pitch[index])
         }
         for (note in notes) {

@@ -413,8 +413,8 @@ class RealSessionStore internal constructor(
     }
 
     companion object {
-        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves. */
-        const val CURRENT_SCHEMA_VERSION: Int = 4
+        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds, 4 has chord flavors, tracks that follow, or recorded moves, 5 has a track with another step size or octave, or another amount of swing. */
+        const val CURRENT_SCHEMA_VERSION: Int = 5
         const val LAST_JAM_ID: String = "last-jam"
 
         /** The oldest version that knows all of [doc]. An older build then says so, and never opens a part of it. */
@@ -427,6 +427,7 @@ class RealSessionStore internal constructor(
                 }
             val movesAlong = (doc.fx["chords.follow"] ?: 0f) > 0 || doc.moves.isNotEmpty() ||
                 parts.any { part -> part.patterns.any { pattern -> pattern.takes.any { take -> take.notes.any { (it.chord ?: ChordQuality.MAJOR) > ChordQuality.MINOR_SEVENTH } } } }
+            if (parts.any { it.squares != 4 || it.octave != 0 } || doc.groove?.swing.let { it != null && it != .6 }) return 5
             if (movesAlong) return 4
             return if (moreThanBefore) 3 else if (doc.groove != null) 2 else 1
         }

@@ -533,6 +533,26 @@ class RealSessionStoreTest {
         }
     }
 
+    /** Builds up to 21 know 4 at most, and would play such a jam wrong. One that uses none of it stays what it was. */
+    @Test
+    fun step_sizes_octaves_and_swing_save_as_schema_5() = runBlocking {
+        val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
+        val pcm = mapOf("t0" to TonePcmSource(hz = 220.0, channels = 2, frames = 512), "t1" to TonePcmSource(hz = 220.0, channels = 2, frames = 512))
+        val swung = GroovePattern(takes = listOf(GrooveTake(listOf(GrooveNote(0.5, 0.25, place = KeyPlace(0, -2))), feel = Feel.SWUNG)))
+        fun groove(swing: Double = .6, squares: Int = 4, octave: Int = 0) = GrooveDoc(parts = listOf(PartDoc(GroovePart.BASS, patterns = listOf(swung), squares = squares, octave = octave)), swing = swing)
+        val jams = listOf(2 to groove(), 5 to groove(squares = 3), 5 to groove(octave = -1), 5 to groove(swing = .66), 5 to groove(swing = .5))
+        for ((version, groove) in jams) {
+            val doc = plain.copy(groove = groove)
+            assertTrue(RealSessionStore(sessionsDir).save(doc, pcm).isSuccess)
+            assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+        }
+        // A jam from before says nothing of them, and is what it was.
+        val file = sessionsDir.walkTopDown().first { it.name == "session.json" }
+        file.writeText(file.readText().replace(Regex(",\\s*\"squares\"\\s*:\\s*4,\\s*\"octave\"\\s*:\\s*0"), "").replace(Regex(",\\s*\"swing\"\\s*:\\s*[.0-9]+"), "").replace(Regex("(\"schemaVersion\"\\s*:\\s*)5"), "$12"))
+        assertTrue(listOf("swing", "squares").none { it in file.readText() })
+        assertEquals(groove(), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc.groove)
+    }
+
     /** Builds 13 and 14 know 2 at most. They have to say that a jam is newer, and not lose a track without a word. */
     @Test
     fun whatever_older_builds_do_not_know_saves_as_schema_3() = runBlocking {

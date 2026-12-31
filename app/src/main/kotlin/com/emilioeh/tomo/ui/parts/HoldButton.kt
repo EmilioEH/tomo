@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.ui.parts
 
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -42,9 +43,10 @@ fun HoldButton(label: String, onHeld: () -> Unit, modifier: Modifier = Modifier,
     val full = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val held by rememberUpdatedState(onHeld)
+    val sizes = LocalSizes.current
     Box(
         modifier
-            .heightIn(min = 56.dp)
+            .heightIn(min = sizes.tall(56.dp))
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown()
@@ -65,7 +67,8 @@ fun HoldButton(label: String, onHeld: () -> Unit, modifier: Modifier = Modifier,
             }
             .drawWithCache {
                 val edge = 1.2.dp.toPx()
-                val shape = lozenge(edge, edge, size.width - 2 * edge, size.height - 2 * edge)
+                val top = edge + sizes.air.toPx()
+                val shape = lozenge(edge, top, size.width - 2 * edge, size.height - 2 * top)
                 onDrawBehind {
                     if (full.value > 0) clipPath(shape) { clipRect(right = size.width * full.value) { drawRect(line) } }
                     drawPath(shape, line, style = Stroke(2.2.dp.toPx()))

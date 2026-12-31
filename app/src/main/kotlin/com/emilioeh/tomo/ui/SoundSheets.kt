@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,7 +63,7 @@ private val OUTPUT_NAMES = listOf(
 fun OutputSheet(model: TomoModel, ui: TomoUi, onLineUp: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Sound comes out of", onClose, modifier) {
     OUTPUT_NAMES.forEach { (route, name) ->
         val there = if (route == OutputRoute.FM1_RETURN) ui.mayPlayThroughFm1 else route in ui.outputs
-        if (there) SoftButton(name, { model.useOutput(route) }, Modifier.fillMaxWidth().height(60.dp), on = route == ui.output, textSize = 19.sp)
+        if (there) SoftButton(name, { model.useOutput(route) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(60.dp)), on = route == ui.output, textSize = 19.sp)
     }
     if (ui.output == OutputRoute.FM1_RETURN) ui.profile?.tips?.let { it["USB VOLUME"] ?: it["USB Loopback"] }?.let { Quiet(it) }
     if (ui.fm1Ready) {
@@ -83,16 +84,16 @@ fun LineUpSheet(model: TomoModel, ui: TomoUi, onClose: () -> Unit, modifier: Mod
         now == null -> {
             Notice("Only needed when your loops land early or late. You tap along with a click, and Tomo learns how late the sound is.")
             ui.trims[ui.output]?.let { Quiet("Lined up already, by $it thousandths of a second.") }
-            SoftButton("Start", model::startLineUp, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Gold, textSize = 20.sp)
+            SoftButton("Start", model::startLineUp, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, textSize = 20.sp)
             if (ui.output in ui.trims) SoftButton("Back to how it was", { model.setTrim(null) }, Modifier.fillMaxWidth())
         }
         now.trimMs != null -> {
             Notice("Done. New loops will land where you hear them.")
-            SoftButton("Good", onClose, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Gold, textSize = 20.sp)
+            SoftButton("Good", onClose, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, textSize = 20.sp)
         }
         now.failed -> {
             Notice("Those taps were too far apart to go by, so nothing changed.")
-            SoftButton("Try again", model::startLineUp, Modifier.fillMaxWidth().height(64.dp), fill = Tomo.Gold, textSize = 20.sp)
+            SoftButton("Try again", model::startLineUp, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, textSize = 20.sp)
         }
         else -> {
             Notice("Listen to the click and tap right on it.")

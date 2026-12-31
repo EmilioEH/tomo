@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.ui.parts
 
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -131,25 +132,29 @@ fun SoftButton(
     textSize: TextUnit = 17.sp,
     glyphSize: Dp = 20.dp,
     spoken: String? = null,
+    onHold: (() -> Unit)? = null,
+    holdWord: String? = null,
 ) {
     val colored = fill != Tomo.Control && fill != Tomo.Panel
     val ink = if (colored) Tomo.Ink else Tomo.Text
     val grain = LocalGrain.current
-    Pressable(onClick, modifier.heightIn(min = 52.dp), spoken, if (on == null) null else if (on) "On" else "Off") {
+    val sizes = LocalSizes.current
+    Pressable(onClick, modifier.heightIn(min = sizes.tall(52.dp)), spoken, if (on == null) null else if (on) "On" else "Off", onHold = onHold, holdWord = holdWord) {
         Row(
             Modifier
                 .matchParentSize()
                 .drawWithCache {
-                    val shape = lozenge(0f, 0f, size.width, size.height)
+                    val air = sizes.air.toPx()
+                    val shape = lozenge(0f, air, size.width, size.height - 2 * air)
                     onDrawBehind { print(shape, fill, grain.takeIf { colored }) }
                 },
         ) {}
         Row(
-            Modifier.padding(horizontal = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.padding(horizontal = if (sizes.air > 0.dp) 8.dp else 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (sizes.air > 0.dp) 6.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (glyph != null) GlyphIcon(glyph, glyphSize, ink, fill)
+            if (glyph != null) GlyphIcon(glyph, sizes.glyph(glyphSize), ink, fill)
             Line(label, textSize, 700, Modifier.weight(1f, fill = false), ink)
         }
     }
@@ -158,4 +163,4 @@ fun SoftButton(
 /** Buttons that share a row evenly. */
 @Composable
 fun ButtonRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
-    Row(modifier.heightIn(min = 52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, content)
+    Row(modifier.heightIn(min = LocalSizes.current.tall(52.dp)), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, content)
