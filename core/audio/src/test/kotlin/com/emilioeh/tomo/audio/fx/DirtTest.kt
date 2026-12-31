@@ -119,6 +119,20 @@ class DirtTest {
         for (i in second until second + 2_000) assertTrue(abs(right[i] - right[i - 1]) < .12f)
     }
 
+    /** The phone asks for as many frames as it likes. */
+    @Test
+    fun pieces_of_any_length_sound_the_same() {
+        val sound = tones(110.0, 277.0, 659.0)
+        for (kind in DirtKind.entries) {
+            val out = through(kind, .6f, sound, piece = 192).first
+            for (piece in listOf(1, 7, 100, 256)) {
+                val other = through(kind, .6f, sound, piece = piece).first
+                val apart = FloatArray(second) { out[second / 2 + it] - other[second / 2 + it] }.rmsDb() - out.rmsDb()
+                assertTrue(apart < -35, "$kind in pieces of $piece: $apart dB")
+            }
+        }
+    }
+
     @Test
     fun turning_it_and_changing_its_kind_never_clicks() {
         val sound = tones(110.0, 165.0, loud = .4f)

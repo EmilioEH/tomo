@@ -66,6 +66,21 @@ class ShapeTest {
         }
     }
 
+    /** Seven tracks have fourteen of these, and most have nothing to play. What follows them is only skipped when nothing at all comes out. */
+    @Test
+    fun a_shaped_sound_that_rests_is_silent_and_starts_again_as_it_was() {
+        val source = of(PartSound.WARM_PAD, ShapeKnob.BRIGHT to .9f, ShapeKnob.THICK to 1f, ShapeKnob.LENGTH to .1f).keys!!
+        val synth = PreviewSynth(source, source)
+        val left = FloatArray(PIECE)
+        val right = FloatArray(PIECE)
+        fun piece(): FloatArray { left.fill(0f); right.fill(0f); synth.render(left, right, PIECE); return left.copyOf() + right }
+        fun tone(): Float { synth.press(60, 100); val loud = List(200) { piece() }.maxOf { it.peak() }; synth.letGo(60); return loud }
+        val first = tone()
+        repeat(800) { piece() }
+        repeat(20) { assertTrue(piece().all { it == 0f }) }
+        assertEquals(first, tone(), first * .1f)
+    }
+
     @Test
     fun it_stays_in_tune() {
         for (sound in listOf(PartSound.ROUND_BASS, PartSound.FAT_ANALOG, PartSound.SOFT_PIANO, PartSound.SOFT_ORGAN, PartSound.WHISTLE, PartSound.SUPERSAW, PartSound.BRIGHT_SYNTH)) {
