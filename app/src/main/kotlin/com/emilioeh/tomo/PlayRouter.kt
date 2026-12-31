@@ -2,6 +2,7 @@ package com.emilioeh.tomo
 
 import com.emilioeh.tomo.audio.EngineCommand
 import com.emilioeh.tomo.audio.EngineSnapshot
+import com.emilioeh.tomo.audio.HeardLevels
 import com.emilioeh.tomo.audio.SetMetronome
 import com.emilioeh.tomo.audio.SetPreviewAudible
 import com.emilioeh.tomo.audio.SetRunning
@@ -26,6 +27,10 @@ interface PhoneSound : PlayTarget {
 
     /** The time that [clock] goes by. */
     val nanos: Long get() = System.nanoTime()
+
+    /** How loud every track is when he hears it, and the same for the FM-1. Any thread. */
+    val levels: HeardLevels
+    val fm1Levels: HeardLevels
 
     /** Any thread, never waits. */
     fun post(command: EngineCommand): Boolean

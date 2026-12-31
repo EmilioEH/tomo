@@ -9,6 +9,8 @@ import com.emilioeh.tomo.contracts.PlayTarget
 /** The real engine as the screens see it. */
 class EngineSound(private val engine: TomoAudioEngine) : PhoneSound, PlayTarget by engine {
     override val now: EngineSnapshot get() = engine.snapshot
+    override val levels get() = engine.levels
+    override val fm1Levels get() = engine.fm1Levels
     override fun post(command: EngineCommand) = engine.post(command)
     override fun freezeTracks() = engine.freezeTracks()
     override fun copyTrack(from: Int, to: Int) = engine.copyTrack(from, to)

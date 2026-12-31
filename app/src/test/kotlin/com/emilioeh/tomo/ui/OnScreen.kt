@@ -107,23 +107,23 @@ class OnScreen(
     fun picture(name: String) = compose.onRoot().captureRoboImage("$name.png")
 
     /** Big enough for a finger, and a screen reader has something to say about it. */
-    fun everyButtonIsFine() {
+    fun everyButtonIsFine(least: Int = 3) {
         val buttons = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-        assertTrue(buttons.size >= 3, "found ${buttons.size}")
+        assertTrue(buttons.size >= least, "found ${buttons.size}")
         for (button in buttons) {
             val isString = button.config.any { "String" in it.value.toString() } // slid over, not aimed at
             val (wide, tall) = button.size.run { width / button.layoutInfo.density.density to height / button.layoutInfo.density.density }
             // Sixteen squares beside each other leave a little less, and a finger has no need to be exact there.
-            val least = if (button.config.any { ", square " in it.value.toString() }) 44f else 47.5f
-            assertTrue(isString || (wide > least && tall > least), "$wide by $tall dp: ${button.config}")
+            val room = if (button.config.any { ", square " in it.value.toString() }) 44f else 47.5f
+            assertTrue(isString || (wide > room && tall > room), "$wide by $tall dp: ${button.config}")
             assertTrue(button.config.any { it.key.name in listOf("Text", "ContentDescription", "EditableText") }, "says nothing: ${button.config}")
         }
     }
 
     /** Every word fits where it is, and was not shrunk to a crumb for that. Only a long name of his own may end in dots. */
-    fun noWordIsCut(where: String, unlessName: String? = null) {
+    fun noWordIsCut(where: String, mayBeNone: Boolean = false, unlessName: String? = null) {
         val nodes = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes()
-        assertTrue(nodes.isNotEmpty())
+        assertTrue(mayBeNone || nodes.isNotEmpty())
         val cut = nodes.mapNotNull { node ->
             val result = mutableListOf<TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(result)
