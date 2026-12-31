@@ -5,6 +5,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import com.emilioeh.tomo.contracts.Chord
+import com.emilioeh.tomo.contracts.ChordStep
 import com.emilioeh.tomo.groove.GrooveUi
 import com.emilioeh.tomo.groove.chordsOf
 import com.emilioeh.tomo.tape.TapePage
@@ -49,19 +50,38 @@ fun List<Int>.movedTo(scale: Scale, from: Scale): List<Int> = progressionsOf(fro
 /** Which of the four it is on this beat of the jam. Each has a bar, and all of them always fit into a short loop. */
 fun chordOnBeat(beat: Double, loopBars: Int): Int = floor(beat.coerceAtLeast(0.0) / minOf(4.0, loopBars * 4.0 / PROGRESSION_CHORDS)).toInt().mod(PROGRESSION_CHORDS)
 
-/** The four chords in the jam's key. */
-val GrooveUi.progressionChords: List<Chord> get() = chordsOf(key).let { all -> progression.map(all::get) }
+/** Which of [steps] it is on this beat. In a jam shorter than they are they go by faster, so that all of them always fit. */
+fun stepOnBeat(beat: Double, steps: List<ChordStep>, loopBars: Int): Int {
+    var left = (beat.coerceAtLeast(0.0) / minOf(1.0, loopBars * 4.0 / FEELING_BEATS)).mod(FEELING_BEATS.toDouble())
+    for ((i, step) in steps.withIndex()) {
+        left -= step.beats
+        if (left < 0) return i
+    }
+    return steps.lastIndex
+}
 
-/** Which of the four it is right now, as he hears it. With nothing playing it goes along with his fingers. -1 without any. */
+/** The chords of the progression in the jam's key, whichever kind it is. */
+val GrooveUi.progressionChords: List<Chord> get() = if (feeling.isNotEmpty()) feeling.map { it.chordIn(key) } else chordsOf(key).let { all -> progression.map(all::get) }
+
+/** The pad for each of them. */
+val GrooveUi.progressionPads: List<Int> get() = if (feeling.isNotEmpty()) progressionChords.map(padChords::indexOf) else progression
+
+/** Which of them it is on this beat. */
+fun GrooveUi.chordOn(beat: Double, loopBars: Int = this.loopBars): Int = if (feeling.isNotEmpty()) stepOnBeat(beat, feeling, loopBars) else chordOnBeat(beat, loopBars)
+
+/** What the progression is called. */
+val GrooveUi.progressionWord: String get() = if (feeling.isNotEmpty()) feelingOf(feeling)?.name ?: "Your own" else progressionName(progression, key.scale)
+
+/** Which of them it is right now, as he hears it. With nothing playing it goes along with his fingers. -1 without any. */
 @Composable
 fun rememberChordNow(page: TapePage): State<Int> {
     val tape = page.tape.now
     val groove = page.groove
-    return remember(tape.playing, tape.loopBars, tape.zeroBeat, tape.pulled, tape.braking, groove.progression, groove.progressionAt) {
+    return remember(tape.playing, tape.loopBars, tape.zeroBeat, tape.pulled, tape.braking, groove.progression, groove.feeling, groove.progressionAt) {
         derivedStateOf {
-            if (groove.progression.isEmpty()) return@derivedStateOf -1
+            if (!groove.hasChords) return@derivedStateOf -1
             val beat = tape.beatsIn(page.time.tape.doubleValue - page.model.lateBeats) ?: return@derivedStateOf groove.progressionAt
-            chordOnBeat(beat, tape.loopBars)
+            groove.chordOn(beat, tape.loopBars)
         }
     }
 }

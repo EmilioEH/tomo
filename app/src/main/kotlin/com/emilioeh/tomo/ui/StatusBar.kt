@@ -78,13 +78,22 @@ private fun SetupButton(ui: TomoUi, key: Key, chords: ChordRow?, beat: State<Flo
 
 private fun Modifier.buttonBack(air: Dp) = drawBehind { drawPath(lozenge(0f, air.toPx(), size.width, size.height - 2 * air.toPx()), Tomo.Control) }
 
-/** The four chords to follow, and which one it is now. */
-class ChordRow(val names: List<String>, val now: State<Int>, val spoken: String)
+/** The chords to follow, and which one it is now. When they are [long], in number and in name, there is room for this one and mostly the next. */
+class ChordRow(val names: List<String>, val now: State<Int>, val spoken: String, val long: Boolean = false)
 
 @Composable
 fun ChordNames(row: ChordRow, which: IntRange, modifier: Modifier, size: TextUnit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
     val now = row.now.value
-    for (i in which) Box(Modifier.weight(1f), Alignment.Center) { Line(row.names[i], size, if (i == now) 800 else 600, color = if (i == now) Tomo.Gold else Tomo.QuietText) }
+    val shown = if (!row.long) which.toList() else {
+        val at = now.coerceAtLeast(0)
+        val next = (at + 1) % row.names.size
+        when {
+            which.first > 0 -> listOf(next)
+            which.last < 3 || maxOf(row.names[at].length, row.names[next].length) > 6 -> listOf(at)
+            else -> listOf(at, next)
+        }
+    }
+    for (i in shown) Box(Modifier.weight(1f), Alignment.Center) { Line(row.names[i], size, if (i == now) 800 else 600, color = if (i == now) Tomo.Gold else Tomo.QuietText) }
 }
 
 /** Unfolded, beside the page: the key and the tempo, which are the whole jam's. */

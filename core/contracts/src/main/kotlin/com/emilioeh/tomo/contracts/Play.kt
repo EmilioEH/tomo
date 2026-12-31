@@ -7,6 +7,16 @@ enum class ChordQuality(val minor: Boolean, vararg val steps: Int) {
 
     /** The third gives way to the note above it, so it is neither sunny nor moody by itself. */
     SUS(false, 0, 5, 7), MINOR_SUS(true, 0, 5, 7),
+
+    // The jazz ones. Their notes are too many for one octave, so how a hand plays them stands in `Voicing.kt` of :core:audio.
+    MAJOR_SEVENTH(false, 0, 4, 7, 11), MAJOR_SEVENTH_NINTH(false, 0, 2, 4, 7, 11), MAJOR_SHARP_ELEVENTH(false, 0, 2, 4, 6, 7, 11), SIXTH_NINTH(false, 0, 2, 4, 7, 9),
+    MINOR_SEVENTH_NINTH(true, 0, 2, 3, 7, 10), MINOR_ELEVENTH(true, 0, 2, 3, 5, 7, 10), MINOR_SIXTH_NINTH(true, 0, 2, 3, 7, 9),
+    HALF_DIMINISHED(true, 0, 3, 6, 10), DIMINISHED(true, 0, 3, 6, 9),
+
+    /** With its seventh, unlike [NINTH]. */
+    SEVENTH_NINTH(false, 0, 2, 4, 7, 10), THIRTEENTH(false, 0, 2, 4, 7, 9, 10), SEVENTH_SUS(false, 0, 2, 5, 7, 10),
+    SEVENTH_SHARP_ELEVENTH(false, 0, 2, 4, 6, 9, 10), /** All whole steps. */ SEVENTH_SHARP_FIFTH(false, 0, 2, 4, 6, 8, 10),
+    SEVENTH_FLAT_NINTH(false, 0, 1, 4, 7, 10), ALTERED(false, 0, 1, 3, 4, 8, 10),
 }
 
 data class Chord(val root: Int, val quality: ChordQuality) // root 0 = C .. 11 = B

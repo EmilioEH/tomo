@@ -5,7 +5,12 @@ import com.emilioeh.tomo.audio.groove.swings
 import com.emilioeh.tomo.audio.groove.SWINGS
 import com.emilioeh.tomo.audio.groove.SWING
 import com.emilioeh.tomo.play.progressionChords
-import com.emilioeh.tomo.play.chordOnBeat
+import com.emilioeh.tomo.play.chordOn
+import com.emilioeh.tomo.play.FEELING_BEATS
+import com.emilioeh.tomo.play.inScale
+import com.emilioeh.tomo.play.padsFor
+import com.emilioeh.tomo.play.progressionPads
+import com.emilioeh.tomo.play.sane
 import com.emilioeh.tomo.play.movedTo
 import com.emilioeh.tomo.play.PROGRESSION_CHORDS
 import com.emilioeh.tomo.play.CHORD_PADS
@@ -24,6 +29,7 @@ import com.emilioeh.tomo.audio.groove.QueuePartsAt
 import com.emilioeh.tomo.audio.groove.SetPartNotes
 import com.emilioeh.tomo.audio.groove.SetPartPlayer
 import com.emilioeh.tomo.audio.groove.SetPartSound
+import com.emilioeh.tomo.audio.groove.Under
 import com.emilioeh.tomo.audio.groove.heardIn
 import com.emilioeh.tomo.audio.groove.midiNotes
 import com.emilioeh.tomo.audio.groove.octavesOf
@@ -46,6 +52,7 @@ import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.TapeSnapshot
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
+import com.emilioeh.tomo.contracts.ChordStep
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.Feel
 import com.emilioeh.tomo.contracts.GrooveDoc
@@ -169,8 +176,10 @@ data class GrooveUi(
     val notesOn: Set<GroovePart> = emptySet(),
     /** What the other parts play is marked on the pads, the strings and the strip. */
     val marks: Boolean = true,
-    /** Four chords to follow, by their pads. Empty when he follows none. */
+    /** Four chords to follow, by their pads. Empty when he follows none, or a [feeling]. */
     val progression: List<Int> = emptyList(),
+    /** Chords to follow that may leave the key, with how long each lasts. They lie on the pads themselves then. */
+    val feeling: List<ChordStep> = emptyList(),
     /** Which of them his fingers have come to while nothing plays. */
     val progressionAt: Int = 0,
     /** Bass, Rhythm, Lead and those like them go along with those chords. */
@@ -215,7 +224,11 @@ data class GrooveUi(
     val hasNotes get() = parts.any { it.hasNotes }
 
     /** The chords, when there are any. */
-    val chordsNow: Follow? = if (progression.isEmpty()) null else chordsOf(key).let { all -> Follow(progression.map(all::get), all, key.jam, loopBars) }
+    val hasChords: Boolean get() = progression.isNotEmpty() || feeling.isNotEmpty()
+
+    /** What lies on the eight chord pads. */
+    val padChords: List<Chord> = if (feeling.isEmpty()) chordsOf(key) else padsFor(feeling, key)
+    val chordsNow: Follow? = if (!hasChords) null else Follow(progressionChords, chordsOf(key), key.jam, loopBars, feeling)
     private val heardOf = arrayOfNulls<PartNow>(parts.size)
 
     /** What a part really plays: what he put in, or that along with the chords. */
@@ -746,6 +759,8 @@ class GrooveModel(
         change { it.played(done.notes, done.bars, chordsUnder) }
         onTempo(done.bpm)
         phone.post(GoRound(done.bpm, done.bars, done.barOneNanos - lateMs() * 1_000_000L, done.oneIsPlayed))
+        // A progression that leaves the key needs its four bars. What he played goes round inside them.
+        if (_state.value.feeling.isNotEmpty() && done.bars < FEELING_BEATS / 4) tape.setBars(FEELING_BEATS / 4)
         _state.update { it.copy(fresh = part) }
         onMoment(Moment.TOOK)
     }
@@ -792,7 +807,7 @@ class GrooveModel(
         take = LiveTake(kind, if (empty) minOf(MOST_BARS, tape.loopBars) else now.bars, empty, from.coerceAtLeast(0.0)) { note, playedAt, homeAt ->
             // What he hears now is what comes back over this very chord, whichever round he played it in.
             val chords = _state.value.chordsNow?.takeIf { _state.value.follows && kind != GroovePart.DRUMS && kind != GroovePart.SAMPLES }
-            chords?.moved(note, Follow.standOf(chords.on(playedAt), chords.key), chords.on(homeAt)) ?: note
+            chords?.refit(note, playedAt, homeAt) ?: note
         }
         _state.update { it.copy(recording = true, fresh = null, picked = null, pickedBeat = null) }
     }
@@ -835,15 +850,15 @@ class GrooveModel(
         if (clicks) click(false)
         clicks = false
         val (bars, notes) = done.finish(heardBeat(nanos) ?: lastBeat)
-        val on = _state.value.chordsNow?.standing(done.firstBar(bars)).orEmpty()
+        val under = _state.value.chordsNow?.under(done.firstBar(bars)) ?: Under.NOTHING
         _state.update { it.copy(recording = false, live = null, fresh = if (notes.isEmpty()) null else part) }
         if (notes.isEmpty()) return send(part)
-        change { it.played(notes, bars, on) }
+        change { it.played(notes, bars, under) }
         onMoment(Moment.TOOK)
     }
 
     /** The pads of the chosen part: drums and his own sounds, notes, or chords. */
-    fun pads(): List<Lane> = padsOf(kind, _state.value.key, _state.value.flavor, _state.value.drumPads(part), soundName)
+    fun pads(): List<Lane> = padsOf(kind, _state.value.key, _state.value.flavor, _state.value.drumPads(part), _state.value.padChords, soundName)
 
     // ---- flavors: a tap leaves one on, and holding one is only for the chords he plays meanwhile
 
@@ -887,12 +902,19 @@ class GrooveModel(
         keepChords()
     }
 
+    /** The same for chords that may leave the key. They need four bars to be themselves, so a shorter jam becomes that long. */
+    fun setFeeling(steps: List<ChordStep>) {
+        useProgression(emptyList(), _state.value.follows, steps)
+        if (_state.value.feeling.isNotEmpty() && phone.now.tape.loopBars < FEELING_BEATS / 4) tape.setBars(FEELING_BEATS / 4)
+        keepChords()
+    }
+
     /** Where the chords stand under notes that he puts in now. */
-    private val chordsUnder get() = _state.value.chordsNow?.standing(0).orEmpty()
+    private val chordsUnder get() = _state.value.chordsNow?.under(0) ?: Under.NOTHING
 
     /** Whether the tracks go along with the chords. */
     fun setFollows(on: Boolean) {
-        useProgression(_state.value.progression, on)
+        useProgression(_state.value.progression, on, _state.value.feeling)
         keepChords()
     }
 
@@ -901,28 +923,31 @@ class GrooveModel(
     }
 
     /** Those of a jam that is opened. */
-    fun useProgression(pads: List<Int>, follows: Boolean = false) {
+    fun useProgression(pads: List<Int>, follows: Boolean = false, feeling: List<ChordStep> = emptyList()) {
         hearing?.cancel()
+        val steps = feeling.sane()
+        // Other chords lie on the pads then, and what is down would never be let go.
+        if (steps != _state.value.feeling) letGo()
         val before = _state.value
-        val four = pads.takeIf { it.size == PROGRESSION_CHORDS && it.all { pad -> pad in CHORD_PADS.indices } }.orEmpty()
+        val four = pads.takeIf { steps.isEmpty() && it.size == PROGRESSION_CHORDS && it.all { pad -> pad in CHORD_PADS.indices } }.orEmpty()
         // Without chords there is nothing to follow.
-        _state.update { it.copy(progression = four, progressionAt = 0, follows = follows && four.isNotEmpty()) }
+        _state.update { it.copy(progression = four, feeling = steps, progressionAt = 0, follows = follows && (four.isNotEmpty() || steps.isNotEmpty())) }
         if (before.follows || _state.value.follows) sendAll()
     }
 
     private var hearing: Job? = null
 
-    /** All four once, one after the other, with the sound of Rhythm. Not into a jam that plays, where he hears more than enough. */
+    /** All of them once, one after the other, with the sound of Rhythm. Not into a jam that plays, where he hears more than enough. */
     fun hearProgression() {
         hearing?.cancel()
         if (phone.now.tape.playing || _state.value.recording) return
         wake()
-        val lanes = padsOf(GroovePart.RHYTHM, _state.value.key, flavor = null) { null }
-        val pads = _state.value.progression
+        val now = _state.value
+        val lanes = padsOf(GroovePart.RHYTHM, now.key, flavor = null, chords = now.padChords) { null }
         hearing = scope.launch {
-            for (pad in pads) {
+            now.progressionPads.forEachIndexed { i, pad ->
                 hear(GroovePart.RHYTHM, lanes[pad])
-                delay(HEAR_CHORD_MS)
+                delay(if ((now.feeling.getOrNull(i)?.beats ?: 4) < 4) HEAR_SHORT_MS else HEAR_CHORD_MS)
             }
         }
     }
@@ -930,9 +955,10 @@ class GrooveModel(
     /** With nothing playing, the lights go along with what he plays. */
     private fun follow(pad: Int) {
         val now = _state.value
-        if (now.progression.isEmpty() || phone.now.tape.playing) return
-        val next = (now.progressionAt + 1) % now.progression.size
-        if (now.progression[next] == pad) _state.update { it.copy(progressionAt = next) }
+        if (!now.hasChords || phone.now.tape.playing) return
+        val pads = now.progressionPads
+        val next = (now.progressionAt + 1) % pads.size
+        if (pads[next] == pad) _state.update { it.copy(progressionAt = next) }
     }
 
     fun setHold(on: Boolean) {
@@ -1053,7 +1079,7 @@ class GrooveModel(
             return Chord(key.jam.note(note.place!!).mod(12), note.chord!!)
         }
         val follows = _state.value.progressionChords
-        if (follows.isNotEmpty() && (beat != null || lastChord == null)) return follows[beat?.let { chordOnBeat(it, phone.now.tape.loopBars) } ?: _state.value.progressionAt]
+        if (follows.isNotEmpty() && (beat != null || lastChord == null)) return follows[beat?.let { _state.value.chordOn(it, phone.now.tape.loopBars) } ?: _state.value.progressionAt]
         return lastChord?.let(::chordOf) ?: Chord(key.root, if (key.scale == Scale.MINOR) ChordQuality.MINOR else ChordQuality.MAJOR)
     }
 
@@ -1208,7 +1234,7 @@ class GrooveModel(
     /** What he has played so far goes round already while he plays on. */
     private fun sendTake(take: LiveTake) {
         if (!take.hasNotes) return
-        val book = now.book.played(take.notes(), take.bars, _state.value.chordsNow?.standing(take.firstBar(take.bars)).orEmpty())
+        val book = now.book.played(take.notes(), take.bars, _state.value.chordsNow?.under(take.firstBar(take.bars)) ?: Under.NOTHING)
         _state.update { it.copy(live = now.with(book)) }
         send(part, book)
     }
@@ -1380,7 +1406,7 @@ class GrooveModel(
         val before = _state.value.key
         if (key == before) return
         letGo()
-        _state.update { it.copy(key = key, progression = it.progression.movedTo(key.scale, before.scale)) }
+        _state.update { it.copy(key = key, progression = it.progression.movedTo(key.scale, before.scale), feeling = it.feeling.inScale(key.scale, before.scale)) }
         if (key.scale != before.scale) {
             for (l in 0 until LETTERS) {
                 for (p in GroovePart.entries) if (_state.value.kind(p) == GroovePart.RHYTHM) banks[l][p.ordinal] = banks[l][p.ordinal].mapped { it.toMode(key.scale == Scale.MINOR) }
@@ -1493,7 +1519,7 @@ class GrooveModel(
         val ui = _state.value
         val hasAnyNotes = computeHasAnyNotes()
         val hasFm1Player = ui.parts.any { it.player == PartPlayer.FM1 }
-        if (!hasAnyNotes && !hasFm1Player && ui.tracks.size == FIRST_PARTS && ui.progression.isEmpty() && ui.song.isEmpty() && ui.swing == SWING && ui.parts.none { it.there && (it.octave != 0 || it.steps != StepSize.SIXTEENTHS || it.name != null) }) return null
+        if (!hasAnyNotes && !hasFm1Player && ui.tracks.size == FIRST_PARTS && !ui.hasChords && ui.song.isEmpty() && ui.swing == SWING && ui.parts.none { it.there && (it.octave != 0 || it.steps != StepSize.SIXTEENTHS || it.name != null) }) return null
         return GrooveDoc(
             key = ui.key.jam,
             letter = currentLetter,
@@ -1512,6 +1538,7 @@ class GrooveModel(
             },
             swing = ui.swing,
             song = ui.song,
+            chords = ui.feeling,
         )
     }
 
@@ -1545,7 +1572,7 @@ class GrooveModel(
             for (p in GroovePart.entries) {
                 val saved = doc?.parts?.firstOrNull { it.part == p }
                 val there = p.ordinal < FIRST_PARTS || saved?.like != null
-                val pattern = saved?.patterns?.getOrNull(l)?.takeIf { there && it.bars in PatternBook.BARS } ?: GroovePattern()
+                val pattern = saved?.patterns?.getOrNull(l)?.takeIf { there && it.bars in PatternBook.BARS }?.let { it.copy(takes = it.takes.map { take -> take.copy(over = take.over.sane(FEELING_BEATS)) }) } ?: GroovePattern()
                 banks[l][p.ordinal] = PatternBook(p, pattern)
             }
         }
@@ -1597,7 +1624,7 @@ class GrooveModel(
 
     // ---- inside
 
-    fun lanes(): List<Lane> = lanesOf(kind, _state.value.key, sounds = _state.value.soundNames)
+    fun lanes(): List<Lane> = lanesOf(kind, _state.value.key, sounds = _state.value.soundNames, chords = _state.value.padChords)
 
     /** Also what is under the letters he does not see. */
     private fun withNotes(): Set<GroovePart> = GroovePart.entries.filterTo(mutableSetOf()) { p -> banks.any { it[p.ordinal].now.takes.isNotEmpty() } }
@@ -1727,6 +1754,7 @@ class GrooveModel(
         const val SETTLED = .25
         const val VELOCITY = 100
         const val HEAR_CHORD_MS = 520L
+        const val HEAR_SHORT_MS = 400L
         const val FLAVOR_TAP_NANOS = 350_000_000L
         const val QUIETEST = 25
         const val MOST_BARS = 4

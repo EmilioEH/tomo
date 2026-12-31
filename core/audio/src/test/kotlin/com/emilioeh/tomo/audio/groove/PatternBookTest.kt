@@ -99,10 +99,10 @@ class PatternBookTest {
         val swings = PatternBook(GroovePart.BASS).played(listOf(bass(.5))).tapped(bass(1.0)).withSwing(true)
         assertTrue(swings.now.swings)
         assertTrue(swings.tapped(bass(2.0)).now.swings)
-        assertTrue(swings.tapped(bass(2.0), on = listOf(1)).now.let { it.swings && it.takes.size == 3 })
+        assertTrue(swings.tapped(bass(2.0), under = Under(listOf(1))).now.let { it.swings && it.takes.size == 3 })
         val straight = swings.withSwing(false)
         assertTrue(straight.now.takes.all { it.feel == Feel.AS_PLAYED })
-        assertEquals(Feel.AS_PLAYED, straight.tapped(bass(2.0), on = listOf(1)).now.takes.last().feel)
+        assertEquals(Feel.AS_PLAYED, straight.tapped(bass(2.0), under = Under(listOf(1))).now.takes.last().feel)
         // It's only how the notes are heard, so undo still takes off the last one.
         assertEquals(1, swings.undo().now.takes.size)
         assertTrue(swings.undo().now.swings)

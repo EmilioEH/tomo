@@ -12,6 +12,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import com.emilioeh.tomo.play.name
+import com.emilioeh.tomo.play.progressionChords
+import com.emilioeh.tomo.play.progressionWord
 import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
@@ -113,6 +116,35 @@ class TomoShellTest {
         assertEquals(null, tomo.model.ui.value.sheet)
         tap("G major")
         assertEquals(1, groove.state.value.progressionAt)
+    }
+
+    @Test
+    fun folded_a_jazz_progression_lies_on_the_pads_and_one_of_its_chords_is_changed() {
+        val tomo = OnScreen(compose, COVER).show()
+        val groove = tomo.model.groove
+        fun tap(spoken: String) { compose.onNodeWithContentDescription(spoken).performTouchInput { down(center); up() }; tomo.settle() }
+        tap("Rhythm")
+        compose.onNodeWithContentDescription("Setup:", substring = true).performClick()
+        tomo.settle()
+        tap("Progression: none")
+        tap("Jazz progressions")
+        tap("Crooked stairs: Walks down in half steps and trips on purpose")
+        assertEquals("Crooked stairs", groove.state.value.progressionWord)
+        compose.onNodeWithContentDescription("Chord 2:", substring = true).performClick()
+        tomo.settle()
+        compose.onNodeWithContentDescription("Put E flat thirteenth there").performClick()
+        tomo.settle()
+        assertEquals(listOf("C6/9", "Eb13", "Eb13", "D13", "Db7#11", "G7#5"), groove.state.value.progressionChords.map { it.name })
+        assertEquals("Your own", groove.state.value.progressionWord)
+        tap("Close")
+        compose.onNodeWithContentDescription("D thirteenth").assertExists()
+        compose.onNodeWithContentDescription("Setup:", substring = true).performClick()
+        tomo.settle()
+        tap("Progression: Your own")
+        compose.onNodeWithText("No progression").performClick()
+        tomo.settle()
+        tap("Close")
+        compose.onNodeWithContentDescription("G major").assertExists()
     }
 
     @Test

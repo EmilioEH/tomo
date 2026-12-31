@@ -178,11 +178,11 @@ private fun look(i: Int, lane: Lane, part: GroovePart) = PadLook(lane.label, lan
 private fun Surface(page: TapePage, gap: Dp, onEmptySound: (Int) -> Unit, modifier: Modifier, layout: Layout) {
     val part = page.part
     val kind = page.kind
-    val lanes = padsOf(kind, page.groove.key, page.groove.flavor, page.groove.drumPads(part)) { page.sound.sounds[it]?.name }
+    val lanes = padsOf(kind, page.groove.key, page.groove.flavor, page.groove.drumPads(part), page.groove.padChords) { page.sound.sounds[it]?.name }
     // When the finger really came down, for whatever follows from it.
     val touched = remember { longArrayOf(0) }
     val chordNow = rememberChordNow(page)
-    val progression = page.groove.progression
+    val progression = page.groove.progressionPads
     val grid: @Composable (List<Lane>, Int, Color, TextUnit, Int, Modifier) -> Unit = { some, first, color, words, columns, m ->
         Box(m.fillMaxWidth()) {
             PebbleGrid(

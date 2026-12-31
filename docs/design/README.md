@@ -143,7 +143,7 @@ These are from before the change to one jam, so colors and the bar differ.
 
 **What the loop plays.** A white lamp on this part's own pad or string. What the others play is a small mark with a dark edge: Bass a circle, Rhythm a square, Lead a pick.
 
-**A progression to follow.** Gold, because it is what everybody plays together: a ring around the pad to play now, dots around the next one, and a ring at the foot of each string that fits. The four chords stand in the setup button or in the rail, the current one in gold ([how](../plans/2026-12-30-progressions.md)).
+**A progression to follow.** Gold, because it is what everybody plays together: a ring around the pad to play now, dots around the next one, and a ring at the foot of each string that fits. The four chords stand in the setup button or in the rail, the current one in gold ([how](../plans/2026-12-30-progressions.md)). Jazz progressions have up to eight chords, so there only the current one and mostly the next are shown ([how](../plans/2026-12-31-jazz-progressions.md)).
 
 **Flavors and the octave.** Between the pads and the strings: `sus`, `6`, `7`, `9`, `Hold`, and the octave with a minus and a plus. White is on.
 
