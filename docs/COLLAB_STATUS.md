@@ -65,7 +65,7 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 17. Every control in its step | [The plan](plans/2026-12-31-every-control-in-its-step.md). He on build 22: "I don't like the way you moved tape stop and record moves" | Done and merged (#67), out as `stage-18-build-23`. Sound to earbuds by itself: merged (#68), out as `stage-19-build-24` |
 | 18. From loop to song | [The plan](plans/2026-12-31-song-and-performance.md): letters in a row as a song, a performance that is kept, and both to share. He on performances: "Yes!" | Done and merged (#69), out as `stage-20-build-25` |
 | 19. Distortion and shaping sounds | He on build 25: "I found myself needing more distortion and the ability to configure instrument sounds" | Done, out as `stage-22-build-27`. #70 made the place for sounds he makes himself (`OwnSound`, `OwnSoundStore`, `PartDoc.own`), which his own drum kits use too. Now distortion for each track and for all of it, and Sound, Shape and Effects in a track's options |
-| 20. Tomo dances | [The plan](plans/2026-12-31-tomo-dances.md). He: "Tomo should move and react to the music and if a user taps tomo it should go full screen", and "It would be great if the whole app moved or visually indicated quarter note pulse" | Done, out as `stage-21-build-26` |
+| 20. Tomo dances | [The plan](plans/2026-12-31-tomo-dances.md). He: "Tomo should move and react to the music and if a user taps tomo it should go full screen", and "It would be great if the whole app moved or visually indicated quarter note pulse" | Done, out as `stage-21-build-26`. After he used it: a smooth sway and a much smaller pulse, on `claude/tomo-dances-7nt66l` |
 | 21. Names, copies, pitch, his own kits | [The plan](plans/2026-12-31-names-copies-pitch-kits.md). His words: "rename", "duplicate", "pitch shift samples", "custom track instruments packs" | Done, out as `stage-22-build-27`. His own kits are in it, too (#75) |
 | 22. Jazz progressions | [The plan](plans/2026-12-31-jazz-progressions.md). He: "Also add some more progressions. I particularly like jazz" | Done, out as `stage-21-build-26` |
 | 23. One frame around every page | [The plan](plans/2026-12-31-one-frame.md). He on build 25: "I miss the tabs" | Done, out as `stage-22-build-27` |
@@ -247,3 +247,9 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - `KitModel` changes it drum by drum, `PadSounds` has the recordings of the song that is open, and `loudnessOf` makes a new drum as loud as the one it replaces.
   - A closed hat ends an open one from another kit. Mixes, recordings, copied tracks and Kid Lock have the kit too. The FM-1 cannot play it, and the page says so.
   - *Not tried on a real Fold or FM-1, and not judged by ear.*
+- **2026-12-31 (Tomo sways, and the pulse gets small):** he found the dance "too eratic" and the pulse "too strong", and wants the pads to stay still ([the plan](plans/2026-12-31-tomo-dances.md)).
+  - `Sway` is Tomo's own steady time, one step a beat. `Dance` only tells it how big and how deep. `Being.stomp`, `hop`, `hug`, `lean` and the springs for them are gone.
+  - `SongTime.felt` says where the song is for his ears. Whoever moves with the music can use it.
+  - `PulseLight` and `LocalPulse` are gone. Only the Play button and the beat marks on the timeline use `SongTime.pulse`.
+  - Tomo's place and size are as they were. The thread for the new track row changes them.
+  - *Not tried on a real Fold, earbuds or FM-1.*
