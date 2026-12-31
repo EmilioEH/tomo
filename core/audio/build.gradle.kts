@@ -24,3 +24,8 @@ dependencies {
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)
 }
+
+// How much room the engine has left is worth a line in every check.
+tasks.test {
+    addTestOutputListener { _, said -> if ("Everything on takes" in said.message) logger.lifecycle(said.message.trim()) }
+}
