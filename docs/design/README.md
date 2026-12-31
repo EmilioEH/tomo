@@ -38,7 +38,7 @@ Tomo is the character from the icon: two soft forms that melt into one, with a b
 | Quiet | Melts like a lava lamp, with now and then a catch, a see-saw or a peek |
 | No FM-1 | The two wait apart and look out for each other |
 | FM-1 plugged in | Snap |
-| Play | One bounce, then a slow see-saw, one rock in 8 beats, and on top of it the dance: a low drum lets one land heavy and throws the other up, a bright one makes a triangle hop, bass swells the two, chords pull them together and light up the lens, a tune leans them over. Louder is bigger. Colors never follow the music ([how](../plans/2026-12-31-tomo-dances.md)) |
+| Play | One smooth sway from side to side over two beats, a touch behind the beat, that grows in over a bar and settles slowly at the end. The music only says how big and how deep: bass sinks it deeper into each step, drums give it a small nod, chords bring the two closer and light up the lens, a tune lets it lean. No single hit ever moves it. Colors never follow the music ([how](../plans/2026-12-31-tomo-dances.md)) |
 | Recording | The left stands tall, the right lies low and listens |
 | A take lands | Catch |
 | Another letter, A to D | They change places on the new bar |
@@ -199,7 +199,7 @@ Open the [motion lab](motion-lab/index.html) to see it.
 - **Hits land on the beat.** The clap, the snap, the bounce and the catch touch exactly on a beat.
 - **A tap answers at once.** The shape leans back a little right away, then lands on the next beat. The sound never waits for the animation.
 - **One clock.** In the app, beat movement follows the audio engine's clock (`EngineSnapshot` in the build plan). The lab has its own clock only because it has no engine.
-- **The pulse.** While a beat runs, soft light comes in from the edges of the screen on every quarter note, in the color of what the page is about. Pads grow a little with it and the bar lights up. Bar 1 is nearly twice as strong. Fast music gets a smaller one, never a flash, and with less motion only the light is left.
+- **The pulse.** Only small things keep the beat: the Play button grows a hair and gets lighter, and the small beat marks on the timeline light up and let go. Beat 1 is a little stronger. The page, its edges and the pads stay still. With less motion only the light is left.
 - **Less motion.** When Android's "remove animations" is on, shapes hold still and colors stay steady. State must still be readable, because it is shape and word.
 - **Parts have a small life of their own.** Drums hop with kick and snare, Bass sways, Rhythm swells on each chord, Lead hops, a muted part melts low, a new take blooms. The big moves are Tomo's alone.
 - **Color drift** (Tomo and Kid Lock only). The left color wanders freely. The right one stays 72 to 138 degrees of hue away from it, so the overlap is always the true middle and nothing ever has to jump. Lightness is adjusted to stand out from the background.

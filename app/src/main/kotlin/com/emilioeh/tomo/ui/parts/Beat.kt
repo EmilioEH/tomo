@@ -47,8 +47,11 @@ class SongTime {
     /** The same for what comes off the tape. It stays behind or runs ahead while he drags it. */
     val tape = mutableDoubleStateOf(0.0)
 
-    /** The quarter notes as light and movement, see [pulseAt]. It follows the tape, also under his finger. */
+    /** The quarter notes, softly, see [pulseAt]. Only small things show it: Play and the marks on the timeline. */
     val pulse = mutableFloatStateOf(0f)
+    /** Where the music is for his ears, for whoever dances to it: beats since the song began, or below zero while no beat runs. */
+    var felt = -1.0
+        private set
     private var lastBeats = 0.0
     private var lastAt = 0.0
     private var speed = 1.0
@@ -57,6 +60,7 @@ class SongTime {
     fun follow(clock: BeatClock, nanos: Long, behind: Double = 0.0, lateNanos: Long = 0, zero: Double = 0.0) {
         beat.floatValue = beatAt(clock, nanos - lateNanos)
         if (!clock.running) {
+            felt = -1.0
             quiet()
             return
         }
@@ -66,6 +70,7 @@ class SongTime {
         if (went > 0 && went < 1) speed += (((at - lastAt) / went).coerceIn(-1.5, 1.5) - speed) * minOf(1.0, went * 8) else speed = 1.0
         lastBeats = now
         lastAt = at
+        felt = at
         show(pulseAt(at, clock.bpm) * abs(speed).coerceAtMost(1.0).toFloat())
         beats.doubleValue = (nanos - clock.barOneNanos) / 1e9 * clock.bpm / 60
         tape.doubleValue = beats.doubleValue - behind
@@ -73,6 +78,7 @@ class SongTime {
 
     /** The beat is over, and what is still lit goes out softly. Gives false once it is dark. */
     fun quiet(): Boolean {
+        felt = -1.0
         pulse.floatValue = (pulse.floatValue * .82f).takeIf { it > DARK } ?: 0f
         return pulse.floatValue > 0
     }

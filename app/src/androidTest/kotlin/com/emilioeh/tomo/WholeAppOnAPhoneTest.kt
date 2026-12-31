@@ -790,8 +790,8 @@ class WholeAppOnAPhoneTest {
         free()
         press("Play the song")
         until("it hears the jam") { on { model.dance.hears } }
-        until("the drums move it") { on { model.being.sparks.any { it.jump.y < -6 } } }
-        until("the chords move it") { on { model.being.chords > .3f } }
+        until("it sways to the drums") { on { model.being.drums > .3f && model.being.sway.much > .4f } }
+        until("it hears the chords") { on { model.being.chords > .3f } }
         shot("dance-corner")
         for ((name, size) in listOf("cover" to "1247x1971", "open" to "2448x1848")) {
             shell("wm size $size")

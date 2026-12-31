@@ -46,8 +46,9 @@ data class Spot(val x: Float, val y: Float, val big: Float)
 class Around(
     val together: Boolean,
     val recording: Boolean,
-    /** Beats since the jam began, below zero while it stands still or counts in. */
+    /** Where the song is when he hears it, in beats, and below zero while no beat runs or it counts in. */
     val beat: () -> Double,
+    val bpm: () -> Double,
     /** Seconds until another letter takes over, or null. */
     val swapIn: () -> Double?,
     /** Hears the music up to this moment. */
@@ -58,7 +59,6 @@ class Around(
  * There is one Tomo. It lies over every page at [spot], glides when that changes, and never takes a touch from anything
  * else. [opening] is the app's first moment: it unfolds in the [middle] and then goes home. When [filling], it grows until
  * it fills the screen at [stage] and night falls over the pages. There every touch is Tomo's, but for [controls].
- * [light] lies behind it then, as visible as it is told.
  */
 @Composable
 fun TomoOnTop(
@@ -75,7 +75,6 @@ fun TomoOnTop(
     onTap: () -> Unit = {},
     /** Nothing of the pages can be seen any more, or some of it again. */
     onCovered: (Boolean) -> Unit = {},
-    light: @Composable (much: () -> Float) -> Unit = {},
     controls: @Composable BoxScope.() -> Unit = {},
 ) {
     val less = LocalLessMotion.current
@@ -143,7 +142,6 @@ fun TomoOnTop(
     Box(modifier.fillMaxSize()) {
         if (veil > 0) {
             Spacer(Modifier.fillMaxSize().drawBehind { drawRect(Tomo.Night, alpha = veil.coerceIn(0f, 1f)) })
-            light { veil }
         }
         // Only a little more than Tomo itself is drawn again with every frame, never the page under it.
         Box(
@@ -233,7 +231,6 @@ private fun Modifier.feels(being: Being, driver: Driver, less: Boolean, onTap: (
 
 /** Turns what happens in the app into his moves. */
 internal class Driver(private val being: Being, private val dance: Dance) {
-    private var wasPlaying = false
     private var spun = false
     private var still = 0f
     private var known = false
@@ -258,8 +255,6 @@ internal class Driver(private val being: Being, private val dance: Dance) {
     fun follow(seconds: Float, now: Around) {
         val beat = now.beat()
         val playing = beat >= 0
-        if (playing && !wasPlaying && !now.recording) being.bounce()
-        wasPlaying = playing
         val left = now.swapIn()
         if (left == null) {
             spun = false
@@ -270,7 +265,7 @@ internal class Driver(private val being: Being, private val dance: Dance) {
         now.listen(dance)
         dance.step(seconds)
         still = if (playing || now.recording || being.busy || dance.hears) 0f else still + seconds
-        being.advance(seconds, beat.toFloat())
+        being.advance(seconds, beat, now.bpm())
     }
 
     private companion object {

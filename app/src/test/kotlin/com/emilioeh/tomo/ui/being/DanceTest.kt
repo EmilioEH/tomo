@@ -19,36 +19,49 @@ class DanceTest {
     private val being = Being(0f, Random(4))
     private val dance = Dance(being)
 
-    /** How far things went while it watched. */
+    /** What it did while it watched. */
     private class Seen {
-        var top = Float.MAX_VALUE
-        var bottom = -Float.MAX_VALUE
-        var leaned = 0f
-        var hopped = 0f
-        var fastest = 0f
+        val heads = ArrayList<Float>()
+        val tops = ArrayList<Float>()
         var bass = 0f
+        var drums = 0f
         var chords = 0f
-        val tall get() = bottom - top
+        var tune = 0f
+        val wide get() = heads.max() - heads.min()
+
+        /** The strongest change of speed between two pictures. */
+        val jolt get() = maxOf(jolt(heads), jolt(tops))
+        private fun jolt(way: List<Float>) = way.zipWithNext { a, b -> b - a }.zipWithNext { a, b -> abs(b - a) }.maxOrNull() ?: 0f
+
+        /** How often its head turns round. Less than a hair's breadth does not count. */
+        val turns: Int get() {
+            var turns = 0
+            var way = 0
+            var far = heads.first()
+            for (x in heads) {
+                val now = if (x > far) 1 else -1
+                if (now == way || way == 0 && abs(x - far) > 2) { far = x; way = now } else if (abs(x - far) > 2) { far = x; way = now; turns++ }
+            }
+            return turns
+        }
     }
 
-    private fun watch(seconds: Double, late: Long = 0): Seen {
+    private val beat: Double get() = rig.phone.clock.let { if (it.running) (rig.phone.nanos - it.barOneNanos) / 1e9 * it.bpm / 60 else -1.0 }
+
+    private fun watch(seconds: Double): Seen {
         val seen = Seen()
-        var before = being.left.balls[0].seenY
         repeat((seconds * 60).toInt()) {
             rig.run(1 / 60.0)
-            dance.listen(rig.phone.levels, rig.phone.fm1Levels, rig.phone.nanos - late) { GroovePart.entries.getOrNull(it)?.let(groove.state.value::kind) }
+            dance.listen(rig.phone.levels, rig.phone.fm1Levels, rig.phone.nanos) { GroovePart.entries.getOrNull(it)?.let(groove.state.value::kind) }
             dance.step(1 / 60f)
-            being.advance(1 / 60f)
+            being.advance(1 / 60f, beat, rig.phone.clock.bpm)
             for (form in listOf(being.left, being.right)) for (b in form.balls) assertTrue(b.seenX.isFinite() && b.seenX in -40f..296f && b.seenY in -10f..266f, "${b.role}: ${b.seenX}, ${b.seenY}")
-            val y = being.left.balls[0].seenY
-            seen.top = minOf(seen.top, y)
-            seen.bottom = maxOf(seen.bottom, y)
-            seen.leaned = maxOf(seen.leaned, abs(being.tune))
-            seen.hopped = maxOf(seen.hopped, -being.sparks.minOf { it.jump.y })
-            seen.fastest = maxOf(seen.fastest, abs(y - before))
+            seen.heads += being.left.balls[0].seenX
+            seen.tops += being.left.balls[0].seenY
             seen.bass = maxOf(seen.bass, being.bass)
+            seen.drums = maxOf(seen.drums, being.drums)
             seen.chords = maxOf(seen.chords, being.chords)
-            before = y
+            seen.tune = maxOf(seen.tune, being.tune)
         }
         return seen
     }
@@ -66,95 +79,98 @@ class DanceTest {
         assertTrue(rig.tape.playing)
     }
 
+    /** Every track full of quick notes. */
+    private fun everything() {
+        steps(GroovePart.DRUMS, *Array(16) { it % 4 to it * .25 })
+        steps(GroovePart.BASS, 0 to 0.0, 0 to .75, 5 to 2.0, 3 to 2.75)
+        steps(GroovePart.RHYTHM, 1 to 0.0, 5 to 1.5, 2 to 2.0, 0 to 3.25)
+        steps(GroovePart.LEAD, *Array(12) { it * 5 % 7 to it * .25 })
+        rig.model.addTrack(GroovePart.DRUMS)
+        steps(GroovePart.SIXTH, *Array(12) { it % 3 to it * .25 + 1 })
+        rig.model.addTrack(GroovePart.LEAD)
+        steps(GroovePart.SEVENTH, *Array(8) { it * 3 % 7 to it * .5 + .25 })
+    }
+
+    /** What he asked for: however much goes on, one smooth sway. */
     @Test
-    fun drums_make_it_jump_and_quiet_brings_it_back() {
-        val before = watch(3.0)
-        assertTrue(before.hopped < 1f)
-        assertFalse(dance.hears)
-        kicks()
+    fun a_busy_song_is_still_one_smooth_sway() {
+        everything()
         play()
-        val with = watch(4.0)
-        assertTrue(with.tall > before.tall + 25, "${with.tall} against ${before.tall}")
-        assertTrue(with.hopped > 15, "the triangles hop: ${with.hopped}")
-        assertTrue(with.fastest < 16, "and still nothing snaps: ${with.fastest} between two pictures")
+        watch(4.0)
+        val from = beat
+        val seen = watch(10.0)
+        val beats = beat - from
+        assertTrue(abs(seen.turns - beats) <= 1.5, "${seen.turns} turns in $beats beats")
+        assertTrue(seen.wide > 45, "and it can be seen: ${seen.wide}")
+        assertTrue(seen.jolt < .7f, "no jump between two pictures: ${seen.jolt}")
+    }
+
+    @Test
+    fun it_begins_and_ends_softly() {
+        val before = watch(3.0)
+        assertFalse(dance.hears)
+        everything()
+        play()
+        val with = watch(5.0)
+        assertTrue(with.wide > before.wide + 25, "${with.wide} against ${before.wide}")
         assertTrue(dance.hears)
         groove.playOrPause()
+        val after = watch(2.0)
+        assertTrue(being.sway.much > .05f, "it settles, it does not stop")
+        assertTrue(maxOf(with.jolt, after.jolt) < .7f, "${with.jolt}, ${after.jolt}")
         watch(6.0)
         assertFalse(dance.hears)
-        assertTrue(watch(2.0).hopped < 1f)
+        assertTrue(being.sway.still)
         assertTrue(being.loud < .02f)
     }
 
     @Test
-    fun each_kind_of_track_has_a_move_of_its_own() {
+    fun it_knows_what_plays_and_a_muted_track_does_nothing() {
         steps(GroovePart.BASS, 0 to 0.0, 0 to 2.0)
         play()
-        val low = watch(3.0)
-        assertTrue(low.bass > .5f && low.chords < .05f && low.leaned < .05f, "${low.bass}, ${low.chords}, ${low.leaned}")
+        val low = watch(4.0)
+        assertTrue(low.bass > .45f && low.chords < .05f && low.tune < .05f, "${low.bass}, ${low.chords}, ${low.tune}")
         rig.phone.post(SetTrack(GroovePart.BASS.ordinal, .8f, true))
-        watch(2.0)
-        assertTrue(watch(2.0).bass < .05f, "a muted track moves nothing")
+        watch(5.0)
+        assertTrue(watch(1.0).bass < .05f, "a muted track moves nothing")
 
         steps(GroovePart.RHYTHM, 1 to 0.0, 5 to 2.0)
-        val chords = watch(3.0)
-        assertTrue(chords.chords > .5f && chords.bass < .05f, "${chords.chords}, ${chords.bass}")
+        val chords = watch(4.0)
+        assertTrue(chords.chords > .45f && chords.bass < .05f, "${chords.chords}, ${chords.bass}")
         rig.phone.post(SetTrack(GroovePart.RHYTHM.ordinal, .8f, true))
-        watch(2.0)
+        watch(5.0)
 
         steps(GroovePart.LEAD, 0 to 0.0, 3 to 1.0, 1 to 2.0, 4 to 3.0)
-        val tune = watch(3.0)
-        assertTrue(tune.leaned > .4f && tune.chords < .05f, "${tune.leaned}, ${tune.chords}")
+        val tune = watch(4.0)
+        assertTrue(tune.tune > .45f && tune.chords < .05f, "${tune.tune}, ${tune.chords}")
     }
 
     @Test
-    fun softer_music_makes_smaller_moves() {
+    fun more_music_makes_a_bigger_sway() {
         kicks()
         play()
-        watch(1.0)
-        val loud = watch(4.0)
-        rig.phone.post(SetTrack(GroovePart.DRUMS.ordinal, .15f, false))
-        watch(2.0)
-        val soft = watch(4.0)
-        assertTrue(soft.hopped < loud.hopped * .75f, "${soft.hopped} against ${loud.hopped}")
-        assertTrue(soft.tall < loud.tall)
-    }
-
-    /** Over Bluetooth he hears everything a good while after it was made. */
-    @Test
-    fun it_waits_until_he_hears_it() {
-        kicks()
-        play()
-        rig.run(2.0)
-        val late = 180_000_000L
-        val moves = mutableListOf<Long>()
-        val times = listOf(0L, late).map { by ->
-            val one = Being(0f, Random(1))
-            val ears = Dance(one)
-            moves.clear()
-            repeat(180) {
-                rig.run(1 / 60.0)
-                val before = one.sparks[0].jump.vy
-                ears.listen(rig.phone.levels, rig.phone.fm1Levels, rig.phone.nanos - by) { GroovePart.entries.getOrNull(it) }
-                ears.step(1 / 60f)
-                if (one.sparks[0].jump.vy < before - 50) moves += rig.phone.nanos
-                one.advance(1 / 60f)
-            }
-            val clock = rig.phone.clock
-            assertTrue(moves.size >= 3, "$moves")
-            // Where in the beat it jumps.
-            moves.drop(1).map { ((it - clock.barOneNanos) / 1e9 * clock.bpm / 60).mod(1.0) * 60 / clock.bpm }.average()
-        }
-        assertEquals(.18, times[1] - times[0], .03, "$times")
+        watch(4.0)
+        val drums = being.sway.much
+        everything()
+        watch(5.0)
+        val all = being.sway.much
+        assertTrue(all > drums + .08f, "$all against $drums")
+        for (part in GroovePart.entries) rig.phone.post(SetTrack(part.ordinal, .1f, false))
+        watch(6.0)
+        assertTrue(being.sway.much < all - .15f, "${being.sway.much} against $all")
     }
 
     @Test
     fun it_knows_what_only_the_fm1_plays() {
-        dance.told(GroovePart.RHYTHM, low = false)
-        assertTrue(watch(.2).chords > .3f)
-        watch(4.0)
-        assertTrue(being.chords < .02f)
-        dance.told(GroovePart.DRUMS, low = true)
-        assertTrue(watch(.4).hopped > 10)
+        watch(1.0)
+        repeat(8) {
+            dance.told(GroovePart.RHYTHM, low = false)
+            dance.told(GroovePart.DRUMS, low = true)
+            assertTrue(watch(.6).jolt < .7f)
+        }
+        assertTrue(being.chords > .3f && being.drums > .3f && being.sway.much > .3f, "${being.chords}, ${being.drums}, ${being.sway.much}")
+        watch(8.0)
+        assertTrue(being.chords < .02f && being.sway.still)
     }
 
     @Test
@@ -165,7 +181,7 @@ class DanceTest {
         play()
         repeat(300) {
             quiet.advance(1 / 60f)
-            watch(1 / 60.0)
+            watch(1.01 / 60)
             assertEquals(quiet.hues.degrees(), being.hues.degrees())
         }
     }
@@ -177,10 +193,10 @@ class DanceTest {
         assertTrue(being.apart > .9f)
         steps(GroovePart.RHYTHM, 1 to 0.0, 5 to 2.0)
         play()
-        watch(3.0)
+        watch(5.0)
         assertTrue(being.apart < .4f, "${being.apart}")
         groove.playOrPause()
-        watch(6.0)
+        watch(8.0)
         assertTrue(being.apart > .9f)
     }
 
@@ -192,7 +208,7 @@ class DanceTest {
         rig.run(5.0) // the screen was off
         groove.playOrPause()
         rig.run(1.0)
-        assertTrue(watch(1.0).hopped < 45)
+        assertTrue(watch(1.0).jolt < .7f)
         assertEquals(0f, Dance.loudness(0f))
         assertTrue(Dance.loudness(.02f) < Dance.loudness(.1f) && Dance.loudness(1f) == 1f)
     }

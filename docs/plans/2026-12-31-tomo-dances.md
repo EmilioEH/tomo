@@ -2,28 +2,37 @@
 
 On 2026-12-31 Emilio asked for two things on the same night: "Tomo should move and react to the music and if a user taps tomo it should go full screen", and "It would be great if the whole app moved or visually indicated quarter note pulse".
 
-## What moves what
+After he used it he said: "the visual quarter note pulse is too strong", "tomos dancing to the music is too eratic. I want it to be more smooth and grooving", and "Pads stay still". So both work differently now. This page tells how it is, and the last part what changed and why.
+
+## What the music does
+
+Tomo sways from side to side, one step on every beat, so once over and back in two. That goes on whatever plays. The music only changes how big and how deep it is, over about a bar.
 
 | He hears | Tomo |
 |---|---|
-| A low drum | One form lands heavy and squashes, and that throws the other one up. The next time it is the other way round. Both triangles hop |
-| A bright drum | One triangle hops, the other one the next time. Both forms stretch up a little |
-| Bass | Both swell and sink into it for as long as the note lasts |
-| A chord | They fall into each other's arms, and the lens they share gets brighter. Without an FM-1 the two stand apart, and chords are when they meet |
-| A tune | A quick lean with each note, one way and then the other |
+| A beat alone | A small sway |
+| More music, or louder | A bigger one |
+| Bass | It sinks deeper into every step |
+| Drums | A small nod on the beat |
+| Chords | The two come closer, and the lens they share gets brighter. Without an FM-1 they stand apart, and chords are when they meet |
+| A tune | It leans, slowly, to one side and then to the other |
 | His own sounds, the FM-1, a performance he listens to | They can be anything, so it goes by how low or high they are |
 
-How loud something is says how much. In silence Tomo goes back to its quiet life. Colors keep to themselves.
+When the music stops, it settles over a few seconds and goes back to its quiet life. Colors keep to themselves.
 
 ## How it hears
 
 - **By itself, at his time.** `LevelMeter` in the engine measures each track after its loudness, mute and Tape Stop: 3 ranges, one moment every 10 ms, each with the time it is heard. `HeardLevels` keeps three seconds, so Bluetooth is no problem. The audio thread makes no objects and never waits.
-- `Dance` reads what is due at each picture. Something that suddenly gets louder is a beginning and pushes. How loud it is now is a pose.
+- `Dance` reads what is due at each picture and turns it into four amounts, for drums, bass, chords and a tune. Each remembers the last hit for a while and follows slowly, so that a rhythm does not make them flutter.
 - **The FM-1:** its sound over USB has a time of its own, because he hears it earlier than the phone. Where Tomo cannot hear it, the notes it sends count.
 
 ## How it moves
 
-His brief stays the rule: springs, squash and stretch, no jumps. The wax's own springs are far too slow for a beat, so each ball has a second, quicker one on top (`Jump`) that is only pushed and pulled. It slows down softly before it is thrown too far, and pushes add up only so much.
+- `Sway` is one number that only ever goes forward: a whole number is a step. It stays with `SongTime.felt`, the song as he hears it, 45 ms behind. When the song jumps, the tape is dragged or the tempo changes, it hurries or waits a little until it fits again. It never jumps and never turns back.
+- Above 138 beats a minute it takes a step on every other beat.
+- With no beat to go by, for example when only the FM-1 plays, it swings on by itself and leans into what it hears, until steps and hits fall together.
+- It leans over from the feet. The feet lead, the head follows a little later, the right one a little after the left one, and the triangles trail behind and rise while the two sink. The weight lands with the beat.
+- All of that is worked out, not thrown by springs, so nothing can swing too far or pile up.
 
 ## All of the screen
 
@@ -35,8 +44,11 @@ His brief stays the rule: springs, squash and stretch, no jumps. The wax's own s
 
 ## The pulse
 
-`pulseAt(beats, bpm)` is a soft hill around each quarter note: it rises for a tenth of a second, is fullest right on the beat, and lets go. The first of a bar is nearly twice as strong. It follows the tape, so it slows down with it and fades when it stands still, and it keeps to what he hears.
+`pulseAt(beats, bpm)` is a soft hill around each quarter note: it rises for a tenth of a second, is fullest right on the beat, and lets go. The first of a bar is a little stronger. It follows the tape, so it slows down with it and fades when it stands still, and it keeps to what he hears.
 
-`LocalPulse` gives it to everything on the screen. Read it while drawing, never for a layout. Now it is seen as light from the edges in the color of what the page is about, as pads that grow by up to 6 dp without moving their touch area, and as light on the bar.
+Only two small things show it, both from `SongTime.pulse`: the Play button, and the beat marks at the foot of the timeline. Read it while drawing, never for a layout.
 
-Fast tempos get less of it. From 180 beats a minute on, even the brightest corner changes by less than a tenth of full brightness, the limit for flashes in WCAG 2.3.1 (`PulseTest`).
+## What changed after he used it
+
+- In build 26 to 28 every beginning of a sound pushed the two on a quick spring: seven tracks, seven ways. Measured on a made-up busy song with seven tracks at 96 beats a minute, the head turned round about three times in every beat, and up and down five times. Now it turns once a beat, 92 to 95 percent of its movement is the two-beat sway, and the changes of speed are about sixteen times smaller (`SwayTest`, `DanceTest`).
+- Light from the edges and the growing pads are gone.

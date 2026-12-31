@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -97,7 +98,7 @@ fun Timeline(page: TapePage, wide: Boolean, modifier: Modifier = Modifier) {
     val moving = page.model.sound.moves.state.collectAsState().value.recording
     val countingIn by remember(page) { derivedStateOf { page.tape.now.playing && page.time.beats.doubleValue < page.tape.now.zeroBeat } }
     val said = page.inWords(countingIn, moving)
-    Row(modifier.fillMaxWidth().height(if (wide) 60.dp else 52.dp).drawBehind { drawRoundRect(mix(Tomo.Panel, page.color, .22f * page.time.pulse.floatValue), cornerRadius = CornerRadius(16.dp.toPx())) }, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().height(if (wide) 60.dp else 52.dp).drawBehind { drawRoundRect(Tomo.Panel, cornerRadius = CornerRadius(16.dp.toPx())) }, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).fillMaxHeight()) {
             Music(page, wide, Modifier.fillMaxSize().dragsTape(page, page.across))
             Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(4.dp)) {
@@ -170,6 +171,7 @@ private fun Music(page: TapePage, wide: Boolean, modifier: Modifier) {
             val since = tape.beatsIn(page.time.tape.doubleValue)
             val at = if (since == null || since < 0) -1.0 else since.mod(beats.toDouble())
             val round = if (since == null || since < 0) 0 else (since / beats).toInt()
+            lightBeats(rows, beats, beat, page.time.pulse.floatValue)
             for (f in behind) if (f.round == round % f.of) bar(f.color, f.x, f.y, f.w, f.h, minOf(f.w, f.h) / 2)
             if (page.holdsSound) loudness(page, rows, beats)
             for (m in marks) {
@@ -226,6 +228,16 @@ private fun DrawScope.ruler(rows: Rows, beats: Int, steps: Int, beat: Float, wid
         }
     }
 }
+
+/** The small marks of the beats light up a little on every beat and let go. The playhead lies on the one that sounds, so all of them do it. */
+private fun DrawScope.lightBeats(rows: Rows, beats: Int, beat: Float, pulse: Float) {
+    if (pulse <= 0) return
+    val one = 1.dp.toPx()
+    val tall = rows.foot * (.9f + .15f * pulse)
+    for (i in 0..beats) drawRoundRect(Tomo.Gold, Offset(rows.inset + i * beat - one, rows.bottom - 3 * one - tall), Size(2 * one, tall), CornerRadius(one), alpha = MARKS_LIGHT * pulse)
+}
+
+private const val MARKS_LIGHT = .7f
 
 /** What he put into the picked track, once for each time it goes round in the jam. */
 private fun Density.marks(page: TapePage, beats: Int, rows: Rows, x: (Double) -> Float, measurer: TextMeasurer): List<Mark> {

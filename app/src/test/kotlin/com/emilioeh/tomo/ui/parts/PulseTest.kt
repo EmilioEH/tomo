@@ -22,7 +22,7 @@ class PulseTest {
                 assertEquals(at.subList((beat * 100 - 40).coerceAtLeast(0), beat * 100 + 40).max(), here, "beat $beat at $bpm")
                 assertTrue(at.subList(beat * 100, minOf(beat * 100 + 100, 400)).min() < here * .2f, "it lets go in between, at $bpm")
             }
-            assertTrue(at[0] > 1.6f * at[100], "bar 1 stands out at $bpm")
+            assertTrue(at[0] > 1.3f * at[100], "bar 1 stands out a little at $bpm")
             assertEquals(at[100], at[300])
         }
         assertEquals(pulseAt(0.0, 90.0), pulseAt(-4.0, 90.0), "the count-in has it too")
@@ -42,14 +42,14 @@ class PulseTest {
     }
 
     /**
-     * Light that comes and goes more than three times a second must not change by a tenth of all brightness
-     * (WCAG 2.3.1). So where the beat is that fast, even the brightest edge in the brightest color stays below that.
+     * Light that comes and goes more than three times a second must not change by a tenth of all brightness (WCAG 2.3.1).
+     * Play is small and would be allowed to, but it stays below that at every tempo.
      */
     @Test
-    fun fast_music_never_flashes() {
-        fun change(color: Color, pulse: Float) = mix(Tomo.Night, color, PULSE_LIGHT * pulse).luminance() - Tomo.Night.luminance()
-        for (color in listOf(Tomo.Drums, Tomo.Bass, Tomo.Rhythm, Tomo.Lead, Tomo.Sounds, Tomo.Mint)) for (bpm in 180..300) {
-            assertTrue(change(color, pulseAt(1.0, bpm.toDouble())) < .1f, "$color at $bpm: ${change(color, pulseAt(1.0, bpm.toDouble()))}")
+    fun it_never_flashes() {
+        for (bpm in 40..300) {
+            val brighter = mix(Tomo.Gold, Color.White, PLAY_LIGHTS * pulseAt(0.0, bpm.toDouble())).luminance() - Tomo.Gold.luminance()
+            assertTrue(brighter < .1f, "$brighter at $bpm")
         }
     }
 
@@ -62,6 +62,17 @@ class PulseTest {
         time.follow(clock, nanos(4.0) + 150_000_000, lateNanos = 150_000_000)
         assertEquals(pulseAt(4.0, 120.0), time.pulse.floatValue, .01f)
         assertEquals(0f, time.beat.floatValue, .01f)
+    }
+
+    /** Whoever dances asks for the same moment. */
+    @Test
+    fun it_says_where_the_music_is_for_his_ears() {
+        val time = SongTime()
+        assertEquals(-1.0, time.felt)
+        time.follow(clock, nanos(7.5) + 150_000_000, lateNanos = 150_000_000, zero = 2.0)
+        assertEquals(5.5, time.felt, .001)
+        time.follow(clock.copy(running = false), nanos(8.0))
+        assertEquals(-1.0, time.felt)
     }
 
     @Test

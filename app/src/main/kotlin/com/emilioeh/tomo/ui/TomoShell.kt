@@ -92,9 +92,7 @@ import com.emilioeh.tomo.tape.beatsIn
 import com.emilioeh.tomo.ui.being.Around
 import com.emilioeh.tomo.ui.being.Spot
 import com.emilioeh.tomo.ui.being.TomoOnTop
-import com.emilioeh.tomo.ui.parts.LocalPulse
 import com.emilioeh.tomo.ui.parts.Pressable
-import com.emilioeh.tomo.ui.parts.PulseLight
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.parts.SongTime
 import com.emilioeh.tomo.ui.parts.rememberSongTime
@@ -224,8 +222,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         // Under a Tomo that fills the screen nothing of the pages is drawn, and a screen reader does not find them.
         var covered by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }.then(if (ui.tomoBig) Modifier.clearAndSetSemantics { } else Modifier)) {
-            if (layout != Layout.UNFOLDED) PulseLight(time.pulse, now.color)
-            CompositionLocalProvider(LocalSizes provides sizes, LocalPulse provides time.pulse) {
+            CompositionLocalProvider(LocalSizes provides sizes) {
                 when (layout) {
                     Layout.UNFOLDED -> Unfolded(now, bars)
                     Layout.COVER -> Cover(now, bars)
@@ -255,7 +252,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             Spot(maxWidth.value / 2, maxHeight.value / 2, minOf(maxWidth.value, maxHeight.value) * .62f),
             Around(
                 together = ui.fm1Ready, recording = jam.recording || moving.recording,
-                beat = { model.tape.state.value.now.beatsIn(time.tape.doubleValue) ?: -1.0 },
+                beat = { time.felt }, bpm = { model.phone.clock.bpm },
                 swapIn = { model.groove.swapBeat.takeIf { it.isFinite() }?.let { (it - time.beats.doubleValue) * 60 / bpm } },
                 listen = { dance ->
                     val phone = model.phone
@@ -267,7 +264,6 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             stage = Spot(wide / 2, top + down * .48f, minOf(wide * 1.06f, down * .94f)),
             onTap = { if (!less) being.bounce(.6f); model.showTomo(true) },
             onCovered = { covered = it },
-            light = { much -> PulseLight(time.pulse, now.color, much = much) },
         ) { BigTomoControls(jam, beside = wide > tall, Modifier.padding(bars)) }
         CompositionLocalProvider(LocalSizes provides sizes) { Sheets(now, Modifier.padding(bars)) }
     }
@@ -416,7 +412,6 @@ private fun Unfolded(now: Now, bars: PaddingValues) {
         ui.page == Page.SAMPLE -> 460f to 396f
         else -> 480f to 376f
     }
-    PulseLight(now.time.pulse, now.color) // under everything
     Column(Modifier.fillMaxSize().padding(bars).padding(start = 8.dp, end = 10.dp, bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = BESIDE_TOMO_OPEN - 8.dp, top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Tabs(now.tape, now.color, wide = true, Modifier.weight(1f).widthIn(max = 640.dp))
