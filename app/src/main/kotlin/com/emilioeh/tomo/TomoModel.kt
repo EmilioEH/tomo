@@ -7,6 +7,7 @@ import com.emilioeh.tomo.contracts.OwnSoundStore
 import com.emilioeh.tomo.contracts.PartPlayer
 import com.emilioeh.tomo.groove.NothingKept
 import com.emilioeh.tomo.groove.OwnSounds
+import com.emilioeh.tomo.groove.KitModel
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.Follow
 import com.emilioeh.tomo.audio.SetDelays
@@ -258,7 +259,7 @@ class TomoModel(
     val fm1IsHeard: Boolean get() = phone.now.fm1Heard
     private fun toldFm1(kind: GroovePart, low: Boolean = false) { if (!fm1IsHeard) dance.told(kind, low) }
 
-    private val packs = Packs(instruments, scope, inUse = { groove.state.value.parts.mapNotNull { it.sound.pack } }) {
+    private val packs = Packs(instruments, scope, inUse = { groove.state.value.parts.flatMap(groove::soundsOf).mapNotNull { it.pack } }) {
         tell("Those recordings didn't open, so a simpler sound plays instead.")
     }
 
@@ -309,7 +310,10 @@ class TomoModel(
     )
 
     /** The sounds he makes himself. */
-    val own = OwnSounds(groove, sound, ownSounds, scope, ::tell)
+    val own = OwnSounds(groove, sound, ownSounds, scope, ::tell, work = work)
+
+    /** Drum by drum, a kit of his own. */
+    val kit = KitModel(groove, scope, work, packs::fetch) { sound.state.value.sounds }
 
     init {
         partMidi.moved = { track -> moves.now(levelOf(track)) }
@@ -325,7 +329,7 @@ class TomoModel(
         levels = { _ui.value.levels },
         useLevels = ::useLevels,
         onMoment = ::happened,
-        onOpen = { own.forget() },
+        onOpen = { own.forget(); kit.forget() },
         work = work,
     )
 
@@ -629,7 +633,10 @@ class TomoModel(
         closeOver()
     }
 
-    fun closeOver() = _ui.update { it.copy(over = Over.MIXER.takeIf { _ -> it.over == Over.TRACK && it.fromMixer }, fromMixer = false) }
+    fun closeOver() {
+        kit.close()
+        _ui.update { it.copy(over = Over.MIXER.takeIf { _ -> it.over == Over.TRACK && it.fromMixer }, fromMixer = false) }
+    }
 
     // ---- his songs
 
@@ -730,6 +737,9 @@ class TomoModel(
         own.takeBack(part)
         if (part == GroovePart.RHYTHM) followRhythmSound()
     }
+
+    /** All drums are from one kit again. */
+    fun plainDrums(part: GroovePart) = own.plainDrums(part)
 
     /** As it was made, or as he kept it. */
     fun resetSound(part: GroovePart) {

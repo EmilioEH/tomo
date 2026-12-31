@@ -38,10 +38,25 @@ By [the step he needs it in](2026-12-31-every-control-in-its-step.md):
 
 **Found on the way:** Split took every wave of a low, steady note for a new sound. Now a new sound has to be louder for longer than one wave.
 
+## His own drum kits
+
+- **Where:** a drum track's options, under the row of kits: `Make your own kit`. It starts from the kit he hears, so nothing changes until he picks something.
+- **How:** he picks one of the four drums, and below it are that drum of every kit, whatever else has the same name, and all his samples. One tap puts it in, and he hears it with the song. The old drum plays until a kit that has to be opened first is there. `Start over` brings all four back.
+- **Loudness:** a new drum is as loud as the one that was there in the first kit, as an ear hears it (`loudnessOf`). A slider changes that for each drum, and what he set stays for the next one he tries.
+- **Keeping it:** a kit is a sound that he made himself, so `Keep my kit`, its name, `Undo` and deleting are the same as for a sound that he shaped. Kept ones stand first in the row of kits, in every song. To copy one, he keeps it under another name.
+- **A song has its own copy**, recordings too. Changing or deleting the kept one changes no song.
+- **His samples** go in as they are at that moment, with their cuts, pitch and direction. What he does to the sample later does not change the kit.
+- **Hi-hats:** a closed one ends an open one, whichever kits they are from. A sample in the hat's place does that, too.
+- **Shape** works on a kit as on any other, also on his samples in it.
+- **What cannot be read** is the drum of the kit he began from.
+- **The FM-1 plays its own drums.** The page says so, and the button is off there.
+
 ## Saving
+
+A song with a kit is saved as version 10. The kit is `PartDoc.own` with `pads`, and its recordings are `own-N` beside the others. Build 26 keeps such pads but does not play them, so it has to say that it needs an update.
 
 `PartDoc.name`, `SampleDoc.pitchCents` and `SampleDoc.keepsLength`, all with defaults. A jam that uses one of them is saved as version 8, and older builds say that they need an update. Every other jam keeps the version it had.
 
 ## Not tried yet
 
-On a real Fold or FM-1: how `Keep length` sounds on real recordings, and how long it takes there for a long one.
+On a real Fold or FM-1: how `Keep length` sounds on real recordings, and how long it takes there for a long one. And how evenly loud the drums of a mixed kit are to a real ear.

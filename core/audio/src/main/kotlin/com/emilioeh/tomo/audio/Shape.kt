@@ -1,5 +1,7 @@
 package com.emilioeh.tomo.audio
 
+import com.emilioeh.tomo.audio.groove.HisKit
+import com.emilioeh.tomo.audio.groove.KitPad
 import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.audio.recorded.Recorded
 import com.emilioeh.tomo.audio.synth.Patch
@@ -44,7 +46,7 @@ enum class ShapeKnob(val id: String, val start: Float) {
  * One of Tomo's sounds the way he shaped it, ready to be played. The sound itself stays as it is. Making one takes a moment,
  * so it is not made on the audio thread.
  */
-class ShapedSound(val sound: PartSound, val shape: Map<String, Float>) {
+class ShapedSound(val sound: PartSound, val shape: Map<String, Float>, /** What the drums are, where they are not those of [sound]. */ kit: HisKit? = null) {
     internal val keys: NoteSource?
     internal val strings: NoteSource?
 
@@ -55,7 +57,7 @@ class ShapedSound(val sound: PartSound, val shape: Map<String, Float>) {
         if (sound.part == GroovePart.DRUMS) {
             keys = null
             strings = null
-            drums = Array(DrumVoice.entries.size) { drum -> drumTouch(DrumVoice.entries[drum]) }
+            drums = Array(DrumVoice.entries.size) { drum -> drumTouch(DrumVoice.entries[drum], kit?.pads?.get(drum)) }
         } else {
             drums = null
             val turned = Turned(
@@ -75,13 +77,16 @@ class ShapedSound(val sound: PartSound, val shape: Map<String, Float>) {
     /** From -1 to 1, with 0 in the middle. */
     private fun side(knob: ShapeKnob) = amount(knob) * 2 - 1
 
-    private fun drumTouch(drum: DrumVoice): DrumTouch? {
+    private fun drumTouch(drum: DrumVoice, pad: KitPad?): DrumTouch? {
         fun both(knob: ShapeKnob) = (side(knob) + value(knob.of(drum), .5f) * 2 - 1).coerceIn(-1.0, 1.0)
         val tone = both(ShapeKnob.TONE)
         val length = both(ShapeKnob.LENGTH)
         val pitch = both(ShapeKnob.PITCH)
         if (tone == 0.0 && length == 0.0 && pitch == 0.0) return null
-        return DrumTouch.of(drum, tone, length, pitch, Evened.drum(sound, drum.ordinal, tone, length, pitch))
+        // Nobody measured a sound of his, so that one is only as loud as it comes.
+        if (pad?.sample != null) return DrumTouch.of(drum, tone, length, pitch, 1.0)
+        val from = pad?.from ?: drum
+        return DrumTouch.of(from, tone, length, pitch, Evened.drum(pad?.kit ?: sound, from.ordinal, tone, length, pitch))
     }
 }
 

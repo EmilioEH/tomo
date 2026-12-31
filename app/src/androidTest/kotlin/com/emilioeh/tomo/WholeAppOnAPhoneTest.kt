@@ -515,6 +515,101 @@ class WholeAppOnAPhoneTest {
         on { model.jams.startNew() }
     }
 
+    /** Folded, with a finger: a kit with the drums of two others and a sound of his, made while it plays, kept, mixed and saved. */
+    @Test
+    fun a_drum_kit_he_puts_together() {
+        shell("wm size 1247x1971")
+        SystemClock.sleep(3_000)
+        on { model.jams.startNew(); if (tape.playing) model.groove.playOrPause() }
+        val file = File(context.cacheDir, "tone.wav").apply { writeBytes(wav(48_000)) }
+        on { graph.openFile(Uri.fromFile(file)) }
+        until("the note of his sound") { on { model.sound.state.value.sound?.note } != null }
+        on {
+            model.sound.rename("Door")
+            model.setPartSound(PartSound.JAZZ_KIT, GroovePart.DRUMS)
+            model.groove.openSteps(GroovePart.DRUMS)
+            repeat(8) { model.groove.tapSquare(it % 4, it * .5, .5) }
+            model.groove.close()
+            model.openTrack(GroovePart.DRUMS, TrackTab.SOUND)
+            if (!tape.playing) model.groove.playOrPause()
+        }
+        fun drums() = on { model.groove.state.value.of(GroovePart.DRUMS) }
+        SystemClock.sleep(1_500)
+        press("Make your own kit from Jazz")
+        SystemClock.sleep(700)
+        shot("kit-new")
+        val acoustic = where("Kick from Acoustic")
+        val began = SystemClock.uptimeMillis()
+        touch(acoustic)
+        until("another kick") { drums().own?.pads?.any { it.kit == "ACOUSTIC_KIT" } == true }
+        note("kit.txt", "the first drum from a kit that was not open took ${SystemClock.uptimeMillis() - began} ms, the tap too\n")
+        press("Change Ride")
+        SystemClock.sleep(500)
+        press("Hat from Hip hop")
+        until("another hat") { drums().own?.pads?.size == 2 }
+        press("Change Side stick")
+        SystemClock.sleep(500)
+        on { model.kit.pick(model.sound.state.value.chosen) } // his own ones may lie further down
+        until("his sound") { drums().own?.pads?.any { it.sample?.name == "Door" } == true }
+        SystemClock.sleep(700)
+        shot("kit-his")
+        press("Keep my kit, for any song")
+        SystemClock.sleep(1_500)
+        on { model.closeSheet(); model.own.keep(GroovePart.DRUMS, "Door kit") }
+        until("it is kept") { on { model.own.state.value.kept.any { it.name == "Door kit" } } }
+        val before = graph.life.played()
+        SystemClock.sleep(8_000)
+        note("kit-plays.txt", "8 seconds of his kit\nbefore: $before\nafter: ${graph.life.played()}\n")
+        press("Back to all kits")
+        SystemClock.sleep(700)
+        shot("kit-in-the-row")
+        on { if (tape.playing) model.groove.playOrPause(); model.closeOver(); model.jams.save("Door song") }
+        until("it is saved") { on { model.jams.state.value.let { it.open?.name == "Door song" && it.busy == null } } }
+        // His kit on two of seven tracks, all with distortion and shaped.
+        on {
+            model.copyTrack(GroovePart.DRUMS)
+            repeat(2) { model.addTrack(listOf(GroovePart.RHYTHM, GroovePart.LEAD)[it]) }
+            model.closeOver()
+        }
+        until("a copy of his kit") { on { model.groove.state.value.let { ui -> ui.tracks.size == 8 && ui.tracks.count { ui.of(it).isHisKit } == 2 } } }
+        on {
+            for (part in model.groove.state.value.tracks - GroovePart.SAMPLES) {
+                val drums = model.groove.state.value.kind(part) == GroovePart.DRUMS
+                if (!drums) { model.groove.openSteps(part); repeat(8) { model.groove.tapSquare(it % 3, it * .5, .5) } }
+                model.groove.shape(part, if (drums) "tone" else "thick", .8f)
+                model.sound.setTrackFx(part.ordinal, FxKnob.DIRT, .6f)
+            }
+            model.groove.close()
+            model.groove.playOrPause()
+        }
+        until("they play") { tape.playing }
+        SystemClock.sleep(2_000)
+        val seven = graph.life.played()
+        SystemClock.sleep(8_000)
+        note("kit-in-seven-tracks.txt", "8 seconds of seven tracks, two with his kit, all shaped and with distortion\nbefore: $seven\nafter: ${graph.life.played()}\n")
+        on { model.groove.playOrPause(); model.jams.startNew() }
+    }
+
+    /** Right after the one before it, with Tomo closed in between. */
+    @Test
+    fun his_drum_kit_is_there_the_next_time() {
+        until("what he kept") { on { model.own.state.value.kept.any { it.name == "Door kit" } } }
+        on { model.jams.startNew() }
+        until("a new song") { on { model.jams.state.value.busy == null } }
+        val kept = on { model.own.state.value.kept.first { it.name == "Door kit" } }
+        fun door(part: GroovePart) = on { model.groove.kitOf(model.groove.state.value.of(part))?.pads?.get(3)?.sample }
+        on { model.setPartSound(kept, GroovePart.DRUMS) }
+        until("his kit in another song") { door(GroovePart.DRUMS) != null }
+        on { model.own.delete(kept.id) }
+        until("it is gone") { on { model.own.state.value.kept.none { it.id == kept.id } } }
+        val id = on { model.jams.state.value.saved.first { it.name == "Door song" }.id }
+        on { model.jams.startNew() }
+        until("nothing of it is left") { door(GroovePart.DRUMS) == null }
+        on { model.jams.open(id) }
+        until("the song still has it") { on { model.groove.state.value.of(GroovePart.DRUMS).soundName } == "Door kit" && door(GroovePart.DRUMS) != null }
+        on { model.jams.startNew() }
+    }
+
     /** Folded, with a finger: four chords to follow light up, move on with his fingers and with the jam, and are saved. */
     @Test
     fun a_progression_lights_up_and_is_saved() {

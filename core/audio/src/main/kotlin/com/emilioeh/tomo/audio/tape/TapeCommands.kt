@@ -1,6 +1,7 @@
 package com.emilioeh.tomo.audio.tape
 
 import com.emilioeh.tomo.audio.EngineCommand
+import com.emilioeh.tomo.audio.groove.HisKit
 import com.emilioeh.tomo.audio.ShapedSound
 import com.emilioeh.tomo.audio.groove.PartScore
 import com.emilioeh.tomo.audio.groove.PartSound
@@ -125,6 +126,7 @@ class FrozenPart internal constructor(
     val onPhone: Boolean = true,
     /** How he shaped [sound]. */
     internal val shaped: ShapedSound? = null,
+    internal val kit: HisKit? = null,
 )
 
 /** What [Looper] gives for saving. Close it, or its loops cannot take another layer. */

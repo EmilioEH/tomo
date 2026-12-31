@@ -64,12 +64,12 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 16. Smaller when closed, step size, octave, swing | [The plan](plans/2026-12-31-smaller-steps-octave-swing.md). He on the closed screen: "Every thing is too big" | Done and merged (#66), out as `stage-17-build-22` |
 | 17. Every control in its step | [The plan](plans/2026-12-31-every-control-in-its-step.md). He on build 22: "I don't like the way you moved tape stop and record moves" | Done and merged (#67), out as `stage-18-build-23`. Sound to earbuds by itself: merged (#68), out as `stage-19-build-24` |
 | 18. From loop to song | [The plan](plans/2026-12-31-song-and-performance.md): letters in a row as a song, a performance that is kept, and both to share. He on performances: "Yes!" | Done and merged (#69), out as `stage-20-build-25` |
-| 19. Distortion and shaping sounds | He on build 25: "I found myself needing more distortion and the ability to configure instrument sounds" | Done, in main with PR 76, not in a test build yet. #70 made the place for sounds he makes himself (`OwnSound`, `OwnSoundStore`, `PartDoc.own`), which his own drum kits use too. Now distortion for each track and for all of it, and Sound, Shape and Effects in a track's options |
+| 19. Distortion and shaping sounds | He on build 25: "I found myself needing more distortion and the ability to configure instrument sounds" | Done, out as `stage-22-build-27`. #70 made the place for sounds he makes himself (`OwnSound`, `OwnSoundStore`, `PartDoc.own`), which his own drum kits use too. Now distortion for each track and for all of it, and Sound, Shape and Effects in a track's options |
 | 20. Tomo dances | [The plan](plans/2026-12-31-tomo-dances.md). He: "Tomo should move and react to the music and if a user taps tomo it should go full screen", and "It would be great if the whole app moved or visually indicated quarter note pulse" | Done, out as `stage-21-build-26` |
-| 21. Names, copies, pitch, his own kits | [The plan](plans/2026-12-31-names-copies-pitch-kits.md). His words: "rename", "duplicate", "pitch shift samples", "custom track instruments packs" | Done, out as `stage-21-build-26`. Next: his own kits |
+| 21. Names, copies, pitch, his own kits | [The plan](plans/2026-12-31-names-copies-pitch-kits.md). His words: "rename", "duplicate", "pitch shift samples", "custom track instruments packs" | Done, out as `stage-22-build-27`. His own kits are in it, too (#75) |
 | 22. Jazz progressions | [The plan](plans/2026-12-31-jazz-progressions.md). He: "Also add some more progressions. I particularly like jazz" | Done, out as `stage-21-build-26` |
-| 23. One frame around every page | [The plan](plans/2026-12-31-one-frame.md). He on build 25: "I miss the tabs" | Done, in main with PR 74, not in a test build yet. |
-| 24. Songs as his catalog | [The plan](plans/2026-12-31-songs-catalog.md). He: "songs tab shows your catalog, allows you to export share, name, meta data" | In review on `claude/one-jam-design-4lhjk5`. It adds to `core/contracts` and saving (version 11), so that is checked before the merge |
+| 23. One frame around every page | [The plan](plans/2026-12-31-one-frame.md). He on build 25: "I miss the tabs" | Done, out as `stage-22-build-27` |
+| 24. Songs as his catalog | [The plan](plans/2026-12-31-songs-catalog.md). He: "songs tab shows your catalog, allows you to export share, name, meta data" | Done, in main with PR 77. Saving version 11. It comes in the test build after `stage-22-build-27` |
 
 ## Handoff Log
 
@@ -241,3 +241,9 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - **Mixes** go to his recordings (`Performances.keepMix`) and to the phone's Music only when he sends them. `JamsUi.mixed` is gone: ask `performances.state.fresh`.
   - **Tests:** every `Rig` has a place for recordings now. `rig.justMade()` is the sound of the last mix or recording.
   - *Not tried on a real Fold.*
+- **2026-12-31 (his own drum kits):** any drum of any built-in kit, or a sound of his as it was when he put it in, on each of the four drums of a track ([plan](plans/2026-12-31-names-copies-pitch-kits.md)).
+  - **The saved format is version 10** for songs with such a kit. It is `PartDoc.own` with `pads`, which is there since version 7. No field is new. Its recordings lie beside the song as `own-N`.
+  - A kit is a sound that he made himself, so `OwnSounds` keeps, renames, picks and takes it back like a shaped one, and `SetPartSound.kit` carries it to the engine with its shape. `PartNow.isHisKit` says that there is one, and `GrooveModel.kitOf` what it plays.
+  - `KitModel` changes it drum by drum, `PadSounds` has the recordings of the song that is open, and `loudnessOf` makes a new drum as loud as the one it replaces.
+  - A closed hat ends an open one from another kit. Mixes, recordings, copied tracks and Kid Lock have the kit too. The FM-1 cannot play it, and the page says so.
+  - *Not tried on a real Fold or FM-1, and not judged by ear.*

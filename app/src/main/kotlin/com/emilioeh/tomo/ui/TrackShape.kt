@@ -81,20 +81,23 @@ fun ColumnScope.ShapeSound(page: TapePage, own: OwnUi, low: Boolean) {
             page.holdsSound -> "A recording keeps the sound it was recorded with."
             stopped -> "The FM-1 makes this sound, so Tomo can't shape it."
             now.own == null -> "${now.soundName}, as it was made."
+            now.isHisKit && now.own.shape.isEmpty() -> "${now.soundName}, not shaped yet."
             else -> "${now.soundName}, shaped by you."
         },
         15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), if (stopped) Tomo.Mint.takeIf { !page.holdsSound } ?: Tomo.QuietText else Tomo.QuietText,
     )
+    // In his own kit another drum may lie there.
+    val names = if (drums) DrumVoice.entries.map { voice -> page.groove.of(part).drumName(voice) } else emptyList()
     var drum by remember(part) { mutableIntStateOf(0) } // 0 is all of them
     if (drums) Choices(
-        (listOf("All") + now.sound.pads).mapIndexed { i, name -> Choice(name, spoken = if (i == 0) "Shape all drums" else "Shape only $name") }, drum, { drum = it },
+        (listOf("All") + names).mapIndexed { i, name -> Choice(name, spoken = if (i == 0) "Shape all drums" else "Shape only $name") }, drum, { drum = it },
         Modifier.fillMaxWidth().padding(bottom = 6.dp).dim(stopped), color = page.color, tall = 48.dp, textSize = 14.sp,
     )
     Row(Modifier.fillMaxWidth().padding(top = 6.dp).then(if (low) Modifier.height(196.dp) else Modifier.weight(1f)), if (drums) Arrangement.Center else Arrangement.Start) {
         for (knob in ShapeKnob.of(page.kind)) {
             val name = if (drum == 0 || !drums) knob.id else knob.of(DrumVoice.entries[drum - 1])
             val value = now.own?.shape?.get(name) ?: knob.start
-            val spoken = "${knob.word} of ${if (drum == 0 || !drums) page.name else now.sound.pads[drum - 1]}, ${knob.says(value)}"
+            val spoken = "${knob.word} of ${if (drum == 0 || !drums) page.name else names[drum - 1]}, ${knob.says(value)}"
             Column((if (drums) Modifier.widthIn(max = 104.dp) else Modifier).weight(1f).fillMaxHeight().dim(stopped), horizontalAlignment = Alignment.CenterHorizontally) {
                 TallSlider(value, { if (!stopped) page.parts.shape(part, name, if (abs(it - knob.start) < CATCHES) knob.start else it) }, spoken, Modifier.fillMaxWidth().widthIn(max = 80.dp).weight(1f), page.color)
                 Line(knob.word, 15.sp, 700, Modifier.padding(top = 4.dp))
@@ -105,8 +108,9 @@ fun ColumnScope.ShapeSound(page: TapePage, own: OwnUi, low: Boolean) {
     val kept = page.model.own.keptOne(now.own)
     val back = if (kept != null && page.model.own.changed(part)) "Back to ${kept.name}" else "As it was made"
     val worth = page.model.own.worthKeeping(part)
+    val nothing = now.own == null || kept == null && now.isHisKit && now.own.shape.isEmpty()
     ButtonRow(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        SoftButton(back, { page.model.resetSound(part) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(now.own == null || stopped), textSize = 15.sp, spoken = back)
+        SoftButton(back, { page.model.resetSound(part) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(nothing || stopped), textSize = 15.sp, spoken = back)
         SoftButton(if (worth || kept == null) "Keep my sound" else "Kept", { if (worth) page.model.open(Sheet.KEEP_SOUND) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(!worth || stopped), fill = if (worth) Tomo.Gold else Tomo.Control, textSize = 15.sp, spoken = "Keep this sound, for any song")
     }
     if (own.kept.isEmpty() && worth) Line("Kept, it's there for any song.", 14.sp, 500, Modifier.padding(start = 4.dp, top = 6.dp), Tomo.QuietText)
@@ -117,17 +121,18 @@ fun ColumnScope.ShapeSound(page: TapePage, own: OwnUi, low: Boolean) {
 fun KeepSoundSheet(page: TapePage, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val own = page.model.own
     val old = remember { own.keptOne(page.groove.of(page.part).own) }
-    SheetFrame(if (old == null) "Keep this sound" else "Keep your changes", onClose, modifier) {
+    val kit = remember { page.groove.of(page.part).isHisKit }
+    SheetFrame(if (old != null) "Keep your changes" else if (kit) "Keep this kit" else "Keep this sound", onClose, modifier) {
         if (old != null) {
             Quiet("Change ${old.name} for every new song, or keep this as another one? Songs that use ${old.name} already stay as they are.")
             SoftButton("Change ${old.name}", { own.keep(page.part, old.name, over = true); onClose() }, Modifier.fillMaxWidth(), fill = Tomo.Gold)
         }
         var name by remember { mutableStateOf(own.usualName(page.part)) }
         val done = { own.keep(page.part, name); onClose() }
-        RenameField(name, { name = it }, "Name of the sound", done, focused = old == null)
+        RenameField(name, { name = it }, if (kit) "Name of the kit" else "Name of the sound", done, focused = old == null)
         if (name.trim().length > LONGEST_NAME) Quiet("Tomo keeps the first $LONGEST_NAME letters.")
         SoftButton(if (old == null) "Keep it" else "Keep a new one", done, Modifier.fillMaxWidth(), fill = if (old == null) Tomo.Gold else Tomo.Control)
-        Quiet("Its distortion is kept too.")
+        Quiet(if (kit) "How you shaped it and its distortion are kept too." else "Its distortion is kept too.")
     }
 }
 

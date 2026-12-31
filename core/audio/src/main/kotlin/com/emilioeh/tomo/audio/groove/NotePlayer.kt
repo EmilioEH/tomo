@@ -80,7 +80,7 @@ internal class NotePlayer(
     }
     fun samples(): List<SampleEdits?> = lanes[HIS_SOUNDS].sounds()
 
-    fun use(part: GroovePart, sound: PartSound, shaped: ShapedSound? = null) = lanes[part.ordinal].use(sound, shaped)
+    fun use(part: GroovePart, sound: PartSound, shaped: ShapedSound? = null, kit: HisKit? = null) = lanes[part.ordinal].use(sound, shaped, kit)
 
     /** Played by hand, so it sounds at once. */
     fun touch(part: GroovePart, pitch: Int, chord: Chord?, velocity: Int, octaves: Int) = lanes[part.ordinal].touch(pitch, chord, velocity, octaves)
@@ -97,6 +97,7 @@ internal class NotePlayer(
     /** What the parts play now. Any thread. */
     fun scores(): List<PartScore?> = lanes.map { it.score }
     fun sounds(): List<PartSound> = lanes.map { it.sound }
+    fun kits(): List<HisKit?> = lanes.map { it.kit }
     fun shaped(): List<ShapedSound?> = lanes.map { it.shaped }
     fun onPhone(): List<Boolean> = lanes.map { it.onPhone }
 
@@ -178,6 +179,10 @@ internal class NotePlayer(
         @Volatile var shaped: ShapedSound? = null
             private set
 
+        /** His own kit, in place of the drums of [sound]. */
+        @Volatile var kit: HisKit? = null
+            private set
+
         private val drums = if (any || part == GroovePart.DRUMS) DrumVoices() else null
         private val synth = newSynth()
 
@@ -216,15 +221,16 @@ internal class NotePlayer(
         }
         fun sounds(): List<SampleEdits?> = samples!!.sounds()
 
-        fun use(sound: PartSound, shaped: ShapedSound?) {
+        fun use(sound: PartSound, shaped: ShapedSound?, kit: HisKit?) {
             if (sound.part != this.sound.part) {
                 letGo()
                 letGoOfHand()
             }
             this.sound = sound
             this.shaped = shaped
-            drums?.use(sound.kit, shaped?.drums)
-            handDrums?.use(sound.kit, shaped?.drums)
+            this.kit = kit
+            drums?.use(sound.kit, shaped?.drums, kit)
+            handDrums?.use(sound.kit, shaped?.drums, kit)
             val keys = shaped?.keys ?: sound.keys ?: return
             synth?.use(keys, keys)
             hand?.use(keys, keys)

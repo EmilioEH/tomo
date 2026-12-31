@@ -156,6 +156,8 @@ private fun ColumnScope.PartOptions(page: TapePage, low: Boolean) {
         if (part == GroovePart.SAMPLES) Line("On the Sample page and under your drums, too.", 14.sp, 500, Modifier.padding(start = 4.dp, top = 6.dp), Tomo.QuietText)
         return TakeOut(page)
     }
+    val kit by page.model.kit.state.collectAsState()
+    if (kit.part == part && page.kind == GroovePart.DRUMS) return KitPanel(page, kit, page.sound.sounds, Modifier.fillMaxWidth().padding(top = 6.dp).then(if (low) Modifier.height(520.dp) else Modifier.weight(1f)))
     Choices(
         TABS.map { (_, word) -> Choice(word, spoken = "$word of ${page.name}") }, TABS.indexOfFirst { it.first == page.ui.trackTab }, { page.model.showTrackTab(TABS[it].first) },
         Modifier.fillMaxWidth().padding(top = 4.dp), color = page.color, tall = 48.dp,
@@ -180,6 +182,7 @@ private fun ColumnScope.SoundTab(page: TapePage, own: OwnUi, low: Boolean) {
                 page.holdsSound -> "A recording: it keeps the sound it was recorded with."
                 page.groove.opening == now.sound -> "Opening ${now.soundName}. The music plays on."
                 now.sound == PartSound.WURLITZER -> CREDIT
+                now.isHisKit && now.own!!.name.isEmpty() -> "Your kit, made from ${now.sound.title}."
                 else -> "Tap a sound. The music plays on."
             },
             15.sp, 500, Modifier.weight(1f).padding(horizontal = 4.dp), Tomo.QuietText,
@@ -193,6 +196,11 @@ private fun ColumnScope.SoundTab(page: TapePage, own: OwnUi, low: Boolean) {
     if (kept != null) Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         NameToChange(kept.name, page.color, 17.sp, { page.model.open(Sheet.RENAME_KEPT) }, Modifier.weight(1f).padding(start = 4.dp))
         HoldButton("Hold to delete", { page.model.own.delete(kept.id) }, Modifier.weight(1f), textSize = 14.sp)
+    }
+    if (page.kind == GroovePart.DRUMS && !page.holdsSound) {
+        val byFm1 = page.groove.isOnFm1(part)
+        SoftButton(if (now.isHisKit) "Change its drums" else "Make your own kit", { if (!byFm1) page.model.kit.open(part) }, Modifier.fillMaxWidth().padding(top = 8.dp).height(LocalSizes.current.tall(52.dp)).dim(byFm1), textSize = 16.sp, spoken = if (now.isHisKit) "Change the drums of ${now.soundName}" else "Make your own kit from ${now.sound.title}")
+        if (byFm1) Line("The FM-1 plays its own drums here, not your kits.", 14.sp, 500, Modifier.padding(start = 4.dp, top = 6.dp), Tomo.Mint)
     }
     // The FM-1 has four tracks, for the first four.
     if (part.ordinal < GroovePart.SAMPLES.ordinal) PlayerRow(page, Modifier.fillMaxWidth().padding(top = 8.dp))

@@ -647,7 +647,7 @@ class RealSessionStoreTest {
 
     /** Builds up to 25 know 6 at most, and would play the plain sound. A jam keeps all of what he made, also what this build cannot play. */
     @Test
-    fun distortion_and_sounds_he_made_save_as_schema_7() = runBlocking {
+    fun distortion_and_sounds_he_made_save_as_schema_7_and_his_kits_as_10() = runBlocking {
         val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
         val tone = TonePcmSource(hz = 220.0, channels = 2, frames = 512)
         val pcm = mapOf("t0" to tone, "t1" to tone, "own-1" to tone)
@@ -656,7 +656,10 @@ class RealSessionStoreTest {
         fun groove(part: GroovePart, own: OwnSound?) = GrooveDoc(parts = listOf(PartDoc(part, sound = "ACID", own = own)))
         val jams = listOf(
             7 to plain.copy(groove = groove(GroovePart.BASS, shaped)),
-            7 to plain.copy(groove = groove(GroovePart.DRUMS, kit)),
+            // Builds that know 9 keep a kit but play only the one it began from, so they say that the song is newer.
+            10 to plain.copy(groove = groove(GroovePart.DRUMS, kit)),
+            // With a word about it as well, the newer of the two counts.
+            11 to plain.copy(groove = groove(GroovePart.DRUMS, kit), about = SongAbout(note = "His own door")),
             7 to plain.copy(fx = mapOf("track.5.dirt" to .1f)),
             7 to plain.copy(fx = mapOf("dirt" to 1f)),
             7 to plain.copy(moves = listOf(MoveDoc("track.1.dirt", 4, listOf(0f, 1f)))),
@@ -667,6 +670,13 @@ class RealSessionStoreTest {
             assertTrue(RealSessionStore(sessionsDir).save(doc, pcm).isSuccess)
             val back = RealSessionStore(sessionsDir).load("jam").getOrThrow()
             assertEquals(doc.copy(schemaVersion = version), back.doc)
+            assertTrue("own-1" in back.pcm)
+        }
+        // Words about a song with his kit leave the kit and its recording as they were.
+        val withKit = jams.first { it.first == 10 }.second
+        RealSessionStore(sessionsDir).apply { save(withKit, pcm).getOrThrow(); describe("jam", "Other", SongAbout("Me")).getOrThrow() }
+        RealSessionStore(sessionsDir).load("jam").getOrThrow().let { back ->
+            assertEquals(withKit.copy(name = "Other", about = SongAbout("Me"), schemaVersion = 11), back.doc)
             assertTrue("own-1" in back.pcm)
         }
         val file = sessionsDir.walkTopDown().first { it.name == "session.json" }
