@@ -105,10 +105,15 @@ class KitModelTest {
         assertNotNull(sent(added)!!.pads[1].sample)
         assertNull(sent(added)!!.pads[0].sample)
         assertFalse(own.changed(added))
+        model.jams.save("Other doors")
+        val other = model.jams.state.value.saved.single { it.name == "Other doors" }.id
 
         own.delete(kept.id)
         model.jams.open(id)
         assertNotNull(sent()!!.pads[3].sample, "the song has its own copy")
+        model.jams.open(other)
+        assertNotNull(sent(added)!!.pads[1].sample, "and so has another song that he put it in")
+        model.jams.open(id)
         assertEquals("Door kit", now().soundName)
         assertTrue(own.worthKeeping(DRUMS), "and he can keep it again")
         own.keep(DRUMS, "Door kit")

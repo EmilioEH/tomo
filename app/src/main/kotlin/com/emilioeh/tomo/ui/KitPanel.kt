@@ -1,10 +1,12 @@
 package com.emilioeh.tomo.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -74,16 +76,21 @@ fun KitPanel(page: TapePage, ui: KitUi, sounds: List<MySound?>, modifier: Modifi
     val all = drumsFor(drum)
     val his = sounds.withIndex().filter { it.value != null }
     val state = rememberLazyGridState()
-    val here = all.indexOfFirst { pad.isOf(it) }.takeIf { it >= 0 } ?: (all.size + his.indexOfFirst { pad.isOf(it.value!!) }.coerceAtLeast(0))
-    LaunchedEffect(drum) { state.scrollToItem((here / PER_ROW * PER_ROW - PER_ROW).coerceAtLeast(0)) }
-    LazyVerticalGrid(GridCells.Fixed(PER_ROW), Modifier.fillMaxWidth().weight(1f), state) {
-        items(all.size) { i ->
-            val drumOf = all[i]
-            Place(drumOf.kit.title, drumOf.word.takeIf { it != all[0].word }, i, pad.isOf(drumOf) || ui.opening == drumOf, color, "${drumOf.word} from ${drumOf.kit.title}") { model.pick(drumOf) }
-        }
-        items(his.size) { i ->
-            val (slot, sound) = his[i]
-            Place(sound!!.name, null, all.size + i, pad.isOf(sound), Tomo.Sounds, "Your sound ${sound.name}", his = true) { model.pick(slot) }
+    // Two sounds of his can be the same recording. Then it is the one with the name.
+    val lies = his.filter { pad.isOf(it.value!!) }.let { same -> same.firstOrNull { it.value!!.name == word } ?: same.firstOrNull() }
+    val here = all.indexOfFirst { pad.isOf(it) }.takeIf { it >= 0 } ?: (all.size + his.indexOf(lies).coerceAtLeast(0))
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+        val inRow = if (maxWidth > 600.dp) 5 else 3
+        LaunchedEffect(drum) { state.scrollToItem((here / inRow * inRow - inRow).coerceAtLeast(0)) }
+        LazyVerticalGrid(GridCells.Fixed(inRow), Modifier.fillMaxSize(), state) {
+            items(all.size) { i ->
+                val drumOf = all[i]
+                Place(drumOf.kit.title, drumOf.word.takeIf { it != all[0].word }, i, pad.isOf(drumOf) || ui.opening == drumOf, color, "${drumOf.word} from ${drumOf.kit.title}") { model.pick(drumOf) }
+            }
+            items(his.size) { i ->
+                val (slot, sound) = his[i]
+                Place(sound!!.name, null, all.size + i, his[i] == lies, Tomo.Sounds, "Your sound ${sound.name}", his = true) { model.pick(slot) }
+            }
         }
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -96,8 +103,6 @@ fun KitPanel(page: TapePage, ui: KitUi, sounds: List<MySound?>, modifier: Modifi
         SoftButton(if (now.isHisKit && !worth) "Kept" else "Keep my kit", { if (worth) page.model.open(Sheet.KEEP_SOUND) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(!worth), fill = if (worth) Tomo.Gold else Tomo.Control, textSize = 15.sp)
     }
 }
-
-private const val PER_ROW = 3
 
 /** As it is now. Once he changes his sound, the one in the kit is another one. */
 private fun KitPad.isOf(his: MySound) = sample?.let { it.sound.isLike(his.edits.sound) && it.start == his.edits.start && it.end == his.edits.end && it.reversed == his.edits.reversed && it.pitchCents == his.edits.pitchCents } == true
