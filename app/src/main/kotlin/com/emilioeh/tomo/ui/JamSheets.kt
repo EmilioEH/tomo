@@ -155,7 +155,7 @@ fun ShareSheet(jams: JamKeeper, ui: JamsUi, performances: Performances, onPerfor
     if (mixing != null || mixed != null) return@SheetFrame
     if (performances.possible && (hasMusic || live.kept.isNotEmpty())) {
         Line("Play it live", 16.sp, 700, color = Tomo.QuietText)
-        SoftButton("Record a performance", onPerform, Modifier.fillMaxWidth(), fill = Tomo.Record)
+        SoftButton("Record a performance", onPerform, Modifier.fillMaxWidth(), fill = Tomo.Record, spoken = "Record a performance")
         Notice("Keeps your mutes, Tape Stop and slider moves.", Modifier.fillMaxWidth())
         live.kept.forEach { PerformanceRow(it, performances, live, onSend, big = false) }
     }
