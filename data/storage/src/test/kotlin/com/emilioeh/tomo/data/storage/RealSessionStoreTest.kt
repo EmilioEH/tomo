@@ -586,6 +586,29 @@ class RealSessionStoreTest {
         }
     }
 
+    /** Build 25 knows 6 at most, and would lose a name, or play a sound as high as it was recorded. */
+    @Test
+    fun names_and_moved_sounds_save_as_schema_7_and_only_those() = runBlocking {
+        val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
+        val tone = TonePcmSource(hz = 220.0, channels = 2, frames = 512)
+        val pcm = mapOf("t0" to tone, "t1" to tone)
+        val sound = SampleDoc(1, "Bell", "t1", 0, 512, SampleMode.ONE_SHOT, reversed = false, normalized = false)
+        val bass = PartDoc(GroovePart.BASS, patterns = List(4) { GroovePattern(takes = listOf(GrooveTake(listOf(GrooveNote(it.toDouble(), .5, place = KeyPlace(it)))))) })
+        val before = plain.copy(samples = listOf(sound), groove = GrooveDoc(parts = listOf(bass)))
+        val store = RealSessionStore(sessionsDir)
+        fun file() = sessionsDir.walkTopDown().first { it.name == "session.json" }
+        for (new in listOf(before.copy(groove = GrooveDoc(parts = listOf(bass.copy(name = "Whale song")))), before.copy(samples = listOf(sound.copy(pitchCents = -350))), before.copy(samples = listOf(sound.copy(pitchCents = 1_200, keepsLength = true))))) {
+            assertTrue(store.save(new, pcm).isSuccess)
+            assertEquals(new.copy(schemaVersion = 7), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+            assertTrue(store.save(before, pcm).isSuccess)
+            assertEquals(before.copy(schemaVersion = 2), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc, "without them it is what it was")
+        }
+        // The file as an older build wrote it knows neither.
+        file().writeText(file().readText().replace(Regex(",\\s*\"name\"\\s*:\\s*null"), "").replace(Regex(",\\s*\"(pitchCents|keepsLength)\"\\s*:\\s*(0|false)"), ""))
+        file().readText().let { assertTrue("pitchCents" !in it && "keepsLength" !in it) }
+        assertEquals(before.copy(schemaVersion = 2), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+    }
+
     /** Builds 13 and 14 know 2 at most. They have to say that a jam is newer, and not lose a track without a word. */
     @Test
     fun whatever_older_builds_do_not_know_saves_as_schema_3() = runBlocking {

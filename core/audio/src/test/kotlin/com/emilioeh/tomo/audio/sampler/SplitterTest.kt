@@ -47,6 +47,22 @@ class SplitterTest {
     }
 
     @Test
+    fun one_wave_of_a_low_voice_or_bass_is_no_sound_of_its_own() {
+        fun string(hz: Double, begins: List<Double>): SampleEdits {
+            val pcm = ShortBuffer.allocate(96_000)
+            for (f in 0 until 96_000) {
+                val t = f / 48_000.0
+                val since = t - (begins.lastOrNull { it <= t } ?: 0.0)
+                pcm.put((exp(-since * 1.5) * (1..8).sumOf { k -> sin(2 * PI * hz * k * since + k) / k } * 5_000).toInt().toShort())
+            }
+            return SampleEdits(Sound(pcm, 1, 96_000))
+        }
+        for (hz in listOf(41.2, 55.0, 82.4, 110.0)) {
+            assertEquals(emptyList(), string(hz, listOf(0.0)).cutsAtSounds(15), "$hz")
+        }
+    }
+
+    @Test
     fun one_long_note_and_silence_stay_whole() {
         assertEquals(emptyList(), recording(3.0, listOf(.02), 5.0).cutsAtSounds(15))
         assertEquals(emptyList(), recording(3.0, emptyList(), 1.0, floor = 0.0).cutsAtSounds(15))

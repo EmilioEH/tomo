@@ -85,6 +85,7 @@ import kotlinx.serialization.Serializable
     val like: GroovePart? = null, // what a track he added is like; null for one that is not there, and for the first five
     val squares: Int = 4, // how many steps a beat has for him to tap: 1, 2, 4, 8 or 3; it says nothing about the notes
     val octave: Int = 0, // how many octaves higher the whole part is heard than its notes say
+    val name: String? = null, // his own word for it; null is what it is always called
 )
 
 @Serializable data class GrooveDoc(

@@ -9,6 +9,7 @@ import com.emilioeh.tomo.audio.sampler.SLOTS
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.sampler.findNote
+import com.emilioeh.tomo.audio.sampler.withLength
 import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.FrozenTracks
 import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
@@ -360,7 +361,7 @@ class JamKeeper(
             // Pieces of one recording share it, so it is written once.
             val key = "sound-${ui.sounds.indexOfFirst { it?.edits?.sound === mine.edits.sound } + 1}"
             pcm[key] = mine.edits.sound
-            SampleDoc(slot, mine.name, key, mine.edits.start, mine.edits.end, mine.edits.mode, mine.edits.reversed, mine.edits.normalized)
+            SampleDoc(slot, mine.name, key, mine.edits.start, mine.edits.end, mine.edits.mode, mine.edits.reversed, mine.edits.normalized, mine.edits.pitchCents, mine.edits.keepsLength && mine.edits.pitchCents != 0)
         }
         val tunes = ui.sounds.mapIndexedNotNull { slot, mine -> mine?.edits?.tuneCents?.takeIf { it != 0 }?.let { "sound.$slot.tune" to it.toFloat() } }
         val fx = ui.savedFx + more.mapKeys { "track.${it.key}" } + tunes + groove.state.value.progression.mapIndexed { i, pad -> "chords.$i" to pad.toFloat() } + listOf("chords.follow" to 1f).filter { groove.state.value.follows } +
@@ -392,7 +393,7 @@ class JamKeeper(
                 val pcm = opened.getOrPut(saved.pcm) { jam.pcm[saved.pcm]?.let(Sound::of) } ?: return@List null
                 val end = saved.endFrame.coerceIn(1, pcm.frames)
                 val tune = doc.fx["sound.$slot.tune"]?.toInt() ?: 0
-                val edits = SampleEdits(pcm, saved.startFrame.coerceIn(0, end - 1), end, saved.mode, saved.reversed, saved.normalized, tune)
+                val edits = SampleEdits(pcm, saved.startFrame.coerceIn(0, end - 1), end, saved.mode, saved.reversed, saved.normalized, tune, saved.pitchCents.coerceIn(-SoundModel.MOST_PITCH, SoundModel.MOST_PITCH), saved.keepsLength).withLength()
                 MySound.saved(saved.name, edits, pcm.findNote(edits.start, edits.end))
             }
         }

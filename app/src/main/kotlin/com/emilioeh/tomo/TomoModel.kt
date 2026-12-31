@@ -1,5 +1,8 @@
 package com.emilioeh.tomo
 
+import kotlinx.coroutines.withContext
+import com.emilioeh.tomo.contracts.PartPlayer
+import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.Follow
 import com.emilioeh.tomo.audio.SetDelays
 import com.emilioeh.tomo.audio.SetMonitor
@@ -68,7 +71,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { SETUP, TEMPO, TIMING, DEVICE, FIRMWARE, KEY, CHORDS, OUTPUT, LINE_UP, JAMS, SHARE, EFFECTS, XY, RENAME }
+enum class Sheet { SETUP, TEMPO, TIMING, DEVICE, FIRMWARE, KEY, CHORDS, OUTPUT, LINE_UP, JAMS, SHARE, EFFECTS, XY, RENAME, RENAME_TRACK }
 
 /** What lies over a page, or beside it on the open screen. The bar stays. */
 enum class Over { MIXER, TRACK, ADD }
@@ -184,7 +187,7 @@ class TomoModel(
     sessions: SessionStore,
     exporter: WavExporter? = null,
     private val nanos: () -> Long = System::nanoTime,
-    work: CoroutineDispatcher = Dispatchers.Default,
+    private val work: CoroutineDispatcher = Dispatchers.Default,
     instruments: Instruments = Instruments { false },
     /** Where performances are kept. Without a place there are none. */
     performanceFiles: PerformanceFiles? = null,
@@ -527,6 +530,35 @@ class TomoModel(
     fun addTrack(like: GroovePart) {
         groove.add(like)
         closeOver()
+    }
+
+    /** One more like [from], with all that belongs to it. He goes on in the copy, where he can change its sound at once. */
+    fun copyTrack(from: GroovePart = groove.part) {
+        val before = groove.state.value
+        if (!before.canAdd) return tell("All eight places are taken. Take out a track that you added, and there's room for a copy.")
+        val loop = phone.now.tape.loops[from.ordinal]
+        if (loop.overdub || loop.state == LoopState.RECORDING || loop.state == LoopState.WAITING && loop.firstSeconds == null || loop.state == LoopState.SAVING) return tell("${before.name(from)} is still recording. Stop that first, then copy it.")
+        val to = groove.copyTrack(from) ?: return
+        phone.post(SetTrack(to.ordinal, loop.volume, loop.muted))
+        sound.copyTrackFx(from.ordinal, to.ordinal)
+        if (loop.bars > 0) copyLoop(from.ordinal, to.ordinal)
+        groove.choose(to)
+        _ui.update { it.copy(over = Over.TRACK) }
+        happened(Moment.TOOK)
+        val fm1 = if (before.of(from).player == PartPlayer.FM1) " The FM-1 has only four tracks, so the phone plays this one." else ""
+        tell("${groove.state.value.name(to)} is a copy of ${before.name(from)}. Change one, and the other stays as it is.$fm1")
+    }
+
+    /** What was heard on it goes along, once the sound is there. */
+    private fun copyLoop(from: Int, to: Int) {
+        val heard = tape.state.value.heard[from]
+        scope.launch {
+            withContext(work) { phone.copyTrack(from, to) }
+            for (wait in 1..50) if (phone.now.tape.loops[to].bars == 0) delay(20)
+            tape.look(phone.now.tape)
+            tape.setHeard(tape.state.value.heard.toMutableList().also { it[to] = heard })
+            jams.keepSoon()
+        }
     }
 
     fun removeTrack(part: GroovePart) {
