@@ -127,11 +127,9 @@ fun KeepSoundSheet(page: TapePage, onClose: () -> Unit, modifier: Modifier = Mod
         RenameField(name, { name = it }, "Name of the sound", done, focused = old == null)
         if (name.trim().length > LONGEST_NAME) Quiet("Tomo keeps the first $LONGEST_NAME letters.")
         SoftButton(if (old == null) "Keep it" else "Keep a new one", done, Modifier.fillMaxWidth(), fill = if (old == null) Tomo.Gold else Tomo.Control)
-        Quiet("It comes first in the sounds of every ${page.kind.usual} track, with its distortion.")
+        Quiet("Its distortion is kept too.")
     }
 }
-
-private val GroovePart.usual get() = name.lowercase()
 
 /** Another name for one that he keeps. */
 @Composable

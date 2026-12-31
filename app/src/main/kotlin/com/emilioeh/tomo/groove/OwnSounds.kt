@@ -148,7 +148,7 @@ class OwnSounds(
                 // He may have gone on to another sound by now.
                 if (groove.state.value.of(part).let { it.sound == now.sound && it.own?.id.orEmpty() == now.own?.id.orEmpty() }) groove.useOwn(part, groove.state.value.of(part).own.let { (it ?: own).copy(id = new.id, name = new.name) })
                 tried.remove(part to now.sound)
-                tell(if (old != null) "${new.name} is changed. Songs that use it already stay as they are." else "${new.name} is kept. It comes first in the sounds of every ${now.kind.word.lowercase()} track.")
+                tell(if (old != null) "${new.name} is changed. Songs that use it already stay as they are." else "${new.name} is kept. You find it first in the sounds, in any song.")
             }.onFailure { tell(it.message ?: "Tomo could not keep the sound.") }
         }
     }
