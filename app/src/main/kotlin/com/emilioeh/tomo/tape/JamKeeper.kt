@@ -179,11 +179,12 @@ class JamKeeper(
         )
     }
 
-    /** Five empty parts, without those he added. His own sounds and the effects stay. What was there is kept as his last jam until he records again. */
+    /** Five empty parts, without those he added. His own sounds, the effects and the progression stay. What was there is kept as his last jam until he records again. */
     fun startNew() = busy("One moment") {
         tape.pause()
         withContext(work) { for (track in 0 until TRACKS) phone.loadTrack(track, null, 0, 120.0, .8f, false, 1f, hasPhone = false, hasFm1 = false) }
         groove.load(null)
+        groove.useProgression(groove.state.value.progression) // the chords stay to play along with, but nothing follows them yet
         sound.moves.load(emptyList())
         phone.post(SetOnly(EVERYTHING))
         useLevels(Levels())

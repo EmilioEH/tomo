@@ -15,6 +15,7 @@ On 2026-12-30 Emilio asked which ideas of the FM-1 2026 Firmware Awards fit Tomo
 - **What he played stays as it is,** and is what the squares show. Tomo works out what to play from it, so switching it off or picking other chords loses nothing.
 - **A short loop goes round over all four chords.** A bass line of one bar over C comes back over G a few steps lower or higher, whichever is nearer, and always in the key.
 - **What he played along with the chords sounds exactly as he played it,** because each take remembers which chord it was played over (`GrooveTake.on`). Chords played before there was a progression keep their rhythm and flavor and become the chord of the moment. A line played before goes by the chords on Rhythm, or else by the key.
+- **Without a progression nothing follows,** and a new jam keeps the chords but starts with `Tracks follow` off.
 - **Recording while it follows:** what he hears is what comes back over that very chord, whichever round he played it in.
 
 ## Moves

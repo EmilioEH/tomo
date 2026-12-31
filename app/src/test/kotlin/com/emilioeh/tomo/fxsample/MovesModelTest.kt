@@ -112,6 +112,19 @@ class MovesModelTest {
     }
 
     @Test
+    fun an_empty_jam_still_waits_for_his_first_take() = test {
+        model.jams.startNew()
+        later()
+        moves.record(true)
+        repeat(5) { rig.phone.run(.02); model.look() }
+        assertTrue(!rig.phone.now.tape.playing && ui.recording, "nothing plays yet, and it waits")
+        slide(.3f)
+        moves.letGo(BRIGHT)
+        assertEquals(.3f, bright, "so far it is a plain slider")
+        assertTrue(ui.moves.isEmpty())
+    }
+
+    @Test
     fun a_track_taken_out_takes_its_moves_along() = test {
         model.addTrack(GroovePart.LEAD)
         moves.record(true)

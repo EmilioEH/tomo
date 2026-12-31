@@ -231,7 +231,7 @@ class TomoModel(
         onTempo = ::playedTempo,
     )
 
-    private val moves = MovesModel(phone, heardBeat = { groove.heardBeat() }, start = { if (!phone.now.tape.playing) phone.post(StartJam(countIn = false)) }, onKeep = { jams.keepSoon() })
+    private val moves = MovesModel(phone, heardBeat = { groove.heardBeat() }, start = { if (groove.state.value.hasNotes || phone.now.tape.loops.any { it.bars > 0 }) phone.post(StartJam(countIn = false)) }, onKeep = { jams.keepSoon() })
 
     val sound: SoundModel = SoundModel(
         phone, SoundCatcher(audio), settings, scope,

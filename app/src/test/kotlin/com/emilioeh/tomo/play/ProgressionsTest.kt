@@ -191,6 +191,40 @@ class ProgressionsTest {
     }
 
     @Test
+    fun steps_tapped_over_other_chords_keep_the_ones_they_belong_to() = test {
+        groove.openSteps(GroovePart.BASS)
+        groove.setBars(4)
+        groove.tapSquare(0, 0.0, .25) // C, with no chords yet
+        groove.setProgression(listOf(1, 2, 5, 0)) // C G Am F
+        groove.tapSquare(4, 4.0, .25) // G over G
+        groove.tapSquare(5, 8.0, .25) // A over Am
+        groove.setFollows(true)
+        assertEquals(listOf(0.0 to "C", 4.0 to "G", 8.0 to "A"), bass, "over the same chords it is what he tapped")
+        assertEquals(listOf(0, 8), ui.of(GroovePart.BASS).book.now.takes.map { it.on.size })
+        groove.setProgression(listOf(5, 0, 1, 2)) // Am F C G
+        groove.tapSquare(4, 12.0, .25) // G over G again
+        assertEquals("G", bass.last().second)
+        assertEquals(3, ui.of(GroovePart.BASS).book.now.takes.size)
+    }
+
+    @Test
+    fun without_chords_nothing_follows_and_a_new_jam_starts_plain() = test {
+        groove.setProgression(listOf(1, 2, 5, 0))
+        groove.setFollows(true)
+        groove.setProgression(emptyList())
+        assertTrue(!ui.follows)
+        groove.setFollows(true)
+        assertTrue(!ui.follows, "there is nothing to follow")
+        groove.setProgression(listOf(1, 2, 5, 0))
+        assertTrue(!ui.follows)
+        groove.setFollows(true)
+        model.jams.startNew()
+        later()
+        assertTrue(!ui.follows)
+        assertEquals(listOf(1, 2, 5, 0), ui.progression, "the chords stay")
+    }
+
+    @Test
     fun following_and_flavors_are_saved() = test {
         groove.setProgression(listOf(1, 2, 5, 0))
         groove.setFollows(true)

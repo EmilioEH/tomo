@@ -687,8 +687,10 @@ class GrooveModel(
     fun useProgression(pads: List<Int>, follows: Boolean = false) {
         hearing?.cancel()
         val before = _state.value
-        _state.update { it.copy(progression = pads.takeIf { four -> four.size == PROGRESSION_CHORDS && four.all { pad -> pad in CHORD_PADS.indices } }.orEmpty(), progressionAt = 0, follows = follows) }
-        if (before.follows || follows) sendAll()
+        val four = pads.takeIf { it.size == PROGRESSION_CHORDS && it.all { pad -> pad in CHORD_PADS.indices } }.orEmpty()
+        // Without chords there is nothing to follow.
+        _state.update { it.copy(progression = four, progressionAt = 0, follows = follows && four.isNotEmpty()) }
+        if (before.follows || _state.value.follows) sendAll()
     }
 
     private var hearing: Job? = null

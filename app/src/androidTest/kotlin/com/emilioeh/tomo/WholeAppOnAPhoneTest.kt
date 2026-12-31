@@ -426,7 +426,7 @@ class WholeAppOnAPhoneTest {
         until("saved") { on { model.jams.state.value.open?.name } == "Ideas" }
         on { model.jams.startNew() }
         until("a new jam has none") { on { model.sound.moves.state.value.moves.isEmpty() } }
-        on { model.groove.setFollows(false); model.jams.open(model.jams.state.value.saved.first { it.name == "Ideas" }.id) }
+        on { model.jams.open(model.jams.state.value.saved.first { it.name == "Ideas" }.id) }
         until("all of it is back") { on { model.groove.state.value.follows && "level.1" in model.sound.moves.state.value.moves } }
         on { model.groove.setProgression(emptyList()); model.jams.delete(model.jams.state.value.saved.first { it.name == "Ideas" }.id); model.jams.startNew() }
         until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Ideas" } } }
