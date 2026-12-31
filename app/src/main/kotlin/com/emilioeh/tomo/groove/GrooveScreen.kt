@@ -76,7 +76,7 @@ fun ArrangeScreen(page: TapePage, forms: PartForms, frame: State<Long>, layout: 
             for (part in tracks) key(part) { one(part, Modifier.width(140.dp).fillMaxHeight()) }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            val across = if (tracks.size > 6 && maxWidth > 480.dp) 4 else 3
+            val across = if (tracks.size > 6 && maxWidth > 440.dp) 4 else 3
             val rows = tracks.chunked(across)
             // Two rows fill the screen. With a third one that would get too small, all of them slide.
             val tall = maxOf(maxHeight / rows.size, 138.dp)
