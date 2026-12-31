@@ -118,7 +118,7 @@ class FirstTakeInTheAppTest {
         tomo.groove.choose(GroovePart.LEAD)
         assertTrue(tomo.ui.recording && tomo.ui.waiting)
         tomo.take(0.0, .5, 1.0, 1.5, stop = 2.0)
-        assertEquals(listOf(0, 0, 0, 4), GroovePart.entries.map { tomo.ui.of(it).count })
+        assertEquals(listOf(0, 0, 0, 4), GroovePart.entries.take(4).map { tomo.ui.of(it).count })
     }
 
     @Test

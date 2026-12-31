@@ -12,7 +12,7 @@ import kotlin.math.floor
  *
  * A part that has notes keeps its [bars]. An empty one takes as many as he plays: 1, 2 or 4, but no more than [bars].
  */
-class LiveTake(private val part: GroovePart, val bars: Int, private val empty: Boolean, private val from: Double) {
+class LiveTake(/** One of the first five. */ private val kind: GroovePart, val bars: Int, private val empty: Boolean, private val from: Double) {
     private class Held(val finger: Long, val start: Double, val note: GrooveNote)
 
     private val done = ArrayList<GrooveNote>() // with beats that go on counting, round after round
@@ -24,7 +24,7 @@ class LiveTake(private val part: GroovePart, val bars: Int, private val empty: B
     fun down(finger: Long, note: GrooveNote, beat: Double) {
         // Practicing along with the count-in stays out, but a first note that is a bit early does not.
         if (beat < from - EARLY) return
-        if (part == GroovePart.DRUMS) {
+        if (kind == GroovePart.DRUMS) {
             done += note.copy(beat = beat)
             return
         }

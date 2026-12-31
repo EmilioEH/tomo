@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.audio.groove
 
+import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.audio.EngineSnapshot
 import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.audio.tape.LoopSnapshot
@@ -33,9 +34,9 @@ class PartMidiSenderTest {
         braking: Boolean = false,
         loopBars: Int = 1,
         zeroBeat: Double = 0.0,
-        volumes: List<Float> = List(4) { 0.8f },
-        muted: List<Boolean> = List(4) { false },
-        recordedBars: List<Int> = List(4) { 0 },
+        volumes: List<Float> = List(TRACKS) { 0.8f },
+        muted: List<Boolean> = List(TRACKS) { false },
+        recordedBars: List<Int> = List(TRACKS) { 0 },
         only: Int = -1,
     ): EngineSnapshot = EngineSnapshot(
         clock = BeatClock(running, bpm, barOneNanos),
@@ -51,13 +52,13 @@ class PartMidiSenderTest {
             zeroBeat = zeroBeat,
             braking = braking,
             source = RecordSource.FM1_AND_SAMPLER,
-            loops = List(4) { i ->
+            loops = List(TRACKS) { i ->
                 LoopSnapshot(
-                    state = if (recordedBars[i] > 0) LoopState.PLAYING else if (muted[i]) LoopState.MUTED else LoopState.EMPTY,
-                    bars = recordedBars[i],
+                    state = if ((recordedBars.getOrNull(i) ?: 0) > 0) LoopState.PLAYING else if ((muted.getOrNull(i) == true)) LoopState.MUTED else LoopState.EMPTY,
+                    bars = (recordedBars.getOrNull(i) ?: 0),
                     times = 1f,
-                    volume = volumes[i],
-                    muted = muted[i],
+                    volume = volumes.getOrElse(i) { .8f },
+                    muted = (muted.getOrNull(i) == true),
                     overdub = false,
                     canUndo = false,
                     hasPhone = false,

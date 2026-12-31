@@ -110,4 +110,15 @@ class GrooveTest {
 
     private fun jam(groove: GrooveDoc) =
         SessionDoc(id = "a", name = "Groove", savedAtEpochMs = 1, bpm = 100.0, loopBars = 4, tracks = emptyList(), samples = emptyList(), fx = emptyMap(), groove = groove)
+
+    @Test
+    fun a_groove_with_four_parts_still_opens_and_added_tracks_say_what_they_are_like() {
+        val old = """{"key":{"root":2,"minor":true},"letter":1,"parts":[{"part":"DRUMS","player":"PHONE","sound":"DRUM_KIT","patterns":[{"bars":1,"takes":[{"notes":[{"beat":0.0,"beats":0.25,"velocity":100,"drum":"KICK"}],"tapped":true}]}]},{"part":"BASS"},{"part":"RHYTHM"},{"part":"LEAD"}]}"""
+        val opened = Json.decodeFromString(GrooveDoc.serializer(), old)
+        assertEquals(GroovePart.entries.take(4), opened.parts.map { it.part })
+        assertTrue(opened.parts.all { it.like == null })
+        val note = GrooveNote(1.0, .5, place = KeyPlace(2), sound = 9)
+        val more = opened.copy(parts = opened.parts + PartDoc(GroovePart.SIXTH, patterns = listOf(GroovePattern(1, listOf(GrooveTake(listOf(note))))), like = GroovePart.SAMPLES))
+        assertEquals(more, Json.decodeFromString(GrooveDoc.serializer(), Json.encodeToString(GrooveDoc.serializer(), more)))
+    }
 }

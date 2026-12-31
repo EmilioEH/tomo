@@ -75,7 +75,7 @@ fun JamsSheet(jams: JamKeeper, ui: JamsUi, somethingToSave: Boolean, onShare: ()
         Notice("Make a part or record a sound, and you can save it here.")
     }
     ui.message?.let { Notice(it) }
-    if (somethingToSave) SoftButton("Start with four empty parts", jams::startNew, Modifier.fillMaxWidth(), glyph = Glyph.PLUS, glyphSize = 17.dp)
+    if (somethingToSave) SoftButton("Start with empty tracks", jams::startNew, Modifier.fillMaxWidth(), glyph = Glyph.PLUS, glyphSize = 17.dp)
     if (ui.saved.isNotEmpty()) Line("Saved", 16.sp, 700, color = Tomo.QuietText)
     var asked by remember { mutableStateOf<String?>(null) }
     ui.saved.forEach { jam ->

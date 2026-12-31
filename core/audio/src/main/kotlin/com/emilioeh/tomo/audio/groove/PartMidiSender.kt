@@ -1,6 +1,7 @@
 package com.emilioeh.tomo.audio.groove
 
 import com.emilioeh.tomo.audio.EngineSnapshot
+import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.audio.tape.TapeSnapshot
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.Fm1Link
@@ -310,7 +311,7 @@ class PartMidiSender(private val link: Fm1Link) {
     companion object {
         const val LOOKAHEAD_NANOS: Long = 50_000_000L
         const val DRUM_GATE_NANOS: Long = 40_000_000L
-        private const val PART_COUNT = 4
+        private const val PART_COUNT = TRACKS
         private const val VOLUME_STEP = 0.005f
         private val DRUMS = DrumVoice.entries.toTypedArray()
     }

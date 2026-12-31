@@ -15,19 +15,18 @@ import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.SampleMode
 import kotlin.math.floor
 
 /**
- * Plays the notes of the four parts, round after round, next to the loops and with their loudness. Where a note falls
+ * Plays the notes of all parts, round after round, next to the loops and with their loudness. Where a note falls
  * follows from the beat alone, so notes and loops stay together. Audio thread only.
  */
 internal class NotePlayer(
     /** Only where a finger can pull the tape. */
     remembers: Boolean = true,
 ) {
-    /** His own sounds, where they are notes of the Drums part. */
-    private val samples = SamplePlayer()
-    private val lanes = Array(TRACKS) { Lane(GroovePart.entries[it], samples.takeIf { _ -> it == GroovePart.DRUMS.ordinal }) }
+    private val lanes = Array(TRACKS) { Lane(GroovePart.entries[it]) }
     private val slowdown = Slowdown()
     private val heard = if (remembers) HeardTape() else null
     private var late = false
@@ -73,11 +72,11 @@ internal class NotePlayer(
     }
 
     fun setSample(slot: Int, sample: SampleEdits?) {
-        samples.set(slot, sample)
+        for (lane in lanes) lane.setSample(slot, sample)
     }
-    fun samples(): List<SampleEdits?> = samples.sounds()
+    fun samples(): List<SampleEdits?> = lanes[HIS_SOUNDS].sounds()
 
-    fun use(sound: PartSound) = lanes[sound.part.ordinal].use(sound)
+    fun use(part: GroovePart, sound: PartSound) = lanes[part.ordinal].use(sound)
 
     /** Played by hand, so it sounds at once. */
     fun touch(part: GroovePart, pitch: Int, chord: Chord?, velocity: Int) = lanes[part.ordinal].touch(pitch, chord, velocity)
@@ -106,7 +105,7 @@ internal class NotePlayer(
         val now = transport.beatsIn
         val frame = 1 / transport.framesPerBeat
         if (!playing) {
-            for (lane in lanes) lane.start(if (late) looper.zeroBeat else now, looper.partLoudness(lane.index), looper.soundsLoudness())
+            for (lane in lanes) lane.start(if (late) looper.zeroBeat else now, looper.partLoudness(lane.index), looper.soundsLoudness(lane.index))
         } else if (now < lastBeat - 2 * frame || now > lastBeat + 2 * PIECE * frame) {
             for (lane in lanes) lane.letGo() // the clock it follows jumped, so where they should end is anyone's guess
         }
@@ -139,7 +138,7 @@ internal class NotePlayer(
     fun render(transport: Transport, looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
         left.fill(0f, 0, frames)
         right.fill(0f, 0, frames)
-        for (lane in lanes) lane.render(if (lane.sounds) looper.partLoudness(lane.index) else 0f, looper.soundsLoudness(), left, right, frames, fx)
+        for (lane in lanes) lane.render(if (lane.sounds) looper.partLoudness(lane.index) else 0f, looper.soundsLoudness(lane.index), left, right, frames, fx)
         val pace = transport.framesPerBeat
         val speed = looper.speed
         val faster = looper.faster(frames, pace)
@@ -152,23 +151,33 @@ internal class NotePlayer(
         }
     }
 
-    private class Lane(private val part: GroovePart, private val samples: SamplePlayer?) {
+    /** One track. The first five are always the same kind, and the others are what their sound is for. */
+    private class Lane(part: GroovePart) {
         val index = part.ordinal
+        private val any = index > HIS_SOUNDS
         @Volatile var score: PartScore? = null
         @Volatile var onPhone: Boolean = true
 
         /** The FM-1 may play the drums, but his own sounds are only here. */
-        val sounds: Boolean get() = onPhone || (samples != null && score?.hasSounds == true)
+        val sounds: Boolean get() = onPhone || score?.hasSounds == true
 
         @Volatile var sound = PartSound.first(part)
             private set
 
-        private val drums = if (part == GroovePart.DRUMS) DrumVoices() else null
-        private val synth = if (part == GroovePart.DRUMS) null else PreviewSynth(PartSound.first(part).keys!!, PartSound.first(part).keys!!)
+        private val drums = if (any || part == GroovePart.DRUMS) DrumVoices() else null
+        private val synth = newSynth()
+
+        /** His own sounds: the notes of Samples, and on Drums the ones under the drums. */
+        private val samples = if (any || part == GroovePart.SAMPLES || part == GroovePart.DRUMS) SamplePlayer() else null
+
+        private fun newSynth() = (sound.keys ?: if (any) PartSound.SOFT_PIANO.keys else null)?.let { PreviewSynth(it, it) }
 
         // His own notes have voices of their own, so they never cut off the loop's.
-        private val handDrums = if (part == GroovePart.DRUMS) DrumVoices() else null
-        private val hand = if (part == GroovePart.DRUMS) null else PreviewSynth(PartSound.first(part).keys!!, PartSound.first(part).keys!!)
+        private val handDrums = if (any || part == GroovePart.DRUMS) DrumVoices() else null
+        private val hand = newSynth()
+
+        /** What he plays on the first Samples track is heard by itself, like everything he taps on the Sound page. */
+        private val handSamples = if (any) SamplePlayer() else null
 
         /** Every note before this beat has had its turn. */
         private var from = 0.0
@@ -184,8 +193,20 @@ internal class NotePlayer(
 
         private val left = FloatArray(PIECE)
         private val right = FloatArray(PIECE)
+        private val ownLeft = FloatArray(PIECE)
+        private val ownRight = FloatArray(PIECE)
+
+        fun setSample(slot: Int, sample: SampleEdits?) {
+            samples?.set(slot, sample)
+            handSamples?.set(slot, sample)
+        }
+        fun sounds(): List<SampleEdits?> = samples!!.sounds()
 
         fun use(sound: PartSound) {
+            if (sound.part != this.sound.part) {
+                letGo()
+                letGoOfHand()
+            }
             this.sound = sound
             drums?.use(sound.kit)
             handDrums?.use(sound.kit)
@@ -256,7 +277,11 @@ internal class NotePlayer(
             val beat = score.at[next]
             var i = next
             while (i < score.size && score.at[i] == beat) {
-                if (drums != null) hitDrum(score, i) else note(score, i)
+                when (score.kind) {
+                    GroovePart.DRUMS -> hitDrum(score, i)
+                    GroovePart.SAMPLES -> sample(score, i)
+                    else -> note(score, i)
+                }
                 i++
             }
             from = Math.nextUp(nextBeat)
@@ -264,8 +289,19 @@ internal class NotePlayer(
 
         private fun hitDrum(score: PartScore, i: Int) {
             val pitch = score.pitch[i]
-            if (pitch >= SOUND_PITCH) samples?.on(pitch - SOUND_PITCH, ITS_PAD, score.velocity[i], once = true)
+            if (pitch >= SOUND_PITCH) samples?.on(slotIn(pitch), ITS_PAD, score.velocity[i], once = true)
             else if (onPhone) drums?.hit(DRUMS[pitch], score.velocity[i])
+        }
+
+        /** A sound that is only heard while it is held ends with the note. One that goes on by itself would never end, so it plays once. */
+        private fun sample(score: PartScore, i: Int) {
+            val samples = samples ?: return
+            val pitch = score.pitch[i]
+            val slot = slotIn(pitch)
+            val key = keyIn(pitch)
+            for (k in held - 1 downTo 0) if (keys[k] == pitch) forget(k)
+            samples.on(slot, key, score.velocity[i], once = key == ITS_PAD && samples.modeOf(slot) == SampleMode.LOOP)
+            hold(pitch, score, i)
         }
 
         private fun note(score: PartScore, i: Int) {
@@ -274,15 +310,20 @@ internal class NotePlayer(
             val key = if (chord != null) CHORD else score.pitch[i]
             // Only the same key makes way, and a chord for a chord.
             for (k in held - 1 downTo 0) if (keys[k] == key) forget(k)
-            if (held == MOST_HELD) end(0)
             if (chord != null) synth.chord(chord, score.velocity[i], audible = true) else synth.press(key, score.velocity[i])
+            hold(key, score, i)
+        }
+
+        private fun hold(key: Int, score: PartScore, i: Int) {
+            if (held == MOST_HELD) end(0)
             keys[held] = key
             ends[held] = nextBeat + score.long[i]
             held++
         }
 
         private fun end(k: Int) {
-            if (keys[k] == CHORD) synth?.chord(null, 0, audible = true) else synth?.letGo(keys[k])
+            val key = keys[k]
+            if (key == CHORD) synth?.chord(null, 0, audible = true) else if (key >= SOUND_PITCH) samples?.off(slotIn(key), keyIn(key)) else synth?.letGo(key)
             forget(k)
         }
 
@@ -296,7 +337,8 @@ internal class NotePlayer(
 
         fun touch(pitch: Int, chord: Chord?, velocity: Int) {
             when {
-                handDrums != null -> if (velocity > 0) handDrums.hit(DRUMS[pitch], velocity)
+                sound.part == GroovePart.SAMPLES -> if (velocity > 0) handSamples?.on(slotIn(pitch), keyIn(pitch), velocity) else handSamples?.off(slotIn(pitch), keyIn(pitch))
+                sound.part == GroovePart.DRUMS -> if (velocity > 0) handDrums?.hit(DRUMS[pitch], velocity)
                 chord != null || pitch < 0 -> hand?.chord(chord.takeIf { velocity > 0 }, velocity, audible = true)
                 velocity > 0 -> hand?.press(pitch, velocity)
                 else -> hand?.letGo(pitch)
@@ -305,6 +347,7 @@ internal class NotePlayer(
 
         fun letGoOfHand() {
             hand?.letGoOfEverything()
+            handSamples?.silence()
         }
 
         fun renderHand(loudness: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
@@ -312,6 +355,7 @@ internal class NotePlayer(
             right.fill(0f, 0, frames)
             handDrums?.render(left, right, frames)
             hand?.render(left, right, frames)
+            handSamples?.render(left, right, frames)
             for (i in 0 until frames) {
                 left[i] *= loudness
                 right[i] *= loudness
@@ -326,26 +370,27 @@ internal class NotePlayer(
             right.fill(0f, 0, frames)
             drums?.render(left, right, frames)
             synth?.render(left, right, frames)
+            val loudBefore = loud
             for (i in 0 until frames) {
                 loud += (loudness - loud) * GLIDE
                 left[i] *= loud
                 right[i] *= loud
             }
-            add(index, toLeft, toRight, frames, fx)
-            if (samples == null) return
-            left.fill(0f, 0, frames)
-            right.fill(0f, 0, frames)
-            samples.render(left, right, frames)
-            for (i in 0 until frames) {
-                soundsLoud += (sounds - soundsLoud) * GLIDE
-                left[i] *= soundsLoud
-                right[i] *= soundsLoud
+            if (samples != null) {
+                // Under the drums they are as loud as the Samples track, and on it that is the loudness of the track itself.
+                val under = sound.part == GroovePart.DRUMS
+                ownLeft.fill(0f, 0, frames)
+                ownRight.fill(0f, 0, frames)
+                samples.render(ownLeft, ownRight, frames)
+                val from = loudBefore
+                for (i in 0 until frames) {
+                    soundsLoud += (sounds - soundsLoud) * GLIDE
+                    val much = if (under) soundsLoud else from + (loud - from) * (i + 1) / frames
+                    left[i] += ownLeft[i] * much
+                    right[i] += ownRight[i] * much
+                }
             }
-            add(HIS_SOUNDS, toLeft, toRight, frames, fx)
-        }
-
-        private fun add(track: Int, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
-            if (fx.isActive(track)) fx.color(track, TrackFx.AS_NOTES, left, right, frames)
+            if (fx.isActive(index)) fx.color(index, TrackFx.AS_NOTES, left, right, frames)
             for (i in 0 until frames) {
                 toLeft[i] += left[i]
                 toRight[i] += right[i]

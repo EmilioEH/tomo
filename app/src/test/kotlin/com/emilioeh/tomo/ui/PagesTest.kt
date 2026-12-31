@@ -116,7 +116,7 @@ class PagesTest {
         compose.onAllNodesWithContentDescription("Undo").onLast().performClick()
         tomo.settle()
         assertEquals(listOf(0.0, 1.0, 1.5), tomo.beats(GroovePart.DRUMS))
-        tap("All four parts")
+        tap("All tracks")
         tomo.settle()
         tap("Pick Bass")
         tomo.settle()
@@ -189,9 +189,10 @@ class PagesTest {
         tomo.run(.1)
         assertEquals(1, tomo.model.groove.state.value.of(GroovePart.DRUMS).count)
         compose.onNodeWithContentDescription("Undo take").assertExists()
-        compose.onNodeWithText("Swung").performClick()
-        tomo.settle()
+        // Each tap is the next way to hear it, and the pads never move for that.
+        repeat(3) { compose.onNodeWithContentDescription("Timing:", substring = true).performClick(); tomo.settle() }
         assertEquals(com.emilioeh.tomo.contracts.Feel.SWUNG, tomo.model.groove.feel)
+        compose.onNodeWithText("Swung").assertIsDisplayed()
     }
 
     @Test
@@ -211,7 +212,7 @@ class PagesTest {
         tomo.settle()
         tomo.noWordIsCut("all four $name")
         tomo.everyButtonIsFine()
-        for (part in GroovePart.entries) {
+        for (part in GroovePart.entries.take(5)) {
             tomo.model.groove.openSteps(part)
             tomo.settle()
             tomo.noWordIsCut("$part steps $name")
@@ -230,9 +231,15 @@ class PagesTest {
         tomo.settle()
         tomo.noWordIsCut("sound $name")
         tomo.everyButtonIsFine()
-        tomo.model.openYours()
+        tomo.model.openAdd()
         tomo.settle()
-        tomo.noWordIsCut("your sounds $name")
+        tomo.noWordIsCut("add $name")
+        tomo.everyButtonIsFine()
+        tomo.model.addTrack(GroovePart.RHYTHM)
+        tomo.model.addTrack(GroovePart.SAMPLES)
+        tomo.model.addTrack(GroovePart.RHYTHM)
+        tomo.settle()
+        tomo.noWordIsCut("eight tracks $name")
         tomo.everyButtonIsFine()
         tomo.model.showMixer(true)
         tomo.settle()
@@ -324,14 +331,14 @@ class PagesTest {
     @Test
     fun strings_play_the_chord_or_a_melody_on_every_part() {
         val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
-        for (part in GroovePart.entries.drop(1)) {
+        for (part in GroovePart.entries.slice(1..3)) {
             tomo.model.groove.choose(part)
             tomo.settle()
             compose.onNodeWithContentDescription("String 1").assertExists()
-            compose.onNodeWithText("Chord notes").performClick()
+            compose.onNodeWithText("Notes").performClick()
             tomo.settle()
             compose.onNodeWithContentDescription("String 2, D").assertExists()
-            compose.onNodeWithText("All notes").performClick()
+            compose.onNodeWithText("Chords").performClick()
             tomo.settle()
         }
     }
@@ -386,7 +393,7 @@ class PagesTest {
         assertTrue(tomo.rig.tape.playing)
         assertEquals(120.0, tomo.model.ui.value.tempo, 9.0)
         compose.onAllNodesWithText("Playing").onLast().assertIsDisplayed()
-        compose.onNodeWithText("Swung").assertIsDisplayed()
+        compose.onNodeWithText("Mine").assertIsDisplayed()
     }
 
     @Test

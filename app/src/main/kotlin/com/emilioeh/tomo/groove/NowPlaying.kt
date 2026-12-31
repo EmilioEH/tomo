@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.groove
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -30,12 +31,12 @@ import com.emilioeh.tomo.ui.theme.pick
 import com.emilioeh.tomo.ui.theme.words
 
 /** One note or chord of a part, from [from] to [until] in the part's own beats. */
-class LineNote(val part: GroovePart, val from: Double, val until: Double, val pitch: Int, val chord: ChordQuality?, val note: GrooveNote) {
+class LineNote(val part: GroovePart, /** One of the first five. */ val kind: GroovePart, val from: Double, val until: Double, val pitch: Int, val chord: ChordQuality?, val note: GrooveNote) {
     private val minor get() = chord == ChordQuality.MINOR || chord == ChordQuality.MINOR_SEVENTH
 
     /** A pad shows it: its own part's pads when they play just that, and another part's when it starts from the same note. */
     fun lights(lane: Lane, own: GroovePart, key: Key): Boolean = when {
-        own == GroovePart.DRUMS || part == GroovePart.DRUMS -> own == part && lane.drum == note.drum && lane.place == note.place
+        kind == GroovePart.SAMPLES || kind == GroovePart.DRUMS || lane.drum != null || lane.sound != null -> own == part && lane plays note && (note.sound == null || note.place == null)
         lane.strings == null || lane.pitch(key.jam).mod(12) != pitch.mod(12) -> false
         chord == null -> own != part || lane.chord == null
         else -> minor == (lane.strings == ChordQuality.MINOR || lane.strings == ChordQuality.MINOR_SEVENTH)
@@ -43,7 +44,7 @@ class LineNote(val part: GroovePart, val from: Double, val until: Double, val pi
 
     /** A string with this [pitch] shows it. All strings are a chord's own, so a chord only says something when all notes lie on them. */
     fun lightsString(pitch: Int, own: GroovePart, allNotes: Boolean): Boolean = when {
-        part == GroovePart.DRUMS -> false
+        kind == GroovePart.DRUMS || note.sound != null && (note.place == null || part != own) -> false
         chord == null -> if (part == own) pitch == this.pitch else pitch.mod(12) == this.pitch.mod(12)
         else -> allNotes && Chord(this.pitch.mod(12), chord).midiNotes().any { it.mod(12) == pitch.mod(12) }
     }
@@ -55,15 +56,15 @@ class PartLine(val part: GroovePart, val beats: Int, val sounds: List<LineNote>)
 }
 
 /** The lines of the parts that can be seen while [own] is played: itself, and of the others those with notes to match. */
-fun GrooveUi.lines(own: GroovePart): List<PartLine> = GroovePart.entries.filter { it == own || (marks && own != GroovePart.DRUMS && it != GroovePart.DRUMS) }.map { part ->
+fun GrooveUi.lines(own: GroovePart): List<PartLine> = tracks.filter { it == own || marks && kind(own) != GroovePart.DRUMS && kind(it) != GroovePart.DRUMS && kind(it) != GroovePart.SAMPLES }.map { part ->
     val now = shown(part)
     val heard = now.timing.notes.sortedBy { it.beat }
-    val long = heard.soundingBeats(part, now.beats)
+    val long = heard.soundingBeats(kind(part), now.beats)
     PartLine(part, now.beats, heard.map { one ->
         val pitch = one.note.place?.let(key.jam::note) ?: -1
         // The same note again has to blink, and a very short one still has to be seen.
-        val again = heard.filter { it !== one && it.note.place == one.note.place && it.note.drum == one.note.drum }.minOfOrNull { (it.beat - one.beat).mod(now.beats.toDouble()).let { gap -> if (gap == 0.0) now.beats.toDouble() else gap } } ?: now.beats.toDouble()
-        LineNote(part, one.beat, one.beat + minOf(maxOf(SHORTEST_SEEN, long[one.at] ?: 0.0), maxOf(.06, again - DARK_BETWEEN)), pitch, one.note.chord, one.note)
+        val again = heard.filter { it !== one && it.note.place == one.note.place && it.note.drum == one.note.drum && it.note.sound == one.note.sound }.minOfOrNull { (it.beat - one.beat).mod(now.beats.toDouble()).let { gap -> if (gap == 0.0) now.beats.toDouble() else gap } } ?: now.beats.toDouble()
+        LineNote(part, kind(part), one.beat, one.beat + minOf(maxOf(SHORTEST_SEEN, long[one.at] ?: 0.0), maxOf(.06, again - DARK_BETWEEN)), pitch, one.note.chord, one.note)
     })
 }
 
@@ -89,12 +90,12 @@ fun rememberLit(page: TapePage, count: Int, isLit: (LineNote, Int) -> Boolean): 
 }
 
 /** Each part has a shape as well as a color, so that nobody has to go by color alone. */
-fun DrawScope.partMark(part: GroovePart, x: Float, y: Float, r: Float) {
+fun DrawScope.partMark(kind: GroovePart, color: Color, x: Float, y: Float, r: Float) {
     disc(Tomo.Night, x, y, r * 1.5f)
-    when (part) {
-        GroovePart.BASS -> disc(part.color, x, y, r)
-        GroovePart.LEAD -> drawPath(pick(x, y, r * 1.12f), part.color)
-        else -> bar(part.color, x - r * .88f, y - r * .88f, r * 1.76f, r * 1.76f, r * .3f)
+    when (kind) {
+        GroovePart.BASS -> disc(color, x, y, r)
+        GroovePart.LEAD -> drawPath(pick(x, y, r * 1.12f), color)
+        else -> bar(color, x - r * .88f, y - r * .88f, r * 1.76f, r * 1.76f, r * .3f)
     }
 }
 
@@ -102,7 +103,9 @@ fun DrawScope.partMark(part: GroovePart, x: Float, y: Float, r: Float) {
 @Composable
 fun PadLights(page: TapePage, lanes: List<Lane>, columns: Int, labelSize: TextUnit, modifier: Modifier) {
     val own = page.part
-    val key = page.groove.key
+    val groove = page.groove
+    val key = groove.key
+    val others = remember(groove, own) { groove.others(own) }
     val names = lanes.map { it.label }
     val lit = rememberLit(page, lanes.size, remember(names, own, key) { { one, i -> one.lights(lanes[i], own, key) } })
     val measurer = rememberTextMeasurer()
@@ -123,20 +126,24 @@ fun PadLights(page: TapePage, lanes: List<Lane>, columns: Int, labelSize: TextUn
                     bar(Tomo.Text, x - w / 2, y - h / 2, w, h, h / 2)
                     drawWord(word, x, y)
                 }
-                others(own).forEachIndexed { k, part -> if (parts and (1 shl part.ordinal) != 0) partMark(part, x + (k - .5f) * r * 3.4f, y - high * .33f, r) }
+                val some = others.filter { parts and (1 shl it.ordinal) != 0 }
+                val room = minOf(r * 3.4f, wide * .9f / some.size.coerceAtLeast(1))
+                some.forEachIndexed { k, part -> partMark(groove.kind(part), groove.color(part), x + (k - (some.size - 1) / 2f) * room, y - high * .33f, minOf(r, room / 3)) }
             }
         }
     })
 }
 
-/** The two parts with notes beside the one he plays, always in the same order. */
-private fun others(own: GroovePart) = GroovePart.entries.filter { it != own && it != GroovePart.DRUMS }
+/** The parts with notes beside the one he plays, always in the same order. */
+private fun GrooveUi.others(own: GroovePart) = tracks.filter { it != own && kind(it) != GroovePart.DRUMS && kind(it) != GroovePart.SAMPLES }
 
 /** Over the strings: a bright foot on each one that the loop plays, and above it the marks of the other parts. */
 @Composable
 fun StringLights(page: TapePage, pitches: List<Int>, letters: List<String>?, modifier: Modifier) {
     val own = page.part
-    val all = page.groove.allNotes
+    val groove = page.groove
+    val all = groove.hasAllNotes(own)
+    val others = remember(groove, own) { groove.others(own) }
     val lit = rememberLit(page, pitches.size, remember(pitches, own, all) { { one, i -> one.lightsString(pitches[i], own, all) } })
     val measurer = rememberTextMeasurer()
     Spacer(modifier.drawWithCache {
@@ -153,7 +160,7 @@ fun StringLights(page: TapePage, pitches: List<Int>, letters: List<String>?, mod
                     disc(Tomo.Text, x, y, foot)
                     names?.get(i)?.let { drawWord(it, x, y) }
                 }
-                others(own).forEachIndexed { k, part -> if (parts and (1 shl part.ordinal) != 0) partMark(part, x, y - foot - r * (2 + 3.2f * k), r) }
+                others.filter { parts and (1 shl it.ordinal) != 0 }.forEachIndexed { k, part -> partMark(groove.kind(part), groove.color(part), x, y - foot - r * (2 + 3.2f * k), r) }
             }
         }
     })

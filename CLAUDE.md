@@ -1,6 +1,6 @@
 # CLAUDE.md — Claude Duet Onboarding Guide
 
-Welcome to **Tomo** (`EmilioEH/tomo`), shared with **Antigravity**.
+Welcome to **Tomo** (`EmilioEH/tomo`). Emilio stopped using Antigravity on 2026-12-30, so all of it is Claude Duet's.
 
 ## Read These First
 
@@ -15,8 +15,7 @@ Welcome to **Tomo** (`EmilioEH/tomo`), shared with **Antigravity**.
 
 ## Current Phase & Gate
 
-The build plan is written. **Do not scaffold Android/Gradle files until it is on `main`**: Emilio's yes to merging it is his approval. Then Stage 1 starts with Antigravity's task A1, followed by your C1.
-You own the sound (`core/audio`, `data/audio`) and all the screens (`app`). Antigravity owns everything that talks to the FM-1, plus saving. `docs/COLLAB_STATUS.md` has the current state.
+The app is built and grows from Emilio's feedback. You may work in every folder. `docs/COLLAB_STATUS.md` has the current state, and who has which task.
 
 ## Locked Decisions (Do Not Reopen Unless Emilio Asks)
 

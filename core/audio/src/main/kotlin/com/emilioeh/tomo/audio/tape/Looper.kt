@@ -249,19 +249,14 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
     @Volatile var only = EVERYTHING
     private fun leftOut(index: Int) = only != EVERYTHING && only != index
 
-    /** His own sounds have a loudness of their own, from the mixer. */
-    @Volatile var soundsVolume = 1f
-
-    /** Among the drums they are heard with the drums and alone. */
-    val soundsAreIn: Boolean get() = only == EVERYTHING || only == HIS_SOUNDS || only == DRUMS
-
     fun volumeOf(index: Int): Float = tracks[index].volume.let { it * it * LOUDEST }
 
     /** How loud the notes of a part are now. A recording takes their place, from its first beat on. */
     fun partLoudness(index: Int): Float = if (leftOut(index) || isTakenOver(index)) 0f else volumeOf(index)
 
-    /** The same for his own sounds, which are notes of the Drums part. */
-    fun soundsLoudness(): Float = if (!soundsAreIn || isTakenOver(DRUMS)) 0f else soundsVolume
+    /** The same for his own sounds among the notes of a Drums part: they stop with it, and are as loud as the Samples track. */
+    fun soundsLoudness(index: Int): Float =
+        if (leftOut(index) && only != HIS_SOUNDS || isTakenOver(index) || tracks[HIS_SOUNDS].muted) 0f else volumeOf(HIS_SOUNDS)
 
     private fun isTakenOver(index: Int): Boolean {
         val track = tracks[index]
@@ -883,7 +878,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         }
         synchronized(memory) { saves++ }
         val parts = notes.mapIndexed { index, score -> FrozenPart(score, sounds[index], tracks[index].volume, tracks[index].muted, onPhone.getOrElse(index) { true }) }
-        return FrozenTracks(loopBars, frozen, parts, samples, only, soundsVolume) {
+        return FrozenTracks(loopBars, frozen, parts, samples, only) {
             frozen.forEach { it.take.reel.users.decrementAndGet() }
             synchronized(memory) { saves-- }
         }

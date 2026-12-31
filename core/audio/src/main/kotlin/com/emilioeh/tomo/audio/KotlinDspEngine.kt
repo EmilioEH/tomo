@@ -34,7 +34,6 @@ import com.emilioeh.tomo.audio.tape.SetLoopBars
 import com.emilioeh.tomo.audio.tape.SetOnly
 import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetRecordSource
-import com.emilioeh.tomo.audio.tape.SetSoundsLevel
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
 import com.emilioeh.tomo.audio.tape.SetTapeStop
 import com.emilioeh.tomo.audio.tape.SetTrack
@@ -475,19 +474,18 @@ class KotlinDspEngine internal constructor(
                 }
                 is PlayPart -> notes.touch(command.part, command.pitch, command.chord, command.velocity)
                 is SetPartSound -> {
-                    notes.use(command.sound)
+                    notes.use(command.part, command.sound)
                     // Kid Lock and the old harp play with what the parts sound like.
-                    if (command.sound.part == GroovePart.DRUMS) {
+                    if (command.part == GroovePart.DRUMS) {
                         drums.use(command.sound.kit)
                         beatDrums.use(command.sound.kit)
-                    } else if (command.sound.part == GroovePart.RHYTHM) {
+                    } else if (command.part == GroovePart.RHYTHM) {
                         command.sound.keys?.let { synth.use(it, command.sound.strings ?: it) }
                     }
                 }
                 is SetSample -> { samples.set(command.slot, command.sample); notes.setSample(command.slot, command.sample) }
-                is SetSoundsLevel -> { looper.soundsVolume = levelOf(command.volume); useSoundsLevel() }
                 is SetWholeLevel -> wholeLevel.target = levelOf(command.volume)
-                is SetOnly -> { looper.only = command.what; useSoundsLevel() }
+                is SetOnly -> looper.only = command.what
                 SilenceSamples -> samples.silence()
                 is SetMonitor -> monitor.target = if (command.on) 1f else 0f
                 is SetDelays -> {
@@ -519,7 +517,10 @@ class KotlinDspEngine internal constructor(
                 is SetOverdub -> looper.setOverdub(command.track, command.on)
                 is Undo -> { looper.undo(command.track); keepRunningIfWanted() }
                 is ClearTrack -> { looper.clear(command.track); keepRunningIfWanted() }
-                is SetTrack -> looper.set(command.track, command.volume, command.muted)
+                is SetTrack -> {
+                    looper.set(command.track, command.volume, command.muted)
+                    if (command.track == HIS_SOUNDS) soundsLevel.target = looper.volumeOf(HIS_SOUNDS)
+                }
                 is SetLoopBars -> looper.setLoopBars(command.bars)
                 is SetTrackLength -> looper.setLength(command.track, command.times)
                 is SetPartNotes -> {
@@ -547,15 +548,15 @@ class KotlinDspEngine internal constructor(
                 is SetTapeStop -> looper.setTapeStop(command.held, transport)
                 is PullTape -> looper.pull(command.beats, transport)
                 LetGoOfTape -> looper.letGo(transport)
-                is PutTake -> { looper.put(command); keepRunningIfWanted() }
+                is PutTake -> {
+                    looper.put(command)
+                    if (command.track == HIS_SOUNDS) soundsLevel.target = looper.volumeOf(HIS_SOUNDS)
+                    keepRunningIfWanted()
+                }
                 else -> error("nobody handles $command")
             }
         }
         if (letGoLost.get() && letGoLost.getAndSet(false)) synth.letGoOfEverything()
-    }
-
-    private fun useSoundsLevel() {
-        soundsLevel.target = if (looper.soundsAreIn) looper.soundsVolume else 0f
     }
 
     /** Like a track's: .8 is as it was made, and the ear hears equal steps. */

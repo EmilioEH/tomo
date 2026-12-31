@@ -231,7 +231,7 @@ class RealSessionStoreTest {
         dir.mkdirs()
         val futureJson = """
             {
-              "schemaVersion": 3,
+              "schemaVersion": ${RealSessionStore.CURRENT_SCHEMA_VERSION + 1},
               "id": "future",
               "name": "From Tomorrow",
               "savedAtEpochMs": 999,
@@ -509,6 +509,29 @@ class RealSessionStoreTest {
         assertEquals(setOf("track-4"), loaded.pcm.keys)
         assertContentEquals(readAll(wav), readAll(loaded.pcm.getValue("track-4")))
         assertNull(restarted.lastLoadWarning.value)
+    }
+
+    /** Builds 13 and 14 know 2 at most. They have to say that a jam is newer, and not lose a track without a word. */
+    @Test
+    fun whatever_older_builds_do_not_know_saves_as_schema_3() = runBlocking {
+        val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
+        val tone = TonePcmSource(hz = 220.0, channels = 2, frames = 512)
+        val pcm = mapOf("t0" to tone, "t1" to tone)
+        val fifthLoop = TrackDoc(4, pcm = "t0", bars = 2, recordedBpm = 96.0, volume = 0.8f, muted = false)
+        val ninthSound = SampleDoc(8, "Nine", "t1", 0, 512, SampleMode.ONE_SHOT, reversed = false, normalized = false)
+        fun groove(vararg parts: PartDoc) = GrooveDoc(parts = parts.toList())
+        val hisNote = GroovePattern(takes = listOf(GrooveTake(listOf(GrooveNote(0.0, 0.25, sound = 2)))))
+        val jams = mapOf(
+            "a recording on a fifth track" to plain.copy(tracks = plain.tracks + fifthLoop),
+            "a ninth sound" to plain.copy(samples = listOf(ninthSound)),
+            "a Samples track" to plain.copy(groove = groove(PartDoc(GroovePart.SAMPLES, patterns = listOf(hisNote)))),
+            "a track he added" to plain.copy(groove = groove(PartDoc(GroovePart.SIXTH, like = GroovePart.BASS))),
+        )
+        for ((what, doc) in jams) {
+            val store = RealSessionStore(sessionsDir)
+            assertTrue(store.save(doc, pcm).isSuccess, what)
+            assertEquals(doc.copy(schemaVersion = 3), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc, what)
+        }
     }
 
     @Test

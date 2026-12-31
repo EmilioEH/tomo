@@ -2,8 +2,12 @@ package com.emilioeh.tomo.contracts
 
 import kotlinx.serialization.Serializable
 
-/** The four parts, in the order of the four loops: part n uses the loop, the loudness and the mute of `TrackDoc` n. */
-@Serializable enum class GroovePart { DRUMS, BASS, RHYTHM, LEAD }
+/**
+ * The eight tracks, in the order of the loops: part n uses the loop, the loudness and the mute of `TrackDoc` n. The first
+ * five are always there and are what they are called. The others are only there once he adds them, and each is like one of
+ * the first five: [PartDoc.like].
+ */
+@Serializable enum class GroovePart { DRUMS, BASS, RHYTHM, LEAD, SAMPLES, SIXTH, SEVENTH, EIGHTH }
 
 @Serializable enum class PartPlayer { PHONE, FM1 }
 
@@ -40,7 +44,8 @@ import kotlinx.serialization.Serializable
  * One note. [beat] counts quarter notes from the pattern's first beat and is where it was really played,
  * fraction included; never a step number. It lies in 0 until the pattern's length.
  *
- * Drums set [drum]. Bass and Lead set [place]. Rhythm sets [place], the chord's root, and [chord].
+ * Drums set [drum]. Bass, Rhythm and Lead set [place], and for a chord it is the root, with [chord]. Samples set [sound],
+ * the number of its pad, and [place] too when it was played as a tune on the keys.
  */
 @Serializable data class GrooveNote(
     val beat: Double,
@@ -49,6 +54,7 @@ import kotlinx.serialization.Serializable
     val drum: DrumVoice? = null,
     val place: KeyPlace? = null,
     val chord: ChordQuality? = null,
+    val sound: Int? = null,
 )
 
 /** What came in between starting and stopping. Undo takes the newest one out. */
@@ -74,6 +80,7 @@ import kotlinx.serialization.Serializable
     val player: PartPlayer = PartPlayer.PHONE,
     val sound: String? = null, // a sound's name from :core:audio; null is the part's first one
     val patterns: List<GroovePattern> = emptyList(), // A, B, C, D; a missing letter is empty
+    val like: GroovePart? = null, // what a track he added is like; null for one that is not there, and for the first five
 )
 
 @Serializable data class GrooveDoc(

@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.Sheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -168,6 +169,23 @@ private fun BpmField(bpm: Int, onBpm: (Int) -> Unit) {
         keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         cursorBrush = SolidColor(Tomo.Gold),
     )
+}
+
+/** Folded: everything that he sets once and then forgets. */
+@Composable
+fun SetupSheet(model: TomoModel, ui: TomoUi, key: com.emilioeh.tomo.play.Key, marks: Boolean, modifier: Modifier = Modifier) = SheetFrame("Set up the jam", model::closeSheet, modifier) {
+    val each = Modifier.weight(1f).height(72.dp)
+    ButtonRow(Modifier.fillMaxWidth()) {
+        SoftButton(key.name, { model.open(Sheet.KEY) }, each, glyph = Glyph.NOTE, spoken = "Key: ${key.spoken}")
+        SoftButton("${ui.bpm} a minute", { model.open(Sheet.TEMPO) }, each, spoken = "Tempo ${ui.bpm} beats a minute")
+    }
+    ButtonRow(Modifier.fillMaxWidth()) {
+        SoftButton("Click", { model.setMetronome(!ui.metronome) }, each, on = ui.metronome, spoken = "Metronome click")
+        SoftButton("Show others", { model.groove.setMarks(!marks) }, each, on = marks, glyph = Glyph.MARKS, spoken = "Show what the other tracks play")
+    }
+    Quiet("The marks on the pads and strings are what your other tracks play right now.")
+    SoftButton("Where the sound comes out", { model.open(Sheet.OUTPUT) }, Modifier.fillMaxWidth(), glyph = Glyph.SOUND)
+    SoftButton("Kid Lock", model::lock, Modifier.fillMaxWidth(), glyph = Glyph.LOCK)
 }
 
 @Composable

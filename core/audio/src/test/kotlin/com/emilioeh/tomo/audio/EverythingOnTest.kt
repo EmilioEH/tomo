@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.audio
 
+import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.SetFx
 import com.emilioeh.tomo.audio.fx.SetTrackFx
@@ -69,14 +70,18 @@ class EverythingOnTest {
         for (slot in 0..5) engine.post(SetSample(slot, SampleEdits(Sound.of(TonePcmSource(200.0 + 90 * slot, 2, 48_000))!!, mode = SampleMode.LOOP, reversed = slot % 2 == 0)))
         for (slot in 0..5) engine.post(SampleOn(slot, 57 + slot))
         for (knob in FxKnob.entries) engine.post(SetFx(knob, .7f))
-        for (track in 0..4) for (knob in TRACK_KNOBS) engine.post(SetTrackFx(track, knob, .6f))
+        for (track in 0 until TRACKS) for (knob in TRACK_KNOBS) engine.post(SetTrackFx(track, knob, .6f))
         engine.post(SetMonitor(true)); engine.post(SetMetronome(true)); engine.post(SetTempo(97.0)); engine.post(SetTapePlaying(true))
         // Recordings are louder than notes, so these are worked on without being heard.
         val chords = List(16) { GrooveNote(it / 4.0, .5, place = KeyPlace(it % 7), chord = ChordQuality.SEVENTH) }
         val hits = List(32) { GrooveNote(it / 8.0, .1, drum = DrumVoice.entries[it % 4]) }
-        val partScores = GroovePart.entries.map { part -> PartScore.of(part, GroovePattern(1, listOf(GrooveTake(if (part == GroovePart.DRUMS) hits else chords))), JamKey()) }
+        val own = List(16) { GrooveNote(it / 4.0, .5, sound = it % 6, place = KeyPlace(it % 7).takeIf { _ -> it % 2 == 0 }) }
+        // Two more synths and another of his sounds, so all eight tracks are at work.
+        val kinds = listOf(GroovePart.DRUMS, GroovePart.BASS, GroovePart.RHYTHM, GroovePart.LEAD, GroovePart.SAMPLES, GroovePart.LEAD, GroovePart.RHYTHM, GroovePart.SAMPLES)
+        val partScores = kinds.map { PartScore.of(it, GroovePattern(1, listOf(GrooveTake(when (it) { GroovePart.DRUMS -> hits; GroovePart.SAMPLES -> own; else -> chords }))), JamKey()) }
         // The ones that are most work.
         for (sound in listOf(PartSound.REESE, PartSound.SYNTH_STRINGS, PartSound.SUPERSAW)) engine.post(SetPartSound(sound))
+        engine.post(SetPartSound(PartSound.SUPERSAW, GroovePart.SIXTH)); engine.post(SetPartSound(PartSound.SYNTH_STRINGS, GroovePart.SEVENTH)); engine.post(SetPartSound(PartSound.HIS_OWN, GroovePart.EIGHTH))
         for (part in GroovePart.entries) engine.post(SetPartNotes(part, partScores[part.ordinal]))
         engine.post(SetPartPlayer(GroovePart.BASS, onPhone = false))
         engine.post(QueuePartsAt(8.0, partScores))
@@ -107,7 +112,7 @@ class EverythingOnTest {
             step()
         }
         assertEquals(63, engine.snapshot.soundsPlaying)
-        assertEquals(listOf(LoopState.PLAYING, LoopState.RECORDING, LoopState.PLAYING, LoopState.PLAYING), engine.snapshot.tape.loops.map { it.state })
+        assertEquals(listOf(LoopState.PLAYING, LoopState.RECORDING, LoopState.PLAYING, LoopState.PLAYING), engine.snapshot.tape.loops.take(4).map { it.state })
         assertTrue(out.all { it.isFinite() } && out.peak() in .05f..1f)
     }
 

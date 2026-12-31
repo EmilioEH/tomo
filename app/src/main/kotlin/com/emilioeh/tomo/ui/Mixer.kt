@@ -1,5 +1,8 @@
 package com.emilioeh.tomo.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.key
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.tape.EVERYTHING
-import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.fxsample.EffectsPane
 import com.emilioeh.tomo.fxsample.SoundPage
@@ -63,26 +65,31 @@ fun Mixer(page: TapePage, effects: SoundPage, layout: Layout, tab: Int, modifier
     Layout.COVER_SIDEWAYS -> if (tab == 0) Loudness(page, wide = false, modifier) else Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) { EffectsPane(effects, Modifier.height(560.dp)) }
 }
 
+/** One slider for each track. The whole jam's stays at the end, and the others slide when there are more than fit. */
 @Composable
-private fun Loudness(page: TapePage, wide: Boolean, modifier: Modifier) = Row(modifier.fillMaxSize()) {
+private fun Loudness(page: TapePage, wide: Boolean, modifier: Modifier) = BoxWithConstraints(modifier.fillMaxSize()) {
     val model = page.model
+    val groove = page.groove
     val now = page.tape.now
     val levels = page.ui.levels
     val only = now.only
-    for (part in GroovePart.entries) {
-        val loop = now.loops[part.ordinal]
-        Strip(
-            part.word, part.color, loop.volume, { model.setPartVolume(part, it) }, wide,
-            quiet = now.isQuiet(part.ordinal), muted = loop.muted, onMute = { page.parts.setMuted(part, !loop.muted) },
-            only = only == part.ordinal, onOnly = { model.setOnly(part.ordinal) }, fm1 = page.groove.isOnFm1(part), Modifier.weight(1f), onName = { model.openTrack(part) },
-        )
+    val tracks = groove.tracks
+    val each = maxOf(maxWidth / (tracks.size + 1), if (wide) 66.dp else 60.dp)
+    val scroll = rememberScrollState()
+    Row(Modifier.fillMaxSize()) {
+        // A finger on a slider moves the slider. The names and the space around them slide the row.
+        Row(Modifier.weight(1f).fillMaxHeight().horizontalScroll(scroll)) {
+            for (part in tracks) key(part) {
+                val loop = now.loops[part.ordinal]
+                Strip(
+                    groove.name(part), groove.color(part), loop.volume, { model.setPartVolume(part, it) }, wide,
+                    quiet = now.isQuiet(part.ordinal), muted = loop.muted, onMute = { page.parts.setMuted(part, !loop.muted) },
+                    only = only == part.ordinal, onOnly = { model.setOnly(part.ordinal) }, fm1 = groove.isOnFm1(part), Modifier.width(each), onName = { model.openTrack(part) },
+                )
+            }
+        }
+        Strip("All", Tomo.Gold, levels.whole, { model.setLevels(levels.copy(whole = it)) }, wide, false, false, null, false, null, false, Modifier.width(each), spoken = "The whole jam")
     }
-    Strip(
-        "Yours", Tomo.Sounds, levels.sounds, { model.setLevels(levels.copy(sounds = it)) }, wide,
-        quiet = levels.soundsMuted || only !in setOf(EVERYTHING, HIS_SOUNDS, GroovePart.DRUMS.ordinal), muted = levels.soundsMuted, onMute = { model.setLevels(levels.copy(soundsMuted = !levels.soundsMuted)) },
-        only = only == HIS_SOUNDS, onOnly = { model.setOnly(HIS_SOUNDS) }, fm1 = false, Modifier.weight(1f), spoken = "Your sounds", onName = model::openYours,
-    )
-    Strip("All", Tomo.Gold, levels.whole, { model.setLevels(levels.copy(whole = it)) }, wide, false, false, null, false, null, false, Modifier.weight(1f), spoken = "The whole jam")
 }
 
 /** Folded, this stands beside Tomo like the head of any page, with one half of the mixer at a time. */
@@ -91,14 +98,12 @@ fun MixerHead(page: TapePage, tab: Int, onTab: (Int) -> Unit, wide: Boolean, mod
     val only = page.tape.now.only
     if (wide) {
         Line("Mixer", 25.sp, 800, Modifier.semantics { heading() })
-        Line(if (only == EVERYTHING) "Tap a name for that track's own options" else "Only ${nameOf(only)}", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
+        Line(if (only == EVERYTHING) "Tap a name for that track's own options" else "Only ${GroovePart.entries.getOrNull(only)?.let(page.groove::name).orEmpty()}", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
     } else {
         Choices(listOf(Choice("Loudness"), Choice("Effects")), tab, onTab, Modifier.weight(1f), color = if (tab == 1) Tomo.Gold else Tomo.Chosen, tall = 48.dp)
     }
     SoftButton("Done", { page.model.showMixer(false) }, Modifier.width(78.dp).height(48.dp), textSize = 16.sp)
 }
-
-private fun nameOf(what: Int) = GroovePart.entries.getOrNull(what)?.word ?: "your sounds"
 
 @Composable
 private fun Strip(

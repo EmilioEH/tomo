@@ -57,6 +57,10 @@ class TapePage(val model: TomoModel, val ui: TomoUi, val tape: TapeUi, val groov
     val loops get() = model.tape
     val parts get() = model.groove
     val part get() = GroovePart.entries[tape.chosen]
+    /** Which of the first five the chosen one is like, and what it is called and drawn with. */
+    val kind get() = groove.kind(part)
+    val color get() = groove.color(part)
+    val name get() = groove.name(part)
     private val loop get() = tape.loop
 
     /** What he plays is being kept right now. */

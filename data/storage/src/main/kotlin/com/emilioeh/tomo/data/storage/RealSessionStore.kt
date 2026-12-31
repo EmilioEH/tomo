@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.data.storage
 
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.LoadedSession
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.SessionDoc
@@ -123,11 +124,7 @@ class RealSessionStore internal constructor(
                     }
 
                     val docToWrite = doc.copy(
-                        schemaVersion = if (doc.groove != null) {
-                            maxOf(doc.schemaVersion, CURRENT_SCHEMA_VERSION)
-                        } else {
-                            doc.schemaVersion.coerceAtLeast(1)
-                        },
+                        schemaVersion = maxOf(doc.schemaVersion, versionFor(doc)),
                     )
                     val jsonFile = File(tmpDir, SESSION_JSON)
                     val jsonBytes = json.encodeToString(SessionDoc.serializer(), docToWrite).toByteArray(Charsets.UTF_8)
@@ -415,8 +412,20 @@ class RealSessionStore internal constructor(
     }
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION: Int = 2
+        /** 1 has recordings only, 2 has Groove, 3 has more than four tracks or eight sounds. */
+        const val CURRENT_SCHEMA_VERSION: Int = 3
         const val LAST_JAM_ID: String = "last-jam"
+
+        /** The oldest version that knows all of [doc]. An older build then says so, and never opens a part of it. */
+        private fun versionFor(doc: SessionDoc): Int {
+            val parts = doc.groove?.parts.orEmpty()
+            val moreThanBefore = doc.tracks.any { it.index > GroovePart.LEAD.ordinal } || doc.samples.any { it.slot >= 8 } ||
+                parts.any { part ->
+                    part.part > GroovePart.LEAD || part.like != null ||
+                        part.patterns.any { pattern -> pattern.takes.any { take -> take.notes.any { it.sound != null } } }
+                }
+            return if (moreThanBefore) 3 else if (doc.groove != null) 2 else 1
+        }
 
         private const val SESSION_JSON = "session.json"
         private const val COMMIT_MARKER = ".commit"

@@ -60,8 +60,8 @@ class LivingPart(val part: GroovePart) {
     private var swirl = 0f
 
     /** One of its notes sounds now. */
-    fun sound(note: GrooveNote, beat: Double) {
-        when (part) {
+    fun sound(note: GrooveNote, beat: Double, kind: GroovePart = part) {
+        when (kind) {
             GroovePart.DRUMS -> when (note.drum) {
                 DrumVoice.KICK -> form.kick(0f, 150f)
                 DrumVoice.SNARE, DrumVoice.CLAP -> form.kick(0f, -150f)
@@ -70,6 +70,7 @@ class LivingPart(val part: GroovePart) {
             GroovePart.BASS -> form.kick(if (beat % 4 < 2) 95f else -95f, 45f)
             GroovePart.RHYTHM -> if (note.chord != null) swell(1.1f) else form.kick(0f, -40f)
             GroovePart.LEAD -> form.kick(0f, -130f)
+            else -> form.kick(if ((note.sound ?: 0) % 2 == 0) 70f else -70f, -80f)
         }
         glow = maxOf(glow, .5f)
     }
@@ -109,14 +110,14 @@ class LivingPart(val part: GroovePart) {
     }
 }
 
-/** The four pebbles, the same ones on the bar and on Groove. */
+/** The pebbles of all parts, the same ones on the bar and on Arrange. */
 class PartForms {
     val all = GroovePart.entries.map(::LivingPart)
     operator fun get(part: GroovePart) = all[part.ordinal]
     private var t = 0f
     private var lastBeat = -1.0
     private var seenLetter = 0
-    private val seenCounts = IntArray(4) { -1 }
+    private val seenCounts = IntArray(GroovePart.entries.size) { -1 }
 
     /** New takes open up, and what was taken out shakes. */
     fun watch(groove: GrooveUi, less: Boolean) = GroovePart.entries.forEach { part ->
@@ -138,9 +139,9 @@ class PartForms {
             if (at != null && lastBeat >= 0 && at > lastBeat && at - lastBeat < 1 && !quiet && loop.bars == 0 && now.hasNotes) {
                 val from = lastBeat.mod(now.beats.toDouble())
                 val to = from + at - lastBeat
-                for (note in now.timing.notes) if (note.beat > from && note.beat <= to || note.beat + now.beats <= to) one.sound(note.note, note.beat)
+                for (note in now.timing.notes) if (note.beat > from && note.beat <= to || note.beat + now.beats <= to) one.sound(note.note, note.beat, groove.kind(one.part))
             }
-            val sway = if (one.part == GroovePart.BASS && at != null && !quiet && now.hasNotes) (at * PI / 2).toFloat() else 0f
+            val sway = if (groove.kind(one.part) == GroovePart.BASS && at != null && !quiet && now.hasNotes) (at * PI / 2).toFloat() else 0f
             val recording = loop.state == LoopState.RECORDING || groove.recording && tape.chosen == i
             val steps = kotlin.math.ceil(seconds.coerceAtMost(.1f) / .017f).toInt().coerceAtLeast(1)
             repeat(steps) { one.step(seconds.coerceAtMost(.1f) / steps * if (tape.now.braking) .45f else 1f, t + i, quiet, recording, sway) }
@@ -151,7 +152,7 @@ class PartForms {
     fun rest(tape: TapeUi) = all.forEach { it.rest(tape.now.isQuiet(it.part.ordinal)) }
 }
 
-/** Runs the four pebbles while there is something to see. Read the state where they are drawn. */
+/** Runs the pebbles while there is something to see. Read the state where they are drawn. */
 @Composable
 fun rememberPartFrames(forms: PartForms, groove: GrooveUi, tape: TapeUi, time: SongTime, less: Boolean, always: Boolean): State<Long> {
     val nowGroove by rememberUpdatedState(groove)

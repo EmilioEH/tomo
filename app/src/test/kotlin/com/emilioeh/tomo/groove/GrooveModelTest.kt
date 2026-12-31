@@ -424,7 +424,7 @@ class GrooveModelTest {
         val tomo = tomo(store)
         tomo.model.jams.open("old-jam")
         tomo.run(.2)
-        assertTrue(tomo.tape.loops.all { it.bars == 1 }, "all four old loops restored into Drums/Bass/Rhythm/Lead")
+        assertTrue(tomo.tape.loops.take(4).all { it.bars == 1 }, "all four old loops restored into Drums/Bass/Rhythm/Lead")
         assertFalse(tomo.groove.state.value.hasAnyNotes)
     }
 
@@ -523,6 +523,7 @@ class GrooveModelTest {
     @Test
     fun a_melody_on_all_strings_lasts_as_long_as_the_finger() = test {
         val tomo = tomo()
+        tomo.groove.choose(GroovePart.LEAD)
         tomo.groove.setAllNotes(true)
         val notes = tomo.take(GroovePart.LEAD) {
             tomo.groove.strum(1, 0, tomo.phone.nanos)

@@ -9,7 +9,13 @@ import com.emilioeh.tomo.audio.fx.SetTrackFx
 import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
 import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
+import com.emilioeh.tomo.audio.sampler.SHORTEST_PIECE
 import com.emilioeh.tomo.audio.sampler.SLOTS
+import com.emilioeh.tomo.audio.sampler.TRY_SLOT
+import com.emilioeh.tomo.audio.sampler.cutsAtSounds
+import com.emilioeh.tomo.audio.sampler.evenCuts
+import com.emilioeh.tomo.audio.sampler.pieces
+import com.emilioeh.tomo.audio.sampler.restNear
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.SampleOff
 import com.emilioeh.tomo.audio.sampler.SampleOn
@@ -17,7 +23,7 @@ import com.emilioeh.tomo.audio.sampler.SetSample
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.sampler.findNote
 import com.emilioeh.tomo.audio.sampler.tuneFor
-import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
+import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.contracts.FirmwareProfile
 import com.emilioeh.tomo.contracts.KnobSpec
 import com.emilioeh.tomo.contracts.SampleMode
@@ -66,13 +72,39 @@ data class Catching(val from: SoundFrom, val slot: Int, val seconds: Float = 0f,
 /** Something the X/Y pad can move: one of the phone's effects, or a knob on the FM-1. */
 data class XyTarget(val id: String, val name: String, val low: String, val high: String, val onFm1: Boolean)
 
+/** One of his sounds while he cuts it into pieces. Nothing of it is on a pad yet. */
+data class Split(
+    val slot: Int,
+    val name: String,
+    val whole: SampleEdits,
+    /** How many pads are empty. */
+    val room: Int,
+    val cuts: List<Int> = emptyList(),
+    /** 0 is one piece for each sound in it, and otherwise this many of the same length. Null once he changed it himself. */
+    val way: Int? = 0,
+    /** The piece he heard last. */
+    val picked: Int = 0,
+    /** He taps the cuts while it plays, or is about to. */
+    val tapping: Boolean = false,
+    /** It plays since then. */
+    val tapFrom: Long? = null,
+) {
+    val pieces: List<SampleEdits> get() = whole.pieces(cuts)
+    val sent: Int get() = minOf(cuts.size + 1, room)
+}
+
 data class SoundUi(
     val fx: Map<FxKnob, Float> = FxKnob.entries.associateWith { it.start },
     /** What one part has for itself, from 0 to 3, and his own sounds as [com.emilioeh.tomo.audio.tape.HIS_SOUNDS]. Nothing where it is not here. */
     val trackFx: Map<Pair<Int, FxKnob>, Float> = emptyMap(),
     val sounds: List<MySound?> = List(SLOTS) { null },
     val chosen: Int = 0,
-    /** The chosen sound is laid out over piano keys instead of eight pads. */
+    /** Folded, eight pads are shown at a time. */
+    val secondEight: Boolean = false,
+    val split: Split? = null,
+    /** The pads that the last split filled, as long as it can be taken back. */
+    val filled: List<Int> = emptyList(),
+    /** The chosen sound is laid out over piano keys instead of pads. */
     val keys: Boolean = false,
     val pressed: Set<Int> = emptySet(),
     val catching: Catching? = null,
@@ -157,6 +189,12 @@ class SoundModel(
         onKeep()
     }
 
+    /** A track that he adds has none yet. */
+    fun clearTrackFx(track: Int) {
+        for (knob in TRACK_KNOBS) phone.post(SetTrackFx(track, knob, 0f))
+        _state.update { it.copy(trackFx = it.trackFx.filterKeys { (of, _) -> of != track }) }
+    }
+
     fun setVibe(preset: FxPreset) = preset.knobs.forEach { (knob, value) -> setFx(knob, value) }
 
     // ---- the X/Y pad
@@ -212,8 +250,12 @@ class SoundModel(
 
     private val fingers = HashMap<Long, Pair<Int, Int>>() // finger to slot and note
 
-    fun choose(slot: Int) = _state.update { it.copy(chosen = slot.coerceIn(0, SLOTS - 1)) }
+    fun choose(slot: Int) = _state.update {
+        val inside = slot.coerceIn(0, SLOTS - 1)
+        it.copy(chosen = inside, secondEight = inside >= 8, split = it.split?.takeIf { split -> split.slot == inside })
+    }
     fun setKeys(on: Boolean) = _state.update { it.copy(keys = on) }
+    fun showEight(second: Boolean) = _state.update { it.copy(secondEight = second, keys = false) }
 
     /** Without a [note] it sounds as it was recorded. */
     fun down(finger: Long, slot: Int, note: Int = ITS_PAD) {
@@ -267,6 +309,136 @@ class SoundModel(
         }
     }
 
+    // ---- one recording on several pads
+
+    fun startSplit() {
+        val ui = _state.value
+        val sound = ui.sound ?: return
+        letGo()
+        val room = ui.sounds.count { it == null }
+        if (room == 0) return say("All $SLOTS pads are full. Erase one first, and the pieces have somewhere to go.")
+        _state.update { it.copy(split = Split(ui.chosen, sound.name, sound.edits, room), message = null) }
+        cutBy(0)
+    }
+
+    /** 0 cuts before each sound in it, and 2, 4 or 8 makes that many of the same length. */
+    fun cutBy(way: Int) {
+        val split = _state.value.split ?: return
+        stopTapping()
+        _state.update { it.copy(split = split.copy(way = way, tapping = false, tapFrom = null)) }
+        scope.launch {
+            val cuts = withContext(work) { if (way == 0) split.whole.cutsAtSounds(split.room - 1) else split.whole.evenCuts(way) }
+            _state.update { ui -> ui.copy(split = ui.split?.let { if (it.whole == split.whole && it.way == way) it.copy(cuts = cuts, picked = 0) else it }) }
+        }
+    }
+
+    // He taps the cuts by ear, while the whole recording plays.
+    private var tapEnd: Job? = null
+    private var starts: List<Int> = emptyList()
+
+    fun startTapping() {
+        val split = _state.value.split ?: return
+        stopTapping()
+        starts = emptyList()
+        _state.update { it.copy(split = split.copy(way = null, cuts = emptyList(), picked = 0, tapping = true, tapFrom = null)) }
+        scope.launch { starts = withContext(work) { split.whole.cutsAtSounds(MOST_STARTS) } }
+    }
+
+    /** The first tap plays it, and every one after that cuts where he hears something new. */
+    fun tapCut(nanos: Long) {
+        val split = _state.value.split?.takeIf { it.tapping } ?: return
+        val from = split.tapFrom
+        if (from == null) {
+            phone.post(SetSample(TRY_SLOT, split.whole.copy(mode = SampleMode.ONE_SHOT, reversed = false)))
+            phone.post(SampleOn(TRY_SLOT))
+            onPlayed()
+            _state.update { it.copy(split = split.copy(tapFrom = phone.nanos)) }
+            tapEnd = scope.launch {
+                delay((split.whole.end - split.whole.start) / 48L + 250)
+                _state.update { ui -> ui.copy(split = ui.split?.copy(tapping = false, tapFrom = null)) }
+            }
+            return
+        }
+        // A finger is always a little late. Where a sound begins close by, that is what he meant.
+        val heard = split.whole.start + ((nanos - from) * 48 / 1_000_000).toInt() - FINGER_LATE
+        val frame = starts.minByOrNull { abs(it - heard) }?.takeIf { abs(it - heard) < CLOSE_BY } ?: split.whole.restNear(heard.coerceIn(split.whole.start, split.whole.end - 1), 480)
+        val edges = listOf(split.whole.start) + split.cuts + split.whole.end
+        if (split.cuts.size + 1 >= split.room || edges.any { abs(it - frame) < SHORTEST_PIECE }) return
+        _state.update { it.copy(split = split.copy(cuts = (split.cuts + frame).sorted())) }
+    }
+
+    private fun stopTapping() {
+        if (_state.value.split?.tapFrom != null) phone.post(SetSample(TRY_SLOT, null))
+        tapEnd?.cancel()
+        tapEnd = null
+    }
+
+    /** Taps it, to hear only this piece. */
+    fun hearPiece(piece: Int) {
+        val split = _state.value.split ?: return
+        val edits = split.pieces.getOrNull(piece) ?: return
+        _state.update { it.copy(split = split.copy(picked = piece)) }
+        phone.post(SetSample(TRY_SLOT, edits.copy(mode = SampleMode.ONE_SHOT)))
+        phone.post(SampleOn(TRY_SLOT))
+        onPlayed()
+    }
+
+    /** Pulls a cut to [frame], but never past its neighbors. */
+    fun moveCut(cut: Int, frame: Int) = changeCuts { split ->
+        val low = (split.cuts.getOrNull(cut - 1) ?: split.whole.start) + SHORTEST_PIECE
+        val high = (split.cuts.getOrNull(cut + 1) ?: split.whole.end) - SHORTEST_PIECE
+        if (cut !in split.cuts.indices || low > high) split
+        else split.copy(cuts = split.cuts.toMutableList().also { it[cut] = split.whole.restNear(frame.coerceIn(low, high), 48) })
+    }
+
+    /** Where the clearest new sound in it begins, or else in the middle. */
+    fun cutPiece(piece: Int) = changeCuts { split ->
+        val edits = split.pieces.getOrNull(piece) ?: return@changeCuts split
+        val cut = edits.cutsAtSounds(1).ifEmpty { edits.evenCuts(2) }.firstOrNull() ?: return@changeCuts split
+        split.copy(cuts = (split.cuts + cut).sorted(), picked = piece)
+    }
+
+    /** Takes away the cut after a piece, or before the last one. */
+    fun joinPiece(piece: Int) = changeCuts { split ->
+        val cut = piece.coerceAtMost(split.cuts.lastIndex)
+        if (cut < 0) split else split.copy(cuts = split.cuts.filterIndexed { i, _ -> i != cut }, picked = cut)
+    }
+
+    private fun changeCuts(change: (Split) -> Split) {
+        val split = _state.value.split ?: return
+        val next = change(split)
+        if (next != split) _state.update { it.copy(split = next.copy(way = null)) }
+    }
+
+    fun closeSplit() {
+        stopTapping()
+        phone.post(SetSample(TRY_SLOT, null))
+        _state.update { it.copy(split = null) }
+    }
+
+    /** Each piece on an empty pad of its own. The whole recording stays where it is, and so does every other sound. */
+    fun sendPieces() {
+        val split = _state.value.split ?: return
+        val pieces = split.pieces
+        if (pieces.size < 2) return
+        closeSplit()
+        val free = _state.value.sounds.indices.filter { _state.value.sounds[it] == null }
+        val filled = free.zip(pieces).mapIndexed { i, (slot, edits) ->
+            put(slot, MySound("${split.name} ${'A' + i}", edits.copy(tuneCents = 0)))
+            findNoteOf(slot)
+            slot
+        }
+        choose(filled.first())
+        _state.update { it.copy(filled = filled, keys = false) }
+    }
+
+    /** The pieces leave their pads again. */
+    fun undoSplit() {
+        val filled = _state.value.filled
+        filled.forEach { put(it, null) }
+        _state.update { it.copy(filled = emptyList()) }
+    }
+
     fun setMode(mode: SampleMode) = change { it.copy(mode = mode) }
     fun setBackwards(on: Boolean) = change { it.copy(reversed = on) }
     fun setLouder(on: Boolean) = change { it.copy(normalized = on) }
@@ -281,7 +453,9 @@ class SoundModel(
 
     private fun put(slot: Int, sound: MySound?) {
         val before = _state.value.sounds[slot]
-        _state.update { it.copy(sounds = it.sounds.toMutableList().also { all -> all[slot] = sound }) }
+        // A piece he changed or replaced himself is his, so there is nothing to take back any more.
+        val sameSound = before != null && sound != null && before.edits.copy(tuneCents = 0) == sound.edits.copy(tuneCents = 0) && before.name == sound.name
+        _state.update { it.copy(sounds = it.sounds.toMutableList().also { all -> all[slot] = sound }, filled = if (slot in it.filled && !sameSound) emptyList() else it.filled) }
         if (before?.edits != sound?.edits) phone.post(SetSample(slot, sound?.edits))
         onKeep()
     }
@@ -290,9 +464,9 @@ class SoundModel(
     fun load(saved: Map<String, Float>, sounds: List<MySound?>) {
         letGo()
         FxKnob.entries.forEach { setFx(it, saved[it.id] ?: it.start) }
-        val ownFx = (0..HIS_SOUNDS).flatMap { track -> TRACK_KNOBS.map { (track to it) to (saved[it.idOn(track)] ?: 0f).coerceIn(0f, 1f) } }
+        val ownFx = (0 until TRACKS).flatMap { track -> TRACK_KNOBS.map { (track to it) to (saved[it.idOn(track)] ?: 0f).coerceIn(0f, 1f) } }
         ownFx.forEach { (of, value) -> phone.post(SetTrackFx(of.first, of.second, value)) }
-        _state.update { it.copy(sounds = sounds, message = null, trackFx = ownFx.filter { (_, value) -> value > 0 }.toMap()) }
+        _state.update { it.copy(sounds = sounds, message = null, split = null, filled = emptyList(), trackFx = ownFx.filter { (_, value) -> value > 0 }.toMap()) }
         sounds.forEachIndexed { slot, sound -> phone.post(SetSample(slot, sound?.edits)) }
     }
 
@@ -371,6 +545,11 @@ class SoundModel(
 
     companion object {
         const val PHONE_ONLY = "PHONE"
+
+        // In frames: how late a finger is on average, how far off it may be, and how many sounds are worth finding.
+        private const val FINGER_LATE = 48 * 70
+        private const val CLOSE_BY = 48 * 130
+        private const val MOST_STARTS = 64
     }
 }
 

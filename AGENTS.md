@@ -1,6 +1,6 @@
 # AGENTS.md — Shared Instructions for Tomo
 
-These rules apply to **all coding agents** working in `EmilioEH/tomo` (Antigravity, Claude Duet, and others).
+These rules apply to **all coding agents** working in `EmilioEH/tomo` (Claude Duet's sessions, and others). Emilio stopped using Antigravity on 2026-12-30, so there is no second builder any more, and no folder belongs to anyone.
 
 ## Current Gate
 
@@ -34,13 +34,11 @@ Work through the plan's stages in order. Nothing from the next stage goes into t
    ```bash
    git fetch origin && git checkout main && git pull --rebase origin main
    ```
-2. **Branch naming:** Always work on a namespaced feature branch:
-   - Antigravity: `antigravity/<topic>`
-   - Claude Duet: `claude/<topic>`
+2. **Branch naming:** Always work on a feature branch, `claude/<topic>`.
    Never force-push `main`.
 3. **Pull requests:** Open a PR targeting `main` with a concise summary and exact verification output (test command + result).
-   - Merge your own PR once checks are green, if it touches only folders you own (plan, Section 2).
-   - The other builder reviews first when it touches `core/contracts/`, `AGENTS.md`, the SysEx allowlist, or the plan.
+   - Merge your own PR once checks are green.
+   - When it touches `core/contracts/`, this file, the SysEx allowlist, or the plan, another Claude session than the one that wrote it checks it first.
    - Emilio's yes is needed for the next stage, a release, a locked decision, or any new SysEx message.
-4. **Coordinate via `docs/COLLAB_STATUS.md`:** Check who owns which module/task before editing, update status when claiming or finishing work, and leave a brief entry in **your own** handoff log. Edit only folders you own.
+4. **Coordinate via `docs/COLLAB_STATUS.md`:** Several sessions may work at once, so check who has which task and which PRs are open before editing, update status when claiming or finishing work, and leave a brief entry in the handoff log.
 5. **Small, focused commits:** Keep PRs cleanly scoped to one module or vertical slice so reviews stay fast and merge conflicts stay rare.

@@ -1,5 +1,8 @@
 package com.emilioeh.tomo.ui
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.drawBehind
+import com.emilioeh.tomo.ui.theme.lozenge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,50 +36,52 @@ fun LinkState.inWords(narrow: Boolean): Pair<String, String> = when (this) {
     is LinkState.Failed -> "FM-1 trouble" to "Tap to see why"
 }
 
-class StatusActions(val onDevice: () -> Unit, val onTempo: () -> Unit, val onKey: () -> Unit, val onKidLock: () -> Unit, val onKeysOff: () -> Unit)
+class StatusActions(val onDevice: () -> Unit, val onTempo: () -> Unit, val onKey: () -> Unit, val onKidLock: () -> Unit, val onKeysOff: () -> Unit, val onSetup: () -> Unit, val onFm1: () -> Unit, val onBack: () -> Unit)
 
-/** Folded, beside Tomo: what is plugged in, the key, the tempo and Kid Lock. */
+/**
+ * Folded, beside Tomo. Left is the way to the FM-1's page, or back to Play from any other page. Right is one button for
+ * all that he sets once: the key, the tempo and the rest of [SetupSheet].
+ */
 @Composable
 fun TopRow(ui: TomoUi, key: Key, beat: State<Float>, actions: StatusActions, modifier: Modifier = Modifier, named: Boolean = true) {
     val (name, below) = ui.link.inWords(narrow = true)
-    Row((if (named) modifier.fillMaxWidth() else modifier).height(50.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        if (named) Pressable(actions.onDevice, Modifier.weight(1f), spoken = "$name. $below") {
-            // A long name takes two short lines.
-            val lines = if (name.length > 8 && ' ' in name) listOf(name.substringBeforeLast(' '), name.substringAfterLast(' ')) else listOf(name)
-            Column(Modifier.fillMaxWidth()) { lines.forEach { Line(it, 15.sp, 700) } }
+    Row((if (named) modifier.fillMaxWidth() else modifier).height(50.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        val half = if (named) Modifier.weight(1f) else Modifier.width(132.dp)
+        if (named) {
+            if (ui.page == Page.PLAY) SoftButton(name, if (ui.link is LinkState.AskWhichFirmware) actions.onDevice else actions.onFm1, half.height(48.dp), glyph = Glyph.FM, textSize = 14.sp, glyphSize = 19.dp, spoken = "$name. $below. Open the FM-1's page")
+            else SoftButton("Play", actions.onBack, half.height(48.dp), glyph = Glyph.BACK, textSize = 16.sp, glyphSize = 16.dp, spoken = "Back to Play")
         }
-        if (ui.keysPlaySounds) KeysBadge(actions.onKeysOff, Modifier.width(88.dp), small = true) else KeyButton(key, actions.onKey, Modifier.width(88.dp))
-        TempoButton(ui, beat, actions.onTempo, big = false)
-        Pressable(actions.onKidLock, Modifier.width(62.dp), spoken = "Kid Lock") {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                GlyphIcon(Glyph.LOCK, 20.dp, Tomo.QuietText)
-                Line("Kid Lock", 13.sp, 700, color = Tomo.QuietText)
-            }
-        }
+        if (ui.keysPlaySounds) KeysBadge(actions.onKeysOff, Modifier.width(48.dp), small = true)
+        SetupButton(ui, key, beat, actions.onSetup, half)
     }
 }
 
-/** Unfolded, at the end of the bar: the key and the tempo, which are the whole jam's too. */
 @Composable
-fun BarStatus(ui: TomoUi, key: Key, beat: State<Float>, actions: StatusActions) {
-    if (ui.keysPlaySounds) KeysBadge(actions.onKeysOff, Modifier.width(112.dp), small = true) else KeyButton(key, actions.onKey, Modifier.width(112.dp), glyph = true)
-    TempoButton(ui, beat, actions.onTempo, big = true)
+private fun SetupButton(ui: TomoUi, key: Key, beat: State<Float>, onClick: () -> Unit, modifier: Modifier) = Pressable(
+    onClick, modifier.height(48.dp).drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), Tomo.Control) },
+    spoken = "Setup: ${key.spoken}, ${ui.bpm} beats a minute" + if (ui.metronome) ", metronome on" else "",
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Line("${key.name}, ${ui.bpm}", 15.sp, 700, Modifier.padding(horizontal = 8.dp))
+        BeatDots(beat, Tomo.Gold, Modifier.size(52.dp, 13.dp), Tomo.Line)
+    }
+}
+
+/** Unfolded, beside the page: the key and the tempo, which are the whole jam's. */
+@Composable
+fun RailStatus(ui: TomoUi, key: Key, beat: State<Float>, actions: StatusActions) = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    if (ui.keysPlaySounds) KeysBadge(actions.onKeysOff, Modifier.width(84.dp), small = true) else KeyButton(key, actions.onKey, Modifier.width(88.dp))
+    TempoButton(ui, beat, actions.onTempo)
 }
 
 @Composable
-private fun KeyButton(key: Key, onClick: () -> Unit, modifier: Modifier, glyph: Boolean = false) =
-    SoftButton(key.name, onClick, modifier.height(48.dp), glyph = Glyph.NOTE.takeIf { glyph }, textSize = 15.sp, glyphSize = 16.dp, spoken = "Key: ${key.spoken}")
+private fun KeyButton(key: Key, onClick: () -> Unit, modifier: Modifier) =
+    SoftButton(key.name, onClick, modifier.height(48.dp), textSize = 15.sp, spoken = "Key: ${key.spoken}")
 
 @Composable
-private fun TempoButton(ui: TomoUi, beat: State<Float>, onClick: () -> Unit, big: Boolean) =
+private fun TempoButton(ui: TomoUi, beat: State<Float>, onClick: () -> Unit) =
     Pressable(onClick, spoken = "Tempo ${ui.bpm} beats a minute" + if (ui.metronome) ", metronome on" else "") {
-        if (big) Row(verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Line("${ui.bpm}", 28.sp, 800, Modifier.width(54.dp))
-                Line("a minute", 13.sp, 500, Modifier.width(54.dp), Tomo.QuietText)
-            }
-            BeatDots(beat, Tomo.Gold, Modifier.size(84.dp, 25.dp), Tomo.Line)
-        } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Line("${ui.bpm}", 23.sp, 800)
             BeatDots(beat, Tomo.Gold, Modifier.size(60.dp, 17.dp), Tomo.Control)
         }

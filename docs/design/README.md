@@ -133,21 +133,21 @@ These are from before the change to one jam, so colors and the bar differ.
 | FM-1 | [08](screens/08-fm1-open.webp) | [09](screens/09-fm1-cover.webp) | [14](screens/14-fm1-open-no-fm1.webp) |
 | Kid Lock | [10](screens/10-kidlock-open.webp) | [11](screens/11-kidlock-cover.webp) | Same page |
 
-**The bar.** The same on every page: play or pause, record, the four parts, the mixer. Record goes into the chosen part, and a take goes on when he changes page. Choosing another part ends the take and keeps it. On the cover the bar sits right above the page buttons, 80 dp high. Unfolded it is at the bottom, with key and tempo in it.
+**The bar.** The same on every page: play or pause, record, the tracks (five, up to eight), `Add`, the mixer. Record goes into the chosen part, and a take goes on when he changes page. Choosing another part ends the take and keeps it. On the cover the tracks have a row of their own above the buttons, so all eight can be seen. Unfolded the bar is one row.
 
-**The mixer.** Opens from the bar over any page, and the bar stays. Drums, Bass, Rhythm, Lead, his own sounds, All. Each has a loudness, `Mute` and `Only`. A second tab, beside it when unfolded, has the effects of the whole jam and Tape Stop.
+**The mixer.** Opens from the bar over any page, and the bar stays. One strip for each track, and All, which stays put when the strips slide. Each has a loudness, `Mute` and `Only`. A second tab, beside it when unfolded, has the effects of the whole jam and Tape Stop.
 
-**One track's own options.** Hold a track in the bar, a big shape or a name in the mixer, or tap the chosen track once more. They open where the page was, in the track's color: its sound, who plays it, loudness, warmth, echo, space.
+**One track's own options.** Hold a track in the bar, a big shape or a name in the mixer, or tap the chosen track once more. They open where the page was, in the track's color: its sound, who plays it, loudness, warmth, echo, space. The Samples track begins with a button to his sounds, and an added track ends with one that takes it out.
 
 **What the loop plays.** A white lamp on this part's own pad or string. What the others play is a small mark with a dark edge: Bass a circle, Rhythm a square, Lead a pick.
 
-**Shell.** Unfolded has a slim left rail: Play, Sound, FM-1, and Kid Lock at the bottom. Cover Screen has the three pages at the bottom and Kid Lock at the top right. Folded sideways, the rail is on the left.
+**Shell.** Unfolded has a slim left rail: Play, Sound, FM-1, and Kid Lock at the bottom. The rail has the key and the tempo too. On the cover there is no row of pages: the FM-1's name at the top opens its page, every page but Play has `Play` in that place, and one button beside it (key and tempo) opens everything else, Kid Lock included ([why](../plans/2026-12-30-more-tracks.md)). Folded sideways, the rail is on the left.
 
-**Play: play it.** The pads of the chosen part: drums and his sounds, notes, or chords with strings. Chords sit in two rows, `F C G Bb` over `Dm Am Em G7`, so each of the first three has its minor partner right below it. Firmwares without a channel for each part keep their own pads behind a switch.
+**Play: play it.** The pads of the chosen part: drums and his sounds, notes, or chords with strings. On the cover a switch says `Chords` or `Notes`, and with `Notes` the strings get all the height. Chords sit in two rows, `F C G Bb` over `Dm Am Em G7`, so each of the first three has its minor partner right below it. Firmwares without a channel for each part keep their own pads behind a switch.
 
-**Arrange, on Play: see and build it.** Four big living shapes, one for each part, the letters A to D, the length. Unfolded it lies beside the pads, and folded a switch changes between the two. Dots, bars or chord names inside a shape are notes, a wave is a recording. How it works: the [Groove plan](../plans/2026-12-30-groove.md).
+**Arrange, on Play: see and build it.** One big living shape for each track, the letters A to D, the length. Unfolded it lies beside the pads, and folded a switch changes between the two. Dots, bars or chord names inside a shape are notes, a wave is a recording. How it works: the [Groove plan](../plans/2026-12-30-groove.md).
 
-**Sound: his own sounds.** Eight of them, how one is cut and played, and playing it on the keys. Recording a sound fills the page with one big shape and two buttons, `Keep it` and `Throw away`.
+**Sound: his own sounds.** Sixteen of them, how one is cut and played, playing it on the keys, and `Split`, which puts the pieces of one sound on several pads. Recording a sound fills the page with one big shape and two buttons, `Keep it` and `Throw away`.
 
 **FM-1: the real thing.** Follows the real front panel. What a control does now is bold; its printed name is small underneath. On FoMni-1 the knobs only show what the FM-1 does and cannot be dragged. With nothing plugged in, Tomo waits there, big.
 
