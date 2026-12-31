@@ -5,7 +5,7 @@ import com.emilioeh.tomo.audio.fx.MOVABLE
 import com.emilioeh.tomo.audio.fx.Move
 import com.emilioeh.tomo.audio.fx.Moves
 import com.emilioeh.tomo.audio.fx.Rack
-import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
+import com.emilioeh.tomo.audio.fx.TRACK_FX
 import com.emilioeh.tomo.audio.fx.TrackFx
 import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.groove.NotePlayer
@@ -122,7 +122,7 @@ private class Mixdown(
         trackFx = TrackFx()
         moves = Moves(rack, trackFx, looper).apply {
             for (knob in FxKnob.entries) set(knob, fx[knob.id] ?: knob.start)
-            for (track in 0 until TRACKS) for (knob in TRACK_KNOBS) set(track, knob, fx[knob.idOn(track)] ?: 0f)
+            for (track in 0 until TRACKS) for (knob in TRACK_FX) set(track, knob, fx[knob.idOn(track)] ?: 0f)
             for ((what, move) in knobMoves) use(MOVABLE.indexOf(what), move)
             play(0.0, playing = true)
         }

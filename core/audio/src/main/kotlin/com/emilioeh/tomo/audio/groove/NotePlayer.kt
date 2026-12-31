@@ -354,6 +354,8 @@ internal class NotePlayer(
         }
 
         fun renderHand(loudness: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
+            // What he taps on Samples comes from elsewhere, and silence in between would tear the effects on it.
+            if (handDrums == null && hand == null && handSamples == null) return
             left.fill(0f, 0, frames)
             right.fill(0f, 0, frames)
             handDrums?.render(left, right, frames)
