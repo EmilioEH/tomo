@@ -5,13 +5,12 @@ import com.emilioeh.tomo.audio.tape.ClearTrack
 import com.emilioeh.tomo.audio.tape.LetGoOfTape
 import com.emilioeh.tomo.audio.tape.LoopSnapshot
 import com.emilioeh.tomo.audio.tape.LoopState
-import com.emilioeh.tomo.audio.tape.RecordSource
 import com.emilioeh.tomo.audio.tape.PullTape
+import com.emilioeh.tomo.audio.tape.RecordSource
 import com.emilioeh.tomo.audio.tape.SetLoopBars
 import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetRecordSource
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
-import com.emilioeh.tomo.audio.tape.SetTapeStop
 import com.emilioeh.tomo.audio.tape.SetTrack
 import com.emilioeh.tomo.audio.tape.SetTrackLength
 import com.emilioeh.tomo.audio.tape.TRACKS
@@ -94,7 +93,6 @@ class TapeModel(private val phone: PhoneSound) {
     fun choose(track: Int) = _state.update { it.copy(chosen = track.coerceIn(0, TRACKS - 1)) }
 
     fun pause() { phone.post(SetTapePlaying(false)) }
-    fun tapeStop(held: Boolean) { phone.post(SetTapeStop(held)) }
     fun pull(beats: Double) { phone.post(PullTape(beats)) }
     fun letGoOfTape() { phone.post(LetGoOfTape) }
     fun setBars(bars: Int) { phone.post(SetLoopBars(bars)) }
@@ -120,7 +118,7 @@ fun lengthChoices(loopBars: Int): List<Pair<Float, Int>> = listOf(.5f, 1f, 2f).m
 /** Where the loops are, in beats since they began, or null while they stand still. */
 fun TapeSnapshot.beatsIn(beats: Double): Double? = when {
     !playing -> null
-    pulled || braking -> (beats - zeroBeat).mod(loopBars * 4.0) // he may pull it back past bar 1
+    pulled -> (beats - zeroBeat).mod(loopBars * 4.0) // he may pull it back past bar 1
     else -> beats - zeroBeat
 }
 

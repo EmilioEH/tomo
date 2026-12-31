@@ -43,7 +43,6 @@ Tomo is the character from the icon: two soft forms that melt into one, with a b
 | A take lands | Catch |
 | Another letter, A to D | They change places on the new bar |
 | Saved, erased | High five, shake |
-| Tape Stop | Both melt and slow down with the music |
 
 The code is in `app/.../ui/being/`: `Being` (springs), `Melter` (the soft outline), `Moods`, `Hues`.
 
@@ -135,29 +134,35 @@ These are from before the change to one jam, so colors and the bar differ.
 
 **Where a control goes.** In the step of making a jam where he reaches for it: set up, play and record, fix the notes, shape the sound, perform, finish and share. Never where there is room ([every control](../plans/2026-12-31-every-control-in-its-step.md)).
 
-**The bar.** The same on every page: play or pause, Tape Stop, record, the tracks (five, up to eight), `Add`, the mixer, `Share`. Record keeps what is on the screen: a dot in it means notes, sliders mean moves. Notes go into the chosen part, and a take goes on when he changes page. Choosing another part ends the take and keeps it. On the cover the tracks have a row of their own above the buttons, so all eight can be seen. Unfolded the bar is one row.
+**The frame.** The same on every page ([how](../plans/2026-12-31-one-frame.md)): the tabs at the top, the tracks at the left, one timeline over the full width, and right under it the bar with play, record, key, progression, tempo and the mixer. Record keeps what is on the screen: a dot in it means notes, sliders mean moves. Notes go into the chosen track, and a take goes on when he changes page. Choosing another track ends the take and keeps it.
 
-**The mixer.** Opens from the bar over any page, and the bar stays. One strip for each track, and All, which stays put when the strips slide. Each has a loudness, `Mute` and `Only`. A second tab, beside it when unfolded, has the effects of the whole jam.
+**The tracks.** All of them, one above the other, with `Add` and `Mute` below. The arrow at the foot puts them away. Then a slim strip in the picked track's color stays, with its name standing upright.
 
-**One track's own options.** Hold a track in the bar, a big shape or a name in the mixer, or tap the chosen track once more. They open where the page was, in the track's color: its sound, who plays it, loudness, warmth, echo, space. The Samples track begins with a button to his sounds, and an added track ends with one that takes it out.
+**The timeline.** Tall marks for bars, shorter ones for beats, short ones for steps, along its foot. Chords on top, the picked track's notes in its color, the others faint, and a gold pick where the music is.
+
+**The mixer.** Opens from the bar over any page, and the bar stays. One strip for each track, all eight in reach at once, and All. Each has a loudness, `Mute` and `Only`. A second tab, beside it when unfolded, has the effects of the whole song. `Record song` in its head keeps everything he hears as one recording.
+
+**One track's own options.** Hold a track at the left, a big shape or a name in the mixer, or tap the chosen track once more. They open where the page was, in the track's color: its sound, who plays it, loudness, warmth, echo, space. The Samples track begins with a button to his sounds, and an added track ends with one that takes it out.
 
 **What the loop plays.** A white lamp on this part's own pad or string. What the others play is a small mark with a dark edge: Bass a circle, Rhythm a square, Lead a pick.
 
-**A progression to follow.** Gold, because it is what everybody plays together: a ring around the pad to play now, dots around the next one, and a ring at the foot of each string that fits. The four chords stand in the setup button or in the rail, the current one in gold ([how](../plans/2026-12-30-progressions.md)). Jazz progressions have up to eight chords, so there only the current one and mostly the next are shown ([how](../plans/2026-12-31-jazz-progressions.md)).
+**A progression to follow.** Gold, because it is what everybody plays together: a ring around the pad to play now, dots around the next one, and a ring at the foot of each string that fits. The chords stand in the bar and on the timeline, the current one in gold ([how](../plans/2026-12-30-progressions.md)).
 
 **Flavors and the octave.** Between the pads and the strings: `sus`, `6`, `7`, `9`, `Hold`, and the octave with a minus and a plus. White is on.
 
-**A song.** `Song` stands under the letters on `Arrange`. On, the letters read `+A` to `+D` and the song is a row of them, the one he hears in gold. The bar counts `Song, 2 of 9`. **A performance** is red while it is kept: `Performing 1:24` in the bar and `End` in the place of `Share` ([how](../plans/2026-12-31-song-and-performance.md)).
+**Parts in order.** `Part A` to `Part D` stand at the top of `Arrange`. An unused one says `copies A`. Under them is their order, the one he hears in gold, and `In order` plays it once through. **A recording** is red while it is made: `End 1:24` at the end of the timeline ([how](../plans/2026-12-31-song-and-performance.md)).
 
 **Sliders that move.** In the mixer and a track's options the red button keeps what he does with a slider, and the slider he holds is red. Beside them are an undo and `Forget moves`. A slider with a move goes up and down by itself while the jam plays ([how](../plans/2026-12-31-playing-ideas.md)).
 
-**Shell.** Unfolded has a slim left rail: Play, Sound, FM-1, and Kid Lock at the bottom. The rail has the key and the tempo too. On the cover there is no row of pages: the FM-1's name at the top opens its page, every page but Play has `Play` in that place, and one button beside it (key and tempo) opens everything else, Kid Lock included ([why](../plans/2026-12-30-more-tracks.md)). Folded sideways, the rail is on the left.
+**Folded and open.** Folded, the tabs and one row of tools stand beside Tomo. Sideways they share one row. Open, `Play` has the big tracks beside the pads, `Arrange` the squares of the picked track beside the big tracks, and Kid Lock is beside the tabs. Folded, Kid Lock is in the setup sheet, behind the bars at the end of the timeline.
 
 **Play: play it.** The pads of the chosen part: drums and his sounds, notes, or chords with strings. On the cover a switch says `Chords` or `Notes`, and with `Notes` the strings get all the height. Chords sit in two rows, `F C G Bb` over `Dm Am Em G7`, so each of the first three has its minor partner right below it. Firmwares without a channel for each part keep their own pads behind a switch.
 
-**Arrange, on Play: see and build it.** One big living shape for each track, the letters A to D, the length. Unfolded it lies beside the pads, and folded a switch changes between the two. Dots, bars or chord names inside a shape are notes, a wave is a recording. How it works: the [Groove plan](../plans/2026-12-30-groove.md).
+**Arrange: see and build it.** One big living shape for each track, the four parts and their order. Dots, bars or chord names inside a shape are notes, a wave is a recording. How it works: the [Groove plan](../plans/2026-12-30-groove.md).
 
-**Sound: his own sounds.** Sixteen of them, how one is cut and played, playing it on the keys, and `Split`, which puts the pieces of one sound on several pads. Recording a sound fills the page with one big shape and two buttons, `Keep it` and `Throw away`.
+**Sample: his own sounds.** Sixteen of them, how one is cut and played, playing it on the keys, and `Split`, which puts the pieces of one sound on several pads. Recording a sound fills the page with one big shape and two buttons, `Keep it` and `Throw away`.
+
+**Songs: what he made.** This song to save, a mix or a live recording of it to send, his saved songs to open again, and his recordings to hear.
 
 **FM-1: the real thing.** Follows the real front panel. What a control does now is bold; its printed name is small underneath. On FoMni-1 the knobs only show what the FM-1 does and cannot be dragged. With nothing plugged in, Tomo waits there, big.
 

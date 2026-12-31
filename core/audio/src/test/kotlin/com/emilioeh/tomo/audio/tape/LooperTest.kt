@@ -381,7 +381,7 @@ class LooperTest {
         assertTrue(other.left.peak(0, 700_000) > .1f)
     }
 
-    // --- Tempo, length and Tape Stop ---
+    // --- Tempo, length and a finger on the tape ---
 
     /** A held tone of [hz] on track 0, straight onto tape. */
     private fun tone(desk: Desk, hz: Double, bars: Int = 4, track: Int = 0, times: Float = 1f) {
@@ -471,99 +471,36 @@ class LooperTest {
     }
 
     @Test
-    fun tape_stop_takes_450_ms_and_the_clock_runs_on() {
-        val desk = Desk()
-        tone(desk, 500.0)
-        desk.post(SetTapePlaying(true))
-        desk.run(96_000)
-        val at = desk.frame.toInt()
-        val barOne = desk.engine.snapshot.clock.barOneNanos
-        desk.post(SetTapeStop(true))
-        desk.run(96_000)
-        val early = pitch(desk.left, at + 1_000, at + 4_000)
-        val later = pitch(desk.left, at + 12_000, at + 15_000)
-        assertTrue(early in 400.0..499.0 && later in 150.0..300.0, "$early, $later")
-        assertTrue(desk.left.peak(at + 18_000, at + 20_000) > .01f, "still turning at 400 ms")
-        assertEquals(0f, desk.left.peak(at + 21_600 + 200, at + 96_000))
-        assertEquals(barOne, desk.engine.snapshot.clock.barOneNanos)
-        assertTrue(desk.engine.snapshot.clock.running && desk.tape.braking)
-    }
-
-    @Test
-    fun release_rejoins_the_beat() {
-        for (hold in listOf(4_800, 48_000, 480_000)) {
-            val desk = Desk()
-            // A ramp tells the exact position on tape.
-            val ramp = object : com.emilioeh.tomo.contracts.PcmSource {
-                override val channels = 2
-                override val frames = 384_000
-                override fun read(startFrame: Int, dest: java.nio.ShortBuffer, frameCount: Int): Int {
-                    for (i in 0 until frameCount) repeat(2) { dest.put(((startFrame + i) / 24).toShort()) }
-                    return frameCount
-                }
-            }
-            assertTrue(desk.engine.loadTrack(0, ramp, 4, 120.0, .8f, false, 1f, hasPhone = true, hasFm1 = false))
-            desk.post(SetTapePlaying(true))
-            val start = desk.frame
-            desk.run(48_000)
-            desk.post(SetTapeStop(true)); desk.run(hold)
-            desk.post(SetTapeStop(false))
-            val released = desk.frame.toInt()
-            desk.run(48_000)
-            assertFalse(desk.tape.braking)
-            val at = released + 20_000
-            val onTape = desk.left[at] * 16_384 * 24
-            val expected = (at - desk.limiter - start).mod(384_000)
-            assertTrue(abs(onTape - expected) <= 48, "held $hold: $onTape for $expected")
-        }
-    }
-
-    @Test
-    fun tape_stop_does_not_click() {
-        for (hold in listOf(4_800, 48_000)) {
-            val desk = Desk()
-            tone(desk, 220.0)
-            desk.post(SetTapePlaying(true))
-            desk.run(48_000)
-            desk.post(SetTapeStop(true)); desk.run(hold)
-            desk.post(SetTapeStop(false)); desk.run(48_000)
-            val step = (2_000 until 96_000).maxOf { abs(desk.left[it] - desk.left[it - 1]) }
-            val usual = (2_000 until 40_000).maxOf { abs(desk.left[it] - desk.left[it - 1]) }
-            assertTrue(step < usual * 1.3f, "held $hold: $step against $usual")
-        }
-    }
-
-    @Test
-    fun metronome_is_quiet_during_the_brake() {
+    fun metronome_is_quiet_while_he_holds_the_tape() {
         val desk = Desk()
         tone(desk, 0.0)
         desk.post(SetMetronome(true), SetTapePlaying(true))
         desk.run(48_000)
-        desk.post(SetTapeStop(true))
+        desk.post(PullTape(0.0))
         desk.run(1_000)
         val at = desk.frame.toInt()
         desk.play(Pad(64, 100))
         desk.run(6_000)
-        assertTrue(desk.left.peak(at, at + 6_000) > .02f, "what he plays is not braked")
+        assertTrue(desk.left.peak(at, at + 6_000) > .02f, "what he plays is not held")
         desk.play(Pad(64, 0)); desk.run(60_000)
         assertEquals(0f, desk.left.peak(desk.frame.toInt() - 12_000, desk.frame.toInt()))
-        desk.post(SetTapeStop(false)); desk.run(60_000)
+        desk.post(LetGoOfTape); desk.run(60_000)
         assertTrue(desk.left.peak(desk.frame.toInt() - 40_000, desk.frame.toInt()) > .05f)
     }
 
     @Test
-    fun clear_or_resize_during_tape_stop_is_safe() {
+    fun clear_or_resize_while_he_holds_the_tape_is_safe() {
         val desk = Desk()
         for (track in 0..3) tone(desk, 200.0 + track * 90, bars = 1 shl track, track = track)
         desk.post(SetTapePlaying(true)); desk.run(30_000)
-        desk.post(SetTapeStop(true)); desk.run(3_000)
+        desk.post(PullTape(0.0)); desk.run(3_000)
         desk.post(ClearTrack(0), SetLoopBars(2)); desk.run(3_000)
         desk.post(SetLoopBars(16), SetTempo(73.0), SetTrackLength(2, .5f)); desk.run(30_000)
-        desk.post(SetTapeStop(false)); desk.run(100)
-        desk.post(ClearTrack(1), SetTapeStop(true)); desk.run(10_000)
+        desk.post(LetGoOfTape); desk.run(100)
+        desk.post(ClearTrack(1), PullTape(0.0)); desk.run(10_000)
         desk.post(SetTapePlaying(false)); desk.run(10_000)
         assertEquals(0f, desk.left.peak(desk.frame.toInt() - 5_000, desk.frame.toInt()))
-        desk.post(SetTapeStop(false), SetTapePlaying(true)); desk.run(30_000)
+        desk.post(LetGoOfTape, SetTapePlaying(true)); desk.run(30_000)
         assertTrue(desk.left.peak(desk.frame.toInt() - 5_000, desk.frame.toInt()) > .05f)
     }
 }

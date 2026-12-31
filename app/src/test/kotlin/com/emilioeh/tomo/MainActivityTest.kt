@@ -13,17 +13,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.MidiCheck
 import com.emilioeh.tomo.contracts.PlayGesture
-import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.data.audio.AppSound
 import com.emilioeh.tomo.data.audio.CaptureOwner
 import com.emilioeh.tomo.data.audio.FileSound
 import com.emilioeh.tomo.data.audio.SoundFiles
 import com.emilioeh.tomo.data.audio.TomoForegroundService
-import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.data.storage.TomoStorage
 import com.emilioeh.tomo.fakes.FakeFm1Link
 import com.emilioeh.tomo.fakes.FakeMidiCheck
@@ -32,6 +31,7 @@ import com.emilioeh.tomo.fakes.InMemorySessionStore
 import com.emilioeh.tomo.fakes.InMemorySettingsStore
 import com.emilioeh.tomo.profiles.Profiles
 import com.emilioeh.tomo.ui.COVER_SCREEN
+import com.emilioeh.tomo.ui.Page
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -246,7 +246,7 @@ class MainActivityTest {
     }
 
     private fun openSound() {
-        model.openPage(Page.SOUND)
+        model.openPage(Page.SAMPLE)
         compose.waitForIdle()
     }
 

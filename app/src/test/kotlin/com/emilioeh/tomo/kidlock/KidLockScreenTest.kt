@@ -47,7 +47,7 @@ class KidLockScreenTest {
         it.phone.performed.clear()
         compose.mainClock.autoAdvance = false // with motion, the shapes never stop drifting
         if (size == OPEN) compose.onNodeWithContentDescription("Kid Lock").performClick() else {
-            compose.onNodeWithContentDescription("Setup:", substring = true).performClick()
+            compose.onNodeWithContentDescription("Set up the song", substring = true).performClick()
             settle()
             compose.onNodeWithText("Kid Lock").performClick()
         }

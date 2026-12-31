@@ -65,9 +65,6 @@ data class SetTrackLength(val track: Int, val times: Float) : EngineCommand
 enum class RecordSource { FM1_AND_SAMPLER, FM1_ONLY, SAMPLER_ONLY }
 data class SetRecordSource(val source: RecordSource) : EngineCommand
 
-/** True slows the loops to a stop like a hand on a cassette; false lets them jump back in on the beat. */
-data class SetTapeStop(val held: Boolean) : EngineCommand
-
 internal class PutTake(val track: Int, val take: Take?, val volume: Float, val muted: Boolean, val times: Float) : EngineCommand
 
 enum class LoopState { EMPTY, WAITING, RECORDING, PLAYING, MUTED, SAVING, NO_ROOM }
@@ -97,15 +94,13 @@ class TapeSnapshot(
     val loopBars: Int,
     /** Where the loops begin, in the clock's beats. */
     val zeroBeat: Double,
-    /** True while Tape Stop is held. */
-    val braking: Boolean,
     val source: RecordSource,
     val loops: List<LoopSnapshot>,
     /** Goes up whenever a recording is finished, undone or erased. */
     val changes: Int,
     /** His finger is on the tape. */
     val pulled: Boolean = false,
-    /** How far the tape is behind the beat while it is held or pulled, below zero when it is ahead. */
+    /** How far the tape is behind the beat while he pulls it, below zero when it is ahead. */
     val beatsBehind: Double = 0.0,
     /** What [SetOnly] said last. */
     val only: Int = EVERYTHING,

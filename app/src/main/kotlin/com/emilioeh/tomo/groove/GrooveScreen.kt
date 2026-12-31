@@ -24,74 +24,73 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.tape.TapePage
-import com.emilioeh.tomo.tape.dim
 import com.emilioeh.tomo.ui.Layout
+import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.parts.Pressable
+import com.emilioeh.tomo.ui.parts.SoftButton
+import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.print
 
-private val PATTERN_LETTERS = listOf("A", "B", "C", "D")
+val PATTERN_LETTERS = listOf("A", "B", "C", "D")
+
+/** What he calls one of the four versions of the jam, that a song puts in a row. */
+fun partName(letter: Int) = "Part ${PATTERN_LETTERS[letter]}"
 
 /** All tracks of the jam, or the squares of the chosen one. On the open screen this lies beside the pads. */
 @Composable
 fun ArrangeScreen(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout, modifier: Modifier = Modifier) {
-    if (page.groove.steps) return StepsScreen(page, layout, modifier)
     val beside = layout == Layout.UNFOLDED
+    // Open, the squares lie beside the tracks on Arrange, and in their place beside the pads.
+    if (page.groove.steps && !(beside && page.ui.page == Page.ARRANGE)) return StepsScreen(page, layout, modifier)
     Column(modifier.fillMaxSize().padding(horizontal = 4.dp)) {
         // Folded, this stands beside Tomo.
-        if (layout != Layout.COVER) Row(Modifier.fillMaxWidth().padding(start = if (layout == Layout.COVER_SIDEWAYS) 16.dp else 0.dp, top = 4.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            if (beside) Line("Arrange", 21.sp, 800, Modifier.semantics { heading() })
-            LettersRow(page, Modifier.weight(1f))
-        }
-        SongRow(page, Modifier.padding(start = if (layout == Layout.COVER_SIDEWAYS) 16.dp else 0.dp))
+        if (beside && page.ui.page == Page.PLAY) LettersRow(page, Modifier.fillMaxWidth().padding(bottom = 6.dp))
+        if (page.ui.page == Page.ARRANGE) OrderRow(page, Modifier.fillMaxWidth().padding(start = if (beside) 0.dp else 4.dp, bottom = 4.dp))
         val tracks: List<GroovePart?> = page.groove.tracks + if (page.groove.canAdd) listOf(null) else emptyList()
         val one: @Composable (GroovePart?, Modifier) -> Unit = { part, m ->
             if (part == null) AddPart(page.model::openAdd, m) else BigPart(
                 part, page, forms, frame,
                 // An empty one is there to be played.
-                onTap = { if (!page.parts.tapPart(part)) { page.parts.choose(part); page.model.showArrange(false) } },
+                onTap = { if (!page.parts.tapPart(part)) { page.parts.choose(part); if (page.ui.page == Page.PLAY || !beside) page.model.openPage(Page.PLAY) } },
                 onName = { page.model.tapPart(part) },
                 onOptions = { page.model.openTrack(part) },
-                onSteps = { page.model.openSteps(part) },
+                onSteps = { if (beside) page.parts.openSteps(part) else page.model.openSteps(part) },
                 modifier = m, small = true,
             )
         }
         if (layout == Layout.COVER_SIDEWAYS) return@Column Row(Modifier.fillMaxWidth().weight(1f).horizontalScroll(rememberScrollState())) {
             for (part in tracks) key(part) { one(part, Modifier.width(140.dp).fillMaxHeight()) }
         }
-        val rows = tracks.chunked(3)
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            val across = if (tracks.size > 6 && maxWidth > 480.dp) 4 else 3
+            val rows = tracks.chunked(across)
             // Two rows fill the screen. With a third one that would get too small, all of them slide.
             val tall = maxOf(maxHeight / rows.size, 138.dp)
             Column(Modifier.fillMaxSize().then(if (tall * rows.size > maxHeight + 1.dp) Modifier.verticalScroll(rememberScrollState()) else Modifier)) {
                 for (row in rows) Row(Modifier.fillMaxWidth().height(tall)) {
                     for (part in row) key(part) { one(part, Modifier.weight(1f).fillMaxHeight().padding(bottom = 5.dp)) }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
     }
 }
 
-/**
- * The four letters. A tap goes to one, which swaps in at the next Bar 1 while it plays. With Song on, a tap puts it at the end of
- * the song.
- */
+/** The four parts of a song. A new one begins as a copy of the one he comes from. A tap goes to one, which swaps in at the next Bar 1 while it plays. It also ends a song that plays. */
 @Composable
 fun LettersRow(page: TapePage, modifier: Modifier = Modifier) {
     val groove = page.groove
@@ -104,20 +103,17 @@ fun LettersRow(page: TapePage, modifier: Modifier = Modifier) {
         },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PATTERN_LETTERS.forEachIndexed { index, letter ->
+        for (index in PATTERN_LETTERS.indices) {
             val on = index == groove.letter
             val waiting = index == groove.queuedLetter
-            val blank = groove.songOn && index !in groove.opened
+            val blank = index !in groove.opened
             Pressable(
-                onClick = {
-                    if (!groove.songOn) page.parts.chooseLetter(index)
-                    else if (!page.parts.addToSong(index)) page.model.tell(if (blank) "$letter is still empty. Turn Song off and open it first." else "A song has $MOST_PLACES places at most.")
-                },
-                modifier = Modifier.weight(1f).height(48.dp).dim(blank).semantics {
+                onClick = { page.parts.setSongOn(false); page.parts.chooseLetter(index) },
+                modifier = Modifier.weight(1f).height(48.dp).semantics {
                     selected = on
-                    if (waiting) stateDescription = "Next at Bar 1" else if (blank) stateDescription = "Still empty"
+                    if (waiting) stateDescription = "Next at Bar 1"
                 },
-                spoken = if (groove.songOn) "Add $letter to the song" else "Pattern $letter",
+                spoken = partName(index) + if (blank) ", starts as a copy of ${partName(groove.letter)}" else "",
             ) {
                 Spacer(
                     Modifier.matchParentSize().drawWithCache {
@@ -127,7 +123,6 @@ fun LettersRow(page: TapePage, modifier: Modifier = Modifier) {
                         val ring = Stroke(2.dp.toPx())
                         onDrawBehind {
                             when {
-                                groove.songOn -> Unit // where the music is, the song says
                                 on -> print(shape, Tomo.Gold, grain)
                                 waiting -> {
                                     drawPath(shape, mix(Tomo.Gold, Tomo.Control, .55f))
@@ -137,41 +132,35 @@ fun LettersRow(page: TapePage, modifier: Modifier = Modifier) {
                         }
                     },
                 )
-                Line(if (groove.songOn) "+$letter" else letter, 17.sp, 800, color = if (on && !groove.songOn) Tomo.Ink else Tomo.Text)
+                Column(Modifier.fitsHeight(air + 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Line(partName(index), 15.sp, 800, color = if (on) Tomo.Ink else if (blank) Tomo.QuietText else Tomo.Text)
+                    if (blank) Line("copies ${PATTERN_LETTERS[groove.letter]}", 12.sp, 500, color = Tomo.QuietText)
+                }
             }
         }
     }
 }
 
-/** The switch that makes a song of the letters, and the song itself: its letters one after the other. A tap takes one out. */
+/** His parts in the order they play. The plus puts the part he is in at the end, a tap on a place takes it out. */
 @Composable
-private fun SongRow(page: TapePage, modifier: Modifier) = Row(modifier.fillMaxWidth().height(48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+fun OrderRow(page: TapePage, modifier: Modifier = Modifier) = Row(modifier.height(48.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
     val groove = page.groove
     val grain = LocalGrain.current
     val air = LocalSizes.current.air
-    Pressable({ page.parts.setSongOn(!groove.songOn) }, Modifier.height(48.dp).semantics { toggleableState = ToggleableState(groove.songOn) }, spoken = "Song") {
-        Spacer(Modifier.matchParentSize().drawWithCache {
-            val shape = lozenge(0f, air.toPx(), size.width, size.height - 2 * air.toPx())
-            onDrawBehind { drawPath(shape, if (groove.songOn) Tomo.Chosen else Tomo.Control) }
-        })
-        Line("Song", 16.sp, 700, Modifier.padding(horizontal = 14.dp), if (groove.songOn) Tomo.Ink else Tomo.Text)
-    }
-    if (!groove.songOn || groove.song.isEmpty()) {
-        Line(if (groove.songOn) "Tap letters above, in order" else if (groove.song.isEmpty()) "Puts your letters in a row" else groove.song.joinToString(" ") { PATTERN_LETTERS[it] }, 14.sp, 500, Modifier.weight(1f), Tomo.QuietText)
-        return@Row
-    }
+    val any = groove.song.isNotEmpty()
+    if (any) SoftButton("In order", { page.parts.setSongOn(!groove.songOn) }, Modifier.height(48.dp), on = groove.songOn, textSize = 14.sp, spoken = "Play in order")
     val scroll = rememberScrollState()
     val wide = with(LocalDensity.current) { PLACE.toPx() }
     // What he hears or has just added is always there to see.
     LaunchedEffect(groove.songAt, groove.song.size, scroll.maxValue) {
-        scroll.animateScrollTo((groove.songAt?.let { (wide * (it - 2.5f)).toInt() } ?: scroll.maxValue).coerceIn(0, scroll.maxValue))
+        scroll.animateScrollTo((groove.songAt?.let { (wide * (it - 1.5f)).toInt() } ?: scroll.maxValue).coerceIn(0, scroll.maxValue))
     }
-    Row(Modifier.weight(1f).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+    if (any) Row(Modifier.weight(1f).horizontalScroll(scroll)) {
         groove.song.forEachIndexed { place, letter ->
             val on = place == groove.songAt
             Pressable(
                 { page.parts.takeOutOfSong(place) }, Modifier.size(PLACE, 48.dp).semantics { selected = on },
-                spoken = "Take out ${PATTERN_LETTERS[letter]}, place ${place + 1} of ${groove.song.size}",
+                spoken = "Take out ${partName(letter)}, place ${place + 1} of ${groove.song.size}",
             ) {
                 Spacer(Modifier.matchParentSize().drawWithCache {
                     val top = 3.dp.toPx() + air.toPx()
@@ -182,6 +171,11 @@ private fun SongRow(page: TapePage, modifier: Modifier) = Row(modifier.fillMaxWi
             }
         }
     }
+    SoftButton(
+        if (any) PATTERN_LETTERS[groove.letter] else "Add ${partName(groove.letter)} to the order",
+        { if (!page.parts.addToSong(groove.letter)) page.model.tell("$MOST_PLACES places is the most.") },
+        (if (any) Modifier else Modifier.weight(1f)).height(48.dp), glyph = Glyph.PLUS, glyphSize = 14.dp, textSize = 15.sp, spoken = "Add ${partName(groove.letter)} to the order",
+    )
 }
 
 private val PLACE = 48.dp

@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.groove
 
+import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.NoExporter
 import com.emilioeh.tomo.Rig
 import com.emilioeh.tomo.audio.groove.PartSound
@@ -31,7 +32,7 @@ import kotlinx.coroutines.test.runTest
 class GrooveModelTest {
     private fun test(body: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher()) { body() }
     private fun TestScope.tomo(sessions: SessionStore = InMemorySessionStore(), exporter: WavExporter = NoExporter) =
-        Rig(backgroundScope, UnconfinedTestDispatcher(testScheduler), sessions, exporter = exporter).also { it.model.showArrange(true) }
+        Rig(backgroundScope, UnconfinedTestDispatcher(testScheduler), sessions, exporter = exporter).also { it.model.openPage(Page.ARRANGE) }
 
     private val Rig.groove get() = model.groove
     private val Rig.beat get() = 60.0 / model.ui.value.bpm

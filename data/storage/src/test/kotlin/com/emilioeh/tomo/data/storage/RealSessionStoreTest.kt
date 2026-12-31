@@ -5,13 +5,13 @@ import com.emilioeh.tomo.contracts.ChordStep
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.Feel
 import com.emilioeh.tomo.contracts.GrooveDoc
-import com.emilioeh.tomo.contracts.KeyPlace
-import com.emilioeh.tomo.contracts.MoveDoc
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
 import com.emilioeh.tomo.contracts.GrooveTake
 import com.emilioeh.tomo.contracts.JamKey
+import com.emilioeh.tomo.contracts.KeyPlace
+import com.emilioeh.tomo.contracts.MoveDoc
 import com.emilioeh.tomo.contracts.OwnKind
 import com.emilioeh.tomo.contracts.OwnPad
 import com.emilioeh.tomo.contracts.OwnSound
