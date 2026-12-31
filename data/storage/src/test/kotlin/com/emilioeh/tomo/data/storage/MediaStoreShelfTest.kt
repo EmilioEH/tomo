@@ -8,6 +8,7 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import com.emilioeh.tomo.contracts.FileWords
 import com.emilioeh.tomo.fakes.TonePcmSource
 import java.io.File
 import java.nio.file.Files
@@ -81,13 +82,13 @@ class MediaStoreShelfTest {
 
     @Test
     fun export_fills_the_file_and_then_shows_it() = runBlocking<Unit> {
-        val wav = RealWavExporter(shelf).export("Jam", TonePcmSource(440.0, 2, 4_800)).getOrThrow()
+        val wav = RealWavExporter(shelf).export(FileWords("Jam"), TonePcmSource(440.0, 2, 4_800)).getOrThrow()
 
         val row = media.rows.getValue(1)
         assertEquals("Music/Tomo/", row.getAsString(MediaStore.MediaColumns.RELATIVE_PATH))
         assertEquals("audio/x-wav", row.getAsString(MediaStore.MediaColumns.MIME_TYPE))
         assertEquals(0, row.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
-        assertEquals(44L + 4_800 * 4, File(media.folder, "1").length())
+        assertTrue(File(media.folder, "1").length() > 44L + 4_800 * 4, "the sound, and the name after it")
         // The name Android gave it, not the one Tomo asked for.
         assertEquals("Jam (1).wav", wav.fileName)
         assertTrue(wav.contentUri.startsWith("content://media/external_primary/audio/media/"), wav.contentUri)
@@ -95,7 +96,7 @@ class MediaStoreShelfTest {
 
     @Test
     fun a_new_file_is_hidden_and_can_be_taken_away() {
-        val address = shelf.createHidden("Jam.wav")
+        val address = shelf.createHidden("Jam.wav", "audio/x-wav")
         assertEquals(1, media.rows.getValue(1).getAsInteger(MediaStore.MediaColumns.IS_PENDING))
         shelf.remove(address)
         assertNull(media.rows[1])

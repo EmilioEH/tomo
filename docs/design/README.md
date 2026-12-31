@@ -162,7 +162,7 @@ These are from before the change to one jam, so colors and the bar differ.
 
 **Sample: his own sounds.** Sixteen of them, how one is cut and played, playing it on the keys, and `Split`, which puts the pieces of one sound on several pads. Recording a sound fills the page with one big shape and two buttons, `Keep it` and `Throw away`.
 
-**Songs: what he made.** This song to save, a mix or a live recording of it to send, his saved songs to open again, and his recordings to hear.
+**Songs: what he made.** All his songs and all his recordings, each song with a cover that Tomo draws from its tracks, key and tempo. One song has its name, artist, note, its recordings, and what makes another. How it works: the [catalog plan](../plans/2026-12-31-songs-catalog.md).
 
 **FM-1: the real thing.** Follows the real front panel. What a control does now is bold; its printed name is small underneath. On FoMni-1 the knobs only show what the FM-1 does and cannot be dragged. With nothing plugged in, Tomo waits there, big.
 

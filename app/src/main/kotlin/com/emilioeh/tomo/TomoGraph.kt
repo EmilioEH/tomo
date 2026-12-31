@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.emilioeh.tomo.ui.coverJpeg
 import com.emilioeh.tomo.audio.KotlinDspEngine
 import com.emilioeh.tomo.check.CheckModel
 import com.emilioeh.tomo.check.PhoneFacts
@@ -63,6 +64,7 @@ class TomoGraph(
     val model = TomoModel(
         link, EngineSound(engine), storage.settings, audio, restartSound = { audio.start(render) }, scope, storage.sessions, storage.exporter,
         instruments = InstrumentShelf(context),
+        cover = ::coverJpeg,
         performanceFiles = PerformanceFiles(File(context.filesDir, "performances")),
         ownSounds = storage.own,
     )

@@ -144,13 +144,11 @@ fun MixerHead(page: TapePage, tab: Int, onTab: (Int) -> Unit, wide: Boolean, mod
 @Composable
 fun RecordSong(page: TapePage, modifier: Modifier, short: Boolean) {
     val performances = page.model.performances
+    // While it runs, the end of the timeline ends it, on every page.
     val running = performances.state.collectAsState().value.running
     if (!performances.possible) return
-    if (running != null) SoftButton("End ${clock(running)}", performances::stop, modifier, fill = Tomo.Record, textSize = 14.sp, spoken = "End the recording of your song")
-    else SoftButton(if (short) "Rec song" else "Record song", page.model::perform, modifier, textSize = 14.sp, spoken = "Record your song live")
+    if (running == null) SoftButton(if (short) "Rec song" else "Record song", page.model::perform, modifier, textSize = 14.sp, spoken = "Record your song live")
 }
-
-fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
 
 @Composable
 private fun Strip(

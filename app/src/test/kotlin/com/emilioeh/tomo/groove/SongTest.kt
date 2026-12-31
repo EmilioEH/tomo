@@ -37,18 +37,8 @@ private const val D = 3
 class SongTest {
     private fun test(body: suspend TestScope.() -> Unit) = runTest(UnconfinedTestDispatcher()) { body() }
 
-    private class Shelf : WavExporter {
-        var mix = FloatArray(0)
-        override suspend fun export(title: String, mix: PcmSource): Result<ExportedWav> {
-            val out = ShortBuffer.allocate(mix.frames * 2)
-            var at = 0
-            while (at < mix.frames) at += mix.read(at, out, minOf(5_000, mix.frames - at)).also { check(it > 0) }
-            this.mix = FloatArray(mix.frames) { out.get(it * 2) / 32_767f }
-            return Result.success(ExportedWav("content://mix", "$title.wav"))
-        }
-    }
+    private fun Rig.mix() = justMade()!!.let { all -> FloatArray(all.size / 2) { all[it * 2] / 32_767f } }
 
-    /** A hits on beat 1, B on beat 2, C on beat 3. D stays blank. */
     private fun TestScope.tomo(sessions: SessionStore = InMemorySessionStore(), exporter: WavExporter = NoExporter) =
         Rig(backgroundScope, UnconfinedTestDispatcher(testScheduler), sessions, exporter = exporter).also { tomo ->
             tomo.model.openPage(Page.ARRANGE)
@@ -125,23 +115,22 @@ class SongTest {
 
     @Test
     fun the_mix_is_what_play_does() = test {
-        val shelf = Shelf()
-        val tomo = tomo(exporter = shelf)
+        val tomo = tomo()
         tomo.song(B, B, A, C, C, A)
         val played = tomo.play()
         tomo.model.jams.mix(2, wholeSong = true)
         advanceUntilIdle()
         assertEquals("BBACCA", letters(played))
-        assertEquals("BBACCA", letters(shelf.mix))
-        assertEquals(6 * ROUND + .1, shelf.mix.size / 48_000.0, .001)
+        assertEquals("BBACCA", letters(tomo.mix()))
+        assertEquals(6 * ROUND + .1, tomo.mix().size / 48_000.0, .001)
         assertEquals(6 * ROUND.toInt(), tomo.model.jams.secondsOfSong())
         // The last hit is as far from the first one in both, but for the blocks that a test misses with each message to the sound.
         fun ends(sound: FloatArray) = sound.maxOf { abs(it) }.let { top -> sound.indexOfFirst { abs(it) > top / 2 } to sound.indexOfLast { abs(it) > top / 2 } }
-        val (a, b) = ends(played) to ends(shelf.mix)
+        val (a, b) = ends(played) to ends(tomo.mix())
         assertTrue(abs((a.second - a.first) - (b.second - b.first)) < 1_500, "$a and $b")
         tomo.model.jams.mix(1)
         advanceUntilIdle()
-        assertEquals("B", letters(shelf.mix).dropLastWhile { it == '-' }, "just this loop")
+        assertEquals("B", letters(tomo.mix()).dropLastWhile { it == '-' }, "just this loop")
     }
 
     @Test
@@ -157,8 +146,7 @@ class SongTest {
 
     @Test
     fun an_emptied_letter_is_a_rest_also_in_a_jam_that_is_opened() = test {
-        val shelf = Shelf()
-        val tomo = tomo(exporter = shelf)
+        val tomo = tomo()
         tomo.groove.chooseLetter(D)
         tomo.groove.openSteps(GroovePart.DRUMS)
         tomo.groove.erase()
@@ -173,7 +161,7 @@ class SongTest {
         assertEquals("A-B-C", letters(tomo.play()))
         tomo.model.jams.mix(1, wholeSong = true)
         advanceUntilIdle()
-        assertEquals("A-B-C", letters(shelf.mix))
+        assertEquals("A-B-C", letters(tomo.mix()))
     }
 
     @Test

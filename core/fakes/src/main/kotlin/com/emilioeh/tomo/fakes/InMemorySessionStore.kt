@@ -5,6 +5,7 @@ import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.SessionDoc
 import com.emilioeh.tomo.contracts.SessionStore
 import com.emilioeh.tomo.contracts.SessionSummary
+import com.emilioeh.tomo.contracts.summary
 import java.nio.ShortBuffer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +20,7 @@ class InMemorySessionStore : SessionStore {
         all.values.map { it.doc }
             .filter { it.id != LAST_JAM }
             .sortedByDescending { it.savedAtEpochMs }
-            .map { SessionSummary(it.id, it.name, it.savedAtEpochMs) }
+            .map { it.summary() }
     }
 
     override suspend fun save(doc: SessionDoc, pcm: Map<String, PcmSource>): Result<Unit> = runCatching {

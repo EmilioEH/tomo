@@ -3,6 +3,8 @@ package com.emilioeh.tomo
 import com.emilioeh.tomo.data.audio.Instruments
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.ExportedWav
+import com.emilioeh.tomo.contracts.FileWords
+import com.emilioeh.tomo.contracts.SoundFile
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.PlayGesture
@@ -15,13 +17,17 @@ import com.emilioeh.tomo.fakes.InMemorySettingsStore
 import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.profiles.Profiles
 import com.emilioeh.tomo.tape.PerformanceFiles
+import java.io.File
 import java.io.IOException
+import java.nio.ShortBuffer
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 
 /** Phones without a place for music files. */
 object NoExporter : WavExporter {
-    override suspend fun export(title: String, mix: PcmSource): Result<ExportedWav> = Result.failure(IOException("No room."))
+    override suspend fun export(words: FileWords, mix: PcmSource, file: SoundFile): Result<ExportedWav> = Result.failure(IOException("No room."))
 }
 
 /** All of Tomo but the screen: the real sound and models, a pretend FM-1 and a pretend phone around them. */
@@ -34,18 +40,29 @@ class Rig(
     firmware: FirmwareId? = null,
     instruments: Instruments = Instruments { true },
     val audio: FakeAudioHost = FakeAudioHost(running = true),
-    performances: PerformanceFiles? = null,
+    /** What he makes of his songs, gone when the tests are over. */
+    val recordings: PerformanceFiles = tempRecordings(),
 ) {
     val link = FakeFm1Link().apply { start() }
     val phone = FakePhoneSound()
     var restarts = 0
     val own = InMemoryOwnSoundStore()
-    val model = TomoModel(link, phone, settings, audio, { restarts++ }, scope, sessions, exporter, nanos = { phone.nanos }, work = work, instruments = instruments, performanceFiles = performances, ownSounds = own, io = work)
+    val model = TomoModel(link, phone, settings, audio, { restarts++ }, scope, sessions, exporter, nanos = { phone.nanos }, work = work, instruments = instruments, performanceFiles = recordings, ownSounds = own, io = work)
     val tape get() = phone.now.tape
 
     init {
         if (firmware != null) link.plugIn(Profiles.of(firmware))
         phone.performed.clear()
+    }
+
+    /** All of the mix or the recording that he has just made: left and right in turns. Null when there is none. */
+    fun justMade(): ShortArray? = model.performances.state.value.fresh?.let { id ->
+        recordings.open(id).use { made ->
+            val all = ShortBuffer.allocate(made.frames * 2)
+            var at = 0
+            while (at < made.frames) at += made.read(at, all, 5_000).also { check(it > 0) }
+            all.array()
+        }
     }
 
     /** Plays on, and Tomo looks at it as often as it does on the phone. */
@@ -87,3 +104,7 @@ class Rig(
         model.sound.keep()
     }
 }
+
+fun tempRecordings() = PerformanceFiles(File(TEMP, "songs-${NEXT.incrementAndGet()}"))
+private val NEXT = AtomicInteger()
+private val TEMP: File by lazy { Files.createTempDirectory("rig").toFile().also { folder -> Runtime.getRuntime().addShutdownHook(Thread { folder.deleteRecursively() }) } }

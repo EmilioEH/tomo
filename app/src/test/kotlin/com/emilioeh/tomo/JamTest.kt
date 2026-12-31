@@ -3,7 +3,7 @@ package com.emilioeh.tomo
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
 import com.emilioeh.tomo.audio.tape.LoopState
-import com.emilioeh.tomo.contracts.ExportedWav
+import com.emilioeh.tomo.tape.PerformanceFiles
 import com.emilioeh.tomo.contracts.LoadedSession
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.SampleMode
@@ -20,7 +20,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -165,49 +167,41 @@ class JamTest {
 
     @Test
     fun a_mix_has_the_loops_in_it() = test {
-        var frames = 0
-        var loudest = 0
-        val exporter = object : WavExporter {
-            override suspend fun export(title: String, mix: PcmSource): Result<ExportedWav> {
-                val block = ShortBuffer.allocate(4_800 * 2)
-                while (frames < mix.frames) {
-                    block.clear()
-                    frames += mix.read(frames, block, 4_800).also { check(it > 0) }
-                    for (i in 0 until block.position()) loudest = maxOf(loudest, abs(block[i].toInt()))
-                }
-                return Result.success(ExportedWav("content://mix", "$title.wav"))
-            }
-        }
-        val tomo = tomo(exporter = exporter)
+        val tomo = tomo()
         tomo.recordLoop(0)
+        tomo.model.jams.save("Kitchen")
         tomo.model.jams.mix(2)
-        assertTrue(frames >= tomo.model.jams.secondsOf(2) * 48_000, "$frames frames, ${tomo.model.jams.secondsOf(2)} seconds")
-        assertTrue(loudest > 300, "loudest $loudest")
-        assertNotNull(tomo.model.jams.state.value.mixed)
+        val made = assertNotNull(tomo.justMade())
+        assertTrue(made.size / 2 >= tomo.model.jams.secondsOf(2) * 48_000, "${made.size / 2} frames, ${tomo.model.jams.secondsOf(2)} seconds")
+        assertTrue(made.maxOf { abs(it.toInt()) } > 300)
         assertNull(tomo.model.jams.state.value.mixing)
+        val kept = tomo.model.performances.state.value.kept.single()
+        assertEquals(tomo.model.jams.state.value.open!!.id, kept.about.songId)
+        assertEquals(false, kept.about.live)
+        assertEquals("Kitchen", tomo.model.performances.nameOf(kept))
     }
 
     @Test
     fun cancel_leaves_no_file() = test {
-        var done = false
-        var undone = false
-        val exporter = object : WavExporter {
-            override suspend fun export(title: String, mix: PcmSource): Result<ExportedWav> = try {
-                CompletableDeferred<Unit>().await()
-                done = true
-                Result.success(ExportedWav("", ""))
-            } finally {
-                undone = !done
+        val folder = java.nio.file.Files.createTempDirectory("mix").toFile()
+        val tomo = Rig(backgroundScope, UnconfinedTestDispatcher(testScheduler), recordings = PerformanceFiles(folder))
+        lateinit var making: Job
+        val mix = object : PcmSource {
+            override val channels = 2
+            override val frames = 480_000
+            override fun read(startFrame: Int, dest: ShortBuffer, frameCount: Int): Int {
+                if (startFrame > 100_000) { assertEquals(1, folder.list()!!.size); making.cancel() }
+                repeat(frameCount * 2) { dest.put(900) }
+                return frameCount
             }
         }
-        val tomo = tomo(exporter = exporter)
-        tomo.recordLoop(0)
-        tomo.model.jams.mix(1)
-        assertNotNull(tomo.model.jams.state.value.mixing)
-        tomo.model.jams.cancelMix()
-        assertNull(tomo.model.jams.state.value.mixing)
-        assertNull(tomo.model.jams.state.value.mixed)
-        assertTrue(undone)
+        making = backgroundScope.launch(start = CoroutineStart.LAZY) { tomo.model.performances.keepMix(mix) }
+        making.start()
+        making.join()
+        assertTrue(making.isCancelled)
+        assertNull(tomo.justMade())
+        assertEquals(emptyList(), folder.list()!!.toList())
+        folder.deleteRecursively()
     }
 
     @Test

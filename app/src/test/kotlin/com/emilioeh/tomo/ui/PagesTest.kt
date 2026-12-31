@@ -876,7 +876,7 @@ class PagesTest {
     @Test
     fun a_mix_is_made_and_sent() {
         val exporter = object : WavExporter {
-            override suspend fun export(title: String, mix: PcmSource) = Result.success(ExportedWav("content://7", "$title.wav"))
+            override suspend fun export(words: com.emilioeh.tomo.contracts.FileWords, mix: PcmSource, file: com.emilioeh.tomo.contracts.SoundFile) = Result.success(ExportedWav("content://7", words.title))
         }
         val tomo = OnScreen(compose, OPEN, exporter = exporter).show()
         tomo.beatRuns()
@@ -885,11 +885,57 @@ class PagesTest {
         tomo.settle()
         tap("Songs")
         tomo.settle()
-        compose.onNodeWithText("Make the mix").performClick()
-        tomo.settle()
+        tap("Make the mix")
+        repeat(5) { tomo.settle() }
         compose.onNodeWithText("Send it").performClick()
+        tomo.settle()
         assertEquals("content://7", assertNotNull(tomo.sent).contentUri)
     }
+
+    private fun catalog(size: androidx.compose.ui.unit.DpSize, name: String, fontScale: Float = 1f) {
+        val tomo = OnScreen(compose, size).show(fontScale)
+        fun hit(square: Int) = tomo.model.groove.run { openSteps(GroovePart.DRUMS); tapSquare(0, square * .25, .25); close() }
+        fun look(what: String) { tomo.settle(); tomo.noWordIsCut("$what $name", unlessName = LONG_SONG); tomo.everyButtonIsFine(); tomo.picture("catalog-$what-$name") }
+        tomo.model.openPage(Page.SONGS)
+        look("empty")
+        val how = { compose.onAllNodesWithText("it lands here", substring = true).fetchSemanticsNodes().size }
+        assertEquals(1, how())
+        hit(0)
+        tomo.model.jams.save(LONG_SONG)
+        tomo.settle()
+        assertEquals(0, how(), "it is there, so nothing tells him how to get it there")
+        tomo.model.startSong()
+        hit(1)
+        tomo.model.jams.save("Kettle")
+        tomo.model.jams.mix(1)
+        tomo.model.showSong(null)
+        look("list")
+        // Folded, a song has the page to itself.
+        tap("This song: Kettle")
+        look("this")
+        compose.onNodeWithContentDescription("Name of this song").performTextReplacement("Kite")
+        compose.onNodeWithContentDescription("Artist of this song").performClick() // on to the next one, so the first is kept
+        tomo.settle()
+        assertEquals("Kite", tomo.model.jams.state.value.open?.name)
+        compose.onNodeWithContentDescription("Artist of this song").performTextReplacement("Mo")
+        if (size == COVER) tap("Back to all songs") else tap("Look at $LONG_SONG")
+        tomo.settle()
+        assertEquals("Mo", tomo.model.jams.state.value.about.artist, "leaving it keeps it, too")
+        if (size == COVER) tap("Look at $LONG_SONG")
+        look("other")
+        tap("Open $LONG_SONG and keep jamming")
+        tomo.settle()
+        assertEquals(Page.PLAY to LONG_SONG, tomo.model.ui.value.page to tomo.model.jams.state.value.open?.name)
+        tomo.model.openPage(Page.SONGS)
+        tomo.settle()
+        tap("All recordings")
+        look("recordings")
+    }
+
+    @Test @Config(qualifiers = COVER_SCREEN) fun his_catalog_folded() = catalog(COVER, "cover")
+    @Test @Config(qualifiers = COVER_SCREEN) fun his_catalog_folded_with_large_text() = catalog(COVER, "cover-large", 1.5f)
+    @Test @Config(qualifiers = COVER_SIDEWAYS) fun his_catalog_sideways() = catalog(SIDEWAYS, "sideways")
+    @Test fun his_catalog_open() = catalog(OPEN, "open")
 
     // ---- the FM-1
 
@@ -1143,3 +1189,5 @@ class PagesTest {
         assertEquals(LoopState.PLAYING, tomo.rig.tape.loops[0].state)
     }
 }
+
+private const val LONG_SONG = "Seven cranes over the river, very late at night"

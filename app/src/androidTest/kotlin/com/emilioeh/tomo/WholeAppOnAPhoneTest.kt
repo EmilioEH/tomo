@@ -3,8 +3,7 @@ package com.emilioeh.tomo
 import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Rect
-import android.media.MediaExtractor
-import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -21,8 +20,11 @@ import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.audio.sampler.SampleOn
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.SampleMode
+import com.emilioeh.tomo.contracts.SongAbout
+import com.emilioeh.tomo.contracts.SoundFile
 import com.emilioeh.tomo.data.audio.FileSound
 import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.play.CHORD_PADS
@@ -189,13 +191,43 @@ class WholeAppOnAPhoneTest {
         on { model.sound.letGo(); model.setBpm(96); model.jams.save("Kitchen") }
         until("saved") { on { model.jams.state.value.open?.name } == "Kitchen" }
         on { model.jams.mix(1) }
-        until("a mix", 60) { on { model.jams.state.value.mixed } != null }
-        val mix = Uri.parse(on { model.jams.state.value.mixed!! }.contentUri)
-        val reader = MediaExtractor().apply { setDataSource(context, mix, null) }
-        val long = reader.getTrackFormat(0).getLong(MediaFormat.KEY_DURATION) / 1e6
-        reader.release()
-        note("mix.txt", "$mix, $long seconds, asked for ${model.jams.secondsOf(1)}\n")
-        assertTrue("$long", long >= model.jams.secondsOf(1))
+        until("a mix", 60) { on { model.performances.state.value.fresh } != null }
+        on { model.jams.describe(model.jams.state.value.open!!.id, "Kitchen", SongAbout("Mo Tester", "only for me")) }
+        until("its artist") { on { model.jams.state.value.about.artist } == "Mo Tester" }
+        val made = on { model.performances.state.value.kept.first() }
+        on { model.performances.describe(made.id) { it.copy(name = "Kitchen, late", artist = "Mo Tester") } }
+        // As other apps get it: both kinds of file, with the name, the artist and the cover inside.
+        for (kind in SoundFile.entries) {
+            var sent: ExportedWav? = null
+            val began = SystemClock.uptimeMillis()
+            on { model.performances.sendAs(kind); model.performances.send(model.performances.state.value.kept.first()) { sent = it } }
+            until("a file: $kind", 60) { on { sent } != null || on { model.performances.state.value.message } != null }
+            assertNull(on { model.performances.state.value.message })
+            val file = Uri.parse(on { sent!! }.contentUri)
+            val took = SystemClock.uptimeMillis() - began
+            val bytes = context.contentResolver.openFileDescriptor(file, "r")!!.use { it.statSize }
+            MediaMetadataRetriever().run {
+                setDataSource(context, file)
+                val long = extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong() / 1e3
+                val title = extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                val artist = extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                note("mix-$kind.txt", "${on { sent!! }.fileName}, $bytes bytes, $long seconds, asked for ${model.jams.secondsOf(1)}, made in $took ms. Title $title, artist $artist, cover ${embeddedPicture?.size} bytes\n")
+                assertTrue("$long", long >= model.jams.secondsOf(1))
+                if (kind == SoundFile.M4A) {
+                    assertEquals("Kitchen, late", title)
+                    assertEquals("Mo Tester", artist)
+                    assertTrue("a cover", (embeddedPicture?.size ?: 0) > 2_000)
+                }
+                release()
+            }
+        }
+        page(Page.SONGS)
+        on { model.showSong(THIS_SONG) }
+        SystemClock.sleep(1_000)
+        shot("catalog-song")
+        on { model.showSong(null) }
+        SystemClock.sleep(1_000)
+        shot("catalog")
     }
 
     // ---- 3, after Tomo was ended
@@ -721,8 +753,10 @@ class WholeAppOnAPhoneTest {
         press("Play in order")
         until("they play in order") { on { model.groove.state.value.songOn } }
         page(Page.SONGS)
+        on { model.showSong(THIS_SONG) }
+        SystemClock.sleep(700)
         shot("song-share")
-        press("Record it live")
+        on { model.perform() }
         until("he performs") { on { model.performances.state.value.on } }
         SystemClock.sleep(900)
         press("Play the song")
@@ -943,7 +977,7 @@ class WholeAppOnAPhoneTest {
         note("frames-groove.txt", frames())
         press("Pause the song")
         on { model.jams.mix(1) }
-        until("a mix", 60) { on { model.jams.state.value.mixed } != null }
+        until("a mix", 60) { on { model.performances.state.value.fresh } != null }
     }
 
     private fun beatNow(trim: Int): Double = model.phone.now.let { (System.nanoTime() - it.clock.barOneNanos - trim * 1_000_000L) * it.clock.bpm / 60e9 - it.tape.zeroBeat }

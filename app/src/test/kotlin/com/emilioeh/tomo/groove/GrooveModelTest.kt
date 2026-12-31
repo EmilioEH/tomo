@@ -213,21 +213,12 @@ class GrooveModelTest {
 
     @Test
     fun a_mix_holds_the_notes() = test {
-        var loudest = 0
-        val exporter = object : WavExporter {
-            override suspend fun export(title: String, mix: PcmSource): Result<ExportedWav> {
-                val some = java.nio.ShortBuffer.allocate(48_000 * 2)
-                mix.read(0, some, 48_000)
-                loudest = some.array().maxOf { abs(it.toInt()) }
-                return Result.success(ExportedWav("content://1", title))
-            }
-        }
-        val tomo = tomo(exporter = exporter)
+        val tomo = tomo()
         tomo.groove.openSteps(GroovePart.DRUMS)
         tomo.groove.tapSquare(0, 0.0, .25)
         tomo.model.jams.mix(1)
         testScheduler.advanceTimeBy(5_000)
-        assertTrue(loudest > 2_000, "$loudest")
+        assertTrue(tomo.justMade()!!.maxOf { abs(it.toInt()) } > 2_000)
     }
 
     @Test
@@ -432,15 +423,7 @@ class GrooveModelTest {
     @Test
     fun share_mix_falls_back_to_phone_when_fm1_audio_absent_and_bounces_when_heard() = test {
         var loudest = 0
-        val exporter = object : WavExporter {
-            override suspend fun export(title: String, mix: PcmSource): Result<ExportedWav> {
-                val buf = java.nio.ShortBuffer.allocate(48_000 * 2)
-                mix.read(0, buf, 48_000)
-                loudest = buf.array().maxOf { abs(it.toInt()) }
-                return Result.success(ExportedWav("content://mix", title))
-            }
-        }
-        val tomo = tomo(exporter = exporter)
+        val tomo = tomo()
         tomo.link.plugIn(com.emilioeh.tomo.profiles.Profiles.of(com.emilioeh.tomo.contracts.FirmwareId.MELODEE))
         tomo.groove.openSteps(GroovePart.DRUMS)
         tomo.groove.tapSquare(0, 0.0, .25)
@@ -449,6 +432,7 @@ class GrooveModelTest {
         // Case 1: FM-1 USB audio is NOT arriving -> phone fallback sounds stand in with a plain note.
         tomo.model.jams.mix(1)
         testScheduler.advanceTimeBy(5_000)
+        loudest = tomo.justMade()!!.maxOf { abs(it.toInt()) }
         assertTrue(loudest > 1_000, "fallback mix has sound: $loudest")
         assertTrue(tomo.model.jams.state.value.message?.contains("FM-1's sound was not coming in") == true)
 
@@ -474,9 +458,9 @@ class GrooveModelTest {
             elapsed += .048
         }
         testScheduler.advanceTimeBy(5_000)
-        assertNotNull(tomo.model.jams.state.value.mixed, "mix succeeded: ${tomo.model.jams.state.value.message}")
+        loudest = tomo.justMade()!!.maxOf { abs(it.toInt()) }
         assertTrue(loudest > 2_000, "bounced FM-1 audio is in the mix: $loudest")
-        assertEquals("In your phone's Music, in the folder Tomo.", tomo.model.jams.state.value.message)
+        assertNull(tomo.model.jams.state.value.message)
     }
 
     // ---- the same pads and strings for Bass, Rhythm and Lead

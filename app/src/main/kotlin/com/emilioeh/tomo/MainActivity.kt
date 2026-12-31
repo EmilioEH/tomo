@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
         val groove by model.groove.state.collectAsStateWithLifecycle()
 
         BackHandler(ui.page != Page.PLAY) { model.openPage(Page.PLAY) }
+        BackHandler(ui.page == Page.SONGS && ui.song != null) { model.showSong(null) }
         BackHandler((ui.page == Page.PLAY || ui.page == Page.ARRANGE) && groove.steps) { model.groove.close() }
         BackHandler(ui.over != null) { model.closeOver() }
         BackHandler(ui.tomoBig) { model.showTomo(false) }
@@ -197,7 +198,7 @@ class MainActivity : ComponentActivity() {
     /** The mix he just made, to whichever app he picks. */
     internal fun send(mix: ExportedWav) {
         val sound = Uri.parse(mix.contentUri)
-        val send = Intent(Intent.ACTION_SEND).setType("audio/x-wav").putExtra(Intent.EXTRA_STREAM, sound).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val send = Intent(Intent.ACTION_SEND).setType(mix.type).putExtra(Intent.EXTRA_STREAM, sound).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(mix.fileName, sound) // so that the picker may look at it too
         startActivity(Intent.createChooser(send, null))
     }

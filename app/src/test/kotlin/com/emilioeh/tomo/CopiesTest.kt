@@ -336,17 +336,7 @@ class CopiesTest {
 
     @Test
     fun notes_he_played_with_it_and_mixes_go_along() = runTest(UnconfinedTestDispatcher()) {
-        var made = FloatArray(0)
-        val shelf = object : WavExporter {
-            override suspend fun export(title: String, mix: PcmSource): Result<ExportedWav> {
-                val out = java.nio.ShortBuffer.allocate(mix.frames * 2)
-                var at = 0
-                while (at < mix.frames) at += mix.read(at, out, minOf(5_000, mix.frames - at)).also { check(it > 0) }
-                made = FloatArray(mix.frames) { out.get(it * 2) / 32_767f }
-                return Result.success(ExportedWav("content://mix", "$title.wav"))
-            }
-        }
-        All(this, exporter = shelf).run {
+        All(this).run {
             model.setBpm(120)
             rig.recordSound() // an A of 220 Hz, a second long
             model.openPage(Page.SAMPLE)
@@ -362,7 +352,7 @@ class CopiesTest {
             }
             val a = assertNotNull(sounds[0]!!.note).let { 440 * 2.0.pow((it - 69) / 12) }
             val up = a * 2.0.pow(5 / 12.0)
-            fun mixed(): FloatArray { model.jams.mix(1); later(); return made }
+            fun mixed(): FloatArray { model.jams.mix(1); later(); return rig.justMade()!!.let { all -> FloatArray(all.size / 2) { all[it * 2] / 32_767f } } }
             mixed().let { assertTrue(strength(it, a) > 5 * strength(it, up), "as recorded") }
             sound.setPitch(500)
             later(); rig.run(1.5)

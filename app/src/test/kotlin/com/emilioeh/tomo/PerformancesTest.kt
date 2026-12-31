@@ -2,6 +2,8 @@ package com.emilioeh.tomo
 
 import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.contracts.ExportedWav
+import com.emilioeh.tomo.contracts.FileWords
+import com.emilioeh.tomo.contracts.SoundFile
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.OutputRoute
 import com.emilioeh.tomo.contracts.PcmSource
@@ -40,8 +42,10 @@ class PerformancesTest {
         var title = ""
         var times = 0
         var sound = ShortArray(0)
-        override suspend fun export(title: String, mix: PcmSource): Result<ExportedWav> {
-            this.title = title
+        var words: FileWords? = null
+        override suspend fun export(words: FileWords, mix: PcmSource, file: SoundFile): Result<ExportedWav> {
+            this.words = words
+            title = words.title
             times++
             val all = ShortBuffer.allocate(mix.frames * 2)
             var at = 0
@@ -52,7 +56,7 @@ class PerformancesTest {
     }
 
     private fun test(files: PerformanceFiles = PerformanceFiles(folder), exporter: WavExporter = NoExporter, body: suspend TestScope.(Rig) -> Unit) = runTest(UnconfinedTestDispatcher()) {
-        val tomo = Rig(backgroundScope, UnconfinedTestDispatcher(testScheduler), exporter = exporter, performances = files)
+        val tomo = Rig(backgroundScope, UnconfinedTestDispatcher(testScheduler), exporter = exporter, recordings = files)
         tomo.model.setBpm(120)
         tomo.model.groove.openSteps(GroovePart.DRUMS)
         for (beat in 0 until 4) tomo.model.groove.tapSquare(0, beat.toDouble(), .25)
@@ -76,7 +80,7 @@ class PerformancesTest {
         tomo.model.groove.playOrPause()
     }
 
-    private fun wav(): ByteBuffer = ByteBuffer.wrap(folder.listFiles()!!.single().also { assertTrue(it.name.endsWith(".wav"), it.name) }.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+    private fun wav(): ByteBuffer = ByteBuffer.wrap(folder.listFiles()!!.single { !it.name.endsWith(".json") }.also { assertTrue(it.name.endsWith(".wav"), it.name) }.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
 
     private fun music(file: ByteBuffer): ShortBuffer = ByteBuffer.wrap(file.array(), 44, file.capacity() - 44).slice().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
 
