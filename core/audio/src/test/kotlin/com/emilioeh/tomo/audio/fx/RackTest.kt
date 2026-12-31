@@ -185,7 +185,7 @@ class RackTest {
             fun at(hz: Double) = out.strengthAt(hz, RATE * 4, RATE * 6 - 128)
             val new = listOf(high - low, high + low, 2 * high - low, 2 * high + low, high - 2 * low, high + 2 * low, 3 * low, 3 * high).filter { it > 30 }.map(::at)
             val added = 20 * log10(new.max() / minOf(at(low), at(high)))
-            assertTrue(added < -24, "$preset adds a tone only ${-added} dB below $low and $high")
+            assertTrue(added < -40, "$preset adds a tone only ${-added} dB below $low and $high")
         }
     }
 
