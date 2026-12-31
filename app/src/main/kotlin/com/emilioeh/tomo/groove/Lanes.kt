@@ -19,6 +19,9 @@ import com.emilioeh.tomo.play.Key
 import com.emilioeh.tomo.play.with
 import com.emilioeh.tomo.play.Scale
 import com.emilioeh.tomo.play.name
+import com.emilioeh.tomo.play.isRich
+import com.emilioeh.tomo.play.scaleIn
+import com.emilioeh.tomo.play.inMode
 import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.play.spokenNote
 import com.emilioeh.tomo.ui.theme.Tomo
@@ -78,10 +81,10 @@ val GroovePart.color: Color
     }
 
 /** What each step can be: for a kind of part, which is one of the first five, in this key and from low to high. */
-fun lanesOf(kind: GroovePart, key: Key, drumPads: List<String> = PartSound.DRUM_KIT.pads, sounds: List<String?> = emptyList()): List<Lane> = when (kind) {
+fun lanesOf(kind: GroovePart, key: Key, drumPads: List<String> = PartSound.DRUM_KIT.pads, sounds: List<String?> = emptyList(), chords: List<Chord> = chordsOf(key)): List<Lane> = when (kind) {
     GroovePart.SAMPLES -> sounds.indices.filter { sounds[it] != null }.ifEmpty { (0 until PAD_SOUNDS).toList() }.map { slot -> (sounds.getOrNull(slot) ?: "Sound ${slot + 1}").let { Lane(it, it, sound = slot) } }
     GroovePart.DRUMS -> DrumVoice.entries.map { Lane(drumPads[it.ordinal], drumPads[it.ordinal], drum = it) }
-    GroovePart.RHYTHM -> chordsOf(key).map { chord ->
+    GroovePart.RHYTHM -> chords.map { chord ->
         // Only which note it is matters: the synth finds the best octave for a chord by itself.
         Lane(chord.name, chord.spoken, place = key.jam.place(60 + chord.root).copy(octave = 0), chord = chord.quality)
     }
@@ -95,11 +98,11 @@ fun lanesOf(kind: GroovePart, key: Key, drumPads: List<String> = PartSound.DRUM_
 const val PAD_SOUNDS = 4
 
 /** What lies under his fingers on Play: drums and his own sounds, all of his own sounds, or eight chords for each of the others. */
-fun padsOf(kind: GroovePart, key: Key, flavor: Flavor?, drumPads: List<String> = PartSound.DRUM_KIT.pads, soundName: (Int) -> String?): List<Lane> {
+fun padsOf(kind: GroovePart, key: Key, flavor: Flavor?, drumPads: List<String> = PartSound.DRUM_KIT.pads, chords: List<Chord> = chordsOf(key), soundName: (Int) -> String?): List<Lane> {
     fun own(slot: Int, place: KeyPlace?) = (soundName(slot) ?: "").let { Lane(it, it.ifEmpty { "Empty sound ${slot + 1}" }, place = place, sound = slot) }
     if (kind == GroovePart.SAMPLES) return List(SLOTS) { own(it, null) }
     if (kind == GroovePart.DRUMS) return lanesOf(kind, key, drumPads) + List(PAD_SOUNDS) { own(it, soundPlace(it)) }
-    return chordsOf(key).map { it.copy(quality = it.quality.with(flavor)) }.map { chord ->
+    return chords.map { it.copy(quality = it.quality.with(flavor)) }.map { chord ->
         if (kind == GroovePart.BASS) {
             Lane(chord.name, "${chord.spoken}, lowest note", place = key.jam.place(LOWEST_BASS + (chord.root - LOWEST_BASS).mod(12)), strings = chord.quality)
         } else {
@@ -124,9 +127,13 @@ private val GroovePart.lowestString: Int
 /** One string for a kind of part: the chord's notes upwards, as on Tomo's harp. */
 fun Chord.string(kind: GroovePart, string: Int): Int {
     val steps = quality.steps
-    val all = (kind.lowestString..127).filter { (it - root).mod(12) in steps }
+    val bones = if (quality.isRich) scaleIn(Key(root, Scale.MAJOR)).let { listOf(it[0], it[4], it[6]).filter { step -> step < 11 } } else null
+    // The colors of a jazz chord ring on the higher strings. Low down they would only growl, and so would a seventh right under the root.
+    val all = (kind.lowestString..127).filter { (it - root).mod(12) in steps && (bones == null || it >= LOWEST_COLOR || (it - root).mod(12) in bones) }
     return all[string.coerceIn(0, all.lastIndex)]
 }
+
+private const val LOWEST_COLOR = 52
 
 /** One string when all notes of the key lie on them, for a melody. */
 fun Key.string(kind: GroovePart, string: Int): Int {
@@ -175,6 +182,8 @@ internal fun own(step: Int, minor: Boolean) = if (minor) (if (step in listOf(2, 
 /** From sunny to moody or back: a chord that was the key's own becomes the new key's own on the same step. */
 fun GrooveNote.toMode(minor: Boolean): GrooveNote {
     val place = place ?: return this
-    if (chord == null || place.halfUp || chord != own(place.step, !minor)) return this
+    if (chord == null || place.halfUp) return this
+    if (chord.isRich) return copy(chord = chord.inMode(place.step, minor))
+    if (chord != own(place.step, !minor)) return this
     return copy(chord = own(place.step, minor))
 }

@@ -200,6 +200,23 @@ class PicturesTest {
         tomo.everywhere("chords-LEAD-notes")
     }
 
+    /** Chords that leave the key: six to eight of them, with longer names. */
+    @Test
+    fun jazz_chords_to_follow() {
+        val tomo = groove()
+        val groove = tomo.model.groove
+        groove.setFeeling(com.emilioeh.tomo.play.feelingsOf(com.emilioeh.tomo.play.Scale.MAJOR).single { it.name == "Paper kite" }.steps)
+        tomo.model.open(Sheet.CHORDS)
+        tomo.everywhere("jazz")
+        tomo.model.closeSheet()
+        tomo.openFree()
+        groove.choose(GroovePart.RHYTHM)
+        tomo.everywhere("jazz-RHYTHM")
+        groove.openSteps(GroovePart.RHYTHM)
+        tomo.everywhere("jazz-steps")
+        for (size in listOf(COVER, SIDEWAYS, OPEN)) { tomo.size = size; tomo.settle(); tomo.noWordIsCut("steps $size") }
+    }
+
     /** All eight, with notes in those he added. */
     @Test
     fun eight_tracks() {

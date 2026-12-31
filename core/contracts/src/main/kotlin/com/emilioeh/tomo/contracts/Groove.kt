@@ -57,6 +57,9 @@ import kotlinx.serialization.Serializable
     val sound: Int? = null,
 )
 
+/** One chord of a progression that may leave the key: its root is [up] half tones above the key's own note, 0..11, and it lasts [beats]. */
+@Serializable data class ChordStep(val up: Int, val quality: ChordQuality, val beats: Int = 4)
+
 /** What came in between starting and stopping. Undo takes the newest one out. */
 @Serializable data class GrooveTake(
     val notes: List<GrooveNote>,
@@ -64,6 +67,10 @@ import kotlinx.serialization.Serializable
     val tapped: Boolean = false, // tapped in as steps, so already on the beat
     /** Which step of the key the chord of the progression stood on while he played, for each half bar of four bars; plus 10 when it lies a half tone lower. Empty without one. */
     val on: List<Int> = emptyList(),
+    /** The same for a progression of [ChordStep]s, which says more than a step of the key: the chords of those four bars, one after the other. Then [on] is empty. */
+    val over: List<ChordStep> = emptyList(),
+    /** With [over]: the key was a minor one then. The notes go along when he changes that, and this says from where. */
+    val overMinor: Boolean = false,
 )
 
 /** One part under one letter. It repeats inside the jam's length. */
@@ -94,4 +101,6 @@ import kotlinx.serialization.Serializable
     val swing: Double = .6, // where in a beat its second half starts, for the takes that are Swung
     /** The letters one after the other, each for one round of the jam: 0 = A .. 3 = D. Empty without a song. */
     val song: List<Int> = emptyList(),
+    /** A progression that goes round, four bars long. Empty without one, and for four pads of the key, which `SessionDoc.fx` has. */
+    val chords: List<ChordStep> = emptyList(),
 )

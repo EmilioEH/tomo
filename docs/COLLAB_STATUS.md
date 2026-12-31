@@ -63,7 +63,8 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 15. Presets that sound right | He on build 20: "when I turn on a preset effect it sounds all warbly and messed up", "like all the effects are peaking or over signal" | Done and merged (#65), out as `stage-16-build-21`. He: "Sounds great." |
 | 16. Smaller when closed, step size, octave, swing | [The plan](plans/2026-12-31-smaller-steps-octave-swing.md). He on the closed screen: "Every thing is too big" | Done and merged (#66), out as `stage-17-build-22` |
 | 17. Every control in its step | [The plan](plans/2026-12-31-every-control-in-its-step.md). He on build 22: "I don't like the way you moved tape stop and record moves" | Done and merged (#67), out as `stage-18-build-23`. Sound to earbuds by itself: merged (#68), out as `stage-19-build-24` |
-| 18. From loop to song | [The plan](plans/2026-12-31-song-and-performance.md): letters in a row as a song, a performance that is kept, and both to share. He on performances: "Yes!" | Built. It adds a field to `core/contracts` and version 6 to saving, so that is checked before the merge |
+| 18. From loop to song | [The plan](plans/2026-12-31-song-and-performance.md): letters in a row as a song, a performance that is kept, and both to share. He on performances: "Yes!" | Done and merged (#69), out as `stage-20-build-25` |
+| Jazz progressions | [The plan](plans/2026-12-31-jazz-progressions.md). He: "Also add some more progressions. I particularly like jazz" | Built. It adds fields to `core/contracts` and version 7 to saving, so that is checked before the merge |
 
 ## Handoff Log
 
@@ -206,3 +207,9 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - **A performance:** `Share` > `Record a performance` keeps what comes out of Tomo, with his mutes, Tape Stop, sliders and playing, as a sound file in Tomo's own folder (`Performances`, `PerformanceFiles`). A call, a full phone or a crash leaves what was played until then.
   - `PartMidiSender`: notes that are sent again after they were due go on from what was planned already, so none is played twice.
   - *Not tried on a real Fold or FM-1.*
+- **2026-12-31 (jazz progressions):** 32 more progressions, 24 of them jazz, whose chords may leave the key ([plan](plans/2026-12-31-jazz-progressions.md)).
+  - **The saved format is version 7** for jams that use one of them or one of the 16 new `ChordQuality` names: `GrooveDoc.chords`, `GrooveTake.over` and `GrooveTake.overMinor`, all with defaults. Other jams keep versions 1 to 6.
+  - `GrooveUi.feeling` is the new kind and `GrooveUi.progression` the four pads from before; only one is there at a time. Ask `padChords`, `progressionChords` and `progressionPads`, which know both.
+  - Following goes by the chord when either side is the new kind (`Follow`, `ChordScales.kt`), and exactly as before otherwise.
+  - To the FM-1 nothing new is sent, only other notes, four at most for a chord.
+  - *Not tried on a real Fold or FM-1, and not judged by ear.*

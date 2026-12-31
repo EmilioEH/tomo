@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.audio.groove
 
+import com.emilioeh.tomo.contracts.ChordStep
 import com.emilioeh.tomo.contracts.Feel
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GrooveTake
@@ -9,6 +10,13 @@ import kotlin.math.abs
 
 /** Which note: the take it came in with, and its place there. */
 data class NoteAt(val take: Int, val index: Int)
+
+/** Which chords of a progression are there while he plays, as a [GrooveTake] keeps it: one of the two kinds, or none. */
+data class Under(val on: List<Int> = emptyList(), val over: List<ChordStep> = emptyList(), val minor: Boolean = false) {
+    companion object { val NOTHING = Under() }
+}
+
+val GrooveTake.under: Under get() = Under(on, over, overMinor)
 
 /** All that is in it swings. */
 val GroovePattern.swings: Boolean get() = takes.isNotEmpty() && takes.all { it.feel == Feel.SWUNG }
@@ -29,25 +37,25 @@ class PatternBook private constructor(val part: GroovePart, val now: GroovePatte
         else -> this
     }
 
-    /** Everything between starting and stopping, just as it was played, [on] which chords. An empty part becomes as long as it was: [bars]. */
-    fun played(notes: List<GrooveNote>, bars: Int = now.bars, on: List<Int> = emptyList()): PatternBook {
+    /** Everything between starting and stopping, just as it was played, [under] which chords. An empty part becomes as long as it was: [bars]. */
+    fun played(notes: List<GrooveNote>, bars: Int = now.bars, under: Under = Under.NOTHING): PatternBook {
         val long = now.copy(bars = if (now.takes.isEmpty()) bars else now.bars)
         val there = notes.filter { it.beat in long }
-        return if (there.isEmpty()) this else to(long.copy(takes = now.takes + GrooveTake(there, on = on)))
+        return if (there.isEmpty()) this else to(long.copy(takes = now.takes + GrooveTake(there, on = under.on, over = under.over, overMinor = under.minor)))
     }
 
     /**
      * Puts a note on a step. On Bass and Lead he taps one note at a time and on Rhythm one chord, so there it takes the place of
-     * what is on that step already; on Drums only the same drum makes way. Taps over other chords than the last ones, as [on] says,
+     * what is on that step already; on Drums only the same drum makes way. Taps over other chords than the last ones, as [under] says,
      * are a take of their own, so that each keeps the chords it belongs to.
      */
-    fun tapped(note: GrooveNote, on: List<Int> = emptyList()): PatternBook {
+    fun tapped(note: GrooveNote, under: Under = Under.NOTHING): PatternBook {
         if (note.beat !in now) return this
         val cleared = now.takes.map { take -> take.copy(notes = take.notes.filterNot { abs(it.beat - note.beat) < SAME_STEP && it.drum == note.drum }) }
         val last = cleared.lastOrNull()
-        val takes = if (last != null && last.tapped && last.on == on) cleared.dropLast(1) + last.copy(notes = last.notes + note)
+        val takes = if (last != null && last.tapped && last.under == under) cleared.dropLast(1) + last.copy(notes = last.notes + note)
         // On a track that swings, what he adds swings too.
-        else cleared + GrooveTake(listOf(note), if (now.swings) Feel.SWUNG else Feel.AS_PLAYED, tapped = true, on = on)
+        else cleared + GrooveTake(listOf(note), if (now.swings) Feel.SWUNG else Feel.AS_PLAYED, tapped = true, on = under.on, over = under.over, overMinor = under.minor)
         return to(now.copy(takes = takes.withoutEmpty()))
     }
 

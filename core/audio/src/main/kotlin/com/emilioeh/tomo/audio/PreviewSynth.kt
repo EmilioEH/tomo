@@ -2,6 +2,8 @@ package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordQuality
+import com.emilioeh.tomo.audio.groove.LOWEST_ROOT
+import com.emilioeh.tomo.audio.groove.hand
 import com.emilioeh.tomo.audio.recorded.Recorded
 import com.emilioeh.tomo.audio.recorded.Strip
 import com.emilioeh.tomo.audio.recorded.Strips
@@ -29,6 +31,8 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
     private var starts = 0L
     private var lastHz = 0.0
     private val chorus = Chorus()
+
+    init { strings.hand } // works all hands out now, and not on the audio thread
     private val left = FloatArray(PIECE)
     private val right = FloatArray(PIECE)
 
@@ -49,6 +53,11 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
         if (!audible) return
         val root = chord.root.mod(12)
         val up = 12 * octaves
+        val hand = chord.hand
+        if (hand != null) {
+            for (i in hand.indices) start(CHORD, hand[i] + up, hand[i] + up, if (i == 0) velocity * 2 / 3 else velocity, keys, wait = i * ROLL)
+            return
+        }
         start(CHORD, lowNote(root) + up, lowNote(root) + up, velocity * 2 / 3, keys, wait = 0)
         // The notes above it are the ones nearest to the middle, so hands and ears never have to jump.
         var wait = ROLL
@@ -139,7 +148,7 @@ internal class PreviewSynth(private var keys: NoteSource, private var plucked: N
         const val STRING = 3
 
         private const val MOST_KEYS = 16
-        private const val LOWEST = 40 // E2. The lowest string and the foot of a chord are from here to D#3
+        private const val LOWEST = LOWEST_ROOT // E2. The lowest string and the foot of a chord are from here to D#3
         private const val CHORD_LOW = 57 // A3
         private const val STRING_SPREAD = 0.35
 

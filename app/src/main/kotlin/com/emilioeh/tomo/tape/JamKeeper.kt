@@ -184,7 +184,7 @@ class JamKeeper(
         tape.pause()
         withContext(work) { for (track in 0 until TRACKS) phone.loadTrack(track, null, 0, 120.0, .8f, false, 1f, hasPhone = false, hasFm1 = false) }
         groove.load(null)
-        groove.useProgression(groove.state.value.progression) // the chords stay to play along with, but nothing follows them yet
+        groove.useProgression(groove.state.value.progression, feeling = groove.state.value.feeling) // the chords stay to play along with, but nothing follows them yet
         sound.moves.load(emptyList())
         phone.post(SetOnly(EVERYTHING))
         useLevels(Levels())
@@ -400,7 +400,7 @@ class JamKeeper(
         phone.post(SetLoopBars(doc.loopBars))
         doc.groove?.let { useKey(it.key.shown) }
         groove.load(doc.groove)
-        groove.useProgression((0 until PROGRESSION_CHORDS).mapNotNull { doc.fx["chords.$it"]?.toInt() }, (doc.fx["chords.follow"] ?: 0f) > 0)
+        groove.useProgression((0 until PROGRESSION_CHORDS).mapNotNull { doc.fx["chords.$it"]?.toInt() }, (doc.fx["chords.follow"] ?: 0f) > 0, doc.groove?.chords.orEmpty())
         keeping?.cancel() // nothing of this is new
         tape.setHeard(List(TRACKS) { (doc.fx["track.$it.heard"] ?: 0f).toInt() })
         sound.load(doc.fx, sounds)

@@ -51,18 +51,25 @@ import com.emilioeh.tomo.TomoModel
 import com.emilioeh.tomo.TomoUi
 import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.audio.groove.SWINGS
+import com.emilioeh.tomo.contracts.ChordStep
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.groove.GrooveModel
 import com.emilioeh.tomo.groove.GrooveUi
 import com.emilioeh.tomo.groove.chordsOf
 import com.emilioeh.tomo.groove.color
+import com.emilioeh.tomo.play.FEELING_BEATS
 import com.emilioeh.tomo.play.FEELS
+import com.emilioeh.tomo.play.Feeling
+import com.emilioeh.tomo.play.feelingOf
+import com.emilioeh.tomo.play.feelingsOf
 import com.emilioeh.tomo.play.Key
+import com.emilioeh.tomo.play.Mood
 import com.emilioeh.tomo.play.Scale
 import com.emilioeh.tomo.play.name
 import com.emilioeh.tomo.play.playedTake
-import com.emilioeh.tomo.play.progressionName
+import com.emilioeh.tomo.play.progressionPads
+import com.emilioeh.tomo.play.progressionWord
 import com.emilioeh.tomo.play.progressionsOf
 import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.play.spokenNote
@@ -240,10 +247,9 @@ fun SetupSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Set 
         SoftButton(key.name, { model.open(Sheet.KEY) }, each, glyph = Glyph.NOTE, spoken = "Key: ${key.spoken}")
         SoftButton("${ui.bpm} a minute", { model.open(Sheet.TEMPO) }, each, spoken = "Tempo ${ui.bpm} beats a minute")
     }
-    val chords = groove.progression
     SoftButton(
-        if (chords.isEmpty()) "Progression" else "Progression: ${progressionName(chords, key.scale)}", { model.open(Sheet.CHORDS) }, Modifier.fillMaxWidth(),
-        on = chords.isNotEmpty(), spoken = "Progression: ${if (chords.isEmpty()) "none" else progressionName(chords, key.scale)}",
+        if (!groove.hasChords) "Progression" else "Progression: ${groove.progressionWord}", { model.open(Sheet.CHORDS) }, Modifier.fillMaxWidth(),
+        on = groove.hasChords, spoken = "Progression: ${if (groove.hasChords) groove.progressionWord else "none"}",
     )
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Line("Bars", 16.sp, 700, color = Tomo.QuietText)
@@ -345,32 +351,62 @@ fun KeySheet(key: Key, onKey: (Key) -> Unit, onClose: () -> Unit, modifier: Modi
     }
 }
 
-/** Four chords that light up on the pads, one bar each: one of eight by how it feels, or his own. */
+/** Which progressions the sheet shows: the ones from the key's own pads, or those that may leave the key. */
+private enum class Shelf(val word: String, val moods: List<Mood>) {
+    SIMPLE("Simple", emptyList()), JAZZ("Jazz", Mood.entries.filter { it.jazz }), WARM("Warm", listOf(Mood.WARM));
+
+    companion object {
+        fun of(groove: GrooveUi): Shelf = if (groove.feeling.isEmpty()) SIMPLE else entries.firstOrNull { feelingOf(groove.feeling)?.mood in it.moods } ?: JAZZ
+    }
+}
+
+/** Chords that light up on the pads: one of Tomo's by how it feels, or his own. */
 @Composable
 fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Progression", onClose, modifier) {
     val key = groove.key
-    val pads = groove.progression
+    val pads = groove.progressionPads
+    val offered = groove.padChords
     val chords = remember(key) { chordsOf(key) }
     fun pick(four: List<Int>) { parts.setProgression(four); if (four.isNotEmpty()) parts.hearProgression() }
-    // The one of the four that he changes.
+    fun pickFeeling(steps: List<ChordStep>) { parts.setFeeling(steps); parts.hearProgression() }
+    // The one of them that he changes.
     var change by remember { mutableStateOf<Int?>(null) }
+    var shelf by remember { mutableStateOf(Shelf.of(groove)) }
     if (pads.isEmpty()) Quiet("Pick a feeling. The chord to play gets a gold ring on the pads, and the next one gold dots.") else {
-        Quiet(if (change == null) "A bar each. Tap one to change it." else "Now pick the chord that goes there.", Modifier.fillMaxWidth())
-        ButtonRow(Modifier.fillMaxWidth()) {
-            pads.forEachIndexed { i, pad -> SoftButton(chords[pad].name, { change = if (change == i) null else i }, Modifier.weight(1f).height(LocalSizes.current.tall(60.dp)), fill = if (change == i) Tomo.Text else Tomo.Gold, textSize = 20.sp, spoken = "Chord ${i + 1}: ${chords[pad].spoken}. Change it") }
+        Quiet(if (change != null) "Now pick the chord that goes there." else if (groove.feeling.isEmpty()) "A bar each. Tap one to change it." else "They are on your pads now, in this order. Tap one to change it.", Modifier.fillMaxWidth())
+        pads.withIndex().chunked(4).forEach { four ->
+            ButtonRow(Modifier.fillMaxWidth()) {
+                four.forEach { (i, pad) -> SoftButton(offered[pad].name, { change = if (change == i) null else i }, Modifier.weight(1f).height(LocalSizes.current.tall(60.dp)), fill = if (change == i) Tomo.Text else Tomo.Gold, textSize = 20.sp, spoken = "Chord ${i + 1}: ${offered[pad].spoken}. Change it") }
+                if (pads.size > 4) repeat(4 - four.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
+        if (groove.feeling.isNotEmpty() && groove.loopBars < FEELING_BEATS / 4) Quiet("Your jam is only ${groove.loopBars} bars long, so they go by twice as fast. Four bars suit them better.", Modifier.fillMaxWidth())
     }
     val slot = change?.takeIf { it in pads.indices }
-    if (slot != null) chords.indices.chunked(4).forEach { four ->
+    if (slot != null) offered.indices.chunked(4).forEach { four ->
         ButtonRow(Modifier.fillMaxWidth()) {
-            four.forEach { pad -> SoftButton(chords[pad].name, { change = null; pick(pads.toMutableList().also { it[slot] = pad }) }, Modifier.weight(1f).height(LocalSizes.current.tall(60.dp)), on = pads[slot] == pad, textSize = 20.sp, spoken = "Put ${chords[pad].spoken} there") }
+            four.forEach { pad ->
+                SoftButton(offered[pad].name, {
+                    change = null
+                    if (groove.feeling.isEmpty()) pick(pads.toMutableList().also { it[slot] = pad })
+                    else pickFeeling(groove.feeling.toMutableList().also { it[slot] = it[slot].copy(up = (offered[pad].root - key.root).mod(12), quality = offered[pad].quality) })
+                }, Modifier.weight(1f).height(LocalSizes.current.tall(60.dp)), on = pads[slot] == pad, textSize = 20.sp, spoken = "Put ${offered[pad].spoken} there")
+            }
         }
     } else {
-        progressionsOf(key.scale).chunked(2).forEach { two ->
+        if (pads.isNotEmpty()) {
+            ButtonRow(Modifier.fillMaxWidth()) {
+                SoftButton("Tracks follow", { parts.setFollows(!groove.follows) }, Modifier.weight(1f), on = groove.follows, textSize = 16.sp, spoken = "Tracks follow the chords")
+                SoftButton("No progression", { pick(emptyList()) }, Modifier.weight(1f), textSize = 16.sp)
+            }
+            Quiet(if (groove.follows) "Bass, Rhythm and Lead move along to each chord. What you played stays as it is." else "With Tracks follow, a short loop moves along to each chord.", Modifier.fillMaxWidth())
+        }
+        Choices(Shelf.entries.map { Choice(it.word, spoken = "${it.word} progressions") }, shelf.ordinal, { shelf = Shelf.entries[it] }, Modifier.fillMaxWidth(), textSize = 17.sp)
+        if (shelf == Shelf.SIMPLE) progressionsOf(key.scale).chunked(2).forEach { two ->
             ButtonRow(Modifier.fillMaxWidth()) {
                 two.forEach { one ->
                     val names = one.pads.joinToString(" ") { chords[it].name }
-                    val on = one.pads == pads
+                    val on = one.pads == groove.progression
                     Pressable({ pick(one.pads) }, Modifier.weight(1f).height(LocalSizes.current.tall(60.dp)).drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), if (on) Tomo.Chosen else Tomo.Control) }, "${one.name}: $names", if (on) "On" else "Off") {
                         Column(Modifier.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Line(one.name, 17.sp, 700, color = if (on) Tomo.Ink else Tomo.Text)
@@ -380,15 +416,22 @@ fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modif
                 }
             }
         }
-        if (pads.isNotEmpty()) {
-            ButtonRow(Modifier.fillMaxWidth()) {
-                SoftButton("Tracks follow", { parts.setFollows(!groove.follows) }, Modifier.weight(1f), on = groove.follows, textSize = 16.sp, spoken = "Tracks follow the chords")
-                SoftButton("No progression", { pick(emptyList()) }, Modifier.weight(1f), textSize = 16.sp)
-            }
-            Quiet(if (groove.follows) "Bass, Rhythm and Lead move along to each chord. What you played stays as it is." else "With Tracks follow, a short loop moves along to each chord.", Modifier.fillMaxWidth())
+        for (mood in shelf.moods) {
+            if (shelf.moods.size > 1) Line(mood.word, 16.sp, 700, Modifier.padding(top = 4.dp).semantics { heading() }, Tomo.QuietText)
+            for (one in feelingsOf(key.scale).filter { it.mood == mood }) FeelingRow(one, one.steps == groove.feeling) { pickFeeling(one.steps) }
         }
     }
 }
+
+/** One of them, by its name and by how it feels. A tap plays it and puts it on the pads. */
+@Composable
+private fun FeelingRow(one: Feeling, on: Boolean, onPick: () -> Unit) =
+    Pressable(onPick, Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (on) Tomo.Chosen else Tomo.Control, RoundedCornerShape(24.dp)), "${one.name}: ${one.line}", if (on) "On" else "Off") {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
+            Line(one.name, 17.sp, 700, color = if (on) Tomo.Ink else Tomo.Text)
+            Text(one.line, Modifier.fillMaxWidth(), style = words(LocalSizes.current.words(14.sp), 500, if (on) Tomo.Ink else Tomo.QuietText), lineHeight = 1.45.em)
+        }
+    }
 
 @Composable
 fun SoundSheet(sound: SoundCharacter, onSound: (SoundCharacter) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) =
