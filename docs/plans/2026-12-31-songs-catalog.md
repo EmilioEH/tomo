@@ -22,6 +22,8 @@ Emilio, 2026-12-31: "songs tab shows your catalog, allows you to export share, n
 
 - `SessionDoc.about` (`SongAbout`: artist, note). A song with either is version 11 (10 is for his own drum kits). All others stay what they were.
 - `SessionSummary` has tempo, key, length and kinds of track, worked out from the song and never saved. The folders are read once, away from the main thread, and no sound is opened for the list.
+- `SessionDoc.draftId` is only in his last song, which was never saved: the id it gets once it is, so recordings made before still find it. No song is ever saved over another: `JamKeeper.freeId` looks first.
+- When the phone is full, a last song that waits stays where it is, and nothing takes its place.
 - `SessionStore.describe` changes only `session.json`, written whole and then swapped.
 - `<id>.json` beside `<id>.wav` (`RecordingDoc`), written after the sound. If it is missing or broken, the recording still shows and plays.
 - `AacFile` uses the phone's own AAC encoder. `FileTags` writes the words: for an M4A a new `moov` at the end with name, artist and cover, so no sound moves; for a WAV a `LIST` and an ID3 chunk after the sound.

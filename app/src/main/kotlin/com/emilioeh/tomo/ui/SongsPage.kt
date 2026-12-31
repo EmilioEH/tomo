@@ -391,7 +391,9 @@ private fun RecordingRow(it: Performance, songs: Songs, opened: Boolean, onOpen:
         )
         SoftButton(if (live.sending == it.id) "One moment" else "Send it", { performances.send(it, songs.onSend) }, Modifier.fillMaxWidth(), fill = Tomo.Gold, glyph = Glyph.SHARE, textSize = 19.sp, spoken = "Send $name")
         val artist = performances.artistOf(it)
-        Quiet("Other apps will show \"$name\"" + (if (artist.isEmpty()) "" else " by $artist") + ". It also goes to your phone's Music, in the folder Tomo.", Modifier.fillMaxWidth())
+        // Many apps look for no name inside a WAV.
+        val shown = if (live.file == SoundFile.M4A) "Other apps will show \"$name\"" + (if (artist.isEmpty()) "" else " by $artist") + ", with its cover." else "The file is called \"$name\". Many apps show only that, and no artist or cover."
+        Quiet("$shown It also goes to your phone's Music, in the folder Tomo.", Modifier.fillMaxWidth())
         WordField(name, { typed -> performances.describe(it.id) { old -> old.copy(name = typed.trim().ifEmpty { null }) } }, "Name of this recording")
         ArtistField(it.about.artist, songs, "Artist of this recording") { typed -> performances.describe(it.id) { old -> old.copy(artist = typed) } }
         WordField(it.about.note.orEmpty(), { typed -> performances.describe(it.id) { old -> old.copy(note = typed.trim().ifEmpty { null }) } }, "Note about this recording", hint = "A note, only for you", most = JamKeeper.MOST_NOTE)
