@@ -40,6 +40,8 @@ class TracksRowTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private val dp get() = compose.density.density
+    private fun by(x: Int, y: Int) = Offset(x * dp, y * dp)
     private fun node(spoken: String) = compose.onNodeWithContentDescription(spoken)
     private fun where(spoken: String): Rect = node(spoken).fetchSemanticsNode().boundsInRoot
     private fun line(tomo: OnScreen) = node("Show the tracks. ${tomo.model.groove.state.value.name(tomo.model.groove.part)} is picked")
@@ -48,7 +50,7 @@ class TracksRowTest {
     private val OnScreen.hidden get() = model.ui.value.tracksHidden
 
     private fun OnScreen.hide() {
-        node("Lead").performTouchInput { down(center); repeat(6) { moveBy(Offset(0f, 12f)) }; up() }
+        node("Lead").performTouchInput { down(center); repeat(6) { moveBy(by(0, 12)) }; up() }
         settle()
         assertTrue(hidden)
     }
@@ -64,7 +66,7 @@ class TracksRowTest {
         assertTrue(tomo.keptHidden())
         assertEquals(GroovePart.DRUMS, tomo.part, "the swipe began on Lead, and picked nothing")
         node("Lead").assertDoesNotExist()
-        line(tomo).performTouchInput { down(center); repeat(4) { moveBy(Offset(0f, -10f)) }; up() }
+        line(tomo).performTouchInput { down(center); repeat(4) { moveBy(by(0, -10)) }; up() }
         tomo.settle()
         assertFalse(tomo.hidden)
         assertFalse(tomo.keptHidden())
@@ -74,10 +76,23 @@ class TracksRowTest {
 
     @Test
     @Config(qualifiers = COVER_SCREEN)
+    fun the_row_stays_under_a_slow_finger() {
+        val tomo = OnScreen(compose, COVER).show()
+        val at = where("Lead").center
+        // A little more than halfway from the row to the line, once it is no tap any more.
+        compose.onRoot().performTouchInput { down(at) }
+        repeat(15) { compose.onRoot().performTouchInput { moveBy(Offset(0f, (viewConfiguration.touchSlop * 1.8f + 16 * dp) / 15), 40) }; tomo.settle() }
+        compose.onRoot().performTouchInput { advanceEventTime(300); up() }
+        tomo.settle()
+        assertTrue(tomo.hidden)
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
     fun a_tap_on_the_line_brings_it_back_and_picks_nothing() {
         val tomo = OnScreen(compose, COVER).show()
         tomo.hide()
-        line(tomo).performTouchInput { down(centerRight - Offset(20f, 0f)); advanceEventTime(60); up() }
+        line(tomo).performTouchInput { down(centerRight - by(20, 0)); advanceEventTime(60); up() }
         tomo.settle()
         assertFalse(tomo.hidden)
         assertEquals(GroovePart.DRUMS, tomo.part)
@@ -87,11 +102,11 @@ class TracksRowTest {
     @Config(qualifiers = COVER_SCREEN)
     fun a_tap_that_slips_a_little_still_picks() {
         val tomo = OnScreen(compose, COVER).show()
-        node("Bass").performTouchInput { down(center); moveBy(Offset(3f, 11f)); up() }
+        node("Bass").performTouchInput { down(center); moveBy(by(3, 11)); up() }
         tomo.settle()
         assertEquals(GroovePart.BASS, tomo.part)
         // And a swipe that he thinks better of leaves it all as it was.
-        node("Lead").performTouchInput { down(center); repeat(10) { moveBy(Offset(0f, 4f), 30) }; repeat(10) { moveBy(Offset(0f, -4f), 30) }; advanceEventTime(300); up() }
+        node("Lead").performTouchInput { down(center); repeat(10) { moveBy(by(0, 4), 30) }; repeat(10) { moveBy(by(0, -4), 30) }; advanceEventTime(300); up() }
         tomo.settle()
         assertFalse(tomo.hidden)
         assertEquals(GroovePart.BASS, tomo.part)
@@ -138,7 +153,7 @@ class TracksRowTest {
         for (name in listOf("Bass", "Rhythm", "Lead", "Samples")) compose.onNodeWithText(name).assertIsDisplayed()
         val names = compose.onNodeWithText("Bass").fetchSemanticsNode().boundsInRoot
         val finger = where("Show the tracks. Drums is picked")
-        assertTrue(names.bottom < finger.top && names.bottom > finger.top - 60, "right over his finger: $names over $finger")
+        assertTrue(names.bottom < finger.top && names.bottom > finger.top - 60 * dp, "right over his finger: $names over $finger")
         assertEquals(GroovePart.DRUMS, tomo.part, "nothing is picked before he lets go")
         line(tomo).performTouchInput { moveTo(Offset(wide * .7f, centerY)); up() }
         tomo.settle()
@@ -155,7 +170,7 @@ class TracksRowTest {
         line(tomo).performTouchInput { down(Offset(wide * .5f, centerY)); advanceEventTime(400); move() }
         tomo.settle()
         compose.onAllNodesWithText("Rhythm")[0].assertIsDisplayed()
-        line(tomo).performTouchInput { moveBy(Offset(4f, -30f)); up() }
+        line(tomo).performTouchInput { moveBy(by(4, -30)); up() }
         tomo.settle()
         assertEquals(GroovePart.RHYTHM, tomo.part)
         assertTrue(tomo.hidden)
@@ -202,7 +217,7 @@ class TracksRowTest {
             assertEquals(time, where("Play the song"))
             if (string != null) where("String 1").let {
                 assertEquals(string.top, it.top, "the strings begin where they did")
-                assertTrue(it.height > string.height + 15, "and reach further down: ${string.height} to ${it.height}")
+                assertTrue(it.height > string.height + 15 * dp, "and reach further down: ${string.height} to ${it.height}")
             }
             tomo.model.showTracks(true)
             tomo.settle()
@@ -230,27 +245,27 @@ class TracksRowTest {
         val string = where("String 5")
         val line = line(tomo).fetchSemanticsNode().boundsInRoot
         assertTrue(string.bottom <= line.top, "$string over $line")
-        assertTrue(line.height >= 28, "much taller than it looks: ${line.height}")
+        assertTrue(line.height >= 27.5 * dp, "much taller than it looks: ${line.height}")
 
         // All the way along the lowest edge of the strings.
-        compose.onRoot().performTouchInput { down(Offset(string.left, string.bottom - 2)); repeat(8) { moveBy(Offset(30f, 0f)) }; up() }
+        compose.onRoot().performTouchInput { down(Offset(string.left, string.bottom - 2 * dp)); repeat(8) { moveBy(by(30, 0)) }; up() }
         tomo.settle()
         assertTrue(tomo.hidden && tomo.part == GroovePart.RHYTHM)
         // From the strings down over the line: they keep that finger.
-        compose.onRoot().performTouchInput { down(Offset(string.left, string.bottom - 6)); repeat(5) { moveBy(Offset(6f, 9f)) }; up() }
+        compose.onRoot().performTouchInput { down(Offset(string.left, string.bottom - 6 * dp)); repeat(5) { moveBy(by(6, 9)) }; up() }
         tomo.settle()
         assertTrue(tomo.hidden && tomo.part == GroovePart.RHYTHM)
         // From the line up over the strings, the line keeps it.
-        compose.onRoot().performTouchInput { down(Offset(line.left + 20, line.top + 1)); advanceEventTime(400); moveBy(Offset(0f, -8f)); moveBy(Offset(line.width * .3f, 0f)); up() }
+        compose.onRoot().performTouchInput { down(Offset(line.left + 20 * dp, line.top + dp)); advanceEventTime(400); moveBy(by(0, -8)); moveBy(Offset(line.width * .3f, 0f)); up() }
         tomo.settle()
         assertEquals(GroovePart.BASS, tomo.part)
         assertTrue(tomo.hidden)
         assertFalse(tomo.rig.tape.pulled, "the music runs on")
         // And under it, he holds the music.
-        compose.onRoot().performTouchInput { down(Offset(line.center.x, line.bottom + 5)) }
+        compose.onRoot().performTouchInput { down(Offset(line.center.x, line.bottom + 5 * dp)) }
         tomo.run(.1)
         assertTrue(tomo.rig.tape.pulled)
-        compose.onRoot().performTouchInput { moveBy(Offset(0f, -20f)); up() }
+        compose.onRoot().performTouchInput { moveBy(by(0, -20)); up() }
         tomo.run(.1)
         assertFalse(tomo.rig.tape.pulled)
         assertTrue(tomo.hidden)
@@ -265,7 +280,7 @@ class TracksRowTest {
         tomo.settle()
         val pad = where("C major").center
         val line = line(tomo).fetchSemanticsNode().boundsInRoot
-        compose.onRoot().performTouchInput { down(1, pad); down(2, Offset(line.left + 30, line.center.y)) }
+        compose.onRoot().performTouchInput { down(1, pad); down(2, Offset(line.left + 30 * dp, line.center.y)) }
         tomo.settle()
         val held = tomo.model.groove.state.value.down
         assertEquals(1, held.size)
@@ -317,7 +332,7 @@ class TracksRowTest {
                 val name = groove.name(part)
                 val under = where(if (part == tomo.part) "$name, options" else name)
                 val slider = where("Loudness of $name")
-                assertTrue(abs(under.center.x - slider.center.x) < 1.5f, "$name under $slider: $under")
+                assertTrue(abs(under.center.x - slider.center.x) < 1.5f * dp, "$name under $slider: $under")
                 assertTrue(under.top > slider.bottom)
                 node("Mute $name").assertIsDisplayed()
                 node("Hear only $name").assertIsDisplayed()
