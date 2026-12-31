@@ -1,6 +1,7 @@
 package com.emilioeh.tomo.audio.groove
 
 import com.emilioeh.tomo.audio.DrumVoices
+import com.emilioeh.tomo.audio.LevelMeter
 import com.emilioeh.tomo.audio.PIECE
 import com.emilioeh.tomo.audio.PreviewSynth
 import com.emilioeh.tomo.audio.SAMPLE_RATE
@@ -86,8 +87,8 @@ internal class NotePlayer(
     fun touch(part: GroovePart, pitch: Int, chord: Chord?, velocity: Int, octaves: Int) = lanes[part.ordinal].touch(pitch, chord, velocity, octaves)
 
     /** Adds what is played by hand to both. */
-    fun renderHands(looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
-        for (lane in lanes) lane.renderHand(looper.volumeOf(lane.index), toLeft, toRight, frames, fx)
+    fun renderHands(looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx, meter: LevelMeter? = null) {
+        for (lane in lanes) lane.renderHand(looper.volumeOf(lane.index), toLeft, toRight, frames, fx, meter)
     }
 
     fun letGoOfHands() {
@@ -140,10 +141,10 @@ internal class NotePlayer(
     }
 
     /** Adds the parts to both. Call before the looper's own render, because Tape Stop moves on there. */
-    fun render(transport: Transport, looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
+    fun render(transport: Transport, looper: Looper, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx, meter: LevelMeter? = null) {
         left.fill(0f, 0, frames)
         right.fill(0f, 0, frames)
-        for (lane in lanes) lane.render(if (lane.sounds) looper.partLoudness(lane.index) else 0f, looper.soundsLoudness(lane.index), left, right, frames, fx)
+        for (lane in lanes) lane.render(if (lane.sounds) looper.partLoudness(lane.index) else 0f, looper.soundsLoudness(lane.index), left, right, frames, fx, meter, looper.slowLoudness)
         val pace = transport.framesPerBeat
         val speed = looper.speed
         val faster = looper.faster(frames, pace)
@@ -360,7 +361,7 @@ internal class NotePlayer(
             handSamples?.silence()
         }
 
-        fun renderHand(loudness: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
+        fun renderHand(loudness: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx, meter: LevelMeter?) {
             // What he taps on Samples comes from elsewhere, and silence in between would tear the effects on it.
             if (handDrums == null && hand == null && handSamples == null) return
             left.fill(0f, 0, frames)
@@ -374,10 +375,11 @@ internal class NotePlayer(
                 toLeft[i] += left[i]
                 toRight[i] += right[i]
             }
+            meter?.add(index, left, right, frames)
             if (fx.isActive(index)) fx.colorHand(index, left, right, frames)
         }
 
-        fun render(loudness: Float, sounds: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx) {
+        fun render(loudness: Float, sounds: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx, meter: LevelMeter?, slow: Float) {
             left.fill(0f, 0, frames)
             right.fill(0f, 0, frames)
             drums?.render(left, right, frames)
@@ -402,6 +404,7 @@ internal class NotePlayer(
                     right[i] += ownRight[i] * much
                 }
             }
+            meter?.add(index, left, right, frames, slow)
             if (fx.isActive(index)) fx.color(index, TrackFx.AS_NOTES, left, right, frames)
             for (i in 0 until frames) {
                 toLeft[i] += left[i]

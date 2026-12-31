@@ -26,7 +26,13 @@ class Spark(val homeX: Float, val homeY: Float, val homeTurn: Float, val phase: 
     var sx = 0f
     var sy = 0f
 
+    /** The dance on top: it hops like popcorn and tips over a little on the way. */
+    val jump = Jump(105f, 6.6f, 44f)
+    val tip = Jump(90f, 5.6f, 60f)
+
     fun rest(away: Float) {
+        jump.rest()
+        tip.rest()
         x = homeX + away
         y = homeY
         turn = homeTurn
@@ -69,6 +75,26 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
         private set
     var flash = 0f
         private set
+
+    // ---- what the music does with it, from 0 to 1. Whoever listens says it, see [Dance].
+
+    /** Low and long: the two swell and sink into it. */
+    var bass = 0f
+
+    /** Chords pull the two together, and the lens they share lights up. Without an FM-1 that is when they meet. */
+    var chords = 0f
+
+    /** A tune leans them over, to the left below zero. */
+    var tune = 0f
+
+    /** How much music there is at all. */
+    var loud = 0f
+
+    /** How bright the lens is. */
+    val glow get() = max(flash, chords * .55f)
+    private var danced = 0f
+    private var stompRight = false
+    private var hopRight = false
 
     /** The bit of wax that flies from one to the other. */
     val bubble = Ball(0f, 0f, 13f, Role.UPPER, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
@@ -120,6 +146,40 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
         liftMuch = much
         lift = 0f
     }
+
+    /** A low drum: one lands heavy and squashes, and that throws the other one up. Then the other way round. */
+    fun stomp(much: Float) {
+        stompRight = !stompRight
+        val down = if (stompRight) 1f else -1f
+        each { b, z ->
+            val high = (FLOOR - b.homeY) / 144
+            if (z == down) b.jump.push((b.homeX - if (z < 0) 100 else 156) * 9 * much, (190 + 560 * high) * much)
+            else b.jump.push(60 * z * much, -(330 + 190 * high) * much)
+        }
+        sparks.forEachIndexed { i, s ->
+            val high = if ((i == 1) == stompRight) .7f else 1f
+            s.jump.push((if (i == 1) 90 else -90) * much, -520 * high * much)
+            s.tip.push((if (i == 1) 480 else -480) * much, 0f)
+        }
+    }
+
+    /** A bright drum: one triangle hops, and both stretch up a little. */
+    fun hop(much: Float) {
+        hopRight = !hopRight
+        val s = sparks[if (hopRight) 1 else 0]
+        s.jump.push(if (hopRight) 70 * much else -70 * much, -470 * much)
+        s.tip.push((if (hopRight) 420 else -420) * much, 0f)
+        each { b, z -> if (b.role == Role.TOP || b.role == Role.UPPER) b.jump.push(-34 * z * much, -270 * much) else if (b.role == Role.BELLY) b.jump.push(0f, 90 * much) }
+    }
+
+    /** A chord begins: they fall into each other's arms. */
+    fun hug(much: Float) {
+        each { b, z -> b.jump.push(-z * (if (b.role == Role.BELLY || b.role == Role.TOP) 190 else 260) * much, 0f) }
+        flash = max(flash, .85f * much)
+    }
+
+    /** A note of the tune: a quick lean, from the foot up. */
+    fun lean(much: Float) = each { b, _ -> b.jump.push((FLOOR - b.homeY) * 3.4f * much, 0f) }
 
     /** High-Five. Apart they cannot touch, so then it is a bounce. */
     fun clap() = if (parted) bounce(1f) else begin(Act.CLAP)
@@ -235,7 +295,10 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
         val mode = chooseMode(dt, playing)
         val soon = 1 - exp(-dt * 3)
         for (one in Idle.entries) weights[one.ordinal] += ((if (one == mode) 1f else 0f) - weights[one.ordinal]) * soon
-        apart += ((if (parted) 1f else 0f) - apart) * (1 - exp(-dt * 2))
+        danced += (loud - danced) * (1 - exp(-dt * 4))
+        // Music brings the two closer, and a chord brings them together.
+        val wanted = if (parted) (1 - danced * .45f - chords * .9f).coerceIn(0f, 1f) else 0f
+        apart += (wanted - apart) * (1 - exp(-dt * (2 + 3 * danced)))
         melted += ((if (melting) 1f else 0f) - melted) * soon
         peekTime += dt
         if (listening) {
@@ -312,7 +375,7 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
             val wind = if (isRight) windRight else windLeft
             for (b in (if (isRight) right else left).balls) {
                 val broad = b.role == Role.UPPER || b.role == Role.CENTER
-                val rock = rocking * sin(sea - b.role.late) * .23f + apart * sin(t * 1.05f) * .2f * -z + turn
+                val rock = rocking * sin(sea - b.role.late) * (.2f + .1f * danced) + apart * sin(t * 1.05f) * .2f * -z + turn
                 val c = cos(rock)
                 val s = sin(rock)
                 // Apart, each one now and then leans over to look for the other, and never quite touches it.
@@ -343,6 +406,7 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
                 val spinning = act == Act.SPIN
                 b.pull(dt, 128 + rx * c - ry * s, 128 + rx * s + ry * c, b.stiff * quick * (if (spinning) 3f else 1f), b.damp * if (spinning) 1.7f else 1f, swirl * 1.35f)
                 keepIn(b)
+                dance(b, z, dt)
             }
         }
         moveSparks(dt)
@@ -356,6 +420,18 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
             p.y += p.vy * dt
             if (p.age >= p.lives) specks.removeAt(i)
         }
+    }
+
+    /** Where the music wants this ball, on top of its quiet life. */
+    private fun dance(b: Ball, z: Float, dt: Float) {
+        val high = FLOOR - b.homeY
+        val broad = (b.homeX - if (z < 0) 100 else 156) * .55f + z * 7
+        val lean = sin(tune * .2f)
+        b.jump.step(dt, broad * bass - z * 9 * chords + high * lean, high * .17f * bass - 5 * chords)
+        // Where head and foot go apart the middle fills up, so that no throw pinches the waist.
+        val form = (if (z < 0) left else right).balls
+        val waist = if (b.role == Role.UPPER || b.role == Role.CENTER) .05f * danced + min(.16f, abs(form[0].jump.x - form[3].jump.x) * .004f) else 0f
+        b.swell += (.1f * bass + .03f * chords + waist - b.swell) * min(1f, dt * 14)
     }
 
     /** Mostly the lava lamp, now and then another one, and never while music plays. */
@@ -465,6 +541,8 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
         val v = min(1f, dt * 11)
         s.sx += (s.vx - s.sx) * v
         s.sy += (s.vy - s.sy) * v
+        s.jump.step(dt, 16 * bass * z - 6 * chords * z + (FLOOR - s.homeY) * .2f * tune, 0f)
+        s.tip.step(dt, 14 * tune, 0f)
         s.turning += ((s.homeTurn + s.sx * .12f - s.turn) * 10 - s.turning * 3.1f + swirl * 26) * dt
         s.turn += s.turning * dt
         val room = apart * 72
@@ -509,6 +587,11 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
         specks.clear()
         swirl = 0f
         flash = 0f
+        bass = 0f
+        chords = 0f
+        tune = 0f
+        loud = 0f
+        danced = 0f
         weights.fill(0f)
         weights[0] = 1f
         apart = w
@@ -523,6 +606,9 @@ class Being(phase: Float = 0f, private val chance: Random = Random.Default) {
     companion object {
         const val SPIN_SECONDS = 1.1f
         private const val WIND_UP = .16f
+
+        /** Where they stand. */
+        private const val FLOOR = 216f
 
         /** From the start of a spin until the two pass each other. That moment belongs on the first beat of the bar. */
         const val SPIN_HALF_SECONDS = WIND_UP + (SPIN_SECONDS - WIND_UP) / 2

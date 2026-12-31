@@ -25,6 +25,7 @@ import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.ChipSource
+import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.FirmwareProfile
 import com.emilioeh.tomo.contracts.Fm1KeyListener
@@ -58,6 +59,7 @@ import com.emilioeh.tomo.tape.Performances
 import com.emilioeh.tomo.tape.TapeModel
 import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.being.Being
+import com.emilioeh.tomo.ui.being.Dance
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -109,6 +111,8 @@ data class TomoUi(
     /** What the phone sounds like when it plays by itself. */
     val sound: SoundCharacter = SoundCharacter.SOFT_PIANO,
     val kidLock: Boolean = false,
+    /** Tomo fills the screen, over every page. The pages stay as they are. */
+    val tomoBig: Boolean = false,
     val sheet: Sheet? = null,
     /** Folded, Play shows the four parts and their steps instead of the pads. The open screen shows both. */
     val arrange: Boolean = false,
@@ -217,7 +221,7 @@ class TomoModel(
     val play = PlayModel(object : PlayTarget {
         override fun perform(gesture: PlayGesture): Boolean {
             if (_ui.value.soundNeedsATap && gesture.starts) restartSound()
-            return router.perform(gesture).also { if (it) tape.played(gesture) }
+            return router.perform(gesture).also { if (it) tape.played(gesture); if (it && router.toFm1) danceTo(gesture) }
         }
     })
 
@@ -230,6 +234,15 @@ class TomoModel(
 
     /** Tomo itself. It lives as long as the app, so folding never interrupts it. */
     val being = Being()
+
+    /** Its ears. */
+    val dance = Dance(being)
+
+    fun showTomo(big: Boolean) = _ui.update { it.copy(tomoBig = big && !it.kidLock) }
+
+    /** Where Tomo hears the FM-1 itself, that says more than what was sent to it. */
+    val fm1IsHeard: Boolean get() = phone.now.fm1Heard
+    private fun toldFm1(kind: GroovePart, low: Boolean = false) { if (!fm1IsHeard) dance.told(kind, low) }
 
     private val packs = Packs(instruments, scope, inUse = { groove.state.value.parts.mapNotNull { it.sound.pack } }) {
         tell("Those recordings didn't open, so a simpler sound plays instead.")
@@ -244,7 +257,10 @@ class TomoModel(
         fetch = packs::fetch,
         onKeep = { jams.keepSoon() },
         fm1Channels = { _ui.value.profile?.partChannels.orEmpty() },
-        sendFm1Note = { part, note, velocity, atNanos -> link.playPartNote(part, note, velocity, atNanos) },
+        sendFm1Note = { part, note, velocity, atNanos ->
+            if (velocity > 0) toldFm1(groove.state.value.kind(part), low = note == DrumVoice.KICK.note)
+            link.playPartNote(part, note, velocity, atNanos)
+        },
         onFm1Score = partMidi::setScore,
         onFm1Part = partMidi::setFm1Part,
         onQueueSwap = { atBeat, scores ->
@@ -564,8 +580,8 @@ class TomoModel(
         groove.choose(to)
         _ui.update { it.copy(over = Over.TRACK) }
         happened(Moment.TOOK)
-        val fm1 = if (before.of(from).player == PartPlayer.FM1) " The FM-1 has only four tracks, so the phone plays this one." else ""
-        tell("${groove.state.value.name(to)} is a copy of ${before.name(from)}. Change one, and the other stays as it is.$fm1")
+        val fm1 = if (before.of(from).player == PartPlayer.FM1) " The phone plays it, because the FM-1 has only four tracks." else ""
+        tell("${groove.state.value.name(to)} is a copy of ${before.name(from)}. Each goes its own way.$fm1")
     }
 
     /** What was heard on it goes along, once the sound is there. */
@@ -758,6 +774,9 @@ class TomoModel(
         phone.post(SetMonitor(on))
     }
 
+    /** How much later he hears the phone than Android says. */
+    val lateNanos: Long get() = trimNow() * 1_000_000L
+
     /** [trimNow] in beats. */
     val lateBeats: Double get() = trimNow() * _ui.value.tempo / 60_000
 
@@ -883,6 +902,15 @@ class TomoModel(
     /** True while something is meant to go on although nobody touches Tomo. */
     val keepsPlaying: Boolean get() = _ui.value.metronome || play.state.value.rhythm || phone.now.tape.playing || sound.state.value.catching != null
 
+    /** What the pads that only the FM-1 has play on it. */
+    private fun danceTo(gesture: PlayGesture) = when (gesture) {
+        is PlayGesture.Drum -> toldFm1(GroovePart.DRUMS, low = gesture.voice == DrumVoice.KICK)
+        is PlayGesture.PlayChord -> if (gesture.chord != null) toldFm1(GroovePart.RHYTHM) else Unit
+        is PlayGesture.Pad -> if (gesture.velocity > 0) toldFm1(GroovePart.LEAD) else Unit
+        is PlayGesture.Strum -> toldFm1(GroovePart.LEAD)
+        else -> Unit
+    }
+
     /** Tomo is going away. */
     fun allQuiet() {
         performances.stop()
@@ -935,7 +963,7 @@ class TomoModel(
         play.setHold(false)
         play.setMinor(false)
         play.setSeventh(false)
-        _ui.update { it.copy(kidLock = true, sheet = null, over = null) }
+        _ui.update { it.copy(kidLock = true, tomoBig = false, sheet = null, over = null) }
     }
 
     fun unlock() {
