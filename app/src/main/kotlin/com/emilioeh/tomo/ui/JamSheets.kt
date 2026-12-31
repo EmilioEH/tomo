@@ -75,10 +75,10 @@ fun NameField(name: String, onName: (String) -> Unit, spoken: String, onDone: ()
 
 /** A short name to type over: the old one is picked already, and the keyboard is up. */
 @Composable
-fun RenameField(name: String, onName: (String) -> Unit, spoken: String, onDone: () -> Unit) {
+fun RenameField(name: String, onName: (String) -> Unit, spoken: String, onDone: () -> Unit, /** The keyboard comes by itself. */ focused: Boolean = true) {
     var field by remember { mutableStateOf(TextFieldValue(name, TextRange(0, name.length))) }
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { if (focused) focus.requestFocus() }
     BasicTextField(
         value = field,
         onValueChange = {

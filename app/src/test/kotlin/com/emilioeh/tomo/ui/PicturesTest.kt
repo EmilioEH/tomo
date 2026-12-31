@@ -5,6 +5,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.emilioeh.tomo.Sheet
+import com.emilioeh.tomo.TrackTab
+import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
 import com.emilioeh.tomo.open
 import com.emilioeh.tomo.recording
@@ -107,6 +109,43 @@ class PicturesTest {
             settle()
             picture("$name-$where")
         }
+    }
+
+    @Test
+    fun shaping_and_distortion() {
+        val tomo = groove()
+        val (model, groove) = tomo.model to tomo.model.groove
+        model.openTrack(GroovePart.BASS)
+        tomo.everywhere("shape-sound")
+        model.showTrackTab(TrackTab.SHAPE)
+        tomo.everywhere("shape-as-made")
+        for ((knob, value) in listOf("bright" to .8f, "length" to .2f, "thick" to .6f)) groove.shape(GroovePart.BASS, knob, value)
+        model.sound.setTrackFx(1, FxKnob.DIRT, .5f)
+        tomo.everywhere("shape-shaped")
+        model.open(Sheet.KEEP_SOUND)
+        tomo.everywhere("shape-keep")
+        model.closeSheet()
+        model.own.keep(GroovePart.BASS, "Angry whale")
+        tomo.everywhere("shape-kept")
+        model.showTrackTab(TrackTab.SOUND)
+        tomo.everywhere("shape-kept-sound")
+        model.setPartSound(com.emilioeh.tomo.audio.groove.PartSound.WARM_BASS, GroovePart.BASS)
+        tomo.everywhere("shape-other-sound")
+        model.setPartSound(model.own.state.value.kept.single(), GroovePart.BASS)
+        groove.shape(GroovePart.BASS, "bright", .1f)
+        model.showTrackTab(TrackTab.SHAPE)
+        tomo.everywhere("shape-changed")
+        model.open(Sheet.KEEP_SOUND)
+        tomo.everywhere("shape-keep-again")
+        model.closeSheet()
+        model.showTrackTab(TrackTab.EFFECTS)
+        tomo.everywhere("shape-effects")
+        model.setPartSound(com.emilioeh.tomo.audio.groove.PartSound.TRAP_KIT, GroovePart.DRUMS)
+        model.openTrack(GroovePart.DRUMS, TrackTab.SHAPE)
+        groove.shape(GroovePart.DRUMS, "pitch", .2f)
+        tomo.everywhere("shape-drums")
+        model.showMixer(true)
+        tomo.everywhere("shape-mixer")
     }
 
     /** One recording cut into pieces, and the pads after that. */

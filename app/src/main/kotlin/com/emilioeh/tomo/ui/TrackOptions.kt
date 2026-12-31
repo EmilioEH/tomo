@@ -42,6 +42,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.Over
+import com.emilioeh.tomo.TrackTab
+import com.emilioeh.tomo.audio.fx.DirtKind
+import com.emilioeh.tomo.audio.fx.FxKnob
+import com.emilioeh.tomo.groove.OwnUi
 import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
 import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.fx.levelOf
@@ -143,76 +147,131 @@ private val KINDS = listOf(
 @Composable
 private fun ColumnScope.PartOptions(page: TapePage, low: Boolean) {
     val part = page.part
-    val loop = page.tape.loop
-    val now = page.tape.now
-    val his = page.kind == GroovePart.SAMPLES
-    val added = part.ordinal >= FIRST_PARTS
-    // A recording comes from the phone, whoever played it.
-    val byFm1 = page.groove.isOnFm1(part) && !page.holdsSound
-    val sound = page.groove.of(part).sound
-    if (!his || page.holdsSound) Line(
-        when {
-            page.holdsSound -> "A recording: it keeps the sound it was recorded with."
-            page.groove.opening == sound -> "Opening ${sound.title}. The jam plays on."
-            sound == PartSound.WURLITZER -> CREDIT
-            else -> "Tap a sound. The jam plays on."
-        },
-        15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Tomo.QuietText,
+    val own by page.model.own.state.collectAsState()
+    // His own sounds are shaped on their page, so all that this track has fits here.
+    if (page.kind == GroovePart.SAMPLES) {
+        if (page.holdsSound) Line("A recording: it keeps the sound it was recorded with.", 15.sp, 500, Modifier.padding(horizontal = 4.dp, vertical = 8.dp), Tomo.QuietText)
+        ToSounds(page, Modifier.fillMaxWidth().padding(top = 10.dp).height(64.dp))
+        TrackEffects(page, low)
+        if (part == GroovePart.SAMPLES) Line("On the Sound page and under your drums, too.", 14.sp, 500, Modifier.padding(start = 4.dp, top = 6.dp), Tomo.QuietText)
+        return TakeOut(page)
+    }
+    Choices(
+        TABS.map { (_, word) -> Choice(word, spoken = "$word of ${page.name}") }, TABS.indexOfFirst { it.first == page.ui.trackTab }, { page.model.showTrackTab(TABS[it].first) },
+        Modifier.fillMaxWidth().padding(top = 4.dp), color = page.color, tall = 48.dp,
     )
-    if (his) ToSounds(page, Modifier.fillMaxWidth().padding(top = 10.dp).height(64.dp))
-    else SoundChoice(page, Modifier.fillMaxWidth().then(
-        when {
-            // Folded, the sliders get the room.
-            LocalSizes.current.air > 0.dp -> Modifier.height(((if (PartSound.of(page.kind).size > ONE_ROW) 114 else 58) * (LocalDensity.current.fontScale * .86f).coerceIn(1f, 1.5f)).dp)
-            low -> Modifier.height(96.dp)
-            else -> Modifier.weight(if (PartSound.of(page.kind).size > ONE_ROW) 1.35f else .7f)
-        },
-    ))
+    when (page.ui.trackTab) {
+        TrackTab.SOUND -> SoundTab(page, own, low)
+        TrackTab.SHAPE -> ShapeSound(page, own, low)
+        TrackTab.EFFECTS -> TrackEffects(page, low)
+    }
+}
+
+private val TABS = listOf(TrackTab.SOUND to "Sound", TrackTab.SHAPE to "Shape", TrackTab.EFFECTS to "Effects")
+
+/** Which sound, and who plays it. */
+@Composable
+private fun ColumnScope.SoundTab(page: TapePage, own: OwnUi, low: Boolean) {
+    val part = page.part
+    val now = page.groove.of(part)
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Line(
+            when {
+                page.holdsSound -> "A recording: it keeps the sound it was recorded with."
+                page.groove.opening == now.sound -> "Opening ${now.soundName}. The music plays on."
+                now.sound == PartSound.WURLITZER -> CREDIT
+                else -> "Tap a sound. The music plays on."
+            },
+            15.sp, 500, Modifier.weight(1f).padding(horizontal = 4.dp), Tomo.QuietText,
+        )
+        // Loading one that he keeps changes the distortion too, and this brings both back.
+        if (part in own.back) SoftButton("Undo", { page.model.takeSoundBack(part) }, Modifier.width(76.dp).height(48.dp), textSize = 15.sp, spoken = "Back to the sound from before")
+    }
+    val many = own.like(page.kind).size + PartSound.of(page.kind).size
+    SoundChoice(page, own, Modifier.fillMaxWidth().then(if (low) Modifier.height(136.dp) else Modifier.weight(1f).heightIn(max = if (many > ONE_ROW) 400.dp else 150.dp)))
+    val kept = page.model.own.keptOne(now.own)
+    if (kept != null) Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        NameToChange(kept.name, page.color, 17.sp, { page.model.open(Sheet.RENAME_KEPT) }, Modifier.weight(1f).padding(start = 4.dp))
+        HoldButton("Hold to delete", { page.model.own.delete(kept.id) }, Modifier.weight(1f), textSize = 14.sp)
+    }
     // The FM-1 has four tracks, for the first four.
     if (part.ordinal < GroovePart.SAMPLES.ordinal) PlayerRow(page, Modifier.fillMaxWidth().padding(top = 8.dp))
-    Sliders(page, part.ordinal, loop.volume, { page.model.setPartVolume(part, it) }, page.color, page.name, byFm1, if (low) Modifier.height(190.dp) else Modifier.weight(1.4f))
-    if (part == GroovePart.SAMPLES) Line("On the Sound page and under your drums, too.", 14.sp, 500, Modifier.padding(start = 4.dp, top = 6.dp), Tomo.QuietText)
-    MuteAndOnly(page, TRACK_KNOBS.map { it.idOn(part.ordinal) } + levelOf(part.ordinal), loop.muted, { page.parts.setMuted(part, !loop.muted) }, now.only == part.ordinal, { page.model.setOnly(part.ordinal) }, page.name)
-    if (added) HoldButton("Hold to take ${page.name} out", { page.model.removeTrack(part) }, Modifier.fillMaxWidth().padding(top = 8.dp), textSize = 15.sp)
+    TakeOut(page)
 }
+
+@Composable
+private fun TakeOut(page: TapePage) {
+    val part = page.part
+    if (part.ordinal >= FIRST_PARTS) HoldButton("Hold to take ${page.name} out", { page.model.removeTrack(part) }, Modifier.fillMaxWidth().padding(top = 8.dp), textSize = 15.sp)
+}
+
+/** How loud it is, and what lies on it. */
+@Composable
+private fun ColumnScope.TrackEffects(page: TapePage, low: Boolean) {
+    val part = page.part
+    val loop = page.tape.loop
+    // A recording comes from the phone, whoever played it.
+    val byFm1 = page.groove.isOnFm1(part) && !page.holdsSound
+    Sliders(page, part.ordinal, loop.volume, { page.model.setPartVolume(part, it) }, page.color, page.name, byFm1, if (low) Modifier.height(190.dp) else Modifier.weight(1f))
+    val sound = page.model.sound
+    val dirt = page.sound.trackFx(part.ordinal, FxKnob.DIRT)
+    // One tap is enough for a dirty sound. The slider says how much.
+    Choices(
+        listOf(Choice("Clean", spoken = "No distortion on ${page.name}")) + DirtKind.entries.map { Choice(it.word, spoken = "${it.word} on ${page.name}") }, if (dirt == 0f) 0 else page.sound.dirtKind(part.ordinal).ordinal + 1,
+        { pick ->
+            if (pick > 0) sound.setTrackFx(part.ordinal, FxKnob.DIRT_KIND, DirtKind.entries[pick - 1].knob)
+            if (pick == 0) sound.setTrackFx(part.ordinal, FxKnob.DIRT, 0f) else if (dirt == 0f) sound.setTrackFx(part.ordinal, FxKnob.DIRT, FIRST_DIRT)
+        },
+        Modifier.fillMaxWidth().padding(top = 8.dp).dim(byFm1), color = Tomo.Gold, tall = 48.dp, textSize = 15.sp,
+    )
+    MuteAndOnly(page, TRACK_KNOBS.map { it.idOn(part.ordinal) } + levelOf(part.ordinal), loop.muted, { page.parts.setMuted(part, !loop.muted) }, page.tape.now.only == part.ordinal, { page.model.setOnly(part.ordinal) }, page.name)
+}
+
+/** How much there is after his first tap on a kind. */
+private const val FIRST_DIRT = .45f
 
 /** The one source that asks for it. All of them are in assets/instruments-credits.txt. */
 private const val CREDIT = "Wurlitzer: Greg Sullivan, CC BY 3.0, changed"
 
-/** Up to this many sounds lie in one row. More take two, and all of them slide sideways. */
+/** Up to this many sounds lie in one row. More take two or three, and all of them slide sideways. */
 private const val ONE_ROW = 4
 
-/** The sounds of the part, each a pebble. The jam plays on while he tries them. */
+/** The sounds of the part, each a pebble, with those he keeps in front. The music plays on while he tries them. */
 @Composable
-private fun SoundChoice(page: TapePage, modifier: Modifier) = BoxWithConstraints(modifier) {
+private fun SoundChoice(page: TapePage, own: OwnUi, modifier: Modifier) = BoxWithConstraints(modifier) {
     val part = page.part
+    val kept = own.like(page.kind)
     val sounds = PartSound.of(page.kind)
-    val rows = if (sounds.size > ONE_ROW && maxHeight > 112.dp) 2 else 1
+    val many = kept.size + sounds.size
+    val rows = if (many <= ONE_ROW) 1 else (maxHeight / 104.dp).toInt().coerceIn(if (maxHeight > 112.dp) 2 else 1, if (many > 8) 3 else 2)
     // The last one that fits is cut in half, so that he sees there are more.
-    val wide = if (sounds.size <= 3) maxWidth / sounds.size.coerceAtLeast(2) else maxWidth / 3.5f
-    val now = page.groove.of(part).sound
+    val wide = if (many <= 3) maxWidth / many.coerceAtLeast(2) else maxWidth / 3.5f
+    val now = page.groove.of(part)
+    val here = kept.indexOfFirst { it.id == now.own?.id }.takeIf { it >= 0 } ?: (kept.size + sounds.indexOf(now.sound))
     val state = rememberLazyGridState()
-    LaunchedEffect(part) { state.scrollToItem((sounds.indexOf(now) / rows * rows - rows).coerceAtLeast(0)) }
+    LaunchedEffect(part, kept.size) { state.scrollToItem((here / rows * rows - rows).coerceAtLeast(0)) }
     val color = if (page.groove.isOnFm1(part)) mix(page.color, Tomo.Night, .45f) else page.color
     LazyHorizontalGrid(GridCells.Fixed(rows), Modifier.fillMaxSize(), state) {
-        items(sounds.size) { i -> SoundPebble(sounds[i], i, sounds[i] == now, color, Modifier.width(wide)) { page.model.setPartSound(sounds[i], part) } }
+        items(kept.size) { i -> SoundPebble(kept[i].name, i, i == here, color, Modifier.width(wide), his = true) { page.model.setPartSound(kept[i], part) } }
+        items(sounds.size) { i -> SoundPebble(sounds[i].title, i, kept.size + i == here, color, Modifier.width(wide)) { page.model.setPartSound(sounds[i], part) } }
     }
 }
 
+/** One that is [his] has a little of the track's color also while another one plays. */
 @Composable
-private fun SoundPebble(sound: PartSound, i: Int, on: Boolean, color: Color, modifier: Modifier, onPick: () -> Unit) {
+private fun SoundPebble(name: String, i: Int, on: Boolean, color: Color, modifier: Modifier, his: Boolean = false, onPick: () -> Unit) {
     val grain = LocalGrain.current
-    Pressable(onPick, modifier.fillMaxHeight().semantics { selected = on }, spoken = sound.title) {
+    Pressable(onPick, modifier.fillMaxHeight().semantics { selected = on }, spoken = if (his) "$name, your own" else name) {
         Spacer(Modifier.matchParentSize().drawWithCache {
             val shape = pebble(if (i % 2 == 0) Side.LEFT else Side.RIGHT, i * 5f + 2, size.width / 2, size.height / 2, size.width - 12.dp.toPx(), size.height - 9.dp.toPx())
             val edge = Stroke(4.dp.toPx())
             onDrawBehind {
                 if (on) drawPath(shape, Tomo.Text, style = edge)
-                print(shape, if (on) color else Tomo.Control, grain.takeIf { on })
+                print(shape, if (on) color else if (his) mix(Tomo.Control, color, .3f) else Tomo.Control, grain.takeIf { on || his })
             }
         })
         Column(Modifier.fitsHeight(6.dp).padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            sound.title.inTwoLines().forEach { Line(it, 17.sp, 800, color = if (on) Tomo.Ink else Tomo.Text) }
+            name.inTwoLines().forEach { Line(it, 17.sp, 800, color = if (on) Tomo.Ink else Tomo.Text) }
         }
     }
 }
@@ -247,7 +306,7 @@ private fun PlayerRow(page: TapePage, modifier: Modifier) = Column(modifier) {
     )
 }
 
-/** How loud, and its own warmth, echo and space. */
+/** How loud, and its own distortion, warmth, echo and space. */
 @Composable
 private fun Sliders(page: TapePage, track: Int, volume: Float, onVolume: (Float) -> Unit, color: Color, spoken: String, byFm1: Boolean, modifier: Modifier) = Column(modifier.fillMaxWidth().padding(top = 10.dp)) {
     var moving by remember(track) { mutableStateOf<Float?>(null) }
