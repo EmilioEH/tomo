@@ -742,14 +742,16 @@ class WholeAppOnAPhoneTest {
     /** One track to the right in the mixer, with a finger: the left side gets nothing of it, and the song keeps that. */
     @Test
     fun a_track_goes_to_the_right_and_stays_there_with_its_song() {
+        on { model.jams.startNew(); if (tape.playing) model.groove.playOrPause() }
+        SystemClock.sleep(2_000) // a new song takes a moment, and would take these notes out again
         on {
-            model.jams.startNew(); if (tape.playing) model.groove.playOrPause()
             model.groove.openSteps(GroovePart.BASS)
             repeat(8) { model.groove.tapSquare(it % 3, it * .5, .5) }
             model.groove.close()
             model.showMixer(true)
             if (!tape.playing) model.groove.playOrPause()
         }
+        until("it plays") { tape.playing }
         SystemClock.sleep(2_500)
         fun place() = on { model.sound.state.value.trackFx(GroovePart.BASS.ordinal, FxKnob.PAN) }
         fun loudest(): Pair<Float, Float> {
