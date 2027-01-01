@@ -622,6 +622,22 @@ class RealSessionStoreTest {
         }
     }
 
+    /** Builds up to 31 know 11 at most, and would put every track back into the middle. */
+    @Test
+    fun a_track_to_the_left_saves_as_schema_12_and_the_middle_as_before() = runBlocking {
+        val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
+        val tone = TonePcmSource(hz = 220.0, channels = 2, frames = 512)
+        val pcm = mapOf("t0" to tone, "t1" to tone)
+        for ((version, doc) in listOf(
+            12 to plain.copy(fx = mapOf("track.5.pan" to 0f)), 12 to plain.copy(fx = mapOf("track.0.pan" to .8f), about = SongAbout("Me")),
+            12 to plain.copy(moves = listOf(MoveDoc("track.1.pan", 4, listOf(0f, 1f)))),
+            1 to plain.copy(fx = mapOf("track.5.pan" to .5f)), 1 to plain,
+        )) {
+            assertTrue(RealSessionStore(sessionsDir).save(doc, pcm).isSuccess)
+            assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+        }
+    }
+
     /** Builds from before know 7 at most, and would lose a name, or play a sound as high as it was recorded. */
     @Test
     fun names_and_moved_sounds_save_as_schema_8_and_only_those() = runBlocking {

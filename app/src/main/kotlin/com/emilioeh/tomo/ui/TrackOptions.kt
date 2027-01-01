@@ -47,6 +47,7 @@ import com.emilioeh.tomo.audio.fx.DirtKind
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.groove.OwnUi
 import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
+import com.emilioeh.tomo.audio.fx.TRACK_MOVES
 import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.fx.levelOf
 import com.emilioeh.tomo.audio.groove.PartSound
@@ -224,6 +225,7 @@ private fun ColumnScope.TrackEffects(page: TapePage, low: Boolean) {
     val byFm1 = page.groove.isOnFm1(part) && !page.holdsSound
     Sliders(page, part.ordinal, loop.volume, { page.model.setPartVolume(part, it) }, page.color, page.name, byFm1, if (low) Modifier.height(190.dp) else Modifier.weight(1f))
     val sound = page.model.sound
+    Sides(page, part, named = true, Modifier.fillMaxWidth().padding(top = 6.dp).height(48.dp))
     val dirt = page.sound.trackFx(part.ordinal, FxKnob.DIRT)
     // One tap is enough for a dirty sound. The slider says how much.
     Choices(
@@ -232,9 +234,9 @@ private fun ColumnScope.TrackEffects(page: TapePage, low: Boolean) {
             if (pick > 0) sound.setTrackFx(part.ordinal, FxKnob.DIRT_KIND, DirtKind.entries[pick - 1].knob)
             if (pick == 0) sound.setTrackFx(part.ordinal, FxKnob.DIRT, 0f) else if (dirt == 0f) sound.setTrackFx(part.ordinal, FxKnob.DIRT, FIRST_DIRT)
         },
-        Modifier.fillMaxWidth().padding(top = 8.dp).dim(byFm1), color = Tomo.Gold, tall = 48.dp, textSize = 15.sp,
+        Modifier.fillMaxWidth().padding(top = 6.dp).dim(byFm1), color = Tomo.Gold, tall = 48.dp, textSize = 15.sp,
     )
-    MuteAndOnly(page, TRACK_KNOBS.map { it.idOn(part.ordinal) } + levelOf(part.ordinal), loop.muted, { page.parts.setMuted(part, !loop.muted) }, page.tape.now.only == part.ordinal, { page.model.setOnly(part.ordinal) }, page.name)
+    MuteAndOnly(page, TRACK_MOVES.map { it.idOn(part.ordinal) } + levelOf(part.ordinal), loop.muted, { page.parts.setMuted(part, !loop.muted) }, page.tape.now.only == part.ordinal, { page.model.setOnly(part.ordinal) }, page.name)
 }
 
 /** How much there is after his first tap on a kind. */

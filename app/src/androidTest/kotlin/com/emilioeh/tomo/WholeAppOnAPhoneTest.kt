@@ -168,7 +168,7 @@ class WholeAppOnAPhoneTest {
         page(Page.SAMPLE)
         shot("sound")
         on {
-            FxKnob.entries.forEach { model.sound.setFx(it, if (it == FxKnob.FILTER) .6f else .5f) }
+            (FxKnob.entries - FxKnob.PAN).forEach { model.sound.setFx(it, if (it == FxKnob.FILTER) .6f else .5f) }
             repeat(6) { model.phone.post(SampleOn(it, 48 + it * 5)) }
         }
         until("six sounds") { Integer.bitCount(model.phone.now.soundsPlaying) >= 1 }
@@ -737,6 +737,47 @@ class WholeAppOnAPhoneTest {
         on { model.groove.setProgression(emptyList()); model.jams.delete(model.jams.state.value.saved.first { it.name == "Ideas" }.id); model.jams.startNew() }
         until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Ideas" } } }
         SystemClock.sleep(3_000)
+    }
+
+    /** One track to the right in the mixer, with a finger: the left side gets nothing of it, and the song keeps that. */
+    @Test
+    fun a_track_goes_to_the_right_and_stays_there_with_its_song() {
+        on {
+            model.jams.startNew(); if (tape.playing) model.groove.playOrPause()
+            model.groove.openSteps(GroovePart.BASS)
+            repeat(8) { model.groove.tapSquare(it % 3, it * .5, .5) }
+            model.groove.close()
+            model.showMixer(true)
+            if (!tape.playing) model.groove.playOrPause()
+        }
+        SystemClock.sleep(2_500)
+        fun place() = on { model.sound.state.value.trackFx(GroovePart.BASS.ordinal, FxKnob.PAN) }
+        fun loudest(): Pair<Float, Float> {
+            var left = 0f
+            var right = 0f
+            repeat(200) { model.phone.now.let { left = maxOf(left, it.levelLeft); right = maxOf(right, it.levelRight) }; SystemClock.sleep(10) }
+            return left to right
+        }
+        val before = loudest()
+        val at = where("Left or right of Bass")
+        draw(at.exactCenterX(), at.exactCenterY(), at.exactCenterX() + 420, at.exactCenterY())
+        until("all the way to the right") { place() == 1f }
+        SystemClock.sleep(800)
+        val after = loudest()
+        note("left-and-right.txt", "before: $before\nafter: $after\n")
+        assertTrue("both sides play at first: $before", before.first > .03f && before.second > .03f)
+        assertTrue("only the right is left: $after", after.first < .002f && after.second > before.second)
+        shot("mixer-sides")
+        on { model.jams.save("Wide") }
+        until("it is saved") { on { model.jams.state.value.open?.name } == "Wide" }
+        val id = on { model.jams.state.value.open!!.id }
+        press("Left or right of Bass")
+        until("a tap puts it back") { place() == .5f }
+        on { model.jams.startNew() }
+        SystemClock.sleep(1_500)
+        on { model.jams.open(id) }
+        until("it comes back with its song") { place() == 1f }
+        on { model.jams.delete(id); model.closeOver(); model.jams.startNew() }
     }
 
     /** Letters in a row, played once through, and what he does meanwhile kept as a file. */

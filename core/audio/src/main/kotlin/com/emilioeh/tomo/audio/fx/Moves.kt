@@ -7,8 +7,8 @@ import com.emilioeh.tomo.audio.tape.TRACKS
 /** The name of a part's loudness among the moves. [track] is its number from 0 on. */
 fun levelOf(track: Int) = "level.$track"
 
-/** Everything that can move by itself while the jam goes round: the effects on all of it, each part's own, and its loudness. */
-val MOVABLE: List<String> = (FxKnob.entries - CHOSEN).map { it.id } + (0 until TRACKS).flatMap { track -> TRACK_KNOBS.map { it.idOn(track) } + levelOf(track) }
+/** Everything that can move by itself while the jam goes round: the effects on all of it, each part's own, where it stands, and its loudness. */
+val MOVABLE: List<String> = (WHOLE_KNOBS - CHOSEN).map { it.id } + (0 until TRACKS).flatMap { track -> TRACK_MOVES.map { it.idOn(track) } + levelOf(track) }
 
 /** How a knob goes along with the jam: [values] go evenly around [bars] bars, from 0 to 1. Below 0 it stands where he left it. */
 class Move(val bars: Int, val values: FloatArray) {
@@ -45,6 +45,7 @@ internal class Moves(private val rack: Rack, private val trackFx: TrackFx, priva
 
     init {
         for (slot in KNOBS.indices) still[slot] = KNOBS[slot].start
+        for (track in 0 until TRACKS) for (knob in OWN) still[slotOf(track, knob)] = knob.atRest
     }
 
     private fun slotOf(track: Int, knob: FxKnob) = WHOLE + track * EACH + OWN.indexOf(knob)
@@ -52,7 +53,7 @@ internal class Moves(private val rack: Rack, private val trackFx: TrackFx, priva
     /** Where he puts a knob himself. */
     fun set(knob: FxKnob, value: Float) {
         rack.set(knob, value)
-        if (knob !in CHOSEN && !value.isNaN()) still[KNOBS.indexOf(knob)] = value
+        if (knob in KNOBS && !value.isNaN()) still[KNOBS.indexOf(knob)] = value
     }
 
     fun set(track: Int, knob: FxKnob, value: Float) {
@@ -91,8 +92,8 @@ internal class Moves(private val rack: Rack, private val trackFx: TrackFx, priva
 
     private companion object {
         /** In the order of [MOVABLE]. */
-        val KNOBS = (FxKnob.entries - CHOSEN).toTypedArray()
-        val OWN = TRACK_KNOBS.toTypedArray()
+        val KNOBS = (WHOLE_KNOBS - CHOSEN).toTypedArray()
+        val OWN = TRACK_MOVES.toTypedArray()
         val WHOLE = KNOBS.size
         val EACH = OWN.size + 1
     }

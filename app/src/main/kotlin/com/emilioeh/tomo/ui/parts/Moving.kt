@@ -35,6 +35,19 @@ import kotlin.math.roundToInt
 fun MovingSlider(
     moves: MovesModel, ui: MovesUi, what: String, playing: Boolean, value: Float, onValue: (Float) -> Unit, spoken: String,
     modifier: Modifier = Modifier, color: Color = Tomo.Chosen, fat: Dp = LocalSizes.current.slider,
+) = Goes(moves, ui, what, playing, value, onValue, color) { now, put, ink, up -> TallSlider(now, put, spoken, modifier, ink, fat, up) }
+
+/** The same for where a track stands between left and right. */
+@Composable
+fun MovingSides(
+    moves: MovesModel, ui: MovesUi, what: String, playing: Boolean, value: Float, onValue: (Float) -> Unit, spoken: String,
+    modifier: Modifier = Modifier, color: Color = Tomo.Chosen, named: Boolean = false,
+) = Goes(moves, ui, what, playing, value, onValue, color) { now, put, ink, up -> SideSlider(now, put, spoken, modifier, ink, named, onUp = up) }
+
+@Composable
+private fun Goes(
+    moves: MovesModel, ui: MovesUi, what: String, playing: Boolean, value: Float, onValue: (Float) -> Unit, color: Color,
+    slider: @Composable (now: Float, put: (Float) -> Unit, ink: Color, onUp: () -> Unit) -> Unit,
 ) {
     val put by rememberUpdatedState(onValue)
     var moved by remember(what) { mutableStateOf<Float?>(null) }
@@ -46,7 +59,7 @@ fun MovingSlider(
         }
     }
     // Red while it keeps what he does.
-    TallSlider(moved ?: value, { moved = null; moves.touch(what, it, value) { back -> put(back) }; put(it) }, spoken, modifier, if (what in ui.held) Tomo.Record else color, fat) { moves.letGo(what) }
+    slider(moved ?: value, { moved = null; moves.touch(what, it, value) { back -> put(back) }; put(it) }, if (what in ui.held) Tomo.Record else color) { moves.letGo(what) }
 }
 
 /** Beside the sliders, always in the same place: what the red button does here, and once there are moves of [these], the way back. */
