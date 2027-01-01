@@ -53,6 +53,6 @@ class LivePlan(val layout: Layout, across: Float, down: Float, /** The tracks, a
     /** Tomo in the middle of them. It grows with [share], which is how much of the band is in. */
     fun tomo(share: Float) = Spot(middleX, from + cellHigh * 1.5f, minOf(cellWide, cellHigh) * (.8f + .34f * share.coerceIn(0f, 1f)))
 
-    /** So far he pulls the row up until all of it is there. */
+    /** So far he pulls it down until all of it is gone. */
     val pull = ceil((until - from) * .5f)
 }

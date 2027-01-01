@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,6 +48,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -114,6 +120,7 @@ import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.words.LocalSay
 import com.emilioeh.tomo.ui.words.Say
+import kotlinx.coroutines.delay
 
 /** The pages, in the order of the tabs, which is the order in which a song is made. */
 enum class Page(val word: String, val glyph: Glyph) {
@@ -257,10 +264,11 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         val down = maxHeight.value - top - bars.calculateBottomPadding().value
         // With nothing plugged in, the FM-1's page is all about waiting for it, and there Tomo has the floor.
         val waits = ui.page == Page.FM1 && ui.profile == null && ui.over == null
-        val home = when (layout) {
-            Layout.UNFOLDED -> if (waits) Spot(across / 2, 112 + (down - 112 - 146) * .33f, minOf(330f, (down - 258) * .62f)) else Spot(8 + MARK_OPEN / 2, 28f, MARK_OPEN)
-            Layout.COVER -> if (waits) Spot(across / 2, 100 + (down - 100 - 116) * .37f, minOf(320f, (down - 216) * .6f)) else Spot(5 + MARK / 2, 24f, MARK)
-            Layout.COVER_SIDEWAYS -> if (waits) Spot(across * .27f, 52 + (down - 52 - 112) / 2, minOf(210f, down - 172)) else Spot(5 + MARK / 2, 24f, MARK)
+        val corner = if (layout == Layout.UNFOLDED) Spot(8 + MARK_OPEN / 2, 28f, MARK_OPEN) else Spot(5 + MARK / 2, 24f, MARK)
+        val home = if (!waits) corner else when (layout) {
+            Layout.UNFOLDED -> Spot(across / 2, 112 + (down - 112 - 146) * .33f, minOf(330f, (down - 258) * .62f))
+            Layout.COVER -> Spot(across / 2, 100 + (down - 100 - 116) * .37f, minOf(320f, (down - 216) * .6f))
+            Layout.COVER_SIDEWAYS -> Spot(across * .27f, 52 + (down - 52 - 112) / 2, minOf(210f, down - 172))
         }
         // There is only ever one Tomo. It goes up with the shapes and stands in their middle, and grows with every track that is in.
         val some = groove.tracks.filter(jam::has)
@@ -268,6 +276,11 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         val bpm = ui.tempo
         val wide = maxWidth.value
         val tall = maxHeight.value
+        // A second tap right after the one that opened or closed Live belongs to that one.
+        val was = remember { booleanArrayOf(ui.live) }
+        var steady by remember(ui.live) { mutableStateOf(was[0] == ui.live) }
+        LaunchedEffect(ui.live) { was[0] = ui.live; delay(DOUBLE_TAP_MS); steady = true }
+        if (ui.live) EmptyCorner({ if (steady) model.closeOver() }, { live.up }, Modifier.padding(bars).offset((corner.x - corner.big / 2).dp, (corner.y - corner.big / 2).dp).size(corner.big.dp))
         TomoOnTop(
             being, model.dance,
             (if (ui.live && among != null) among else home).let { Spot(it.x + left, it.y + top, it.big) },
@@ -285,18 +298,32 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             filling = ui.tomoBig,
             stage = Spot(wide / 2, top + down * .48f, minOf(wide * 1.06f, down * .94f)),
             onTap = {
-                if (!ui.live) { if (!less) being.bounce(.6f); model.showTomo(true) } else {
+                if (ui.tries.live && !steady) Unit
+                else if (!ui.live) { if (!less) being.bounce(.6f); if (ui.tries.live) model.showLive() else model.showTomo(true) } else {
                     val answer = model.live.giveTurn()
                     if (!less) if (answer == LiveModel.Answer.ALONE) being.spin() else being.bounce(if (answer == LiveModel.Answer.TURN) .5f else 1f)
                 }
             },
-            tapWord = if (ui.live) "Give Tomo a turn" else "Fill the screen with Tomo",
+            tapWord = if (ui.live) "Give Tomo a turn" else if (ui.tries.live) "Open Live, your tracks as big shapes" else "Fill the screen with Tomo",
             carried = { if (among == null) null else live.up.takeIf { it > 0f && it < 1f }?.let { up -> Spot(left + home.x + (among.x - home.x) * up, top + home.y + (among.y - home.y) * up, home.big + (among.big - home.big) * up) } },
             onCovered = { covered = it },
         ) { BigTomoControls(jam, beside = wide > tall, Modifier.padding(bars)) }
         CompositionLocalProvider(LocalSizes provides sizes) { Sheets(now, Modifier.padding(bars)) }
     } }
 }
+
+/** Tomo is out playing with him. A tap on the place it left brings it home, and Live goes with it. */
+@Composable
+private fun EmptyCorner(onBack: () -> Unit, up: () -> Float, modifier: Modifier) = Pressable(onBack, modifier, spoken = "Bring Tomo back to the corner") {
+    Spacer(Modifier.fillMaxSize().drawWithCache {
+        val forms = listOf(-1, 1).map { way -> pebble(if (way < 0) Side.LEFT else Side.RIGHT, 2f + way, size.width * (.5f + .15f * way), size.height / 2, size.width * .46f, size.height * .6f) }
+        val dots = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(.6.dp.toPx(), 4.6.dp.toPx())))
+        onDrawBehind { for (form in forms) drawPath(form, Tomo.QuietText, alpha = (up() * 2 - 1).coerceIn(0f, 1f) * .8f, style = dots) }
+    })
+}
+
+/** Nobody means two things with two taps that are closer together than this. */
+private const val DOUBLE_TAP_MS = 500L
 
 @Composable
 private fun BoxWithConstraintsScope.livePlan(layout: Layout, bars: PaddingValues, groove: GrooveUi): LivePlan {
@@ -425,11 +452,10 @@ private fun Foot(now: Now, layout: Layout) = Column(now.under) {
     val gap = if (layout == Layout.UNFOLDED) 5.dp else 3.dp
     if (now.hasTracks) {
         val beside = now.ui.mixer && layout == Layout.UNFOLDED
-        val lifts = now.ui.tries.live && (now.ui.over == null || now.ui.live)
-        TracksRow(
-            now.tape, now.forms, now.frame, layout, now.room, if (beside) now.tape.slidersShare else 1f, if (beside) MIXER_GAP else 0.dp,
-            now.live.takeIf { lifts }, when (layout) { Layout.UNFOLDED -> 250.dp; Layout.COVER -> 250.dp; Layout.COVER_SIDEWAYS -> 150.dp },
-        )
+        // The shapes of Live fly out of the row.
+        Box(if (now.ui.tries.live) Modifier.onGloballyPositioned { now.live.row = it.boundsInRoot() } else Modifier) {
+            TracksRow(now.tape, now.forms, now.frame, layout, now.room, if (beside) now.tape.slidersShare else 1f, if (beside) MIXER_GAP else 0.dp)
+        }
         Spacer(Modifier.height(gap))
     } else SideEffect { now.room.counts = false }
     Timeline(now.tape, layout == Layout.UNFOLDED)

@@ -72,7 +72,7 @@ Edit only the row of your own task. The first table is Antigravity's work, finis
 | 24. Songs as his catalog | [The plan](plans/2026-12-31-songs-catalog.md). He: "songs tab shows your catalog, allows you to export share, name, meta data" | Done, in main with PR 77. Saving version 11. Out as `stage-23-build-28` |
 | 25. Tracks in a row, small Tomo | [The plan](plans/2026-12-31-one-frame.md#his-tracks). He on build 28: "I hate the vertical tracks thing", "I think tomo is too big". To the sketches: "Lgtm. Let's try it" | Done and merged (#78, #79), out as `stage-24-build-29` |
 | 26. Ideas from the progression | [The plan](plans/2026-12-31-ideas-from-the-progression.md). He asked whether ideas are "at all based on the progression type", and to the proposal: "Build that" | Done and merged (#80), out as `stage-25-build-30` |
-| 27. Live and friendlier words, to try | [The plan](plans/2026-12-31-live-and-friendlier-words.md). He on build 30: "may have lost some of the child like play", and to the sketches: "Is there a non destructive way we can set that up" | Built on `claude/project-thread-vmvq3p` as two switches that start off. **Not merged until he says that he wants to keep it.** The test build comes from the branch |
+| 27. Live and friendlier words, to try | [The plan](plans/2026-12-31-live-and-friendlier-words.md). He on build 30: "may have lost some of the child like play", and to the sketches: "Is there a non destructive way we can set that up" | Built on `claude/project-thread-vmvq3p` as two switches that start off. **Not merged until he says that he wants to keep it.** The test builds come from the branch: `stage-26-build-31`, and then the one where a tap on Tomo opens Live |
 
 ## Handoff Log
 
@@ -268,3 +268,4 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - Nothing in `core/contracts` or in saving changed. Songs from before keep the notes they have.
   - *Not tried on a real Fold or FM-1, and not judged by ear.*
 - **2026-12-31 (Claude Duet):** Built Live and the friendlier words behind two switches that start off ([plan](plans/2026-12-31-live-and-friendlier-words.md)). 87 still pictures of every page, with both off, are the same to the last pixel as those of build 30. New in `:core:audio`: `SetTurn`, for Tomo's one bar. `core/contracts` and what is saved did not change. The branch waits for his word.
+- **2027-01-01 (Claude Duet):** With Live on, a tap on Tomo opens it, on his word after using build 31. The swipe up on the tracks is gone again, so `TracksRow.kt` is as on main. Still on the branch, still waiting for his word.

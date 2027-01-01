@@ -821,7 +821,7 @@ class WholeAppOnAPhoneTest {
         on { model.groove.playOrPause(); model.jams.startNew() }
     }
 
-    /** Both things that he can try, with fingers: seven tracks pulled up into Live, everyone out and in, Tomo's turn, and a recording of it. */
+    /** Both things that he can try, with fingers: a tap on Tomo for Live and one on its corner to go back, everyone out and in, Tomo's turn, and a recording of it. */
     @Test
     fun live_with_tomo_and_friendlier_words() {
         shell("wm size 1247x1971")
@@ -844,9 +844,14 @@ class WholeAppOnAPhoneTest {
         press("Play the song")
         until("it plays") { tape.playing }
         SystemClock.sleep(600)
-        val row = where("Lead")
-        draw(row.exactCenterX(), row.exactCenterY(), row.exactCenterX(), row.exactCenterY() - 800)
+        press("Tomo")
         until("the shapes are up") { on { model.ui.value.live } }
+        SystemClock.sleep(1_500)
+        press("Bring Tomo back to the corner")
+        until("the pads are back") { on { model.ui.value.over } == null }
+        SystemClock.sleep(1_500)
+        press("Tomo")
+        until("the shapes are up again") { on { model.ui.value.live } }
         SystemClock.sleep(1_500)
         shot("live-cover")
         shell("dumpsys gfxinfo ${context.packageName} reset")

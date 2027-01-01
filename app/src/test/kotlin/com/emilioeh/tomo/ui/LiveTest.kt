@@ -5,7 +5,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -66,11 +65,14 @@ class LiveTest {
         return tomo
     }
 
-    private fun OnScreen.pull(from: String, by: Int, letsGo: Boolean = true) {
+    private fun tapTomo() = node("Tomo").performTouchInput { down(center); up() }
+
+    private fun OnScreen.pull(from: String, by: Int) {
         val at = where(from).center
         compose.onRoot().performTouchInput { down(at) }
         repeat(12) { compose.onRoot().performTouchInput { moveBy(Offset(0f, by * dp / 12), 30) }; compose.mainClock.advanceTimeBy(30) }
-        if (letsGo) { compose.onRoot().performTouchInput { up() }; settle() }
+        compose.onRoot().performTouchInput { up() }
+        settle()
     }
 
     /** This clock hands Tomo only a few frames for each second, so its glide takes longer here than on a phone. */
@@ -80,13 +82,22 @@ class LiveTest {
 
     @Test
     @Config(qualifiers = COVER_SCREEN)
-    fun switched_off_the_row_cannot_be_pulled_up() {
+    fun switched_off_a_tap_on_tomo_fills_the_screen() {
         val tomo = jam(COVER, live = false)
+        tapTomo()
+        tomo.settle()
+        assertTrue(tomo.model.ui.value.tomoBig)
+        assertNull(tomo.model.ui.value.over)
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun a_swipe_up_on_the_tracks_opens_nothing() {
+        val tomo = jam(COVER)
         tomo.pull("Lead", -260)
         assertNull(tomo.model.ui.value.over)
         assertFalse(tomo.model.ui.value.tracksHidden)
         assertEquals(RHYTHM, tomo.model.groove.part)
-        compose.onNode(hasContentDescription("Live", substring = true)).assertDoesNotExist()
         node("F major").assertExists()
     }
 
@@ -108,18 +119,13 @@ class LiveTest {
     private fun up_and_down(size: DpSize, name: String) {
         val tomo = jam(size)
         val home = where("Tomo")
-        // He thinks better of it.
-        tomo.pull("Lead", -45)
-        assertNull(tomo.model.ui.value.over)
-        node("F major").assertExists()
-
-        tomo.pull("Lead", if (size == SIDEWAYS) -150 else -260, letsGo = false)
-        val underway = where("Tomo")
-        assertTrue(underway.center.y > home.center.y && underway.width > home.width, "Tomo goes along: $home, $underway")
-        compose.onRoot().performTouchInput { up() }
-        tomo.settle()
+        tapTomo()
+        compose.mainClock.advanceTimeBy(120)
         assertTrue(tomo.model.ui.value.live)
-        assertEquals(RHYTHM, tomo.model.groove.part, "pulling picks nothing")
+        assertFalse(tomo.model.ui.value.tomoBig, "Live takes the place of the big Tomo")
+        tomo.tomoArrives()
+        assertTrue(tomo.model.ui.value.live)
+        assertEquals(RHYTHM, tomo.model.groove.part, "it picks nothing")
         node("F major").assertDoesNotExist()
         node("Drums").assertIsDisplayed()
         // There is one Tomo, in the middle of the shapes, and the tabs are where they were.
@@ -131,11 +137,51 @@ class LiveTest {
         tomo.run(1.0)
         tomo.picture("live-$name")
 
-        node("Back to the pads").performClick()
+        node("Bring Tomo back to the corner").performTouchInput { down(center); up() }
         tomo.tomoArrives()
         assertNull(tomo.model.ui.value.over)
         node("F major").assertExists()
         assertTrue(abs(where("Tomo").center.y - home.center.y) < 4 * dp && abs(where("Tomo").width - home.width) < 4 * dp, "Tomo is home: $home, ${where("Tomo")}")
+    }
+
+    /** Two quick taps are one: the second neither closes what the first opened, nor is it Tomo's turn. */
+    private fun twice(size: DpSize, page: Page = Page.PLAY) {
+        val tomo = jam(size)
+        tomo.model.openPage(page)
+        tomo.tomoArrives()
+        tomo.model.groove.playOrPause()
+        tomo.run(1.0)
+        val corner = where("Tomo").center
+        fun tap() { compose.onRoot().performTouchInput { down(corner); advanceEventTime(40); up() }; compose.mainClock.advanceTimeBy(160) }
+        tap(); tap()
+        assertTrue(tomo.model.ui.value.live)
+        assertNull(tomo.phone.tape.turn)
+        tomo.tomoArrives()
+        assertTrue(tomo.model.ui.value.live)
+        assertNull(tomo.phone.tape.turn)
+        if (page != Page.PLAY) return
+        tap(); tap()
+        tomo.tomoArrives()
+        assertNull(tomo.model.ui.value.over, "and back, just as calmly")
+    }
+
+    @Test @Config(qualifiers = COVER_SCREEN) fun two_quick_taps_are_one() = twice(COVER)
+
+    /** There the big Tomo already stands where the shapes come up, so it would feel the second tap at once. */
+    @Test @Config(qualifiers = COVER_SCREEN) fun two_quick_taps_are_one_where_tomo_waits_for_the_fm1() = twice(COVER, Page.FM1)
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun from_the_mixer_a_tap_on_tomo_opens_live_too() {
+        val tomo = jam(COVER)
+        tomo.model.showMixer(true)
+        tomo.settle()
+        tapTomo()
+        tomo.tomoArrives()
+        assertTrue(tomo.model.ui.value.live)
+        node("Bring Tomo back to the corner").performTouchInput { down(center); up() }
+        tomo.tomoArrives()
+        assertNull(tomo.model.ui.value.over)
     }
 
     @Test fun open_up_and_down() = up_and_down(OPEN, "open")

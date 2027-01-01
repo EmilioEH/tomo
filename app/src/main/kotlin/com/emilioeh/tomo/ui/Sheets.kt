@@ -274,7 +274,7 @@ fun SetupSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Set 
     }
     Quiet(
         when {
-            ui.tries.live -> "Live: pull the row of tracks up. Tap a shape to bring it in or out, slide on it for how loud, hold it for only that one. Tap Tomo to give him a turn."
+            ui.tries.live -> "Live: tap Tomo, and your tracks become big shapes. Tap a shape to bring it in or out, slide on it for how loud, hold it for only that one. Tap Tomo again to give him a turn."
             else -> "Two ideas to play with. Turn one off and Tomo is as it was. Your songs stay the same either way."
         },
     )

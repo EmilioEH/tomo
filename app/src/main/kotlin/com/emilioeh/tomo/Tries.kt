@@ -7,7 +7,7 @@ import android.content.Context
  * They are about how Tomo looks, so they are no part of a song or of what is saved with one.
  */
 data class Tries(
-    /** The row of tracks can be pulled up. Then each track is a big shape around Tomo, to bring in and out. */
+    /** A tap on Tomo turns the tracks into big shapes around it, to bring in and out. */
     val live: Boolean = false,
     /** Words for how things feel, with their real names while he holds them. */
     val words: Boolean = false,

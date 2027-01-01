@@ -104,9 +104,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-// Live: his tracks as big shapes around the one Tomo. He pulls their row up into it, and pulls it down to go back.
+// Live: his tracks as big shapes around the one Tomo. A tap on Tomo opens it, and a pull down or a tap on the corner Tomo came from goes back.
 
-/** How far up it is, from 0 to 1. The row, the shapes and Tomo all go by it, so they move as one under his finger. */
+/** How far up it is, from 0 to 1. The shapes and Tomo go by it, so they move as one, also under his finger. */
 class LiveRoom(open: Boolean) {
     internal val way = Animatable(if (open) 1f else 0f)
     val up: Float get() = way.value.coerceIn(0f, 1f)
@@ -127,8 +127,8 @@ class LiveRoom(open: Boolean) {
 /** Slower than this it was no swipe, in dp a second. */
 const val LIVE_FLING = 420f
 
-/** He lets go [up] so far, and so fast upwards, in dp a second. */
-fun staysUp(up: Float, speed: Float, wasUp: Boolean): Boolean = if (abs(speed) > LIVE_FLING) speed > 0 else up > if (wasUp) .72f else .34f
+/** He pulls it down and lets go when it is [up] so far, and so fast upwards, in dp a second. */
+fun staysUp(up: Float, speed: Float): Boolean = if (abs(speed) > LIVE_FLING) speed > 0 else up > .72f
 
 /** What one shape looks like right now. */
 private class LiveShape {
@@ -188,7 +188,7 @@ fun LiveScreen(page: TapePage, room: LiveRoom, plan: LivePlan, forms: PartForms,
     val back = { scope.launch { room.settle(true, less) }; model.closeOver() }
     val pulling = Modifier.pullsBack(
         onPull = { by -> scope.launch { room.to(1 - by / (plan.pull * density)) } },
-        onLetGo = { speed -> if (staysUp(room.up, -speed / density, wasUp = true)) scope.launch { room.settle(true, less) } else model.closeOver() },
+        onLetGo = { speed -> if (staysUp(room.up, -speed / density)) scope.launch { room.settle(true, less) } else model.closeOver() },
     )
     Box(
         Modifier.fillMaxSize().drawBehind {

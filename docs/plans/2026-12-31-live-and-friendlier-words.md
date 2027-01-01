@@ -10,7 +10,7 @@ On 2026-12-31, on build 30, Emilio wrote: "in the pursuit of making this a more 
 
 His tracks as big shapes around Tomo (`live/`, `Over.LIVE`).
 
-- **Up and down:** pulling the row of tracks up turns it into Live, and the shapes fly out of the row under his finger. Pulling down beside the shapes, a tap on the handle, Back or any tab goes back. When the row is put away, a swipe up brings the row back first, as before.
+- **In and out:** a tap on Tomo opens it, and a second tap there is his turn. Pulling down beside the shapes, a tap on the handle, on the empty corner Tomo came from, Back or any tab goes back. With the switch on, this takes the place of the Tomo that fills the screen. In build 31 he pulled the row of tracks up instead, and after making a video with it he wrote: "It wasnt natural to swipe up on tracks to trigger it. Maybe we change tapping on tomo to live". So that swipe is gone: it was easy to do by accident, too. For half a second after Live opens or closes, another tap on Tomo or its corner counts for nothing, so a double tap is one tap.
 - **One Tomo:** "it feels redundant to have tomo in the top right and in the middle. I love the idea of jamming with tomo though". So the one in the corner goes along to the middle and grows with every track that is in. The tabs stay where they are.
 - **A shape:** a tap brings it in or takes it out. A slide up or down is its loudness, and so is its size. One that is out fades in from nothing. For as long as he holds one, there is only that one. Holding a track in the row still mutes it: there is no loudness and no Only down there.
 - **An empty track** leads to its pads. The plus is `Add`.
