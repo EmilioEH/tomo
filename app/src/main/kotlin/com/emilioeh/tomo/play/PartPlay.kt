@@ -332,7 +332,7 @@ private fun OctaveKeys(page: TapePage, modifier: Modifier) {
 @Composable
 private fun Way(word: String, far: Int?, color: Color, air: Dp) = Column(Modifier.fitsHeight(air + 2.dp).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     Line(word, 14.sp, 700)
-    if (far != null) Line(if (far > 0) "+$far" else "$far", 12.sp, 800, color = color)
+    if (far != null) Line(if (far > 0) "+$far" else "$far", 12.sp, 800, color = color) else Line("notes", 12.sp, 600, color = Tomo.QuietText)
 }
 
 /** How much of the height the chord pads take. The strings have the rest. */

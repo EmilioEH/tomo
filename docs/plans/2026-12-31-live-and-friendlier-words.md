@@ -27,18 +27,19 @@ Only what is drawn changes (`ui/words/Say.kt`). A screen reader always hears the
 | The eight chord pads, in major | Lift, Home, Reach, Bold over Drift, Sigh, Hush, Almost |
 | The same in minor | Lift, Bright, Reach, Bold over Drift, Home, Hush, Lean |
 | sus, 6, 7, 9 | Floaty, Sweet, Bluesy, Sparkly |
-| Octave − + | Lower, Higher |
+| Octave − + | Lower notes, Higher notes |
 | G major, G minor | Sunny in G, Moody in G |
-| Progression | Path. The one called Sunny is Sunbeam, because the key says Sunny already |
+| Progression | Path, with no chords yet under it while there are none. The one called Sunny is Sunbeam, because the key says Sunny already |
 | 96 | Stroll, with 96 under it. Sleepy, Stroll, Walk, Dance, Run |
-| 4 bars | Loop of 4 |
-| 4ths, 8ths, 16ths, 32nds, Triplets | Big, Medium, Small, Tiny, Threes |
-| Swing | Bounce |
+| 4 bars | Loop, with 4 bars under it |
+| 4ths, 8ths, 16ths, 32nds, Triplets | Big, Medium, Small, Tiny, Threes, with 4 a beat and so on under it |
+| Swing | Bounce, with off or how much under it |
 | copies A | same as A |
 | Kick, Snare, Hat, Open hat | Boom, Crack, Tss, Tsss. Clap stays |
 
 - **Jazz and Warm paths keep their chord names**, on the pads and everywhere else: their chords come from outside the key and these words don't fit them.
 - **Distortion stays Distortion.** Its kinds are Crunch, Fuzz and Crushed already.
+- **No word stands alone where it doesn't say what it changes.** On build 31 he could not find how to change the step size, because that button only said `Small`. So such a word has a second line with what it means right now.
 - Single notes keep their letters, and so do the FM-1's own pads.
 
 ## Not in here

@@ -118,7 +118,7 @@ fun Timeline(page: TapePage, wide: Boolean, modifier: Modifier = Modifier) {
             Two("End", "${performing / 60}:${"%02d".format(performing % 60)}", Tomo.Ink, Tomo.Ink)
         } else page.tape.now.loopBars.let { bars ->
             val peek = rememberPeek()
-            Pressable({ page.model.open(Sheet.SETUP) }, end.peeks(peek), spoken = "Set up the song: $bars bars") { Two(peek.say("Loop", "$bars"), peek.say("of $bars", "bars"), Tomo.Text, Tomo.QuietText) }
+            Pressable({ page.model.open(Sheet.SETUP) }, end.peeks(peek), spoken = "Set up the song: $bars bars") { Two(peek.say("Loop", "$bars"), peek.say("$bars bars", "bars"), Tomo.Text, Tomo.QuietText) }
         }
     }
 }

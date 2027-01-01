@@ -221,10 +221,12 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
     }
     val swings = page.part in groove.swinging
     val onSwing = rememberPeek()
-    val swing = onSwing.say("Bounce", "Swing")
-    SoftButton(if (swings) "$swing ${(groove.swing * 100).roundToInt()}%" else swing, { page.model.open(Sheet.TIMING) }, Modifier.width(if (swings) 102.dp else 70.dp).peeks(onSwing).height(48.dp), on = swings, fill = if (swings) page.color else Tomo.Control, textSize = 15.sp, spoken = "Swing and timing of ${page.name}")
+    val much = "${(groove.swing * 100).roundToInt()}%"
+    // A friendly word alone would not say what it changes, so what it means right now stands under it.
+    val feels = say.friendly && !onSwing.open
+    SoftButton(if (feels) "Bounce" else if (swings) "Swing $much" else "Swing", { page.model.open(Sheet.TIMING) }, Modifier.width(if (swings) 102.dp else 70.dp).peeks(onSwing).height(48.dp), on = swings, fill = if (swings) page.color else Tomo.Control, textSize = 15.sp, spoken = "Swing and timing of ${page.name}", under = if (!feels) null else if (swings) much else "off")
     val onSteps = rememberPeek()
-    SoftButton(onSteps.say(say.steps(steps), steps.title), { choosing = true }, Modifier.width(78.dp).peeks(onSteps).height(48.dp), textSize = 15.sp, spoken = "Step size: ${steps.title}, ${steps.count}. Change")
+    SoftButton(onSteps.say(say.steps(steps), steps.title), { choosing = true }, Modifier.width(78.dp).peeks(onSteps).height(48.dp), textSize = 15.sp, spoken = "Step size: ${steps.title}, ${steps.count}. Change", under = steps.count.takeIf { say.friendly })
 }
 
 private val StepSize.count get() = "$squares a beat"

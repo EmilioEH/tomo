@@ -95,7 +95,10 @@ fun JamBar(page: TapePage, chords: ChordRow?, layout: Layout, modifier: Modifier
         }
         val onPath = rememberPeek()
         Button({ model.open(Sheet.CHORDS) }, "Progression: ${chords?.spoken ?: "none"}", Modifier.weight(1f).height(tall).peeks(onPath)) {
-            if (chords == null) Line(onPath.say("Path", "Progression"), 15.sp, 700)
+            if (chords == null) {
+                Line(onPath.say("Path", "Progression"), 15.sp, 700)
+                if (say.friendly && !onPath.open) Line("no chords yet", 13.sp, 600, color = Tomo.QuietText)
+            }
             else if (!say.friendly || onPath.open || chords.long) Chords(chords, chords.names, wide)
             // Words need more room than letters. Where there is none, its name says enough, and the picks go along.
             else if (wide) Chords(chords, chords.felt, wide = true)

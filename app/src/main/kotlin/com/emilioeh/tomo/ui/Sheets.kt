@@ -245,7 +245,7 @@ fun SetupSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Set 
     val marks = groove.marks
     val each = Modifier.weight(1f).height(LocalSizes.current.tall(72.dp))
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Line(LocalSay.current.or("Loop of", "Bars"), 16.sp, 700, color = Tomo.QuietText)
+        Line("Bars", 16.sp, 700, color = Tomo.QuietText)
         Choices(BARS.map { Choice("$it", spoken = "Each part is $it bars long") }, BARS.indexOf(page.tape.now.loopBars), { page.loops.setBars(BARS[it]) }, Modifier.weight(1f), textSize = 17.sp)
     }
     ButtonRow(Modifier.fillMaxWidth()) {
