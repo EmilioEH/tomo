@@ -22,7 +22,9 @@ import com.emilioeh.tomo.audio.tape.SetLoopBars
 import com.emilioeh.tomo.audio.tape.SetOnly
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
 import com.emilioeh.tomo.audio.tape.SetTrack
+import com.emilioeh.tomo.audio.tape.SetTurn
 import com.emilioeh.tomo.audio.tape.SetWholeLevel
+import com.emilioeh.tomo.audio.tape.TakeTurn
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.Undo
 import com.emilioeh.tomo.audio.tape.onsets
@@ -307,6 +309,52 @@ class NotePlayerTest {
 
     private fun blip(frames: Int = 2_400) = SampleEdits(Sound(ShortBuffer.wrap(ShortArray(frames) { 16_000 }), 1, frames))
     private fun own(at: Double, slot: Int) = GrooveNote(at, .25, place = soundPlace(slot))
+
+    // ---- Tomo's turn
+
+    @Test
+    fun a_turn_leaves_only_one_part_for_exactly_one_bar() {
+        val desk = Desk()
+        // One hat comes early, as fingers do: 30 ms before the bar in which it belongs.
+        desk.post(hats(0.0, 1.0, 2.0, 3.0, 3.94), notes(GroovePart.BASS, bass(0.0, 40, 4.0)), SetTapePlaying(true))
+        desk.post(SetTurn(TakeTurn(1 shl GroovePart.LEAD.ordinal, 4.0, 8.0)))
+        desk.run(beat * 3)
+        assertTrue(!desk.tape.turnIsOn && desk.tape.turn != null && !desk.tape.isQuiet(0), "it waits for the bar")
+        desk.run(beat * 3)
+        assertTrue(desk.tape.turnIsOn && desk.tape.isQuiet(0) && desk.tape.isQuiet(1) && !desk.tape.isQuiet(3))
+        assertTrue(!desk.tape.isOut(0) && !desk.loop(0).muted && desk.loop(0).volume == .8f, "it changes nothing of his")
+        desk.run(beat * 6)
+        assertTrue(desk.tape.turn == null && !desk.tape.turnIsOn && !desk.tape.isQuiet(0))
+        val zero = desk.barOneFrame().toInt()
+        fun loud(from: Double, until: Double) = desk.left.copyOfRange(zero + (from * beat).toInt(), zero + (until * beat).toInt()).rmsDb()
+        assertTrue(loud(4.2, 7.9) < -80, "nothing but the empty Lead for the whole bar: ${loud(4.2, 7.9)}")
+        // The first beat with everyone is as strong as any other first beat.
+        assertEquals(loud(0.0, .1), loud(8.0, 8.1), .5)
+    }
+
+    @Test
+    fun the_one_that_it_keeps_goes_on_as_before() {
+        val desk = Desk()
+        desk.post(hats(0.0, 1.0, 2.0, 3.0), notes(GroovePart.BASS, bass(0.0, 40, 4.0)), SetTapePlaying(true))
+        desk.post(SetTurn(TakeTurn(1 shl GroovePart.DRUMS.ordinal, 4.0, 8.0)))
+        desk.run(beat * 8 + 2_000)
+        val zero = desk.barOneFrame().toInt()
+        assertHits(listOf(5.0, 6.0, 7.0), desk.hits(zero + 4 * beat + beat / 2, zero + 8 * beat - 2_400))
+    }
+
+    @Test
+    fun a_turn_ends_at_once_when_it_is_taken_back_and_with_the_music() {
+        val desk = Desk()
+        desk.post(hats(0.0, 1.0, 2.0, 3.0), SetTapePlaying(true), SetTurn(TakeTurn(1 shl 3, 4.0, 8.0)))
+        desk.run(beat * 5)
+        assertTrue(desk.tape.isQuiet(0))
+        desk.post(SetTurn(null))
+        desk.run(beat)
+        assertTrue(!desk.tape.isQuiet(0) && desk.tape.turn == null)
+        desk.post(SetTurn(TakeTurn(1 shl 3, 8.0, 12.0)), SetTapePlaying(false))
+        desk.run(beat)
+        assertTrue(desk.tape.turn == null && !desk.tape.turnIsOn)
+    }
 
     @Test
     fun only_one_part_is_heard_and_the_others_are_back_after_it() {

@@ -56,6 +56,7 @@ import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.bar
 import com.emilioeh.tomo.ui.theme.drawWord
+import com.emilioeh.tomo.ui.theme.firstThatFits
 import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.oneLine
@@ -63,6 +64,9 @@ import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.pick
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.words
+import com.emilioeh.tomo.ui.words.LocalSay
+import com.emilioeh.tomo.ui.words.peeks
+import com.emilioeh.tomo.ui.words.rememberPeek
 import kotlin.math.roundToInt
 
 /** The squares of the picked track. The row over the timeline picks which one that is. [beside] its pads, which have the way back and the first idea. */
@@ -141,7 +145,8 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier, beside: Bo
     }
     BoxWithConstraints(modifier) {
         // One row of them leaves more room for the squares. Where a finger would not find them any more, there are two.
-        val needs = if (bar.lanes.any { it.label.length > 4 }) 74.dp else 48.dp
+        val say = LocalSay.current
+        val needs = if (bar.lanes.any { say.row(it).length > 4 }) 74.dp else 48.dp
         val columns = if (maxWidth / bar.lanes.size >= needs) maxOf(4, bar.lanes.size) else maxOf(4, (bar.lanes.size + 1) / 2)
         Column(Modifier.fillMaxSize()) {
             HintRow(page, bar, Modifier.fillMaxWidth(), headed = true, beside = beside)
@@ -186,11 +191,12 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
         SoftButton("", { page.parts.pick(null) }, Modifier.width(48.dp).height(48.dp), glyph = Glyph.CHECK, glyphSize = 16.dp, spoken = "Done with this note")
         return@Row
     }
+    val say = LocalSay.current
     // Opened from the button at the end of this row, and closed by his pick, a note or another track.
     var choosing by remember(page.part, groove.picked, groove.pickedBeat) { mutableStateOf(false) }
     if (choosing) {
         Choices(
-            StepSize.entries.map { Choice(it.title, spoken = "${it.title}, ${it.count}", under = it.count) }, steps.ordinal,
+            StepSize.entries.map { Choice(say.steps(it), spoken = "${it.title}, ${it.count}", under = it.count) }, steps.ordinal,
             { page.parts.setSteps(StepSize.entries[it]); choosing = false }, Modifier.weight(1f), textSize = 14.sp, tall = 48.dp,
         )
         return@Row
@@ -214,8 +220,13 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
         if (page.canUndo && !page.recording && !beside) SoftButton("", page::undo, Modifier.width(50.dp).height(48.dp), glyph = Glyph.UNDO, glyphSize = 18.dp, spoken = page.undoes)
     }
     val swings = page.part in groove.swinging
-    SoftButton(if (swings) "Swing ${(groove.swing * 100).roundToInt()}%" else "Swing", { page.model.open(Sheet.TIMING) }, Modifier.width(if (swings) 102.dp else 70.dp).height(48.dp), on = swings, fill = if (swings) page.color else Tomo.Control, textSize = 15.sp, spoken = "Swing and timing of ${page.name}")
-    SoftButton(steps.title, { choosing = true }, Modifier.width(78.dp).height(48.dp), textSize = 15.sp, spoken = "Step size: ${steps.title}, ${steps.count}. Change")
+    val onSwing = rememberPeek()
+    val much = "${(groove.swing * 100).roundToInt()}%"
+    // A friendly word alone would not say what it changes, so what it means right now stands under it.
+    val feels = say.friendly && !onSwing.open
+    SoftButton(if (feels) "Bounce" else if (swings) "Swing $much" else "Swing", { page.model.open(Sheet.TIMING) }, Modifier.width(if (swings) 102.dp else 70.dp).peeks(onSwing).height(48.dp), on = swings, fill = if (swings) page.color else Tomo.Control, textSize = 15.sp, spoken = "Swing and timing of ${page.name}", under = if (!feels) null else if (swings) much else "off")
+    val onSteps = rememberPeek()
+    SoftButton(onSteps.say(say.steps(steps), steps.title), { choosing = true }, Modifier.width(78.dp).peeks(onSteps).height(48.dp), textSize = 15.sp, spoken = "Step size: ${steps.title}, ${steps.count}. Change", under = steps.count.takeIf { say.friendly })
 }
 
 private val StepSize.count get() = "$squares a beat"
@@ -225,18 +236,21 @@ private val StepSize.count get() = "$squares a beat"
 private fun LaneRow(page: TapePage, lanes: List<Lane>, chosen: Int, columns: Int, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(4.dp)) {
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
+    val say = LocalSay.current
     val partColor = page.color
     lanes.chunked(columns).forEachIndexed { row, some ->
         Row(Modifier.weight(1f)) {
             some.forEachIndexed { column, lane ->
                 val i = row * columns + column
                 val on = i == chosen
-                Pressable({ page.parts.pickLane(i) }, Modifier.weight(1f).fillMaxHeight().semantics { selected = on }, spoken = "Put in ${lane.spoken}") {
+                val peek = rememberPeek()
+                val word = say.row(lane)
+                Pressable({ page.parts.pickLane(i) }, Modifier.weight(1f).fillMaxHeight().semantics { selected = on }.peeks(peek), spoken = "Put in ${say.aloud(word, lane.label, lane.spoken)}") {
                     Spacer(Modifier.matchParentSize().drawWithCache {
                         val gap = (if (some.size > 4) 5 else 10).dp.toPx()
                         val shape = pebble(if (i % 2 == 0) Side.LEFT else Side.RIGHT, i * 2.3f + 1, size.width / 2, size.height / 2, size.width - gap, size.height - 5.dp.toPx())
                         val ring = Stroke(3.dp.toPx())
-                        val name = measurer.oneLine(lane.label, words((if (some.size > 4) 17 else 18).sp, 800, if (on) Tomo.Ink else Tomo.Text), (size.width - gap) * .8f)
+                        val name = measurer.firstThatFits(listOf(peek.say(word, lane.label), lane.label), words((if (some.size > 4) 17 else 18).sp, 800, if (on) Tomo.Ink else Tomo.Text), (size.width - gap) * .8f)
                         onDrawBehind {
                             print(shape, if (on) partColor else Tomo.Control, grain.takeIf { on })
                             if (on) drawPath(shape, Tomo.Text, style = ring)

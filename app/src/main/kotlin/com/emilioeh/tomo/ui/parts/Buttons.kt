@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.height
@@ -52,6 +53,7 @@ import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.LocalLessMotion
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.print
 import kotlinx.coroutines.delay
@@ -134,6 +136,8 @@ fun SoftButton(
     spoken: String? = null,
     onHold: (() -> Unit)? = null,
     holdWord: String? = null,
+    /** A second, smaller line: what the first one means here. */
+    under: String? = null,
 ) {
     val colored = fill != Tomo.Control && fill != Tomo.Panel
     val ink = if (colored) Tomo.Ink else Tomo.Text
@@ -155,7 +159,11 @@ fun SoftButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (glyph != null) GlyphIcon(glyph, sizes.glyph(glyphSize), ink, fill)
-            Line(label, textSize, 700, Modifier.weight(1f, fill = false), ink)
+            if (under == null) Line(label, textSize, 700, Modifier.weight(1f, fill = false), ink)
+            else Column(Modifier.weight(1f, fill = false).fitsHeight(sizes.air + 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Line(label, textSize, 700, color = ink)
+                Line(under, 12.sp, 600, color = if (colored) Tomo.Ink else Tomo.QuietText)
+            }
         }
     }
 }

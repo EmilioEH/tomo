@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -106,7 +107,7 @@ fun DrawScope.partMark(kind: GroovePart, color: Color, x: Float, y: Float, r: Fl
 
 /** Over the pads: a lamp behind the letter of each pad that the loop plays, and the marks of the other parts above it. */
 @Composable
-fun PadLights(page: TapePage, lanes: List<Lane>, columns: Int, labelSize: TextUnit, modifier: Modifier) {
+fun PadLights(page: TapePage, lanes: List<Lane>, columns: Int, labelSize: TextUnit, modifier: Modifier, /** The words of all pads, where they are long and share one size with their pads. The air between those goes along. */ lengths: List<String>? = null, gapX: Dp = 0.dp) {
     val own = page.part
     val groove = page.groove
     val key = groove.key
@@ -118,7 +119,9 @@ fun PadLights(page: TapePage, lanes: List<Lane>, columns: Int, labelSize: TextUn
     Spacer(modifier.drawWithCache {
         val wide = size.width / columns
         val high = size.height / ((lanes.size + columns - 1) / columns)
-        val words = names.map { if (it.isEmpty()) null else measurer.oneLine(it, words(sizes.words(labelSize), 800, Tomo.Ink), wide * .72f) }
+        val style = words(sizes.words(labelSize), 800, Tomo.Ink)
+        val fits = lengths?.minOfOrNull { measurer.oneLine(it.ifEmpty { "C" }, style, (wide - gapX.toPx()) * .74f).layoutInput.style.fontSize.value }
+        val words = names.map { if (it.isEmpty()) null else measurer.oneLine(it, if (fits == null) style else style.copy(fontSize = fits.sp), wide * .72f) }
         val r = 7.dp.toPx()
         onDrawBehind {
             lit.value.forEachIndexed { i, parts ->

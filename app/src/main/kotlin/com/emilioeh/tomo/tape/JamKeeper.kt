@@ -259,7 +259,7 @@ class JamKeeper(
         )
     }
 
-    /** Five empty parts, without those he added. His own sounds, the effects and the progression stay. What was not saved is kept as his last jam. */
+    /** Five empty parts, without those he added. His own sounds, the effects and the progression stay, and all tracks stand in the middle. What was not saved is kept as his last jam. */
     fun startNew() = busy("One moment") {
         setAside()?.let { return@busy it }
         tape.pause()
@@ -271,6 +271,7 @@ class JamKeeper(
         sound.moves.load(emptyList())
         phone.post(SetOnly(EVERYTHING))
         useLevels(Levels())
+        sound.putAllInTheMiddle()
         keeping?.cancel()
         settling?.cancel() // from here on all is his own
         onMoment(Moment.CLEARED)

@@ -8,7 +8,8 @@ import com.emilioeh.tomo.audio.fx.FxPreset
 import com.emilioeh.tomo.audio.fx.SetFx
 import com.emilioeh.tomo.audio.fx.SetTrackFx
 import com.emilioeh.tomo.audio.fx.TRACK_FX
-import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
+import com.emilioeh.tomo.audio.fx.TRACK_MOVES
+import com.emilioeh.tomo.audio.fx.WHOLE_KNOBS
 import com.emilioeh.tomo.audio.fx.MOVABLE
 import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.fx.levelOf
@@ -107,7 +108,7 @@ data class Split(
 }
 
 data class SoundUi(
-    val fx: Map<FxKnob, Float> = FxKnob.entries.associateWith { it.start },
+    val fx: Map<FxKnob, Float> = WHOLE_KNOBS.associateWith { it.start },
     /** What one part has for itself, from 0 to 3, and his own sounds as [com.emilioeh.tomo.audio.tape.HIS_SOUNDS]. Nothing where it is not here. */
     val trackFx: Map<Pair<Int, FxKnob>, Float> = emptyMap(),
     val sounds: List<MySound?> = List(SLOTS) { null },
@@ -134,7 +135,7 @@ data class SoundUi(
     val fm1Knobs: Map<String, Float> = emptyMap(),
 ) {
     val sound: MySound? get() = sounds[chosen]
-    fun trackFx(track: Int, knob: FxKnob): Float = trackFx[track to knob] ?: 0f
+    fun trackFx(track: Int, knob: FxKnob): Float = trackFx[track to knob] ?: knob.atRest
 
     /** All effects as a jam keeps them. */
     val savedFx: Map<String, Float> get() = fx.mapKeys { it.key.id } + trackFx.mapKeys { (of, _) -> of.second.idOn(of.first) }
@@ -158,6 +159,7 @@ val FxKnob.word: String
         FxKnob.SPACE -> "Space"
         FxKnob.DIRT -> "Distortion"
         FxKnob.DIRT_KIND -> "Kind of distortion"
+        FxKnob.PAN -> "Left or right"
     }
 
 val DirtKind.word: String
@@ -210,7 +212,7 @@ class SoundModel(
         phone.post(SetFx(knob, inside))
     }
 
-    /** Distortion, warmth, echo or space for one part alone. */
+    /** Distortion, warmth, echo or space for one part alone, and where it stands between left and right. */
     fun setTrackFx(track: Int, knob: FxKnob, value: Float) {
         val inside = value.coerceIn(0f, 1f)
         _state.update { it.copy(trackFx = it.trackFx + ((track to knob) to inside)) }
@@ -221,15 +223,20 @@ class SoundModel(
     /** What only one track has, its slider moves too, for the one that is its copy. */
     fun copyTrackFx(from: Int, to: Int) {
         val his = _state.value.trackFx.filterKeys { (of, _) -> of == from }.mapKeys { it.key.second }
-        for (knob in (TRACK_FX + his.keys).distinct()) setTrackFx(to, knob, his[knob] ?: 0f)
+        for (knob in (TRACK_FX + his.keys).distinct()) setTrackFx(to, knob, his[knob] ?: knob.atRest)
         val start = "track.$from."
         moves.copy(MOVABLE.filter { it.startsWith(start) }.associateWith { "track.$to." + it.removePrefix(start) } + (levelOf(from) to levelOf(to)))
     }
 
+    /** A new song begins like that, and with the loudness of each track as it was made. */
+    fun putAllInTheMiddle() {
+        for (track in 0 until TRACKS) if (_state.value.trackFx(track, FxKnob.PAN) != FxKnob.PAN.atRest) setTrackFx(track, FxKnob.PAN, FxKnob.PAN.atRest)
+    }
+
     /** A track that he adds has none yet. */
     fun clearTrackFx(track: Int) {
-        moves.forget(TRACK_KNOBS.map { it.idOn(track) } + levelOf(track))
-        for (knob in TRACK_FX) phone.post(SetTrackFx(track, knob, 0f))
+        moves.forget(TRACK_MOVES.map { it.idOn(track) } + levelOf(track))
+        for (knob in TRACK_FX) phone.post(SetTrackFx(track, knob, knob.atRest))
         _state.update { it.copy(trackFx = it.trackFx.filterKeys { (of, _) -> of != track }) }
     }
 
@@ -271,7 +278,7 @@ class SoundModel(
     fun moveXy(x: Float, y: Float) {
         val ui = _state.value
         for ((target, to) in listOf(ui.x to x, ui.y to y)) {
-            val knob = FxKnob.entries.firstOrNull { !target.onFm1 && it.id == target.id }
+            val knob = WHOLE_KNOBS.firstOrNull { !target.onFm1 && it.id == target.id }
             if (knob != null) moves.touch(knob.id, to, ui.fx.getValue(knob)) { setFx(knob, it) }
             move(target, to)
         }
@@ -282,7 +289,7 @@ class SoundModel(
 
     private fun move(target: XyTarget, to: Float) {
         val inside = to.coerceIn(0f, 1f)
-        if (target.onFm1) turn(target.id.removePrefix("fm1:"), inside) else setFx(FxKnob.entries.first { it.id == target.id }, inside)
+        if (target.onFm1) turn(target.id.removePrefix("fm1:"), inside) else setFx(WHOLE_KNOBS.first { it.id == target.id }, inside)
     }
 
     fun turn(knob: String, position: Float) {
@@ -604,10 +611,10 @@ class SoundModel(
     /** Everything at once, from a saved jam or for a new one. */
     fun load(saved: Map<String, Float>, sounds: List<MySound?>) {
         letGo()
-        FxKnob.entries.forEach { setFx(it, saved[it.id] ?: it.start) }
-        val ownFx = (0 until TRACKS).flatMap { track -> TRACK_FX.map { (track to it) to (saved[it.idOn(track)] ?: 0f).coerceIn(0f, 1f) } }
+        WHOLE_KNOBS.forEach { setFx(it, saved[it.id] ?: it.start) }
+        val ownFx = (0 until TRACKS).flatMap { track -> TRACK_FX.map { (track to it) to (saved[it.idOn(track)] ?: it.atRest).coerceIn(0f, 1f) } }
         ownFx.forEach { (of, value) -> phone.post(SetTrackFx(of.first, of.second, value)) }
-        _state.update { it.copy(sounds = sounds, message = null, split = null, filled = emptyList(), trackFx = ownFx.filter { (_, value) -> value > 0 }.toMap()) }
+        _state.update { it.copy(sounds = sounds, message = null, split = null, filled = emptyList(), trackFx = ownFx.filter { (of, value) -> value != of.second.atRest }.toMap()) }
         sounds.forEachIndexed { slot, sound ->
             phone.post(SetSample(slot, sound?.edits))
             makeLength(slot, after = 0) // he can play already

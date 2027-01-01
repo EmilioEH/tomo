@@ -14,6 +14,12 @@ enum class FxKnob(val id: String, val start: Float) {
     SPACE("reverb", 0f),
     DIRT("dirt", 0f),
     DIRT_KIND("dirtKind", DirtKind.CRUNCH.knob),
+
+    /** Where a part stands, from 0 on the left to 1 on the right. Only parts have one, never all of it together. */
+    PAN("pan", .5f);
+
+    /** Where it does nothing on a part that never had it. */
+    val atRest: Float get() = if (this == PAN) start else 0f
 }
 
 enum class EchoTime(val beats: Double) {
@@ -26,11 +32,17 @@ enum class EchoTime(val beats: Double) {
     }
 }
 
-/** What one part can have for itself, beside what all of it has. */
+/** What all of it has together. */
+val WHOLE_KNOBS = FxKnob.entries - FxKnob.PAN
+
+/** What one part can have for itself, beside what all of it has. Each from nothing to a lot. */
 val TRACK_KNOBS = listOf(FxKnob.DIRT, FxKnob.WARMTH, FxKnob.ECHO, FxKnob.SPACE)
 
+/** What can move by itself on one part. */
+val TRACK_MOVES = TRACK_KNOBS + FxKnob.PAN
+
 /** The same with what is chosen and not turned. Everything here belongs to the part and goes where it goes. */
-val TRACK_FX = TRACK_KNOBS + FxKnob.DIRT_KIND
+val TRACK_FX = TRACK_MOVES + FxKnob.DIRT_KIND
 
 /** These are chosen, so they do not go along with the jam. */
 internal val CHOSEN = setOf(FxKnob.ECHO_TIME, FxKnob.DIRT_KIND)

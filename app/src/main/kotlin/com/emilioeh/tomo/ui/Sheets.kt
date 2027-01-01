@@ -90,6 +90,7 @@ import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.words
+import com.emilioeh.tomo.ui.words.LocalSay
 import kotlin.math.roundToInt
 
 /** A panel over the page. Tapping beside it closes it. */
@@ -184,7 +185,8 @@ fun TimingSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Tim
     }
     val wide = SWINGS.endInclusive - SWINGS.start
     val percent = (groove.swing * 100).roundToInt()
-    Line("How much the song swings", 16.sp, 700, color = Tomo.QuietText)
+    val say = LocalSay.current
+    Line(say.or("How much the song bounces", "How much the song swings"), 16.sp, 700, color = Tomo.QuietText)
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         Line("Straight", 15.sp, 600, color = Tomo.QuietText)
         Line("$percent%", 18.sp, 800, color = Tomo.Gold)
@@ -192,8 +194,8 @@ fun TimingSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Tim
     }
     StringSlider(((groove.swing - SWINGS.start) / wide).toFloat(), { page.parts.setSwing(SWINGS.start + it * wide) }, "How much swing", Modifier.fillMaxWidth(), color = Tomo.Gold)
     val full = groove.tracks.filter { it in groove.withNotes }
-    if (full.isEmpty()) return@SheetFrame Quiet("Swing makes every second note come late. Put some notes in, then pick which tracks swing.")
-    Line("Which tracks swing", 16.sp, 700, color = Tomo.QuietText)
+    if (full.isEmpty()) return@SheetFrame Quiet(say.or("Bounce makes every second note come late. Put some notes in, then pick which tracks bounce.", "Swing makes every second note come late. Put some notes in, then pick which tracks swing."))
+    Line(say.or("Which tracks bounce", "Which tracks swing"), 16.sp, 700, color = Tomo.QuietText)
     full.chunked(3).forEach { some ->
         ButtonRow(Modifier.fillMaxWidth()) {
             for (part in some) (part in groove.swinging).let { on ->
@@ -264,6 +266,19 @@ fun SetupSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Set 
         SoftButton("Kid Lock", model::lock, each, glyph = Glyph.LOCK)
     }
     Quiet("Show others marks what your other tracks play right now on the pads and strings.")
+    // Ideas that he can leave again. They are about Tomo and not about this song, so they come last.
+    Line("Try it", 16.sp, 700, Modifier.padding(top = 6.dp).semantics { heading() }, Tomo.QuietText)
+    ButtonRow(Modifier.fillMaxWidth()) {
+        SoftButton("Live", { model.tryLive(!ui.tries.live) }, each, on = ui.tries.live, spoken = "Live, your tracks as big shapes")
+        SoftButton("Friendlier words", { model.tryWords(!ui.tries.words) }, each, on = ui.tries.words)
+    }
+    Quiet(
+        when {
+            ui.tries.live -> "Live: tap Tomo, and your tracks become big shapes. Tap a shape to bring it in or out, slide on it for how loud, hold it for only that one. Tap Tomo again to give him a turn."
+            else -> "Two ideas to play with. Turn one off and Tomo is as it was. Your songs stay the same either way."
+        },
+    )
+    if (ui.tries.words) Quiet("Friendlier words: hold a pad or a button to see its real name.")
 }
 
 /** How long a jam can be. */
@@ -326,7 +341,7 @@ fun FirmwareSheet(link: LinkState, onChoose: (FirmwareId) -> Unit, onClose: () -
 fun KeySheet(key: Key, onKey: (Key) -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Key", onClose, modifier) {
     ButtonRow(Modifier.fillMaxWidth()) {
         Scale.entries.forEach { scale ->
-            SoftButton(if (scale == Scale.MAJOR) "Major, sunny" else "Minor, moody", { onKey(key.copy(scale = scale)) }, Modifier.weight(1f), on = scale == key.scale)
+            SoftButton(LocalSay.current.run { if (friendly) mood(scale) else if (scale == Scale.MAJOR) "Major, sunny" else "Minor, moody" }, { onKey(key.copy(scale = scale)) }, Modifier.weight(1f), on = scale == key.scale)
         }
     }
     (0..11).chunked(4).forEach { four ->
@@ -350,7 +365,8 @@ private enum class Shelf(val word: String, val moods: List<Mood>) {
 
 /** Chords that light up on the pads: one of Tomo's by how it feels, or his own. */
 @Composable
-fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Progression", onClose, modifier) {
+fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame(LocalSay.current.or("Path", "Progression"), onClose, modifier) {
+    val say = LocalSay.current
     val key = groove.key
     val pads = groove.progressionPads
     val offered = groove.padChords
@@ -364,7 +380,7 @@ fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modif
         Quiet(if (change != null) "Now pick the chord that goes there." else if (groove.feeling.isEmpty()) "A bar each. Tap one to change it." else "They are on your pads now, in this order. Tap one to change it.", Modifier.fillMaxWidth())
         pads.withIndex().chunked(4).forEach { four ->
             ButtonRow(Modifier.fillMaxWidth()) {
-                four.forEach { (i, pad) -> SoftButton(offered[pad].name, { change = if (change == i) null else i }, Modifier.weight(1f).height(LocalSizes.current.tall(60.dp)), fill = if (change == i) Tomo.Text else Tomo.Gold, textSize = 20.sp, spoken = "Chord ${i + 1}: ${offered[pad].spoken}. Change it") }
+                four.forEach { (i, pad) -> SoftButton(say.chord(offered[pad]), { change = if (change == i) null else i }, Modifier.weight(1f).height(LocalSizes.current.tall(60.dp)), fill = if (change == i) Tomo.Text else Tomo.Gold, textSize = 20.sp, spoken = "Chord ${i + 1}: ${offered[pad].spoken}. Change it") }
                 if (pads.size > 4) repeat(4 - four.size) { Spacer(Modifier.weight(1f)) }
             }
         }
@@ -374,7 +390,7 @@ fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modif
     if (slot != null) offered.indices.chunked(4).forEach { four ->
         ButtonRow(Modifier.fillMaxWidth()) {
             four.forEach { pad ->
-                SoftButton(offered[pad].name, {
+                SoftButton(say.chord(offered[pad]), {
                     change = null
                     if (groove.feeling.isEmpty()) pick(pads.toMutableList().also { it[slot] = pad })
                     else pickFeeling(groove.feeling.toMutableList().also { it[slot] = it[slot].copy(up = (offered[pad].root - key.root).mod(12), quality = offered[pad].quality) })
@@ -385,7 +401,7 @@ fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modif
         if (pads.isNotEmpty()) {
             ButtonRow(Modifier.fillMaxWidth()) {
                 SoftButton("Tracks follow", { parts.setFollows(!groove.follows) }, Modifier.weight(1f), on = groove.follows, textSize = 16.sp, spoken = "Tracks follow the chords")
-                SoftButton("No progression", { pick(emptyList()) }, Modifier.weight(1f), textSize = 16.sp)
+                SoftButton(say.or("No path", "No progression"), { pick(emptyList()) }, Modifier.weight(1f), textSize = 16.sp)
             }
             Quiet(if (groove.follows) "Bass, Rhythm and Lead move along to each chord. What you played stays as it is." else "With Tracks follow, a short loop moves along to each chord.", Modifier.fillMaxWidth())
         }
@@ -394,11 +410,13 @@ fun ChordsSheet(groove: GrooveUi, parts: GrooveModel, onClose: () -> Unit, modif
             ButtonRow(Modifier.fillMaxWidth()) {
                 two.forEach { one ->
                     val names = one.pads.joinToString(" ") { chords[it].name }
+                    // With jazz on the pads these are still plain ones.
+                    val felt = if (say.friendly) one.pads.joinToString(" ") { say.copy(jazz = false).chord(chords[it]) } else names
                     val on = one.pads == groove.progression
                     Pressable({ pick(one.pads) }, Modifier.weight(1f).height(LocalSizes.current.tall(60.dp)).drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), if (on) Tomo.Chosen else Tomo.Control) }, "${one.name}: $names", if (on) "On" else "Off") {
                         Column(Modifier.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Line(one.name, 17.sp, 700, color = if (on) Tomo.Ink else Tomo.Text)
-                            Line(names, 14.sp, 600, color = if (on) Tomo.Ink else Tomo.QuietText)
+                            Line(say.path(one.name), 17.sp, 700, color = if (on) Tomo.Ink else Tomo.Text)
+                            Line(felt, 14.sp, 600, color = if (on) Tomo.Ink else Tomo.QuietText)
                         }
                     }
                 }

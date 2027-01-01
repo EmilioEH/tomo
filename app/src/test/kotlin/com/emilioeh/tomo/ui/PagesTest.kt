@@ -400,8 +400,26 @@ class PagesTest {
     @Config(qualifiers = COVER_SCREEN)
     fun groove_draws_without_cut_text_on_the_cover_with_the_biggest_words() = grooveFits(COVER, "biggest words", 2f, HIS_BARS)
 
-    private fun grooveFits(size: androidx.compose.ui.unit.DpSize, name: String, words: Float = 1f, bars: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+    // The same with everything that he can try switched on.
+
+    @Test
+    fun friendlier_words_fit() = grooveFits(OPEN, "open", tries = true)
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun friendlier_words_fit_on_his_cover() = grooveFits(COVER, "his cover", 1.15f, HIS_BARS, tries = true)
+
+    @Test
+    @Config(qualifiers = COVER_SIDEWAYS)
+    fun friendlier_words_fit_sideways() = grooveFits(SIDEWAYS, "sideways", 1.15f, tries = true)
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun friendlier_words_fit_when_they_are_the_biggest() = grooveFits(COVER, "biggest words", 2f, HIS_BARS, tries = true)
+
+    private fun grooveFits(size: androidx.compose.ui.unit.DpSize, name: String, words: Float = 1f, bars: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp), tries: Boolean = false) {
         val tomo = OnScreen(compose, size).show(words, bars, lessMotion = true)
+        if (tries) { tomo.model.tryLive(true); tomo.model.tryWords(true) }
         tomo.openArrange()
         tomo.settle()
         tomo.noWordIsCut("all four $name")
@@ -509,6 +527,14 @@ class PagesTest {
         tomo.settle()
         tomo.noWordIsCut("mixer $name")
         tomo.everyButtonIsFine()
+        if (tries) {
+            tomo.model.showLive()
+            tomo.settle()
+            tomo.noWordIsCut("live $name")
+            tomo.everyButtonIsFine(least = 8)
+            tomo.model.showMixer(true)
+            tomo.settle()
+        }
         if (size == OPEN) return
         compose.onNodeWithText("Effects").performClick()
         tomo.settle()

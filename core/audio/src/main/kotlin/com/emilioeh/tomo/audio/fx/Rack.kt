@@ -57,6 +57,7 @@ internal class Rack {
             FxKnob.SPACE -> space.much.target = v
             FxKnob.DIRT -> dirt.much.target = v
             FxKnob.DIRT_KIND -> dirt.kind = DirtKind.of(v)
+            FxKnob.PAN -> Unit // all of it together stands in the middle
         }
     }
 
