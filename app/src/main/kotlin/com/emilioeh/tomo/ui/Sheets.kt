@@ -1,26 +1,44 @@
 package com.emilioeh.tomo.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -39,42 +57,74 @@ import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.ui.parts.ButtonRow
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
-import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.theme.Glyph
-import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
+import com.emilioeh.tomo.ui.theme.LocalLessMotion
 import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.OnASheet
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.bar
+import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.words
+import kotlinx.coroutines.launch
 
-/** A panel over the page. Tapping beside it closes it. */
+/** A panel that comes up from the bottom, over the page. A tap beside it closes it, and so does a pull at its handle or its name, and nowhere else. */
 @Composable
-fun SheetFrame(title: String, onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Box(
-    modifier
+fun SheetFrame(title: String, onClose: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(
+    Modifier
         .fillMaxSize()
-        .background(Tomo.Night.copy(alpha = .72f))
+        .background(Tomo.Night.copy(alpha = .6f))
         .pointerInput(Unit) { detectTapGestures { onClose() } }
+        .then(modifier)
         .imePadding()
-        .padding(12.dp),
-    contentAlignment = Alignment.Center,
+        .padding(top = 12.dp),
+    contentAlignment = Alignment.BottomCenter,
 ) {
+    val less = LocalLessMotion.current
+    val close by rememberUpdatedState(onClose)
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current.density
+    // How far down it is: 1 is all of its height.
+    val away = remember { Animatable(if (less) 0f else 1f) }
+    LaunchedEffect(Unit) { away.animateTo(0f, spring(dampingRatio = .9f, stiffness = 600f)) }
+    val pulls = Modifier.pointerInput(Unit) {
+        val speed = VelocityTracker()
+        var pulled = 0f
+        detectVerticalDragGestures(
+            onDragStart = { speed.resetTracking(); pulled = 0f },
+            onDragEnd = { if (pulled > 90 * density || speed.calculateVelocity().y > 420 * density && pulled > 0) close() else scope.launch { away.animateTo(0f) } },
+            onDragCancel = { scope.launch { away.animateTo(0f) } },
+        ) { change, by ->
+            pulled = (pulled + by).coerceAtLeast(0f)
+            speed.addPosition(change.uptimeMillis, change.position.copy(y = pulled))
+            change.consume()
+            val to = pulled
+            scope.launch { away.snapTo(-to) } // below zero it counts pixels
+        }
+    }
     Column(
         Modifier
-            .widthIn(max = 460.dp)
+            .widthIn(max = 540.dp)
             .fillMaxWidth()
-            .background(Tomo.Panel, RoundedCornerShape(44.dp))
+            .graphicsLayer { translationY = away.value.let { if (it < 0) -it else it * size.height } }
             .pointerInput(Unit) { detectTapGestures { } } // a tap on the panel itself is not a tap beside it
-            .then(if (LocalSizes.current.air > 0.dp) Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 14.dp) else Modifier.padding(start = 26.dp, end = 14.dp, top = 14.dp, bottom = 26.dp)),
+            .drawBehind {
+                // It goes on under the bar of the phone.
+                val round = CornerRadius(26.dp.toPx())
+                drawPath(Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, size.width, size.height + 400.dp.toPx()), topLeft = round, topRight = round)) }, Tomo.Bar)
+                bar(Tomo.Gold, round.x, 0f, size.width - 2 * round.x, 2.5.dp.toPx(), 1.25.dp.toPx())
+            }
+            .padding(start = 18.dp, end = 18.dp, bottom = 14.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Line(title, 24.sp, 800, Modifier.weight(1f).semantics { heading() })
-            Pressable(onClose, spoken = "Close") { GlyphIcon(Glyph.CLOSE, 22.dp, Tomo.QuietText, Tomo.Panel) }
+        Box(Modifier.fillMaxWidth().height(16.dp).then(pulls), Alignment.Center) { Spacer(Modifier.size(44.dp, 5.dp).drawBehind { bar(mix(Tomo.QuietText, Tomo.Bar, .35f), 0f, 0f, size.width, size.height, size.height / 2) }) }
+        Row(pulls, verticalAlignment = Alignment.CenterVertically) {
+            Line(title, 23.sp, 800, Modifier.weight(1f).semantics { heading() })
+            CloseButton(onClose, "Close")
         }
         Column(
-            Modifier.padding(top = 6.dp, end = 12.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(if (LocalSizes.current.air > 0.dp) 4.dp else 14.dp),
+            Modifier.padding(top = 8.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(if (LocalSizes.current.air > 0.dp) 8.dp else 12.dp),
         ) { OnASheet { content() } }
     }
 }

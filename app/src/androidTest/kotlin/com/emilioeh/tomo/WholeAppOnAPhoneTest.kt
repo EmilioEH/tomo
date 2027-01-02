@@ -548,7 +548,7 @@ class WholeAppOnAPhoneTest {
         note("kit.txt", "the first drum from a kit that was not open took ${SystemClock.uptimeMillis() - began} ms, the tap too\n")
         press("Change Ride")
         SystemClock.sleep(500)
-        press("Hat from Hip hop")
+        press("Hi-hat from Hip hop")
         until("another hat") { drums().own?.pads?.size == 2 }
         press("Change Side stick")
         SystemClock.sleep(500)

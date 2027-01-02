@@ -659,14 +659,14 @@ class GrooveModel(
         val one = lanes().getOrNull(lane) ?: return
         // A chord carries on until the next one. Where it ends in the drawing follows from that.
         val long = if (kind == GroovePart.RHYTHM) 4 - beat % 4 else square
-        change { it.tapped(one.note(beat, long), chordsUnder) }
+        change { it.tapped(one.note(beat, long), chordsUnder, now.quantize) }
         if (!phone.now.tape.playing) taste(lane)
     }
 
     /** One long note, drawn in one go. */
     fun drawNote(lane: Int, beat: Double, beats: Double) {
         val one = lanes().getOrNull(lane) ?: return
-        change { it.tapped(one.note(beat, beats), chordsUnder) }
+        change { it.tapped(one.note(beat, beats), chordsUnder, now.quantize) }
         if (!phone.now.tape.playing) taste(lane)
     }
 
@@ -682,7 +682,7 @@ class GrooveModel(
     fun stretch(at: NoteAt, beats: Double) = change { book -> book.changed(at) { it.copy(beats = beats.coerceIn(SHORTEST, book.now.bars * 4.0)) } }
 
     /** He moves a note, to wherever he wants it. */
-    fun move(at: NoteAt, beat: Double) = change { book -> book.changed(at) { it.copy(beat = beat.mod(book.now.bars * 4.0)) } }
+    fun move(at: NoteAt, beat: Double) = change { it.moved(at, beat, now.quantize) }
 
     /** How loud the note he picked is, 0 to 1. All of it until [volumeIsSet] is one step for undo. */
     fun setPickedVolume(volume: Float) {
@@ -1323,8 +1323,10 @@ class GrooveModel(
     fun letSwing(part: GroovePart, on: Boolean) {
         endTake()
         // Swing is about the beats, so what he played stays as much or as little on them as it was.
-        val before = _state.value.of(part)
-        if (before.quantize == null && banks.any { bank -> bank[part.ordinal].now.takes.any { !it.tapped } }) put(part) { it.with(quantize = before.quantized) }
+        // A letter without any of that says nothing about it, so the one he sees comes first, and then the others.
+        if (_state.value.of(part).quantize == null) (listOf(banks[currentLetter]) + banks).map { it[part.ordinal].now }.firstOrNull { pattern -> pattern.takes.any { !it.tapped } }?.let { played ->
+            put(part) { it.with(quantize = played.quantizeBefore) }
+        }
         for (bank in banks) bank[part.ordinal] = bank[part.ordinal].withSwing(on)
         val book = banks[currentLetter][part.ordinal]
         put(part) { it.with(book) }

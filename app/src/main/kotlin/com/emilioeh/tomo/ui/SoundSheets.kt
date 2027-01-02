@@ -1,8 +1,5 @@
 package com.emilioeh.tomo.ui
 
-import com.emilioeh.tomo.groove.LONGEST_NAME
-import com.emilioeh.tomo.tape.TapePage
-import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,14 +28,20 @@ import com.emilioeh.tomo.fxsample.PHONE_TARGETS
 import com.emilioeh.tomo.fxsample.SoundModel
 import com.emilioeh.tomo.fxsample.SoundUi
 import com.emilioeh.tomo.fxsample.XyTarget
+import com.emilioeh.tomo.fxsample.inBeats
+import com.emilioeh.tomo.fxsample.note
 import com.emilioeh.tomo.fxsample.word
-import com.emilioeh.tomo.fxsample.words
+import com.emilioeh.tomo.groove.LONGEST_NAME
+import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.ui.parts.ButtonRow
+import com.emilioeh.tomo.ui.parts.Choice
+import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
-import com.emilioeh.tomo.ui.parts.StringSlider
 import com.emilioeh.tomo.ui.parts.Switch
+import com.emilioeh.tomo.ui.parts.WideSlider
 import com.emilioeh.tomo.ui.theme.Line
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
 
 /** A word, a second line and a switch. */
@@ -115,28 +118,20 @@ fun LineUpSheet(model: TomoModel, ui: TomoUi, onClose: () -> Unit, modifier: Mod
 
 /** What is one tap further away than the sliders. */
 @Composable
-fun EffectsSheet(model: SoundModel, ui: SoundUi, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Distortion, echo and whistle", onClose, modifier) {
-    Line("Kind of distortion", 16.sp, 700, color = Tomo.QuietText)
-    ButtonRow(Modifier.fillMaxWidth()) {
-        DirtKind.entries.forEach { kind -> SoftButton(kind.word, { model.setFx(FxKnob.DIRT_KIND, kind.knob) }, Modifier.weight(1f), on = kind == ui.dirtKind, textSize = 16.sp) }
-    }
-    if (ui.fx.getValue(FxKnob.DIRT) == 0f) Quiet("You hear it once Distortion is up.")
-    Line("Echo repeats every", 16.sp, 700, color = Tomo.QuietText)
-    EchoTime.entries.chunked(2).forEach { two ->
-        ButtonRow(Modifier.fillMaxWidth()) {
-            two.forEach { time -> SoftButton(time.words.replaceFirstChar(Char::uppercase), { model.setFx(FxKnob.ECHO_TIME, time.knob) }, Modifier.weight(1f), on = time == ui.echoTime, textSize = 16.sp) }
-            if (two.size == 1) Box(Modifier.weight(1f))
-        }
-    }
-    if (ui.fx.getValue(FxKnob.ECHO) == 0f) Quiet("You hear it once Echo is up.")
-    Line(FxKnob.RESONANCE.word, 16.sp, 700, color = Tomo.QuietText)
-    StringSlider(ui.fx.getValue(FxKnob.RESONANCE), { model.setFx(FxKnob.RESONANCE, it) }, FxKnob.RESONANCE.word, Modifier.fillMaxWidth())
-    Quiet("Makes Bright whistle a little where it cuts. You hear it once Bright is away from the middle.")
+fun EffectsSheet(model: SoundModel, ui: SoundUi, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("More effects", onClose, modifier) {
+    Named("Distortion type", if (ui.fx.getValue(FxKnob.DIRT) == 0f) "you hear it once Distortion is up" else "how it gets rough")
+    Choices(DirtKind.entries.map { Choice(it.word) }, ui.dirtKind.ordinal, { model.setFx(FxKnob.DIRT_KIND, DirtKind.entries[it].knob) }, Modifier.fillMaxWidth(), color = Tomo.Gold, base = Tomo.Night, tall = 50.dp)
+    Named("Delay time", if (ui.fx.getValue(FxKnob.ECHO) == 0f) "you hear it once Delay is up" else "how soon the echo comes")
+    Choices(
+        EchoTime.entries.map { Choice(it.note, spoken = "Delay time ${it.note}, ${it.inBeats}", under = it.inBeats) }, ui.echoTime.ordinal, { model.setFx(FxKnob.ECHO_TIME, EchoTime.entries[it].knob) },
+        Modifier.fillMaxWidth(), color = Tomo.Gold, base = Tomo.Night, tall = 54.dp,
+    )
+    WideSlider("Resonance", "whistles where the Filter cuts", ui.fx.getValue(FxKnob.RESONANCE), { model.setFx(FxKnob.RESONANCE, it) }, FxKnob.RESONANCE.word, Modifier.fillMaxWidth().height(66.dp), rest = FxKnob.RESONANCE.start)
 }
 
 /** What the X/Y pad moves. Each firmware keeps its own choice. */
 @Composable
-fun XySheet(model: SoundModel, ui: SoundUi, firmware: String?, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("What the pad moves", onClose, modifier) {
+fun XySheet(model: SoundModel, ui: SoundUi, firmware: String?, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("XY pad", onClose, modifier) {
     val fm1 = ui.targets.filter { it.onFm1 }
     @Composable
     fun pickOne(title: String, now: XyTarget, onPick: (XyTarget) -> Unit) {
@@ -148,8 +143,8 @@ fun XySheet(model: SoundModel, ui: SoundUi, firmware: String?, onClose: () -> Un
             }
         }
     }
-    pickOne("Left and right", ui.x) { model.setXy(it, ui.y) }
-    pickOne("Up and down", ui.y) { model.setXy(ui.x, it) }
+    pickOne("Left and right moves", ui.x) { model.setXy(it, ui.y) }
+    pickOne("Up and down moves", ui.y) { model.setXy(ui.x, it) }
     if (fm1.isNotEmpty()) Quiet("The last ${fm1.size} are knobs on ${firmware ?: "your FM-1"}. Tomo remembers your choice for it.")
 }
 

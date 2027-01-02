@@ -299,7 +299,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
                     if (!less) if (answer == LiveModel.Answer.ALONE) being.spin() else being.bounce(if (answer == LiveModel.Answer.TURN) .5f else 1f)
                 }
             },
-            tapWord = if (ui.live) "Give Tomo a turn" else if (ui.tries.live) "Open Live, your tracks as big shapes" else "Fill the screen with Tomo",
+            tapWord = if (ui.live) "Give Tomo a turn" else if (ui.tries.live) "Open Live, your tracks as big pads" else "Fill the screen with Tomo",
             carried = { if (among == null) null else live.up.takeIf { it > 0f && it < 1f }?.let { up -> Spot(left + home.x + (among.x - home.x) * up, top + home.y + (among.y - home.y) * up, home.big + (among.big - home.big) * up) } },
             onCovered = { covered = it },
         ) { BigTomoControls(jam, beside = wide > tall, Modifier.padding(bars)) }
@@ -571,7 +571,7 @@ private fun Sideways(now: Now, bars: PaddingValues) = Column(Modifier.fillMaxSiz
     if (now.ui.setsSong) { Tips(now); WholeSong(now, Layout.COVER_SIDEWAYS) } else Box(Modifier.fillMaxWidth().weight(1f).then(now.under)) {
         Column {
             Tips(now)
-            PageOrOver(now, Layout.COVER_SIDEWAYS, Modifier.fillMaxWidth(if (now.besidePads) .48f else 1f).weight(1f).padding(bottom = 4.dp)) { Body(now, Layout.COVER_SIDEWAYS, Modifier.fillMaxSize()) }
+            PageOrOver(now, Layout.COVER_SIDEWAYS, Modifier.fillMaxWidth(if (now.besidePads) .48f else 1f).weight(1f).padding(bottom = 2.dp)) { Body(now, Layout.COVER_SIDEWAYS, Modifier.fillMaxSize()) }
             Foot(now, Layout.COVER_SIDEWAYS)
         }
         Settings(now, below = false, Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(.51f).padding(bottom = 3.dp)) { TrackSheetBeside(now.tape) }

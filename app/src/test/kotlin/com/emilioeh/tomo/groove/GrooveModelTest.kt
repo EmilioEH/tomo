@@ -330,6 +330,65 @@ class GrooveModelTest {
         assertEquals(1.1, tomo.now(GroovePart.BASS).timing.notes.single().beat, 1e-9)
     }
 
+    /** The letter he sees may have nothing that he played. Then one of the others says how the track sits on the beat. */
+    @Test
+    fun swing_asks_another_letter_when_this_one_has_nothing_played() = test {
+        val note = GrooveNote(1.1, .3, place = KeyPlace(0))
+        for (here in listOf(GroovePattern(), GroovePattern(takes = listOf(GrooveTake(listOf(note.copy(beat = 2.0)), tapped = true))))) {
+            val tomo = tomo()
+            tomo.groove.load(GrooveDoc(parts = listOf(PartDoc(GroovePart.BASS, patterns = listOf(here, GroovePattern(takes = listOf(GrooveTake(listOf(note), Feel.TIGHT))))))))
+            tomo.groove.letSwing(GroovePart.BASS, true)
+            tomo.groove.letSwing(GroovePart.BASS, false)
+            assertEquals(Quantize(QuantizeTo.AUTO), tomo.now(GroovePart.BASS).quantize)
+            tomo.groove.chooseLetter(1)
+            assertEquals(1.0, tomo.now(GroovePart.BASS).timing.notes.single().beat, 1e-9)
+        }
+    }
+
+    /** With a size, two squares can lead to the same place. One note is there then, never one that hides another. */
+    @Test
+    fun two_taps_near_the_same_quarter_are_one_note() = test {
+        for (strength in listOf(100, 80)) {
+            val tomo = tomo()
+            fun notes(part: GroovePart) = tomo.now(part).timing.notes
+            for (part in listOf(GroovePart.DRUMS, GroovePart.BASS, GroovePart.RHYTHM)) {
+                tomo.groove.openSteps(part)
+                tomo.groove.setQuantize(part, Quantize(QuantizeTo.QUARTER, strength = strength))
+                for (beat in listOf(1.0, 1.25, .75, 3.0)) tomo.groove.tapSquare(0, beat, .25)
+                assertEquals(listOf(.75, 3.0), notes(part).map { it.note.beat }, "$part: the last of the three")
+                // One step back for a tap, whatever made way.
+                tomo.groove.undo(); tomo.groove.undo()
+                assertEquals(listOf(1.25), notes(part).map { it.note.beat })
+                // Around the end of the bar too, and a note that he drags there takes the place.
+                tomo.groove.tapSquare(0, 0.0, .25)
+                tomo.groove.tapSquare(0, 3.75, .25)
+                assertEquals(setOf(1.25, 3.75), notes(part).map { it.note.beat }.toSet())
+                tomo.groove.move(notes(part).single { it.note.beat == 3.75 }.at, .9)
+                assertEquals(listOf(.9), notes(part).map { it.note.beat })
+            }
+            // Two different drums stay together.
+            tomo.groove.openSteps(GroovePart.DRUMS)
+            tomo.groove.tapSquare(1, 1.25, .25)
+            assertEquals(2, notes(GroovePart.DRUMS).size)
+        }
+    }
+
+    /** Half the way leaves room for both, so both are there to see and to hear. */
+    @Test
+    fun what_quantize_leaves_apart_stays_two_notes() = test {
+        for (quantize in listOf(Quantize(QuantizeTo.QUARTER, strength = 50), Quantize(QuantizeTo.OFF), Quantize(QuantizeTo.AUTO))) {
+            val tomo = tomo()
+            tomo.groove.openSteps(GroovePart.DRUMS)
+            tomo.groove.setQuantize(GroovePart.DRUMS, quantize)
+            tomo.groove.tapSquare(0, 1.0, .25)
+            tomo.groove.tapSquare(0, 1.25, .25)
+            assertEquals(2, tomo.now(GroovePart.DRUMS).count)
+            tomo.groove.move(tomo.now(GroovePart.DRUMS).timing.notes.single { it.note.beat == 1.25 }.at, 2.4)
+            val heard = tomo.beats(GroovePart.DRUMS)
+            assertEquals(if (quantize.strength == 50) 2.2 else 2.4, heard.last(), 1e-9)
+        }
+    }
+
     @Test
     fun defaults_are_round_bass_and_whistle_lead() = test {
         val tomo = tomo()

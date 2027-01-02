@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.QuantizeTo
 import com.emilioeh.tomo.play.TimingButton
 import com.emilioeh.tomo.play.soundWord
 import com.emilioeh.tomo.play.tryIdea
@@ -64,6 +65,7 @@ import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.pick
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.words
+import com.emilioeh.tomo.ui.word
 
 /** The squares of the picked track. The row over the timeline picks which one that is. [beside] its pads, which have the way back and the first idea. */
 @Composable
@@ -223,7 +225,11 @@ private fun HintRow(page: TapePage, bar: StepBar, modifier: Modifier, narrow: Bo
     }
     val own = bar.now.book.now.takes.any { !it.tapped }
     val lit = page.kind in listOf(GroovePart.BASS, GroovePart.LEAD) && groove.of(GroovePart.RHYTHM).hasNotes
+    val quantize = bar.now.quantize
+    // What he taps in goes there too, which may be another square than the one he tapped.
+    val onto = if (quantize == null || quantize.strength == 0 || quantize.to in listOf(QuantizeTo.OFF, QuantizeTo.AUTO)) null else "Quantize moves notes to ${quantize.to.word}${if (quantize.triplets) " triplets" else ""}"
     val (first, second) = when {
+        onto != null -> (if (headed) "${page.name} steps" else "Tap where it goes") to onto
         // Only the most important half has room there.
         headed -> "${page.name} steps" to if (own) "As you played it" else if (bar.notes.isEmpty()) "Tap where it goes" else "Hold to change it"
         own -> "Notes sit where you played them" to "Nothing moves unless you move it"

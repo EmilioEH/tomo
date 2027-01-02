@@ -86,6 +86,17 @@ private fun GroovePattern.quantized(swing: Double, quantize: Quantize): PatternT
 private val Quantize.step: Double?
     get() = when (to) { QuantizeTo.OFF, QuantizeTo.AUTO -> null; QuantizeTo.QUARTER -> 1.0; QuantizeTo.EIGHTH -> .5; QuantizeTo.SIXTEENTH -> .25 }?.let { if (triplets) it * 2 / 3 else it }
 
+/** Two places that [quantize] brings together, so that one note would hide the other. Without a size every place is its own. */
+internal fun together(a: Double, b: Double, quantize: Quantize?, beats: Int): Boolean {
+    val step = quantize?.step ?: return false
+    fun heard(beat: Double) = beat + ((beat / step).roundToLong() * step - beat) * quantize.strength.coerceIn(0, 100) / 100
+    val apart = abs(heard(a) - heard(b)).mod(beats.toDouble())
+    return minOf(apart, beats - apart) < HIDES
+}
+
+/** In beats. So near to another one a note cannot be seen or heard by itself. */
+private const val HIDES = .12
+
 /** What a track was heard like before there was [Quantize], in its words: his last take that he played says so. */
 val GroovePattern.quantizeBefore: Quantize
     get() = when (takes.lastOrNull { !it.tapped }?.feel) {

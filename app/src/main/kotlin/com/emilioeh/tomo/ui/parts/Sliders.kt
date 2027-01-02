@@ -39,30 +39,10 @@ import com.emilioeh.tomo.ui.theme.bar
 import com.emilioeh.tomo.ui.theme.drawWord
 import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.pebble
-import com.emilioeh.tomo.ui.theme.pick
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.words
 import kotlin.math.abs
 import kotlin.math.roundToInt
-
-/** A string lying down: thin at the quiet end, fat at the loud end, with a pick to hold. */
-@Composable
-fun StringSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Chosen, fat: Dp = 18.dp) {
-    val grain = LocalGrain.current
-    val shape = remember { Path() }
-    val thumb = remember { Path() }
-    // A Spacer would be flat here, and no finger would find it.
-    Box(
-        modifier.heightIn(min = 48.dp).slides(value, onValue, spoken) { at, size, inset -> (at.x - inset) / (size.width - 2 * inset) }.drawBehind {
-            val r = fat.toPx() * .92f
-            val long = size.width - 2 * r
-            val y = size.height / 2
-            drawPath(lying(shape, r, y, long, 1f, fat.toPx(), 2.5.dp.toPx()), Tomo.Control)
-            if (value > .01f) print(lying(shape, r, y, long, value, fat.toPx(), 2.5.dp.toPx()), color, grain)
-            drawPath(pick(r + long * value, y, r, 90f, thumb), Tomo.Text)
-        },
-    )
-}
 
 /** An amount standing up, for where many of them are side by side: a wide bar that is as full as it is much. It goes where the finger is. */
 @Composable
@@ -171,15 +151,3 @@ private fun Modifier.slides(value: Float, onValue: (Float) -> Unit, spoken: Stri
         progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
         setProgress { onValue(it.coerceIn(0f, 1f)); onUp(); true }
     }
-
-private fun lying(into: Path, x: Float, y: Float, w: Float, v: Float, h: Float, a: Float): Path = into.apply {
-    val e = x + w * v
-    val b = a + (h / 2 - a) * v
-    reset()
-    moveTo(x, y - a)
-    cubicTo(x + w * v * .4f, y - a, x + w * v * .7f, y - b, e, y - b)
-    arcTo(Rect(e - b, y - b, e + b, y + b), -90f, 180f, false)
-    cubicTo(x + w * v * .7f, y + b, x + w * v * .4f, y + a, x, y + a)
-    arcTo(Rect(x - a, y - a, x + a, y + a), 90f, 180f, false)
-    close()
-}

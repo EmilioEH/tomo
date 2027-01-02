@@ -170,12 +170,12 @@ val DirtKind.word: String
     }
 
 val PHONE_TARGETS = listOf(
-    XyTarget(FxKnob.FILTER.id, "Bright", "Dark", "Bright", false),
-    XyTarget(FxKnob.SPACE.id, "Space", "Close up", "Lots of space", false),
-    XyTarget(FxKnob.ECHO.id, "Echo", "No echo", "Lots of echo", false),
-    XyTarget(FxKnob.WARMTH.id, "Warmth", "Clean", "Warm", false),
+    XyTarget(FxKnob.FILTER.id, "Filter", "Muffled", "Thin", false),
+    XyTarget(FxKnob.SPACE.id, "Reverb", "Close up", "Lots of space", false),
+    XyTarget(FxKnob.ECHO.id, "Delay", "No echo", "Lots of echo", false),
+    XyTarget(FxKnob.WARMTH.id, "Saturation", "Clean", "Warm", false),
     XyTarget(FxKnob.DIRT.id, "Distortion", "Clean", "Dirty", false),
-    XyTarget(FxKnob.PUNCH.id, "Punch", "Soft", "Punchy", false),
+    XyTarget(FxKnob.PUNCH.id, "Compressor", "Soft", "Punchy", false),
     XyTarget(FxKnob.RESONANCE.id, "Resonance", "Smooth", "Whistling", false),
 )
 

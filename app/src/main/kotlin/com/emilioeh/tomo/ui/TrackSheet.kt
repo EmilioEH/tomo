@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,6 +50,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -455,7 +458,10 @@ private fun Timing(page: TapePage, room: Dp, scroll: ScrollState) {
         if (!more) More("Swing, Step size, Length", Modifier.weight(1f)) { more = true }
     }
     if (!more) return
-    LaunchedEffect(Unit) { scroll.animateScrollTo(scroll.maxValue) }
+    // What he asked for comes to the top.
+    var top by remember { mutableIntStateOf(0) }
+    LaunchedEffect(top) { if (top > 0) scroll.animateScrollTo(top) }
+    Spacer(Modifier.onPlaced { top = it.positionInParent().y.roundToInt() })
     val groove = page.groove
     val wide = (SWINGS.endInclusive - SWINGS.start).toFloat()
     val swings = page.part in groove.swinging
@@ -464,15 +470,15 @@ private fun Timing(page: TapePage, room: Dp, scroll: ScrollState) {
         Modifier.height(56.dp), rest = ((SWING - SWINGS.start) / wide).toFloat(), spoken = "How much the song swings", shown = { "${((SWINGS.start + it * wide) * 100).roundToInt()}%" },
     )
     SoftButton(
-        "${page.name} swings", { page.parts.letSwing(page.part, !swings) }, Modifier.fillMaxWidth().height(50.dp).dim(page.part !in groove.withNotes), on = swings, fill = if (swings) page.color else Tomo.Control,
+        "Swing ${page.name}", { page.parts.letSwing(page.part, !swings) }, Modifier.fillMaxWidth().height(50.dp).dim(page.part !in groove.withNotes), on = swings, fill = if (swings) page.color else Tomo.Control,
         textSize = 16.sp, under = "the amount is the same for the whole song", spoken = "Swing ${page.name}",
     )
-    Title("Step size", "how many steps a beat has")
+    Named("Step size", "how many steps a beat has")
     Choices(
         StepSize.entries.map { Choice(it.title, spoken = "Step size ${it.title}, ${it.count}", under = it.count) }, now.steps.ordinal, { page.parts.setSteps(StepSize.entries[it]) },
         Modifier.fillMaxWidth(), color = page.color, base = Tomo.Night, tall = 52.dp, textSize = 14.sp,
     )
-    Title("Length", "then it goes round again")
+    Named("Length", "then it goes round again")
     Choices(
         PatternBook.BARS.map { Choice(if (it == 1) "1 bar" else "$it bars", spoken = "${page.name} is ${if (it == 1) "1 bar" else "$it bars"} long") }, PatternBook.BARS.indexOf(now.bars), { page.parts.setBars(PatternBook.BARS[it]) },
         Modifier.fillMaxWidth(), color = page.color, base = Tomo.Night, tall = 50.dp,
@@ -481,7 +487,7 @@ private fun Timing(page: TapePage, room: Dp, scroll: ScrollState) {
 
 /** The real name of what stands under it, and what that means. */
 @Composable
-private fun Title(name: String, word: String) = Row(Modifier.padding(start = 3.dp, top = 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+fun Named(name: String, word: String) = Row(Modifier.padding(start = 3.dp, top = 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     Line(name, 17.sp, 700)
     Line(word, 15.sp, 500, color = Tomo.QuietText)
 }

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
@@ -1174,7 +1175,8 @@ class PagesTest {
         tomo.settle()
         tomo.noWordIsCut("keeps its length on $size")
         reach("Keep its length")
-        reach("Back to how it was recorded")
+        // Two taps on the slider put it back.
+        compose.onNodeWithContentDescription("Pitch in half steps").performTouchInput { doubleClick(centerLeft + Offset(width * .2f, 0f)) }
         assertEquals(0, edits().pitchCents)
         tomo.settle()
         reach("Done", seen = true)

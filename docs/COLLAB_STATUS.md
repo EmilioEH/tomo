@@ -276,5 +276,6 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
   - Play: plain pads, the song's page (`SongPage.kt`), and holding a track for all its settings (`TrackSheet.kt`).
   - Live: pads that are as full as the track is loud, mutes that wait for the bar (`SetTrackAt`), `Solo`, and holding a pad for filter, pitch bend or a roll (`SetHeld`). The mixer's bars are wide now.
   - Arrange: one `Volume` slider for the note he holds. Notes are plain squares.
+  - Sample: plain pads, and one `Pitch` slider with minus, plus and `Fine tune`. Mixer effects: wide sliders, or the XY pad. Every panel (`SheetFrame`) comes up from the bottom and is pulled away at its handle.
   - New in `:core:audio`: `Bend`, `HandFilter` and `Reading`.
   - **`core/contracts` and saving changed:** `PartDoc.quantize`, for [Quantize](plans/2027-01-02-quantize.md). Save version 13, only for songs that use it. Songs from before have none and sound the same.

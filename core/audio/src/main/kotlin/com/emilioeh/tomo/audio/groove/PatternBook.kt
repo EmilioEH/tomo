@@ -6,6 +6,7 @@ import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GrooveTake
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
+import com.emilioeh.tomo.contracts.Quantize
 import kotlin.math.abs
 
 /** Which note: the take it came in with, and its place there. */
@@ -47,11 +48,11 @@ class PatternBook private constructor(val part: GroovePart, val now: GroovePatte
     /**
      * Puts a note on a step. On Bass and Lead he taps one note at a time and on Rhythm one chord, so there it takes the place of
      * what is on that step already; on Drums only the same drum makes way. Taps over other chords than the last ones, as [under] says,
-     * are a take of their own, so that each keeps the chords it belongs to.
+     * are a take of their own, so that each keeps the chords it belongs to. Where [quantize] brings two places together, they are one.
      */
-    fun tapped(note: GrooveNote, under: Under = Under.NOTHING): PatternBook {
+    fun tapped(note: GrooveNote, under: Under = Under.NOTHING, quantize: Quantize? = null): PatternBook {
         if (note.beat !in now) return this
-        val cleared = now.takes.map { take -> take.copy(notes = take.notes.filterNot { abs(it.beat - note.beat) < SAME_STEP && it.drum == note.drum }) }
+        val cleared = now.takes.map { take -> take.copy(notes = take.notes.filterNot { it.drum == note.drum && (abs(it.beat - note.beat) < SAME_STEP || together(it.beat, note.beat, quantize, now.bars * 4)) }) }
         val last = cleared.lastOrNull()
         val takes = if (last != null && last.tapped && last.under == under) cleared.dropLast(1) + last.copy(notes = last.notes + note)
         // On a track that swings, what he adds swings too.
@@ -69,6 +70,17 @@ class PatternBook private constructor(val part: GroovePart, val now: GroovePatte
         if (new == note) return this
         val notes = if (new == null) take.notes.filterIndexed { i, _ -> i != at.index } else take.notes.toMutableList().also { it[at.index] = new }
         return to(now.copy(takes = now.takes.toMutableList().also { it[at.take] = take.copy(notes = notes) }.withoutEmpty()))
+    }
+
+    /** He puts a note somewhere else. Where [quantize] brings it together with another one, it takes that one's place, as a tap does. */
+    fun moved(at: NoteAt, beat: Double, quantize: Quantize? = null): PatternBook {
+        val note = now.takes.getOrNull(at.take)?.notes?.getOrNull(at.index) ?: return this
+        val to = beat.mod(now.bars * 4.0)
+        if (to == note.beat) return this
+        val takes = now.takes.mapIndexed { t, take ->
+            take.copy(notes = take.notes.mapIndexedNotNull { i, it -> if (t == at.take && i == at.index) it.copy(beat = to) else it.takeUnless { it.drum == note.drum && together(it.beat, to, quantize, now.bars * 4) } })
+        }
+        return to(now.copy(takes = takes.withoutEmpty()))
     }
 
     /** A shorter pattern loses the notes at its end, until undo. */
