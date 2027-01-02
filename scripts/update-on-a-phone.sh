@@ -30,6 +30,7 @@ PY
   done
   echo "Nothing is called $1. There is:"; grep -oE '(text|content-desc)="[^"]+"' "$OUT/ui.xml" | sort -u | head -60; shot "missing"; return 1
 }
+has() { look && grep -q "\"$1\"" "$OUT/ui.xml"; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 start() { adb shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 8; }
 version() { adb shell dumpsys package "$APP" | grep -m1 versionName | tr -d ' \r'; }
@@ -37,7 +38,8 @@ song() { adb shell "cat /data/data/$APP/files/sessions/*/session.json"; }
 
 adb install "$OUT"/from/*.apk; start
 echo "first: $(version)"
-tap "Drums"; tap "Try a beat"; tap "Bass"; tap "Try an idea"; shot "1-before"
+# It starts on Drums, where a second tap would open the options.
+tap "Try a beat"; tap "Bass"; tap "Try an idea"; shot "1-before"
 tap "Songs"; tap "Save this song"; sleep 3; shot "2-saved"
 song > "$OUT/before.json"
 adb shell am force-stop "$APP"
@@ -58,7 +60,7 @@ song = json.load(open(sys.argv[1]))
 print("saved as version", song["schemaVersion"], "with", sum(len(t["notes"]) for p in song["groove"]["parts"] for l in p["patterns"] for t in l["takes"]), "notes")
 PY
 # Another note, and the newer build saves it over the old one.
-tap "Arrange"; tap "Drums"; tap "Kick, beat 2, square 2"; tap "Songs"; tap "Save this song"; sleep 3; shot "6-saved-again"
+tap "Arrange"; has "Kick, beat 2, square 2" || tap "Drums"; tap "Kick, beat 2, square 2"; tap "Songs"; tap "Save this song"; sleep 3; shot "6-saved-again"
 song > "$OUT/again.json"
 python3 - "$OUT/before.json" "$OUT/again.json" <<'PY'
 import json, sys
