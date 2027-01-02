@@ -26,6 +26,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.emilioeh.tomo.TrackTab
 import com.emilioeh.tomo.audio.tape.LoopState
+import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.FirmwareId
@@ -307,6 +308,54 @@ class PagesTest {
         assertTrue(!tomo.model.groove.isRecording)
         assertTrue(!tomo.model.sound.moves.state.value.recording, "one tap only ends it")
         compose.onNodeWithContentDescription("Record slider moves").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun a_slider_always_gets_back_to_nothing() {
+        val tomo = OnScreen(compose, COVER).show()
+        tomo.model.openTrack(GroovePart.DRUMS, TrackTab.EFFECTS)
+        tomo.settle()
+        fun now() = tomo.model.sound.state.value.trackFx(0, FxKnob.WARMTH)
+        val slider = compose.onNodeWithContentDescription("Saturation on Drums")
+        tomo.reach("Saturation on Drums")
+        slider.performTouchInput { down(Offset(width - 4f, height * .7f)); up() }
+        tomo.settle()
+        assertEquals(1f, now())
+        // From the middle of the bar, far behind its end.
+        slider.performTouchInput { down(Offset(width * .5f, height * .7f)); repeat(12) { moveBy(Offset(-width * .04f, 0f)) }; up() }
+        tomo.settle()
+        assertEquals(0f, now())
+        // From nothing, at the very edge.
+        slider.performTouchInput { down(Offset(4f, height * .7f)); repeat(5) { moveBy(Offset(width * .1f, 0f)) }; up() }
+        tomo.settle()
+        assertTrue(now() in .4f..(.6f), "${now()}")
+        slider.performTouchInput { down(Offset(8f, height * .7f)); up() }
+        tomo.settle()
+        assertEquals(0f, now())
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun one_drum_alone_ends_when_he_goes_on() {
+        val tomo = OnScreen(compose, COVER).show()
+        fun alone() = tomo.model.groove.state.value.soloDrum?.second
+        tomo.model.openTrack(GroovePart.DRUMS, TrackTab.SOUND)
+        tomo.settle()
+        tap("Only Kick")
+        tomo.settle()
+        tap("Hear only Kick")
+        tomo.settle()
+        assertEquals(DrumVoice.KICK, alone())
+        tap("Only Snare")
+        tomo.settle()
+        assertNull(alone())
+        tap("Hear only Snare")
+        tomo.settle()
+        assertEquals(DrumVoice.SNARE, alone())
+        tap("Close the settings of Drums")
+        repeat(3) { tomo.settle() }
+        assertNull(alone())
     }
 
     @Test
@@ -697,10 +746,10 @@ class PagesTest {
         tomo.settle()
         tap("Sound of Bass")
         tomo.settle()
-        compose.onNodeWithContentDescription("Tone of Bass").slideBy(.4f)
+        compose.onNodeWithContentDescription("Tone of Bass").slideBy(.3f)
         tomo.settle()
-        assertTrue(bass().own!!.shape.getValue("bright") > .8f)
-        compose.onNode(hasContentDescription("Tone of Bass") and hasStateDescription("90, dark to bright")).assertExists()
+        assertTrue(bass().own!!.shape.getValue("bright") > .75f)
+        compose.onNode(hasContentDescription("Tone of Bass") and hasStateDescription("80, dark to bright")).assertExists()
         // Close to the middle is the middle.
         compose.onNodeWithContentDescription("Decay of Bass").slideBy(.01f)
         tomo.settle()
@@ -1053,7 +1102,7 @@ class PagesTest {
         val share = compose.onNodeWithContentDescription("Share ", substring = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single()
         tomo.reach(share)
         tap(share)
-        tomo.settle()
+        repeat(20) { if (tomo.sent == null) tomo.settle() } // it is written first
         assertEquals("content://7", assertNotNull(tomo.sent).contentUri)
     }
 

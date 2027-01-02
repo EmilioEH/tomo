@@ -8,24 +8,21 @@ import kotlin.math.ceil
 class Place(val x: Float, val y: Float, val wide: Float, val high: Float)
 
 /**
- * Where everything lies while Live is up, in dp from the corner that Android leaves free. Nothing is ever scrolled: eight
+ * Where everything lies while Live is up, in dp from the corner that Android leaves free. All of the screen is its own, also where the tabs are. Nothing is ever scrolled: eight
  * [places] fit around Tomo in every way that the phone can be held.
  */
-class LivePlan(val layout: Layout, val across: Float, val down: Float, /** The tracks, and the plus after them. */ val places: Int) {
+class LivePlan(val layout: Layout, val across: Float, val down: Float, /** The tracks, and the plus after them. */ val places: Int, /** His song has more than one part to go to. */ val parts: Boolean) {
     private val open = layout == Layout.UNFOLDED
     private val low = layout == Layout.COVER_SIDEWAYS
 
-    /** Everything under the tabs is Live's. */
-    val top = if (open) 58f else if (low) 52f else 48f
-    /** On its side the screen is low, so where the song is stands beside the tabs, in the page's own place there. */
-    val lineBeside = low
-    val toolsFrom = if (low) 58f + (across - 64 - 10) / 2.05f + 10 else 0f
-    val lineHigh = if (low) 0f else if (open) 52f else 42f
+    /** The first row: the cross, where he is, and how far the song is. */
+    val top = if (open) 58f else if (low) 52f else 50f
+    val nameFrom = if (open) 78f else 60f
     /** One row of buttons, or two of them. */
-    val footHigh = if (open) 64f + 6 else if (low) 54f + 3 else 48f + 4 + 54 + 2
+    val footHigh = if (open) 64f + 6 else if (low || !parts) 54f + 3 else 48f + 4 + 54 + 2
 
     private val aside = if (open) 8f else if (low) 8f else 3f
-    val from = top + lineHigh
+    val from = top
     val until = down - footHigh - if (low) 2f else 6f
     private val cellWide = (across - 2 * aside) / 3
     private val cellHigh = (until - from) / 3

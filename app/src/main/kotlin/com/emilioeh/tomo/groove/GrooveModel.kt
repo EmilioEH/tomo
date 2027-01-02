@@ -38,7 +38,9 @@ import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.tape.RecordFirst
 import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
+import com.emilioeh.tomo.audio.tape.SetOnly
 import com.emilioeh.tomo.audio.tape.SetTrack
+import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.audio.tape.StopTapeAt
 import com.emilioeh.tomo.audio.tape.TapTrack
@@ -200,7 +202,9 @@ data class GrooveUi(
     /** The parts he plays note by note: all strings are notes of the key, for a melody, and there are no chords. */
     val notesOn: Set<GroovePart> = emptySet(),
     /** What the other parts play is marked on the pads, the strings and the strip. */
-    val marks: Boolean = true,
+    val marks: Boolean = false,
+    /** The one drum that is heard of a track while he shapes it. Never saved. */
+    val soloDrum: Pair<GroovePart, DrumVoice>? = null,
     /** Four chords to follow, by their pads. Empty when he follows none, or a [feeling]. */
     val progression: List<Int> = emptyList(),
     /** Chords to follow that may leave the key, with how long each lasts. They lie on the pads themselves then. */
@@ -954,6 +958,21 @@ class GrooveModel(
     }
 
     fun setMarks(on: Boolean) = _state.update { it.copy(marks = on) }
+
+    /** What was heard alone before, if anything. */
+    private var onlyBefore = EVERYTHING
+
+    /** Only this one drum is heard, and nothing else of the song, until he leaves it: null. His notes stay as they are. */
+    fun soloDrum(part: GroovePart, drum: DrumVoice?) {
+        val before = _state.value.soloDrum
+        val next = drum?.let { part to it }
+        if (next == before || next == null && before?.first != part) return
+        if (before == null) onlyBefore = phone.now.tape.only
+        _state.update { it.copy(soloDrum = next) }
+        for (one in setOfNotNull(before?.first, next?.first)) send(one)
+        requeue()
+        phone.post(SetOnly(if (next == null) onlyBefore else part.ordinal))
+    }
 
     // ---- chords to follow
 
@@ -1785,7 +1804,7 @@ class GrooveModel(
         if (book.now.takes.isEmpty()) return null
         val ui = _state.value
         val rhythm = if (letter == currentLetter) ui.shown(GroovePart.RHYTHM) else ui.of(GroovePart.RHYTHM).with(banks[letter][GroovePart.RHYTHM.ordinal])
-        return PartScore.of(ui.kind(part), ui.following(part, book.now, rhythm), ui.key.jam, ui.of(part).octave, ui.swing, ui.of(part).quantize)
+        return PartScore.of(ui.kind(part), ui.following(part, book.now, rhythm), ui.key.jam, ui.of(part).octave, ui.swing, ui.of(part).quantize, ui.soloDrum?.takeIf { it.first == part }?.second)
     }
 
     /** What the parts play of the letter he sees. */

@@ -78,7 +78,7 @@ fun WideSlider(
     Box(
         modifier.heightIn(min = 48.dp)
             .beforeBack()
-            .then(if (enabled) Modifier.goesAlong(value, { onValue(if (abs(it - rest) < CATCHES) rest else it) }, rest, onUp, at = { placeOn(it) }) else Modifier)
+            .then(if (enabled) Modifier.goesAlong(value, { onValue(if (abs(it - rest) < CATCHES) rest else it) }, rest, onUp, ends = true, at = { placeOn(it) }) else Modifier)
             .semantics {
                 contentDescription = spoken
                 stateDescription = if (word.isEmpty()) shown else "$shown, $word"
@@ -133,16 +133,25 @@ private val INSET = 5.5.dp
 
 /** How much a tap there means, or null for one on the words over the bar. */
 private fun PointerInputScope.placeOn(at: Offset): Float? =
-    if (at.y < minOf(22.dp.toPx() * fontScale, size.height * .5f)) null else ((at.x - INSET.toPx()) / (size.width - 2 * INSET.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
+    if (at.y < minOf(14.dp.toPx() * fontScale, size.height * .3f)) null else ((at.x - END.toPx()) / (size.width - 2 * END.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
+
+/** So near to an end, a tap means the end. */
+private val END = 16.dp
 
 /** So near to where it began, that is what he means. */
 private const val CATCHES = .018f
 
+/** How much of the bar that is, at each end. */
+private const val LAST_PIECE = .12f
+
 /** So long a second tap may take. */
 private const val SECOND_TAP_MS = 320L
 
-/** One finger that slides to the side, from wherever it came down, or a tap [at] a place. Two taps are [rest], where there is one. */
-internal fun Modifier.goesAlong(value: Float, onValue: (Float) -> Unit, rest: Float?, onUp: () -> Unit = {}, at: PointerInputScope.(Offset) -> Float?): Modifier = composed {
+/**
+ * One finger that slides to the side, from wherever it came down, or a tap [at] a place. Two taps are [rest], where there is one. With
+ * [ends], a finger that comes to an end of it always gets there, however far it was behind when it came down.
+ */
+internal fun Modifier.goesAlong(value: Float, onValue: (Float) -> Unit, rest: Float?, onUp: () -> Unit = {}, ends: Boolean = false, at: PointerInputScope.(Offset) -> Float?): Modifier = composed {
     val now by rememberUpdatedState(value)
     val put by rememberUpdatedState(onValue)
     val back by rememberUpdatedState(rest)
@@ -179,7 +188,18 @@ internal fun Modifier.goesAlong(value: Float, onValue: (Float) -> Unit, rest: Fl
                         from += if (x > 0) slop else -slop
                     }
                     one.consume()
-                    put((start + (one.position.x - from) / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                    val wide = size.width.coerceAtLeast(1)
+                    val moved = (one.position.x - from) / wide
+                    var to = (start + moved).coerceIn(0f, 1f)
+                    if (ends && moved != 0f) {
+                        // On the last piece of the way it catches up with the finger.
+                        val left = moved < 0
+                        fun toEnd(x: Float) = ((if (left) x - END.toPx() else wide - END.toPx() - x) / wide).coerceAtLeast(0f)
+                        val piece = minOf(LAST_PIECE, toEnd(from))
+                        val near = if (piece <= 0) 0f else (1 - toEnd(one.position.x) / piece).coerceIn(0f, 1f)
+                        to += ((if (left) 0f else 1f) - to) * near
+                    }
+                    put(to)
                 }
             } finally {
                 // Also when Android takes the finger away.

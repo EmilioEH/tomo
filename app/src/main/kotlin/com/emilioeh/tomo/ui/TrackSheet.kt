@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -373,10 +374,20 @@ private fun Sound(page: TapePage, room: Dp) {
     if (byFm1) Line("The FM-1 makes this sound, so Tomo can't shape it.", 15.sp, 600, Modifier.padding(vertical = 4.dp), Tomo.Mint)
     val names = if (drums) DrumVoice.entries.map(now::drumName) else emptyList()
     val drum = page.ui.trackDrum.takeIf { drums } ?: 0
-    if (drums) Choices(
-        (listOf("All") + names).mapIndexed { i, name -> Choice(name, spoken = if (i == 0) "All drums" else "Only $name") }, drum, page.model::shapeDrum,
-        Modifier.fillMaxWidth().dim(byFm1), color = page.color, base = Tomo.Night, tall = 48.dp, textSize = 15.sp,
-    )
+    if (drums) Row(Modifier.fillMaxWidth().dim(byFm1), Arrangement.spacedBy(6.dp)) {
+        Choices(
+            (listOf("All") + names).mapIndexed { i, name -> Choice(name, spoken = if (i == 0) "All drums" else "Only $name") }, drum, page.model::shapeDrum,
+            Modifier.weight(1f), color = page.color, base = Tomo.Night, tall = 48.dp, textSize = 15.sp, byWord = true,
+        )
+        // He hears only what he works on. For one drum that ends by itself when he goes on to something else. For all of them it is the track's own Solo.
+        val voice = DrumVoice.entries.getOrNull(drum - 1)
+        if (voice != null) DisposableEffect(part, voice) { onDispose { page.parts.soloDrum(part, null) } }
+        val alone = if (voice != null) page.groove.soloDrum == part to voice else page.tape.now.only == part.ordinal
+        SoftButton(
+            "Solo", { if (voice != null) page.parts.soloDrum(part, voice.takeIf { !alone }) else page.model.setOnly(part.ordinal) }, Modifier.width(58.dp).height(48.dp), on = alone,
+            fill = if (alone) Tomo.Gold else Tomo.Control, textSize = 15.sp, spoken = "Hear only ${if (voice != null) names[drum - 1] else page.name}",
+        )
+    }
     val high = Modifier.height(each(room, 3, if (drums) 53.dp else 12.dp))
     for (knob in ShapeKnob.of(page.kind)) key(knob) {
         val id = if (drum == 0) knob.id else knob.of(DrumVoice.entries[drum - 1])

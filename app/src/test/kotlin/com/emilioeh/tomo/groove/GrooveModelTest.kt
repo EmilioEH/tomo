@@ -704,6 +704,30 @@ class GrooveModelTest {
         assertTrue(notes[0].beats > .9 && notes[1].beats in .4..(.75), "${notes.map { it.beats }}")
     }
 
+    @Test
+    fun one_drum_is_heard_alone_until_he_leaves_it() = test {
+        val tomo = tomo()
+        val g = tomo.groove
+        g.openSteps(GroovePart.DRUMS)
+        g.tapSquare(0, 0.0, .25) // kick
+        g.tapSquare(0, 2.0, .25)
+        g.tapSquare(1, 1.0, .25) // snare
+        val notes = g.state.value.of(GroovePart.DRUMS).book.now
+        fun heard() = tomo.phone.posted.filterIsInstance<com.emilioeh.tomo.audio.groove.SetPartNotes>().last { it.part == GroovePart.DRUMS }.notes!!.size
+        assertEquals(3, heard())
+        g.soloDrum(GroovePart.DRUMS, com.emilioeh.tomo.contracts.DrumVoice.KICK)
+        tomo.run(.1)
+        assertEquals(2, heard())
+        assertEquals(GroovePart.DRUMS.ordinal, tomo.tape.only, "and nothing else of the song")
+        assertEquals(notes, g.state.value.of(GroovePart.DRUMS).book.now, "his notes stay")
+        g.soloDrum(GroovePart.DRUMS, com.emilioeh.tomo.contracts.DrumVoice.SNARE)
+        assertEquals(1, heard())
+        g.soloDrum(GroovePart.DRUMS, null)
+        tomo.run(.1)
+        assertEquals(3, heard())
+        assertEquals(com.emilioeh.tomo.audio.tape.EVERYTHING, tomo.tape.only)
+    }
+
     // ---- what the loops play, to be seen
 
     @Test
@@ -716,6 +740,8 @@ class GrooveModelTest {
         g.tapSquare(0, 1.0, .25) // C
         g.openSteps(GroovePart.DRUMS)
         g.tapSquare(0, 0.0, .25)
+        assertEquals(listOf(GroovePart.BASS), g.state.value.lines(GroovePart.BASS).map { it.part }, "only its own until he turns the others on")
+        g.setMarks(true)
         val ui = g.state.value
         val pads = padsOf(GroovePart.BASS, ui.key, null) { null }
         fun lit(own: GroovePart, beat: Double) = ui.lines(own).flatMap { line -> line.at(beat).flatMap { one -> padsOf(own, ui.key, null) { null }.filter { one.lights(it, own, ui.key) }.map { line.part to it.label } } }

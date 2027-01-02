@@ -165,7 +165,7 @@ fun SetupSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Sett
             else -> SoftButton("Bar 1 is now", model::syncBarOne, Modifier.fillMaxWidth(), spoken = "Start the bar right now")
         }
     }
-    SwitchRow("Show other tracks", "Marks on the pads what the other tracks play.", groove.marks, page.parts::setMarks)
+    SwitchRow("Show other tracks", "Small marks in their colors on the pads that they play.", groove.marks, model::showOthers)
     ButtonRow(Modifier.fillMaxWidth()) {
         SoftButton("Sound output", { model.open(Sheet.OUTPUT) }, each, glyph = Glyph.SOUND, spoken = "Sound output: speaker, headphones, latency")
         SoftButton("Kid Lock", model::lock, each, glyph = Glyph.LOCK)

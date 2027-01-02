@@ -384,7 +384,14 @@ class TomoModel(
         }
     }
 
+    /** Whether the pads show what the other tracks play. It stays as he leaves it. */
+    fun showOthers(on: Boolean) {
+        tips.others = on
+        groove.setMarks(on)
+    }
+
     init {
+        groove.setMarks(tips.others)
         phone.setTempo(_ui.value.tempo)
         link.partKeyListener = partKeyInput
         fun follow(work: suspend () -> Unit) = scope.launch(start = CoroutineStart.UNDISPATCHED) { work() }

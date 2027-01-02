@@ -61,14 +61,19 @@ He tried build 34 on his Fold and told us what didn't work. What changed:
 - **Instruments and kits** hang as a list from their button. The list stays while he tries one after the other.
 - **Words** that explained nothing are gone, and normal music words took the place of ours: `Fix latency`, `Record as: Notes, Audio`, `Play the loop: 2x`, `Mute all`, `Master`, `Duplicate`.
 - **Distortion** is one frame: `Off`, `Crunch`, `Fuzz`, `Crushed`, and `Amount`. The effects on the whole song are one list with the same frame in it.
-- **Live** closes where it opened: a cross stands in Tomo's corner. The pull down is gone. The line with the bars is there too.
+- **Live** is a place of its own, only for playing. A cross in Tomo's corner closes it, no tab is lit or there, and beside its name runs the line with the bars. Only parts that the song already has can be picked there. New ones are made on Arrange.
+- **A held pad** shows the real directions: the pitch, or the roll, stands up and down, and the filter lies across. The first way he goes counts until he lets go, turns gold, and the other one is dark.
+- **An empty pad** in Live says `Record on Play`, which is where a tap on it goes.
+- **One drum alone:** `Solo` beside the drums in `Sound`. It ends when he goes on to something else, and is never saved.
+- **Marks of the other tracks** on the pads are off until he turns on `Show other tracks` in Settings. Tomo remembers that.
+- **Sliders** always get to their ends: a tap close to an end means the end, and a finger that gets there takes the value along, however far behind it was.
 - **The timeline** is a line that fills, with the bars marked. The notes, the chords and the button with the bars are gone. Dragging it like tape stays. The length is on the song's page.
 - **The mixer** has each name over its slider. Recording the whole song is in Songs and in Live only.
 - **One red Record** that always looks the same. A take on any page also keeps the sliders that he moves during it. In the mixer, where there are no pads, it keeps the sliders.
 - **Songs:** the first artist name he types is his for every song. `Save in Tomo` and `Get it out of Tomo` are two things.
 - **Not built:** a stutter on every track. Up, down, left and right of a held pad all do something already, so it would need a control of its own or take the place of a bend.
 
-Nothing in `core/contracts`, in the engine or in saving changed for this.
+Nothing in `core/contracts` or in saving changed for this. `PartScore.of` can leave out every drum but one.
 
 ## What must stay true
 

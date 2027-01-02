@@ -357,7 +357,7 @@ class WholeAppOnAPhoneTest {
         assertTrue("$bpm, sent at $sentBpm", abs(bpm - sentBpm) < 3)
         assertTrue("off by $off ms", off.all { abs(it) < 12 })
 
-        val strip = where("2 bars. Drums: 8 notes")
+        val strip = where("2 bars long")
         val down = SystemClock.uptimeMillis()
         fun finger(action: Int, share: Float) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, strip.left + strip.width() * share, strip.exactCenterY(), 0).let {
             it.source = InputDevice.SOURCE_TOUCHSCREEN

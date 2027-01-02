@@ -323,7 +323,8 @@ private fun BoxWithConstraintsScope.livePlan(layout: Layout, bars: PaddingValues
     val across = maxWidth.value - bars.calculateLeftPadding(way).value - bars.calculateRightPadding(way).value
     val down = maxHeight.value - bars.calculateTopPadding().value - bars.calculateBottomPadding().value
     val places = groove.tracks.size + if (groove.canAdd) 1 else 0
-    return remember(layout, across, down, places) { LivePlan(layout, across, down, places) }
+    val parts = groove.opened.size > 1
+    return remember(layout, across, down, places, parts) { LivePlan(layout, across, down, places, parts) }
 }
 
 /** What he needs while Tomo fills the screen: the way back, and play. Small and quiet, and [beside] Tomo where there is room. */
@@ -490,7 +491,7 @@ private fun Unfolded(now: Now, bars: PaddingValues) {
         else -> 456f to 400f
     }
     Column(Modifier.fillMaxSize().padding(bars).padding(start = 8.dp, end = 10.dp, bottom = 6.dp)) {
-        Row(Modifier.fillMaxWidth().padding(start = BESIDE_TOMO_OPEN - 8.dp, top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = BESIDE_TOMO_OPEN - 8.dp, top = 4.dp).then(now.under), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Tabs(now.tape, now.color, wide = true, Modifier.weight(1f).widthIn(max = 640.dp))
             if (ui.keysPlaySounds) KeysBadge { now.model.letKeysPlaySounds(false) }
             SoftButton("Kid Lock", now.model::lock, Modifier.width(118.dp).height(48.dp), glyph = Glyph.LOCK, glyphSize = 16.dp, textSize = 14.sp, spoken = "Kid Lock")
@@ -535,7 +536,7 @@ private fun fm1Page(now: Now): Fm1Page {
 
 @Composable
 private fun Cover(now: Now, bars: PaddingValues) = Column(Modifier.fillMaxSize().padding(bars).padding(horizontal = 6.dp)) {
-    Tabs(now.tape, now.color, wide = false, Modifier.fillMaxWidth().padding(start = BESIDE_TOMO - 6.dp))
+    Tabs(now.tape, now.color, wide = false, Modifier.fillMaxWidth().padding(start = BESIDE_TOMO - 6.dp).then(now.under))
     if (now.ui.setsSong) { Tips(now); WholeSong(now, Layout.COVER) } else BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).then(now.under)) {
         // Picking the drums of a kit needs all the room there is.
         val kit by now.model.kit.state.collectAsState()
@@ -567,9 +568,9 @@ private fun Cover(now: Now, bars: PaddingValues) = Column(Modifier.fillMaxSize()
 /** On its side the screen is low, so the tabs and the page's own things share one row, and a track's settings stand beside its pads. */
 @Composable
 private fun Sideways(now: Now, bars: PaddingValues) = Column(Modifier.fillMaxSize().padding(bars).padding(horizontal = 6.dp)) {
-    Row(Modifier.fillMaxWidth().padding(start = BESIDE_TOMO - 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = BESIDE_TOMO - 6.dp).then(now.under), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Tabs(now.tape, now.color, wide = false, Modifier.weight(1f))
-        if (!now.ui.setsSong) Tools(now, Layout.COVER_SIDEWAYS, Modifier.weight(1.05f).height(48.dp).then(now.under))
+        if (!now.ui.setsSong) Tools(now, Layout.COVER_SIDEWAYS, Modifier.weight(1.05f).height(48.dp))
     }
     Spacer(Modifier.height(4.dp))
     if (now.ui.setsSong) { Tips(now); WholeSong(now, Layout.COVER_SIDEWAYS) } else Box(Modifier.fillMaxWidth().weight(1f).then(now.under)) {

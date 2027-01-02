@@ -4,6 +4,7 @@ import com.emilioeh.tomo.audio.EngineCommand
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.audio.sampler.SLOTS
 import com.emilioeh.tomo.contracts.Chord
+import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
@@ -97,10 +98,10 @@ class PartScore private constructor(/** One of the first five. */ val kind: Groo
             else -> drum == null && sound == null && place?.step in 0..6
         }
 
-        /** Any thread but the audio thread. [kind] is one of the first five, and notes that make no sense for it are left out. */
-        fun of(kind: GroovePart, pattern: GroovePattern, key: JamKey, octaves: Int = 0, swing: Double = SWING, quantize: Quantize? = null): PartScore {
+        /** Any thread but the audio thread. [kind] is one of the first five, and notes that make no sense for it are left out. With [only], so is every other drum. */
+        fun of(kind: GroovePart, pattern: GroovePattern, key: JamKey, octaves: Int = 0, swing: Double = SWING, quantize: Quantize? = null, only: DrumVoice? = null): PartScore {
             val beats = pattern.bars * 4.0
-            val notes = pattern.timing(swing, quantize).notes.filter { (_, note) -> note.beat >= 0 && note.beat < beats && note.fits(kind) }
+            val notes = pattern.timing(swing, quantize).notes.filter { (_, note) -> note.beat >= 0 && note.beat < beats && note.fits(kind) && (only == null || note.drum == only) }
             return PartScore(kind, beats, notes.sortedBy { it.beat }, key, octaves.coerceIn(octavesOf(kind)))
         }
     }

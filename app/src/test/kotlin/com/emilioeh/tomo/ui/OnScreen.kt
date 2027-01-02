@@ -116,6 +116,8 @@ class OnScreen(
         val it = compose.onNodeWithContentDescription(spoken).fetchSemanticsNode()
         val by = it.positionInRoot.y + it.size.height - scrolls.boundsInRoot.bottom
         if (by > 0) compose.runOnUiThread { scrolls.config[SemanticsActions.ScrollBy].action!!(0f, by + 1) }
+        val over = it.positionInRoot.y - scrolls.boundsInRoot.top
+        if (over < 0) compose.runOnUiThread { scrolls.config[SemanticsActions.ScrollBy].action!!(0f, over - 1) }
         settle()
     }
 

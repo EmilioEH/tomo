@@ -151,10 +151,12 @@ class LiveTest {
         assertTrue((where("Close Live").center - home.center).getDistance() < 6 * dp, "$home, ${where("Close Live")}")
         node("4 bars long").assertIsDisplayed()
         node("Drums").assertIsDisplayed()
-        // There is one Tomo, in the middle of the pads, and the tabs are where they were.
+        // It is a place of its own: no tab is there, and no parts, as his song has only one.
+        for (word in listOf("Play", "Arrange", "Songs", "Part A")) node(word).assertDoesNotExist()
+        // There is one Tomo, in the middle of the pads.
         val stage = where("Tomo")
         assertTrue(abs(stage.center.y - (where("Drums").center.y + 0f)) > 40 * dp && stage.width > 1.3f * home.width, "$stage")
-        tomo.everyButtonIsFine(least = 10)
+        tomo.everyButtonIsFine(least = 8)
         tomo.noWordIsCut("live $name")
         tomo.model.groove.playOrPause()
         tomo.run(1.0)
@@ -332,6 +334,14 @@ class LiveTest {
         tomo.settle()
         assertNull(tomo.model.ui.value.over)
         assertEquals(GroovePart.SAMPLES, tomo.model.groove.part)
+        // A second part of his song can be played from here, and a third one is made on Arrange.
+        tomo.model.groove.chooseLetter(1)
+        tomo.model.showLive()
+        tomo.settle()
+        node("Part A").performClick()
+        tomo.settle()
+        assertEquals(0, tomo.model.groove.state.value.letter)
+        node("Part C, starts as a copy of Part A").assertDoesNotExist()
         tomo.model.showLive()
         tomo.settle()
         node("Add a track").performClick()
