@@ -1,5 +1,7 @@
 # Live and friendlier words: two switches to try
 
+> Since 2027-01-02 there are no switches: Live is part of Tomo, and the friendlier words are gone. See [the newer plan](2027-01-02-made-for-a-phone.md).
+
 On 2026-12-31, on build 30, Emilio wrote: "in the pursuit of making this a more robust music app we started introducing alot of technical jargon and may have lost some of the child like play". He wanted to begin with "the words and the ui", without "massive changes". The moment that felt most like play to him was "Live arrangement". To the sketches: "I'm curious to try it. Is there a non destructive way we can set that up".
 
 **So both are switches that start off.** They stand at the end of `Set up the song` (the button at the end of the timeline), under `Try it`. With both off, Tomo looks and works as in `stage-25-build-30`. **This branch is not merged until he says that he wants to keep it.**

@@ -49,6 +49,9 @@ echo "then: $(version)"
 song > "$OUT/after.json"
 cmp "$OUT/before.json" "$OUT/after.json" && echo "the update left the saved song as it was"
 shot "3-updated"
+# Live is there for everyone, also where its old switch was off.
+has "Tap Tomo to play live."; tap "Tomo"; has "All out"; shot "3-live"; tap "Bring Tomo back to the corner"
+if has "Tap Tomo to play live."; then echo "It still tells him"; exit 1; fi
 tap "Songs"; sleep 1; shot "4-songs"
 name=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["name"])' "$OUT/before.json")
 echo "his song is called $name"

@@ -161,9 +161,6 @@ fun SetupSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("More
         SoftButton("Sound out", { model.open(Sheet.OUTPUT) }, each, glyph = Glyph.SOUND, spoken = "Where the sound comes out")
         SoftButton("Kid Lock", model::lock, each, glyph = Glyph.LOCK)
     }
-    // An idea that he can leave again. It is about Tomo and not about this song, so it comes last.
-    Line("Try it", 16.sp, 700, Modifier.padding(top = 6.dp).semantics { heading() }, Tomo.QuietText)
-    SoftButton("Live", { model.tryLive(!ui.tries.live) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), on = ui.tries.live, spoken = "Live, your tracks as big pads", under = "tap Tomo, and your tracks become big pads")
 }
 
 @Composable

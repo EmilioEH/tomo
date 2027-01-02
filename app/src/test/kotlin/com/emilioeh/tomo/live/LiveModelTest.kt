@@ -2,7 +2,7 @@ package com.emilioeh.tomo.live
 
 import com.emilioeh.tomo.Over
 import com.emilioeh.tomo.Rig
-import com.emilioeh.tomo.Tries
+import com.emilioeh.tomo.TipsInMemory
 import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePart.BASS
@@ -29,7 +29,6 @@ class LiveModelTest {
             model.groove.tapSquare(0, 0.0, .25)
         }
         model.groove.close()
-        model.tryLive(true)
         model.showLive()
         run(.1)
     }
@@ -41,16 +40,15 @@ class LiveModelTest {
     private fun plays() { model.groove.playOrPause(); while (!rig.tape.playing) rig.run(.05) }
 
     @Test
-    fun it_opens_only_with_its_switch_and_goes_with_it() {
+    fun it_is_there_for_everyone_but_not_with_kid_lock() {
         assertEquals(Over.LIVE, model.ui.value.over)
-        model.tryLive(false)
-        assertNull(model.ui.value.over)
-        model.showLive()
-        assertNull(model.ui.value.over)
-        model.tryLive(true)
-        model.showLive()
         model.openPage(Page.ARRANGE)
         assertNull(model.ui.value.over, "a tab leads to its page")
+        model.showLive()
+        assertEquals(Over.LIVE, model.ui.value.over)
+        model.lock()
+        model.showLive()
+        assertNull(model.ui.value.over)
     }
 
     @Test
@@ -278,13 +276,21 @@ class LiveModelTest {
         assertNull(rig.tape.turn)
     }
 
-    // ---- the switches
+    // ---- the line that tells him
 
     @Test
-    fun live_is_off_until_he_turns_it_on() {
-        assertEquals(Tries(), Rig(CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined).model.ui.value.tries)
-        assertFalse(Tries().live)
-        model.tryLive(false)
-        assertEquals(Tries(), model.ui.value.tries)
+    fun it_tells_him_how_to_get_there_until_he_knows() {
+        fun rig(tips: TipsInMemory) = Rig(CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, tips = tips).model
+        for (learns in listOf<(com.emilioeh.tomo.TomoModel) -> Unit>({ it.showLive() }, { it.hideLiveTip() })) {
+            val tips = TipsInMemory(live = false)
+            val first = rig(tips)
+            assertTrue(first.ui.value.liveTip)
+            first.lock(); first.showLive()
+            assertTrue(first.ui.value.liveTip, "Kid Lock opened nothing, so he has not seen it")
+            first.unlock()
+            learns(first)
+            assertFalse(first.ui.value.liveTip)
+            assertFalse(rig(tips).ui.value.liveTip, "and not the next time either")
+        }
     }
 }

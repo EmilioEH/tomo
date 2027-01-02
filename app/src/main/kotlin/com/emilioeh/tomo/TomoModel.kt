@@ -83,7 +83,7 @@ import kotlinx.coroutines.launch
 enum class Sheet { SETUP, DEVICE, FIRMWARE, OUTPUT, LINE_UP, EFFECTS, XY, RENAME, RENAME_TRACK, KEEP_SOUND, RENAME_KEPT }
 
 /** What lies over a page, or beside it on the open screen. The bar stays. */
-enum class Over { MIXER, /** All settings of the chosen track, in a sheet. */ TRACK, ADD, /** What the song is: key, chords, tempo and length. */ SONG, /** All of the page, see [com.emilioeh.tomo.live]. Only with [Tries.live]. */ LIVE }
+enum class Over { MIXER, /** All settings of the chosen track, in a sheet. */ TRACK, ADD, /** What the song is: key, chords, tempo and length. */ SONG, /** All of the page, see [com.emilioeh.tomo.live]. */ LIVE }
 
 /** One thing that he sets for the whole song. */
 enum class SongPart { KEY, CHORDS, TEMPO, LENGTH }
@@ -125,8 +125,8 @@ data class TomoUi(
     val sheet: Sheet? = null,
     /** He put the row with the tracks away. */
     val tracksHidden: Boolean = false,
-    /** What he tries out. */
-    val tries: Tries = Tries(),
+    /** He has not been in Live yet, and has not closed the line that tells him how to get there. */
+    val liveTip: Boolean = false,
     /** On the page of songs, the one he looks at: [THIS_SONG] is the one he is in. Null is the list, and where there is room for both, his own. */
     val song: String? = null,
     /** All recordings, whatever song they are of. */
@@ -237,10 +237,10 @@ class TomoModel(
     performanceFiles: PerformanceFiles? = null,
     /** Where the sounds are that he keeps for any song. */
     ownSounds: OwnSoundStore = NothingKept,
-    private val triesStore: TriesStore = TriesInMemory(),
+    private val tips: TipsSeen = TipsInMemory(),
     io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val _ui = MutableStateFlow(TomoUi(tries = triesStore.read()))
+    private val _ui = MutableStateFlow(TomoUi(liveTip = !tips.live))
     val ui: StateFlow<TomoUi> = _ui
     val readout: StateFlow<Fm1Readout> = link.readout
 
@@ -269,6 +269,7 @@ class TomoModel(
     /** Its ears. */
     val dance = Dance(being)
 
+    /** Tomo over the whole screen. Nothing in the app leads there now that a tap on Tomo opens Live. */
     fun showTomo(big: Boolean) = _ui.update { it.copy(tomoBig = big && !it.kidLock) }
 
     /** Where Tomo hears the FM-1 itself, that says more than what was sent to it. */
@@ -592,20 +593,23 @@ class TomoModel(
         performances.start()
     }
 
-    // ---- what he tries out
-
-    fun tryLive(on: Boolean) = tries { it.copy(live = on) }
-
-    private fun tries(change: (Tries) -> Tries) {
-        val now = change(_ui.value.tries)
-        triesStore.write(now)
-        _ui.update { it.copy(tries = now, over = it.over.takeIf { over -> over != Over.LIVE || now.live }) }
-    }
+    // ---- Live
 
     /** His tracks as big shapes, over whatever page he is on. */
     val live by lazy { LiveModel(phone, groove, moves) { jams.keepSoon() } }
 
-    fun showLive() = _ui.update { if (it.kidLock || !it.tries.live) it else it.copy(over = Over.LIVE, sheet = null, fromMixer = false) }
+    fun showLive() {
+        if (_ui.value.kidLock) return
+        _ui.update { it.copy(over = Over.LIVE, sheet = null, fromMixer = false) }
+        hideLiveTip()
+    }
+
+    /** He knows it now, so it is never said again. */
+    fun hideLiveTip() {
+        if (!_ui.value.liveTip) return
+        tips.live = true
+        _ui.update { it.copy(liveTip = false) }
+    }
 
     /** The same recording as [perform], from the shapes. */
     fun performLive() = performances.start()

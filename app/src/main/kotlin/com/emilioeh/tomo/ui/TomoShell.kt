@@ -156,7 +156,7 @@ private class Now(val model: TomoModel, val ui: TomoUi, val time: SongTime, val 
     val ownPads get() = own.value && hasOwnPads && !tape.recording // a take always needs the tracks' pads
 
     /** What lies under Live. Once all of that is up, nothing of this is drawn any more, and a screen reader does not find it. */
-    val under = if (!ui.tries.live) Modifier else Modifier.drawWithContent { if (!live.full) drawContent() }.then(if (ui.live) Modifier.clearAndSetSemantics { } else Modifier)
+    val under = Modifier.drawWithContent { if (!live.full) drawContent() }.then(if (ui.live) Modifier.clearAndSetSemantics { } else Modifier)
 
     /** There is something to save. */
     val hasAnything get() = tape.hasMusic || sound.ui.sounds.any { it != null }
@@ -247,8 +247,8 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         }
 
         // It stays there on the way down, too.
-        val plan = if (ui.tries.live) livePlan(layout, bars, groove) else null
-        if (plan != null && (live.there || ui.live)) CompositionLocalProvider(LocalSizes provides sizes) {
+        val plan = livePlan(layout, bars, groove)
+        if (live.there || ui.live) CompositionLocalProvider(LocalSizes provides sizes) {
             LiveScreen(jam, live, plan, forms, frame, night, Modifier.padding(bars).then(if (ui.tomoBig) Modifier.clearAndSetSemantics { } else Modifier)) { if (ui.live) Tips(now) }
         }
 
@@ -267,7 +267,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         }
         // There is only ever one Tomo. It goes up with the shapes and stands in their middle, and grows with every track that is in.
         val some = groove.tracks.filter(jam::has)
-        val among = plan?.tomo(if (some.isEmpty()) 0f else some.count { !tape.now.isQuiet(it.ordinal) } / some.size.toFloat())
+        val among = plan.tomo(if (some.isEmpty()) 0f else some.count { !tape.now.isQuiet(it.ordinal) } / some.size.toFloat())
         val bpm = ui.tempo
         val wide = maxWidth.value
         val tall = maxHeight.value
@@ -278,7 +278,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         if (ui.live) EmptyCorner({ if (steady) model.closeOver() }, { live.up }, Modifier.padding(bars).offset((corner.x - corner.big / 2).dp, (corner.y - corner.big / 2).dp).size(corner.big.dp))
         TomoOnTop(
             being, model.dance,
-            (if (ui.live && among != null) among else home).let { Spot(it.x + left, it.y + top, it.big) },
+            (if (ui.live) among else home).let { Spot(it.x + left, it.y + top, it.big) },
             Spot(maxWidth.value / 2, maxHeight.value / 2, minOf(maxWidth.value, maxHeight.value) * .62f),
             Around(
                 together = ui.fm1Ready, recording = jam.recording || moving.recording,
@@ -293,14 +293,14 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
             filling = ui.tomoBig,
             stage = Spot(wide / 2, top + down * .48f, minOf(wide * 1.06f, down * .94f)),
             onTap = {
-                if (ui.tries.live && !steady) Unit
-                else if (!ui.live) { if (!less) being.bounce(.6f); if (ui.tries.live) model.showLive() else model.showTomo(true) } else {
+                if (!steady) Unit
+                else if (!ui.live) { if (!less) being.bounce(.6f); model.showLive() } else {
                     val answer = model.live.giveTurn()
                     if (!less) if (answer == LiveModel.Answer.ALONE) being.spin() else being.bounce(if (answer == LiveModel.Answer.TURN) .5f else 1f)
                 }
             },
-            tapWord = if (ui.live) "Give Tomo a turn" else if (ui.tries.live) "Open Live, your tracks as big pads" else "Fill the screen with Tomo",
-            carried = { if (among == null) null else live.up.takeIf { it > 0f && it < 1f }?.let { up -> Spot(left + home.x + (among.x - home.x) * up, top + home.y + (among.y - home.y) * up, home.big + (among.big - home.big) * up) } },
+            tapWord = if (ui.live) "Give Tomo a turn" else "Open Live, your tracks as big pads",
+            carried = { live.up.takeIf { it > 0f && it < 1f }?.let { up -> Spot(left + home.x + (among.x - home.x) * up, top + home.y + (among.y - home.y) * up, home.big + (among.big - home.big) * up) } },
             onCovered = { covered = it },
         ) { BigTomoControls(jam, beside = wide > tall, Modifier.padding(bars)) }
         CompositionLocalProvider(LocalSizes provides sizes) { Sheets(now, Modifier.padding(bars)) }
@@ -444,7 +444,7 @@ private fun Foot(now: Now, layout: Layout) = Column {
     if (now.hasTracks) {
         val beside = now.ui.mixes && layout == Layout.UNFOLDED
         // The shapes of Live fly out of the row.
-        Box(if (now.ui.tries.live) Modifier.onGloballyPositioned { now.live.row = it.boundsInRoot() } else Modifier) {
+        Box(Modifier.onGloballyPositioned { now.live.row = it.boundsInRoot() }) {
             TracksRow(now.tape, now.forms, now.frame, layout, now.room, if (beside) now.tape.slidersShare else 1f, if (beside) MIXER_GAP else 0.dp)
         }
         Spacer(Modifier.height(gap))
@@ -596,6 +596,7 @@ private fun ColumnScope.Tips(now: Now, modifier: Modifier = Modifier) {
         now.jams.lastJam != null && ui.page == Page.PLAY -> Tip("Tomo kept what you played last.", spot, "Open it", model.jams::takeLastJam, model.jams::dropLastJam)
         ui.page == Page.PLAY && ui.deafTo != null -> Tip(ui.deafTo.orEmpty(), spot, "Let Tomo listen", { now.actions.withMicrophone {} })
         ui.page == Page.PLAY && ui.clockTip != null -> Tip(ui.clockTip.orEmpty(), spot, onClose = model::hideClockTip)
+        ui.page == Page.PLAY && ui.over == null && ui.liveTip -> Tip("Tap Tomo to play live.", spot, onClose = model::hideLiveTip)
     }
 }
 

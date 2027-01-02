@@ -572,7 +572,6 @@ class PagesTest {
         tomo.settle()
         tomo.noWordIsCut("mixer $name")
         tomo.everyButtonIsFine()
-        tomo.model.tryLive(true)
         tomo.model.showLive()
         tomo.settle()
         tomo.noWordIsCut("live $name")

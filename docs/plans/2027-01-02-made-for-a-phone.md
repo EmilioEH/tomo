@@ -36,6 +36,7 @@ What he **plays** keeps its own form: pads, strings, steps, the timeline, the cu
 
 ## 2. Live and the mixer
 
+- **Live is part of Tomo.** A tap on Tomo opens it, for everyone. There is no switch and no "Try it" any more. Until he has been there or closes it, one line on Play says "Tap Tomo to play live."
 - **Live:** plain pads that fill up. How full is how loud. Slide for volume, `Solo` on each pad.
 - **Mutes land on the bar:** a tap brings a track in or out when the next bar starts. Until then its pad shows that it waits, and another tap takes that back.
 - **Hold a pad, then slide, to perform.** He: "Maybe holding in live should be more about perfambxe changes. I'm thinking of like the wheels on keyboards?" Sideways is `Filter`: left muffled, right thin, the middle clean. Up and down is `Pitch bend`. Letting go brings the clean sound back, and nothing of it is saved.

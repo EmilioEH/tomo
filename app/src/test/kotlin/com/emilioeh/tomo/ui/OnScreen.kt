@@ -21,6 +21,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.emilioeh.tomo.TipsInMemory
+import com.emilioeh.tomo.TipsSeen
 import com.emilioeh.tomo.NoExporter
 import com.emilioeh.tomo.Rig
 import com.emilioeh.tomo.contracts.ExportedWav
@@ -57,8 +59,9 @@ class OnScreen(
     sessions: SessionStore = InMemorySessionStore(),
     exporter: WavExporter = NoExporter,
     recordings: PerformanceFiles? = null,
+    tips: TipsSeen = TipsInMemory(),
 ) {
-    val rig = Rig(CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, sessions, exporter = exporter, firmware = firmware, recordings = recordings ?: tempRecordings())
+    val rig = Rig(CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, sessions, exporter = exporter, firmware = firmware, recordings = recordings ?: tempRecordings(), tips = tips)
     val link get() = rig.link
     val phone get() = rig.phone
     val audio get() = rig.audio.status

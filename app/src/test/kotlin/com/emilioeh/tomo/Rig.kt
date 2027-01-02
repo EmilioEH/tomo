@@ -42,12 +42,13 @@ class Rig(
     val audio: FakeAudioHost = FakeAudioHost(running = true),
     /** What he makes of his songs, gone when the tests are over. */
     val recordings: PerformanceFiles = tempRecordings(),
+    val tips: TipsSeen = TipsInMemory(),
 ) {
     val link = FakeFm1Link().apply { start() }
     val phone = FakePhoneSound()
     var restarts = 0
     val own = InMemoryOwnSoundStore()
-    val model = TomoModel(link, phone, settings, audio, { restarts++ }, scope, sessions, exporter, nanos = { phone.nanos }, work = work, instruments = instruments, performanceFiles = recordings, ownSounds = own, io = work)
+    val model = TomoModel(link, phone, settings, audio, { restarts++ }, scope, sessions, exporter, nanos = { phone.nanos }, work = work, instruments = instruments, performanceFiles = recordings, ownSounds = own, tips = tips, io = work)
     val tape get() = phone.now.tape
 
     init {

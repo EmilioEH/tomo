@@ -861,7 +861,7 @@ class WholeAppOnAPhoneTest {
         for ((name, size) in listOf("cover" to "1247x1971", "open" to "2448x1848")) {
             shell("wm size $size")
             SystemClock.sleep(4_000)
-            press("Tomo")
+            on { model.showTomo(true) }
             until("it is big") { on { model.ui.value.tomoBig } }
             SystemClock.sleep(2_500)
             shell("dumpsys gfxinfo ${context.packageName} reset")
@@ -892,20 +892,14 @@ class WholeAppOnAPhoneTest {
             model.groove.choose(GroovePart.RHYTHM)
         }
         page(Page.PLAY)
-        press("Set up the song: C major, 96 beats a minute")
         SystemClock.sleep(900)
-        press("More: what Record keeps, where the sound comes out, Kid Lock")
-        SystemClock.sleep(900)
-        press("Live, your tracks as big pads")
-        until("Live is on") { on { model.ui.value.tries.live } }
-        shot("tries-setup")
-        on { model.closeSheet(); model.closeOver() }
-        SystemClock.sleep(900)
+        shot("live-tip")
         press("Play the song")
         until("it plays") { tape.playing }
         SystemClock.sleep(600)
         press("Tomo")
         until("the pads are up") { on { model.ui.value.live } }
+        assertTrue("the line that told him so is gone for good", !on { model.ui.value.liveTip } && TipsOnPhone(context).live)
         SystemClock.sleep(1_500)
         press("Bring Tomo back to the corner")
         until("the small pads are back") { on { model.ui.value.over } == null }
@@ -957,7 +951,7 @@ class WholeAppOnAPhoneTest {
         shot("live-open")
         shell("wm size 1247x1971")
         SystemClock.sleep(4_000)
-        on { model.closeOver(); model.tryLive(false); if (tape.playing) model.groove.playOrPause(); model.jams.startNew() }
+        on { model.closeOver(); if (tape.playing) model.groove.playOrPause(); model.jams.startNew() }
     }
 
     /** Folded, with words as big as on his phone: other squares, a track an octave up, and how much it swings. */

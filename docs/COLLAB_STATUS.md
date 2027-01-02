@@ -274,6 +274,7 @@ New entries go under Claude Duet, newest last. Antigravity's log is closed.
 - **2027-01-01 (Claude Duet):** Each track can stand left or right ([plan](plans/2027-01-01-left-and-right.md)): `FxKnob.PAN` in `:core:audio`, a slider in the mixer and among a track's options, saving version 12. Nothing in `core/contracts` changed. Songs from before open in the middle and sound as they did.
 - **2027-01-01 (Claude Duet):** All of Tomo's screens are being made anew for a phone, on `claude/phone-rebuild-wodl7r` ([plan](plans/2027-01-02-made-for-a-phone.md)). `Say.kt` and the switch for friendlier words are gone: the real word is the label everywhere, and a small word or picture beside it says what it means. All of it is there.
   - Play: plain pads, the song's page (`SongPage.kt`), and holding a track for all its settings (`TrackSheet.kt`).
+  - Live has no switch any more: a tap on Tomo always opens it (`TipsSeen.kt` remembers that he knows). So nothing leads to the Tomo that fills the whole screen now. Its code is still there.
   - Live: pads that are as full as the track is loud, mutes that wait for the bar (`SetTrackAt`), `Solo`, and holding a pad for filter, pitch bend or a roll (`SetHeld`). The mixer's bars are wide now.
   - Arrange: one `Volume` slider for the note he holds. Notes are plain squares.
   - Sample: plain pads, and one `Pitch` slider with minus, plus and `Fine tune`. Mixer effects: wide sliders, or the XY pad. Every panel (`SheetFrame`) comes up from the bottom and is pulled away at its handle.

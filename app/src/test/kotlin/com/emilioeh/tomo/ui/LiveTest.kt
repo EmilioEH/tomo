@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.DpSize
+import com.emilioeh.tomo.TipsInMemory
 import com.emilioeh.tomo.Over
 import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.contracts.DrumVoice
@@ -34,7 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The two things he tries out, with fingers: the row that he pulls up into Live, and words that say their real names when he holds them. */
+/** Live, with fingers: a tap on Tomo, the big pads, and the way back. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = OPEN_SCREEN)
@@ -48,8 +49,8 @@ class LiveTest {
     private fun OnScreen.quiet(part: GroovePart) = phone.tape.isQuiet(part.ordinal)
     private fun OnScreen.loud(part: GroovePart) = phone.tape.loops[part.ordinal].volume
 
-    private fun jam(size: DpSize, live: Boolean = true): OnScreen {
-        val tomo = OnScreen(compose, size)
+    private fun jam(size: DpSize, tips: TipsInMemory = TipsInMemory()): OnScreen {
+        val tomo = OnScreen(compose, size, tips = tips)
         val groove = tomo.model.groove
         groove.openSteps(DRUMS); for (beat in 0..3) groove.tapSquare(beat % 2, beat.toDouble(), .25)
         groove.openSteps(BASS); groove.tapSquare(0, 0.0, .25); groove.tapSquare(4, 2.0, .25)
@@ -57,7 +58,6 @@ class LiveTest {
         groove.openSteps(LEAD); for (beat in 0..3) groove.tapSquare(beat, beat.toDouble(), .25)
         groove.close()
         groove.choose(RHYTHM)
-        if (live) tomo.model.tryLive(true)
         tomo.beatRuns()
         tomo.show(1.15f, if (size == COVER) HIS_BARS else androidx.compose.foundation.layout.PaddingValues())
         tomo.settle()
@@ -77,15 +77,37 @@ class LiveTest {
     /** This clock hands Tomo only a few frames for each second, so its glide takes longer here than on a phone. */
     private fun OnScreen.tomoArrives() = repeat(8) { settle() }
 
-    // ---- switched off
+    // ---- the way there
+
+    private fun tip(size: DpSize, name: String) {
+        val tips = TipsInMemory(live = false)
+        val tomo = jam(size, tips)
+        compose.onNodeWithText(TIP).assertIsDisplayed()
+        tomo.noWordIsCut("tip $name")
+        tomo.everyButtonIsFine()
+        tomo.picture("live-tip-$name")
+        tapTomo()
+        tomo.tomoArrives()
+        assertTrue(tomo.model.ui.value.live && tips.live)
+        compose.onNodeWithText(TIP).assertDoesNotExist()
+        tomo.model.closeOver()
+        tomo.tomoArrives()
+        compose.onNodeWithText(TIP).assertDoesNotExist()
+    }
+
+    @Test fun a_line_tells_him_open() = tip(OPEN, "open")
+    @Test @Config(qualifiers = COVER_SCREEN) fun a_line_tells_him_folded() = tip(COVER, "cover")
+    @Test @Config(qualifiers = COVER_SIDEWAYS) fun a_line_tells_him_sideways() = tip(SIDEWAYS, "sideways")
 
     @Test
     @Config(qualifiers = COVER_SCREEN)
-    fun switched_off_a_tap_on_tomo_fills_the_screen() {
-        val tomo = jam(COVER, live = false)
-        tapTomo()
+    fun he_can_close_the_line() {
+        val tips = TipsInMemory(live = false)
+        val tomo = jam(COVER, tips)
+        node("Close").performClick()
         tomo.settle()
-        assertTrue(tomo.model.ui.value.tomoBig)
+        compose.onNodeWithText(TIP).assertDoesNotExist()
+        assertTrue(tips.live)
         assertNull(tomo.model.ui.value.over)
     }
 
@@ -101,17 +123,15 @@ class LiveTest {
     }
 
     @Test
-    fun he_finds_the_switch_with_the_setup_of_the_song() {
-        val tomo = jam(OPEN, live = false)
-        node("Set up the song: C major, ${tomo.model.ui.value.bpm} beats a minute").performClick()
+    fun there_is_no_switch_any_more() {
+        val tomo = jam(OPEN)
+        tomo.model.openSong()
         tomo.settle()
         node("More: what Record keeps, where the sound comes out, Kid Lock").performClick()
         tomo.settle()
-        compose.onNodeWithText("Try it").assertExists()
-        node("Live, your tracks as big pads").performSemanticsAction(SemanticsActions.OnClick)
-        tomo.settle()
-        assertTrue(tomo.model.ui.value.tries.live)
-        tomo.picture("tries-setup")
+        node("Kid Lock").assertExists()
+        compose.onNodeWithText("Try it").assertDoesNotExist()
+        compose.onNodeWithText("Live").assertDoesNotExist()
     }
 
     // ---- Live
@@ -354,4 +374,6 @@ class LiveTest {
         assertFalse(tomo.model.performances.state.value.on)
     }
 
+
+    private companion object { const val TIP = "Tap Tomo to play live." }
 }
