@@ -1050,7 +1050,9 @@ class PagesTest {
         tomo.settle()
         tap("Make the mix")
         repeat(5) { tomo.settle() }
-        compose.onNodeWithText("Share").performScrollTo().performClick()
+        val share = compose.onNodeWithContentDescription("Share ", substring = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single()
+        tomo.reach(share)
+        tap(share)
         tomo.settle()
         assertEquals("content://7", assertNotNull(tomo.sent).contentUri)
     }

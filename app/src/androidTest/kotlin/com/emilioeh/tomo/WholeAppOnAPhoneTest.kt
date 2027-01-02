@@ -539,7 +539,7 @@ class WholeAppOnAPhoneTest {
             model.groove.openSteps(GroovePart.DRUMS)
             repeat(8) { model.groove.tapSquare(it % 4, it * .5, .5) }
             model.groove.close()
-            model.openTrack(GroovePart.DRUMS, TrackTab.INSTRUMENT)
+            model.openTrack(GroovePart.DRUMS); model.pickSound(true)
             if (!tape.playing) model.groove.playOrPause()
         }
         fun drums() = on { model.groove.state.value.of(GroovePart.DRUMS) }
