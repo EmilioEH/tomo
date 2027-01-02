@@ -113,6 +113,9 @@ class WholeAppOnAPhoneTest {
         // Tried out by a finger, among a track's own options.
         on { model.setPartSound(PartSound.SOFT_ORGAN); model.openTrack(GroovePart.RHYTHM) }
         SystemClock.sleep(900)
+        press("Instrument: …")
+        SystemClock.sleep(700)
+        reach("Upright piano")
         press("Upright piano")
         until("the piano is picked", 60) { on { model.groove.state.value.of(GroovePart.RHYTHM).sound } == PartSound.UPRIGHT_PIANO && PartSound.UPRIGHT_PIANO.pack!!.ready }
     }
@@ -460,6 +463,9 @@ class WholeAppOnAPhoneTest {
         on { model.groove.shape(GroovePart.BASS, "bright", .9f); model.groove.shape(GroovePart.BASS, "length", .2f) }
         SystemClock.sleep(700)
         shot("track-shape")
+        press("More: Vibrato, Unison, Glide and the rest") // opens below, and brings him there
+        SystemClock.sleep(1_500)
+        reach("Save this sound, for any song")
         press("Save this sound, for any song")
         SystemClock.sleep(1_500)
         shot("keep-sound")
@@ -467,8 +473,10 @@ class WholeAppOnAPhoneTest {
         until("it is kept") { on { model.own.state.value.kept.any { it.name == "Angry whale" } } }
         press("Instrument: Angry whale. Change it")
         SystemClock.sleep(700)
+        reach("Warm bass")
         press("Warm bass")
         until("another sound, and clean") { on { model.groove.state.value.of(GroovePart.BASS).own } == null && dirt() == 0f }
+        reach("Angry whale, your own", back = true)
         press("Angry whale, your own")
         until("his sound with its fuzz") { on { model.groove.state.value.of(GroovePart.BASS).soundName } == "Angry whale" && dirt() > .3f }
         SystemClock.sleep(700)
@@ -1205,19 +1213,40 @@ class WholeAppOnAPhoneTest {
     /** With a finger, where Android's own reading of the screen says the button is. */
     private fun press(spoken: String) = touch(where(spoken))
 
+    /** The first one on the screen that is so, from the top. */
+    private fun find(node: AccessibilityNodeInfo?, so: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (so(node)) return node
+        for (i in 0 until node.childCount) find(node.getChild(i), so)?.let { return it }
+        return null
+    }
+
     /** An … at the end stands for whatever else it says. */
-    private fun where(spoken: String): Rect {
-        fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-            if (node == null) return null
+    private fun saying(spoken: String): AccessibilityNodeInfo? {
+        here.uiAutomation.clearCache()
+        return find(here.uiAutomation.rootInActiveWindow) { node ->
             val says = node.contentDescription?.toString()
-            if (says == spoken || spoken.endsWith("…") && says?.startsWith(spoken.dropLast(1)) == true) return node
-            for (i in 0 until node.childCount) find(node.getChild(i))?.let { return it }
-            return null
+            says == spoken || spoken.endsWith("…") && says?.startsWith(spoken.dropLast(1)) == true
         }
+    }
+
+    /** Scrolls until it is there, as he would when a panel goes on below. */
+    private fun reach(spoken: String, back: Boolean = false) {
+        val way = if (back) AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        for (i in 1..10) {
+            if (saying(spoken) != null) return
+            here.uiAutomation.clearCache()
+            var top: AccessibilityNodeInfo? = null // the last one lies above the others
+            find(here.uiAutomation.rootInActiveWindow) { if (it.isScrollable && it.actionList.any { can -> can.id == way }) top = it; false }
+            top?.performAction(way)
+            SystemClock.sleep(900)
+        }
+    }
+
+    private fun where(spoken: String): Rect {
         val at = Rect()
         until("a button that says $spoken", 40) { // the pretend phone draws without a graphics chip, so everything that moves makes it slow
-            here.uiAutomation.clearCache()
-            find(here.uiAutomation.rootInActiveWindow)?.also { it.getBoundsInScreen(at) } != null
+            saying(spoken)?.also { it.getBoundsInScreen(at) } != null
         }
         return at
     }
