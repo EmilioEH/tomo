@@ -159,7 +159,8 @@ fun PadGrid(
                 val style = words(sizes.words(labelSize), 800, Tomo.Ink)
                 // One size for all of them, small enough for the longest and for a low pad.
                 val most = minOf(style.fontSize.value, h * .42f / density / fontScale)
-                val waves = pads.any { it.wave != null } && h > 62.dp.toPx()
+                // Under the name, or beside it where that leaves enough for both.
+                val waves = pads.any { it.wave != null } && h > 62.dp.toPx() && (h >= 96.dp.toPx() || w > 140.dp.toPx())
                 val fits = pads.minOfOrNull { measurer.oneLine(it.label.ifEmpty { "C" }, style.copy(fontSize = (if (waves) minOf(most, maxOf(h * .24f, 20.dp.toPx()) / density / fontScale) else most).sp), w * if (waves) .5f else .84f).layoutInput.style.fontSize.value } ?: 1f
                 val names = pads.map { measurer.oneLine(it.label, style.copy(fontSize = fits.sp), w * .9f) }
                 val widest = names.maxOfOrNull { it.size.width } ?: 0

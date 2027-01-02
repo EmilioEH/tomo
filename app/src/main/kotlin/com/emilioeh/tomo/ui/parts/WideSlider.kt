@@ -33,6 +33,7 @@ import com.emilioeh.tomo.tape.dim
 import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.bar
+import com.emilioeh.tomo.ui.theme.beforeBack
 import com.emilioeh.tomo.ui.theme.drawWord
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.oneLine
@@ -71,6 +72,7 @@ fun WideSlider(
     val sizes = LocalSizes.current
     Box(
         modifier.heightIn(min = 48.dp)
+            .beforeBack()
             .then(if (enabled) Modifier.goesAlong(value, { onValue(if (abs(it - rest) < CATCHES) rest else it) }, rest, onUp) else Modifier)
             .semantics {
                 contentDescription = spoken

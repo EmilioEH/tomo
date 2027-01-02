@@ -59,6 +59,7 @@ import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.bar
+import com.emilioeh.tomo.ui.theme.beforeBack
 import com.emilioeh.tomo.ui.theme.glyph
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
@@ -281,6 +282,7 @@ fun TrimWave(sound: MySound, slot: Int, onTrim: (Float, Float) -> Unit, modifier
     val density = LocalDensity.current.density
     Spacer(
         modifier
+            .beforeBack()
             .fingers(
                 onTouch = { finger, at, size ->
                     val r = trimHandle(size.height.toFloat(), density)

@@ -1,6 +1,8 @@
 package com.emilioeh.tomo.ui.theme
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -26,3 +28,6 @@ internal fun imageOf(pixels: IntArray, width: Int, height: Int): ImageBitmap =
 
 internal fun jpegOf(image: ImageBitmap): ByteArray =
     ByteArrayOutputStream().also { image.asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+
+/** A finger that starts here at the edge of the screen means this, and not Android's way back. */
+fun Modifier.beforeBack(): Modifier = systemGestureExclusion()

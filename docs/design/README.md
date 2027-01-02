@@ -4,6 +4,8 @@ Emilio approved this look on 2026-12-29, and its change to one jam with a living
 
 **The older pictures show the older look.** Where a picture and the words here differ, the words win. The [one jam plan](../plans/2026-12-30-one-jam.md) has the reasons.
 
+**Since 2027-01-02 his screens are made for a phone:** plain pads, wide sliders, joined rows and panels from the bottom, and the real music terms as labels. Where this folder says something else, the [newer plan](../plans/2027-01-02-made-for-a-phone.md) is right. The colors, Tomo, the type and the print grain stay as they are here.
+
 **What wins when sources differ**
 
 1. The [design spec](../specs/2026-12-29-tomo-design.md) decides what a page does.
