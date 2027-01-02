@@ -127,7 +127,7 @@ class LiveTest {
         val tomo = jam(OPEN)
         tomo.model.openSong()
         tomo.settle()
-        node("More: what Record keeps, where the sound comes out, Kid Lock").performClick()
+        node("Settings: recording, sound output, Kid Lock").performClick()
         tomo.settle()
         node("Kid Lock").assertExists()
         compose.onNodeWithText("Try it").assertDoesNotExist()
@@ -147,6 +147,9 @@ class LiveTest {
         assertTrue(tomo.model.ui.value.live)
         assertEquals(RHYTHM, tomo.model.groove.part, "it picks nothing")
         node("F major").assertDoesNotExist()
+        // The way back lies where he tapped, and the line says where the song is.
+        assertTrue((where("Close Live").center - home.center).getDistance() < 6 * dp, "$home, ${where("Close Live")}")
+        node("4 bars long").assertIsDisplayed()
         node("Drums").assertIsDisplayed()
         // There is one Tomo, in the middle of the pads, and the tabs are where they were.
         val stage = where("Tomo")
@@ -157,7 +160,7 @@ class LiveTest {
         tomo.run(1.0)
         tomo.picture("live-$name")
 
-        node("Bring Tomo back to the corner").performTouchInput { down(center); up() }
+        node("Close Live").performTouchInput { down(center); up() }
         tomo.tomoArrives()
         assertNull(tomo.model.ui.value.over)
         node("F major").assertExists()
@@ -199,7 +202,7 @@ class LiveTest {
         tapTomo()
         tomo.tomoArrives()
         assertTrue(tomo.model.ui.value.live)
-        node("Bring Tomo back to the corner").performTouchInput { down(center); up() }
+        node("Close Live").performTouchInput { down(center); up() }
         tomo.tomoArrives()
         assertNull(tomo.model.ui.value.over)
     }
@@ -234,10 +237,10 @@ class LiveTest {
         assertTrue(tomo.loud(LEAD) in .3f..<.6f, "softer: ${tomo.loud(LEAD)}")
         assertFalse(tomo.quiet(LEAD))
 
-        compose.onNodeWithText("All out").performClick()
+        compose.onNodeWithText("Mute all").performClick()
         tomo.run(.2)
         assertTrue(listOf(DRUMS, BASS, RHYTHM, LEAD).all { tomo.quiet(it) })
-        compose.onNodeWithText("All in").performClick()
+        compose.onNodeWithText("Unmute all").performClick()
         tomo.run(.2)
         assertTrue(listOf(DRUMS, BASS, RHYTHM, LEAD).none { tomo.quiet(it) })
         // The mixer shows the same.
@@ -321,12 +324,8 @@ class LiveTest {
 
     @Test
     @Config(qualifiers = COVER_SCREEN)
-    fun an_empty_pad_leads_to_its_pads_and_a_pull_down_goes_back() {
+    fun an_empty_pad_leads_to_its_pads() {
         val tomo = jam(COVER)
-        tomo.model.showLive()
-        tomo.settle()
-        tomo.pull("Back to the pads", 260)
-        assertNull(tomo.model.ui.value.over)
         tomo.model.showLive()
         tomo.settle()
         node("Samples").performClick()

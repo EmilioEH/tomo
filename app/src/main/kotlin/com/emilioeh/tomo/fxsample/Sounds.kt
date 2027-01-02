@@ -165,7 +165,7 @@ private fun PitchPanel(page: SoundPage, sound: MySound, modifier: Modifier) = Co
         val button = Modifier.width(52.dp).height(48.dp)
         SoftButton("", { model.setPitch(pitch - 100) }, button, glyph = Glyph.MINUS, glyphSize = 15.dp, spoken = "A half step lower")
         WideSlider(
-            "Pitch", if (pitch == 0) "as recorded" else if (pitch > 0) "higher" else "lower", (pitch + SoundModel.MOST_PITCH) / (2f * SoundModel.MOST_PITCH), { model.setPitch(((it * steps).roundToInt() - steps / 2) * 100) },
+            "Pitch", "", (pitch + SoundModel.MOST_PITCH) / (2f * SoundModel.MOST_PITCH), { model.setPitch(((it * steps).roundToInt() - steps / 2) * 100) },
             "Pitch in half steps", Modifier.weight(1f).height(66.dp), Tomo.Sounds, pitch.halfSteps(), rest = .5f, twoWays = true,
         )
         SoftButton("", { model.setPitch(pitch + 100) }, button, glyph = Glyph.PLUS, glyphSize = 15.dp, spoken = "A half step higher")

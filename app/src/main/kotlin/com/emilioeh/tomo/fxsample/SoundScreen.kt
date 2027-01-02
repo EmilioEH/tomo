@@ -55,7 +55,6 @@ class SoundPage(
     val keysPlaySounds: Boolean,
     val actions: SoundActions,
     val onXy: () -> Unit,
-    val onMore: () -> Unit,
     val jam: TapePage,
 ) {
     /** While a Samples track is recorded, what he taps here goes into it. */
@@ -113,7 +112,7 @@ fun SoundPanel(page: SoundPage, modifier: Modifier = Modifier) = BoxWithConstrai
 @Composable
 fun EffectsPane(page: SoundPage, modifier: Modifier, named: Boolean = false) {
     val moves by page.model.moves.state.collectAsState()
-    Effects(page.model, page.ui, moves, page.jam.tape.now.playing, page.onXy, page.onMore, modifier, named)
+    Effects(page.model, page.ui, moves, page.jam.tape.now.playing, page.onXy, modifier, named)
 }
 
 @Composable

@@ -170,7 +170,7 @@ private fun Steps(page: TapePage, layout: Layout, modifier: Modifier, beside: Bo
 @Composable
 private fun HeldNote(page: TapePage, note: GrooveNote, modifier: Modifier) = Column(modifier, Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
     val volume = note.velocity / 127f
-    WideSlider("Volume", loudness(volume), volume, page.parts::setPickedVolume, "Volume of this note", Modifier.fillMaxWidth().weight(1f, fill = false).height(66.dp), page.color, rest = AS_LOUD, onUp = page.parts::volumeIsSet)
+    WideSlider("Volume", "", volume, page.parts::setPickedVolume, "Volume of this note", Modifier.fillMaxWidth().weight(1f, fill = false).height(66.dp), page.color, rest = AS_LOUD, onUp = page.parts::volumeIsSet)
     if (page.kind != GroovePart.DRUMS) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
         SoftButton("Shorter", { page.parts.longer(.5) }, Modifier.weight(1f).height(48.dp), textSize = 15.sp)
         SoftButton("Longer", { page.parts.longer(2.0) }, Modifier.weight(1f).height(48.dp), textSize = 15.sp)
@@ -179,15 +179,6 @@ private fun HeldNote(page: TapePage, note: GrooveNote, modifier: Modifier) = Col
 
 /** As loud as what he taps in. */
 private const val AS_LOUD = 100 / 127f
-
-private fun loudness(volume: Float) = when {
-    volume < .35f -> "very soft"
-    volume < .6f -> "soft"
-    volume < .74f -> "a bit soft"
-    volume < .83f -> "as you tap it in"
-    volume < .94f -> "a bit loud"
-    else -> "loud"
-}
 
 /** One line of help. While he holds on to a note, what can be done with it. */
 @Composable

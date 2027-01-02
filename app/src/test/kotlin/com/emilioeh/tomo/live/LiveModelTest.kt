@@ -293,4 +293,18 @@ class LiveModelTest {
             assertFalse(rig(tips).ui.value.liveTip, "and not the next time either")
         }
     }
+
+    @Test
+    fun a_hold_keeps_to_the_way_it_went_first() {
+        val way = OneWay()
+        assertEquals(0f to 0f, way.of(5f, -6f, 8f), "so little shows nothing yet")
+        assertEquals(20f to 0f, way.of(20f, -9f, 8f))
+        // From here on, up and down are out of it, however far he goes.
+        assertEquals(12f to 0f, way.of(12f, -90f, 8f))
+        assertEquals(0f to 0f, way.of(0f, -90f, 8f))
+        assertEquals(true, way.across)
+        val other = OneWay()
+        assertEquals(0f to -30f, other.of(10f, -30f, 8f))
+        assertEquals(0f to 15f, other.of(80f, 15f, 8f))
+    }
 }

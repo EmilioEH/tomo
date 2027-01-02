@@ -269,7 +269,7 @@ private fun Cells(page: TapePage, forms: PartForms, frame: State<Long>, low: Boo
     ) {
         for (part in tracks) key(part) { Track(page, forms, part, frame, ring, low, tight = places > 7, Modifier.weight(1f).fillMaxHeight()) }
         // The slider at the end is that of the whole song.
-        if (mixing) Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center, Alignment.CenterHorizontally) { Line("All", 17.sp, 800, color = Tomo.Gold) }
+        if (mixing) Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.Center, Alignment.CenterHorizontally) { Line("Master", if (places > 6) 12.sp else 14.sp, 800, color = Tomo.Gold) }
         val open = page.ui.over == Over.ADD
         if (adds) Pressable({ if (open) page.model.closeOver() else page.model.openAdd() }, Modifier.weight(1f).fillMaxHeight().semantics { selected = open }, spoken = "Add a track") {
             PictureAndName(low, "Add", Tomo.QuietText, places > 7) { GlyphIcon(Glyph.PLUS, 15.dp, Tomo.QuietText, Tomo.Bar) }

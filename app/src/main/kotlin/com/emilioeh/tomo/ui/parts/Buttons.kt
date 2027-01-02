@@ -161,6 +161,8 @@ fun SoftButton(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (glyph != null) GlyphIcon(glyph, sizes.glyph(glyphSize), ink, back)
+            // A picture alone stands in the middle, with no room kept for words that aren't there.
+            if (label.isEmpty()) return@Row
             if (under == null) Line(label, textSize, 700, Modifier.weight(1f, fill = false), ink)
             else Column(Modifier.weight(1f, fill = false).fitsHeight(sizes.air + 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Line(label, textSize, 700, color = ink)

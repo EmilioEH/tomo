@@ -183,7 +183,7 @@ class TomoModelTest {
         tomo.play.setMinor(true)
         tomo.play.chordDown(1, CHORD_PADS[0])
         tomo.play.chordUp(1)
-        tomo.openSong(SongPart.TEMPO)
+        tomo.openSong()
         tomo.open(Sheet.SETUP)
         tomo.lock()
         assertTrue(tomo.ui.value.kidLock)

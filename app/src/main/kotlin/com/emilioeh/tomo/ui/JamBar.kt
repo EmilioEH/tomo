@@ -131,7 +131,7 @@ internal fun PlayButton(page: TapePage, less: Boolean, modifier: Modifier) {
     }
 }
 
-/** The only red thing in the app. It keeps what is on the screen, and its picture says what that is: a dot for notes, sliders for moves. */
+/** The one red button, which always looks the same. It keeps what he does from now on, the notes that he plays and the sliders that he moves. */
 @Composable
 private fun RecordButton(page: TapePage, catches: Catches, moving: Boolean, countingIn: Boolean, less: Boolean, modifier: Modifier) {
     val grain = LocalGrain.current
@@ -163,7 +163,6 @@ private fun RecordButton(page: TapePage, catches: Catches, moving: Boolean, coun
                 when {
                     takes && countingIn && left > 0 -> drawWord(count[ceil(left).toInt().coerceIn(1, 4) - 1], middle.x, middle.y)
                     on -> bar(Tomo.Ink, middle.x - r, middle.y - r, 2 * r, 2 * r, r * .45f)
-                    sliders -> glyph(Glyph.SLIDERS, middle.x, middle.y, r * 3.1f, Tomo.Ink, Tomo.Record)
                     else -> disc(Tomo.Ink, middle.x, middle.y, r * 1.1f)
                 }
             }

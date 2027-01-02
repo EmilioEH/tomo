@@ -13,23 +13,29 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.FASTEST_BPM
+import com.emilioeh.tomo.SLOWEST_BPM
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.play.Key
 import com.emilioeh.tomo.play.Scale
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.bar
 import com.emilioeh.tomo.ui.theme.disc
+import com.emilioeh.tomo.ui.theme.drawWord
 import com.emilioeh.tomo.ui.theme.mix
+import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.pick
+import com.emilioeh.tomo.ui.theme.words
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -83,7 +89,7 @@ fun DrawScope.hills(pulls: List<Float>, x: Float, y: Float, w: Float, h: Float, 
 
 /** The marks of a metronome, from slow to fast. The fast ones stand close together, and the lit ones are where he is. */
 fun DrawScope.ticks(bpm: Int, x: Float, y: Float, w: Float, h: Float, color: Color) {
-    val at = ((bpm - 50) / 130f).coerceIn(0f, 1f)
+    val at = ((bpm - SLOWEST_BPM) / (FASTEST_BPM - SLOWEST_BPM).toFloat()).coerceIn(0f, 1f)
     val many = 12
     val wide = minOf(4.dp.toPx(), w / many * .3f)
     // Each gap is a little smaller than the one before it.
@@ -95,15 +101,40 @@ fun DrawScope.ticks(bpm: Int, x: Float, y: Float, w: Float, h: Float, color: Col
     drawPath(pick(x + at * (w - wide) + wide / 2, y + h * .9f, h * .13f), Tomo.Text)
 }
 
-/** A block for each bar that the loop has, and dots where there could be more. */
-fun DrawScope.blocks(bars: Int, x: Float, y: Float, w: Float, h: Float, color: Color, most: Int = 8) {
-    val many = maxOf(most, bars)
-    val each = w / many
-    val wide = each * .82f
-    val round = CornerRadius(minOf(wide * .24f, 6.dp.toPx()))
-    val dots = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(.5.dp.toPx(), 3.6.dp.toPx())))
-    for (i in 0 until many) {
-        if (i < bars) drawRoundRect(color, Offset(x + i * each, y), Size(wide, h), round)
-        else drawRoundRect(Tomo.QuietText, Offset(x + i * each, y), Size(wide, h), round, alpha = .7f, style = dots)
+/** Every length that a loop can have, each twice as long as the one before, and the one it has in [color]. */
+fun DrawScope.steps(lengths: List<Int>, now: Int, where: Rect, color: Color, measurer: TextMeasurer) {
+    val each = where.width / lengths.size
+    val gap = 3.dp.toPx()
+    val line = 2.dp.toPx()
+    lengths.forEachIndexed { i, bars ->
+        val on = bars == now
+        val ink = if (on) Tomo.Ink else Tomo.Text
+        val box = Rect(Offset(where.left + i * each + gap, where.top), Size(each - 2 * gap, where.height))
+        drawRoundRect(if (on) color else mix(Tomo.QuietText, Tomo.Control, .78f), box.topLeft, box.size, CornerRadius(10.dp.toPx()))
+        val number = measurer.oneLine("$bars", words(20.sp, 800, ink), box.width)
+        drawWord(number, box.center.x, box.top + 6.dp.toPx() + number.size.height / 2f)
+        // So many bars, in rows of four, like on paper.
+        val from = box.top + number.size.height + 10.dp.toPx()
+        val high = minOf((box.bottom - 7.dp.toPx() - from) / 4, 14.dp.toPx())
+        val wide = (box.width - 10.dp.toPx()) / 4
+        if (high > 3 * line) for (bar in 0 until bars) drawRoundRect(ink, Offset(box.left + 5.dp.toPx() + (bar % 4) * wide + line / 2, from + (bar / 4) * high + line / 2), Size(wide - line, high - line), CornerRadius(line), alpha = .6f)
+    }
+}
+
+/** An octave of a keyboard, every key as wide as the others to the touch. The one at [root] is in [color]. */
+fun DrawScope.octave(root: Int, where: Rect, color: Color) {
+    val each = where.width / 12
+    val line = 1.dp.toPx()
+    val round = CornerRadius(4.dp.toPx())
+    val black = setOf(1, 3, 6, 8, 10)
+    // A white key goes on under the black ones beside it.
+    for (i in 0 until 12) if (i !in black) {
+        val from = if (i - 1 in black) i - .5f else i.toFloat()
+        val until = if (i + 1 in black) i + 1.5f else i + 1f
+        drawRoundRect(if (i == root) color else mix(Tomo.Text, Tomo.Control, .22f), Offset(where.left + from * each + line, where.top), Size((until - from) * each - 2 * line, where.height), round)
+    }
+    for (i in black) {
+        drawRoundRect(Tomo.Bar, Offset(where.left + i * each - line, where.top), Size(each + 2 * line, where.height * .62f + line), round)
+        drawRoundRect(if (i == root) color else Tomo.Night, Offset(where.left + i * each + line, where.top), Size(each - 2 * line, where.height * .62f), round)
     }
 }

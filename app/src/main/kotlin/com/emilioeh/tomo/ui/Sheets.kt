@@ -136,29 +136,38 @@ fun Notice(text: String, modifier: Modifier = Modifier) =
 fun Quiet(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = words(LocalSizes.current.words(15.sp), 500, Tomo.QuietText), lineHeight = 1.45.em)
 
-/** What is less often needed, behind More on the song's page. */
+/** What is about Tomo and not about the song. From the song's page. */
 @Composable
-fun SetupSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("More", page.model::closeSheet, modifier) {
+fun SetupSheet(page: TapePage, modifier: Modifier = Modifier) = SheetFrame("Settings", page.model::closeSheet, modifier) {
     val model = page.model
     val ui = page.ui
     val groove = page.groove
     val each = Modifier.weight(1f).height(LocalSizes.current.tall(64.dp))
-    Line("Record keeps", 16.sp, 700, color = Tomo.QuietText)
+    Line("Record as", 16.sp, 700, color = Tomo.QuietText)
     Choices(
-        listOf(Choice("Notes", spoken = "Record keeps notes", under = "you can change them"), Choice("Sound", spoken = "Record keeps the sound itself", under = "just as it was")), if (groove.keepsSound) 1 else 0, { page.parts.setKeepsSound(it == 1) },
+        listOf(Choice("Notes", spoken = "Record as notes", under = "you can edit them later"), Choice("Audio", spoken = "Record as audio", under = "the sound itself, like tape")), if (groove.keepsSound) 1 else 0, { page.parts.setKeepsSound(it == 1) },
         Modifier.fillMaxWidth(), color = Tomo.Gold, base = Tomo.Night, tall = 54.dp,
     )
     // Only the sound itself can come from two places.
     if (ui.fm1Ready && groove.keepsSound) {
-        if (ui.keysPlaySounds) Quiet("Record keeps your sounds, while the FM-1's keys play them.")
+        if (ui.keysPlaySounds) Quiet("Tomo records your sounds, while the FM-1's keys play them.")
         else {
             Line("Record the sound from", 16.sp, 700, color = Tomo.QuietText)
             SourceRow(page.tape.now.source, page.loops::recordFrom)
         }
     }
-    SoftButton("Show others", { page.parts.setMarks(!groove.marks) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), on = groove.marks, glyph = Glyph.MARKS, spoken = "Show what the other tracks play", under = "marks what they play on pads and strings")
+    if (ui.fm1Ready) {
+        Line("Tempo comes from", 16.sp, 700, color = Tomo.QuietText)
+        Choices(listOf(Choice("Tomo"), Choice("FM-1")), if (ui.follow) 1 else 0, { model.setFollow(it == 1) }, Modifier.fillMaxWidth(), color = if (ui.follow) Tomo.Mint else Tomo.Gold, base = Tomo.Night)
+        when {
+            !ui.follow -> Quiet("The FM-1 starts, stops and stays on the beat with your song.")
+            ui.fm1Beat == null -> Quiet("Waiting for the FM-1's beat. Start it there.")
+            else -> SoftButton("Bar 1 is now", model::syncBarOne, Modifier.fillMaxWidth(), spoken = "Start the bar right now")
+        }
+    }
+    SwitchRow("Show other tracks", "Marks on the pads what the other tracks play.", groove.marks, page.parts::setMarks)
     ButtonRow(Modifier.fillMaxWidth()) {
-        SoftButton("Sound out", { model.open(Sheet.OUTPUT) }, each, glyph = Glyph.SOUND, spoken = "Where the sound comes out")
+        SoftButton("Sound output", { model.open(Sheet.OUTPUT) }, each, glyph = Glyph.SOUND, spoken = "Sound output: speaker, headphones, latency")
         SoftButton("Kid Lock", model::lock, each, glyph = Glyph.LOCK)
     }
 }
@@ -180,7 +189,7 @@ fun DeviceSheet(ui: TomoUi, onFirmware: () -> Unit, onOutput: () -> Unit, onChec
             }
         }
         if (link !is LinkState.Ready) Fact("Memory chip", ui.badge)
-        SoftButton("Where the sound comes out", onOutput, Modifier.fillMaxWidth(), glyph = Glyph.SOUND)
+        SoftButton("Sound output", onOutput, Modifier.fillMaxWidth(), glyph = Glyph.SOUND)
         SoftButton("Check my setup", onCheck, Modifier.fillMaxWidth())
     }
 }

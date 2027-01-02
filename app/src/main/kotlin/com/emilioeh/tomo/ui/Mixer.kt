@@ -129,7 +129,7 @@ private fun Loudness(page: TapePage, wide: Boolean, modifier: Modifier) = BoxWit
                 sides = { fit -> Sides(page, part, fit) },
             )
         }
-        Strip("The whole song", Tomo.Gold, levels.whole, { model.setLevels(levels.copy(whole = it)) }, wide, false, false, null, false, null, false.takeIf { anyFm1 }, Modifier.weight(1f), tight, low)
+        Strip("Master", Tomo.Gold, levels.whole, { model.setLevels(levels.copy(whole = it)) }, wide, false, false, null, false, null, false.takeIf { anyFm1 }, Modifier.weight(1f), tight, low)
     }
 }
 
@@ -139,22 +139,11 @@ fun MixerHead(page: TapePage, tab: Int, onTab: (Int) -> Unit, wide: Boolean, mod
     val only = page.tape.now.only
     if (wide) {
         Line("Mixer", 25.sp, 800, Modifier.padding(start = 6.dp).semantics { heading() })
-        Line(if (only == EVERYTHING) "Hold a name for all its settings" else "Solo: ${GroovePart.entries.getOrNull(only)?.let(page.groove::name).orEmpty()}", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
+        Line(if (only == EVERYTHING) "Hold a track below for all its settings" else "Solo: ${GroovePart.entries.getOrNull(only)?.let(page.groove::name).orEmpty()}", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
     } else {
         MixerTabs(tab, onTab, Modifier.weight(1f))
     }
     MixerMoves(page, if (wide) null else tab, if (wide) Modifier.width(212.dp) else Modifier, small = !wide)
-    RecordSong(page, Modifier.width(if (wide) 136.dp else 82.dp).height(48.dp), short = !wide)
-}
-
-/** Everything he hears from now on, with his mutes and slider moves, as one recording. It begins and ends here or on Songs. */
-@Composable
-fun RecordSong(page: TapePage, modifier: Modifier, short: Boolean) {
-    val performances = page.model.performances
-    // While it runs, the end of the timeline ends it, on every page.
-    val running = performances.state.collectAsState().value.running
-    if (!performances.possible) return
-    if (running == null) SoftButton(if (short) "Rec song" else "Record song", page.model::perform, modifier, textSize = 14.sp, spoken = "Record your song live")
 }
 
 /** Where a track stands between left and right. */
@@ -196,13 +185,15 @@ private fun Strip(
     // The engine answers a moment later, so the slider shows the finger until then.
     var moving by remember { mutableStateOf<Float?>(null) }
     if (moving != null && abs(moving!! - value) < .004f) moving = null
+    // Its name stands over it, and the row of tracks under it has the same one in the same place.
+    Line(spoken, if (wide) 16.sp else if (tight) 12.sp else 14.sp, 700, Modifier.padding(horizontal = 1.dp).height(if (wide) 26.dp else 20.dp), color)
     if (fm1 != null) Box(Modifier.height(if (wide) 26.dp else 20.dp), Alignment.Center) {
         if (fm1) Line("FM-1", 13.sp, 800, Modifier.drawBehind { drawPath(lozenge(-9.dp.toPx(), -3.dp.toPx(), size.width + 18.dp.toPx(), size.height + 6.dp.toPx()), Tomo.Mint) }, Tomo.Ink)
     }
     slider(moving ?: value, { moving = it; onValue(it) }, if (quiet) mix(color, Tomo.Panel, .62f) else color, Modifier.fillMaxWidth().widthIn(max = 112.dp).weight(1f).padding(vertical = 3.dp))
     if (onMute == null || onOnly == null) {
         Column(Modifier.height(if (wide) 150.dp else if (low) 96.dp else 144.dp), Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            Line("Whole", 14.sp, 600, color = Tomo.QuietText)
+            Line("whole", 14.sp, 600, color = Tomo.QuietText)
             Line("song", 14.sp, 600, color = Tomo.QuietText)
         }
         return@Column

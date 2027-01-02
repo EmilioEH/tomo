@@ -95,7 +95,7 @@ fun KitPanel(page: TapePage, ui: KitUi, sounds: List<MySound?>, modifier: Modifi
         }
     }
     val much = ui.loudness[drum] ?: 1f
-    WideSlider("Volume", if (much < .97f) "softer" else if (much > 1.03f) "louder" else "as the others", much / 2, { model.setLoudness(drum, it * 2) }, "Volume of $word", Modifier.fillMaxWidth().height(50.dp), color, rest = .5f)
+    WideSlider("Volume", "", much / 2, { model.setLoudness(drum, it * 2) }, "Volume of $word", Modifier.fillMaxWidth().height(50.dp), color, rest = .5f)
     val worth = now.isHisKit && page.model.own.worthKeeping(part)
     ButtonRow(Modifier.fillMaxWidth()) {
         SoftButton("Reset", { model.startOver(page.model::plainDrums) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(!now.isHisKit), textSize = 15.sp, spoken = "All drums from ${now.sound.title} again")

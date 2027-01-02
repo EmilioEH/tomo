@@ -3,7 +3,10 @@ package com.emilioeh.tomo.ui.parts
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -11,7 +14,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -46,8 +51,8 @@ fun inHundreds(value: Float): String = "${(value * 100).roundToInt()}"
 
 /**
  * An amount that he sets, and the same one everywhere: a wide bar lying down, and over it its real name, in small words what that
- * means, and how much it is now. So his thumb never covers them. It goes along with the finger from where it is, and a touch
- * changes nothing. Two taps put it back to [rest]. A finger that goes up or down is not meant for it, so what it lies in can slide.
+ * does, and how much it is now. So his thumb never covers them. A tap on the bar sets it there, and a finger that slides takes it
+ * along from where it is. Two taps put it back to [rest]. A finger that goes up or down is not meant for it, so what it lies in can slide.
  */
 @Composable
 fun WideSlider(
@@ -73,7 +78,7 @@ fun WideSlider(
     Box(
         modifier.heightIn(min = 48.dp)
             .beforeBack()
-            .then(if (enabled) Modifier.goesAlong(value, { onValue(if (abs(it - rest) < CATCHES) rest else it) }, rest, onUp) else Modifier)
+            .then(if (enabled) Modifier.goesAlong(value, { onValue(if (abs(it - rest) < CATCHES) rest else it) }, rest, onUp, at = { placeOn(it) }) else Modifier)
             .semantics {
                 contentDescription = spoken
                 stateDescription = if (word.isEmpty()) shown else "$shown, $word"
@@ -98,7 +103,7 @@ fun WideSlider(
                 val round = CornerRadius(minOf(11.dp.toPx(), high * .32f))
                 val shape = Path().apply { addRoundRect(RoundRect(0f, top, size.width, top + high, round)) }
                 val wide = 5.dp.toPx()
-                val inset = wide / 2 + 3.dp.toPx()
+                val inset = INSET.toPx()
                 val long = size.width - 2 * inset
                 val x = inset + long * value.coerceIn(0f, 1f)
                 val back = mix(Tomo.Control, Tomo.Line, .38f)
@@ -123,14 +128,21 @@ fun WideSlider(
     )
 }
 
+/** From the end of the bar to where its line can stand. */
+private val INSET = 5.5.dp
+
+/** How much a tap there means, or null for one on the words over the bar. */
+private fun PointerInputScope.placeOn(at: Offset): Float? =
+    if (at.y < minOf(22.dp.toPx() * fontScale, size.height * .5f)) null else ((at.x - INSET.toPx()) / (size.width - 2 * INSET.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
+
 /** So near to where it began, that is what he means. */
 private const val CATCHES = .018f
 
 /** So long a second tap may take. */
 private const val SECOND_TAP_MS = 320L
 
-/** One finger that slides to the side, from wherever it came down. */
-private fun Modifier.goesAlong(value: Float, onValue: (Float) -> Unit, rest: Float, onUp: () -> Unit): Modifier = composed {
+/** One finger that slides to the side, from wherever it came down, or a tap [at] a place. Two taps are [rest], where there is one. */
+internal fun Modifier.goesAlong(value: Float, onValue: (Float) -> Unit, rest: Float?, onUp: () -> Unit = {}, at: PointerInputScope.(Offset) -> Float?): Modifier = composed {
     val now by rememberUpdatedState(value)
     val put by rememberUpdatedState(onValue)
     val back by rememberUpdatedState(rest)
@@ -151,7 +163,9 @@ private fun Modifier.goesAlong(value: Float, onValue: (Float) -> Unit, rest: Flo
                     if (!one.pressed) {
                         if (!slides) {
                             one.consume()
-                            if (one.uptimeMillis - last[0] < SECOND_TAP_MS) { last[0] = Long.MIN_VALUE / 2; put(back); up() } else last[0] = one.uptimeMillis
+                            val again = back.takeIf { one.uptimeMillis - last[0] < SECOND_TAP_MS }
+                            last[0] = if (again != null) Long.MIN_VALUE / 2 else one.uptimeMillis
+                            (again ?: at(one.position))?.let { put(it); up() }
                         }
                         break
                     }

@@ -17,15 +17,15 @@ class LivePlan(val layout: Layout, val across: Float, val down: Float, /** The t
 
     /** Everything under the tabs is Live's. */
     val top = if (open) 58f else if (low) 52f else 48f
-    /** On its side the screen is low, so the way back stands beside the tabs, in the page's own place there. */
-    val handleBeside = low
+    /** On its side the screen is low, so where the song is stands beside the tabs, in the page's own place there. */
+    val lineBeside = low
     val toolsFrom = if (low) 58f + (across - 64 - 10) / 2.05f + 10 else 0f
-    val handleHigh = if (low) 0f else 44f
+    val lineHigh = if (low) 0f else if (open) 52f else 42f
     /** One row of buttons, or two of them. */
     val footHigh = if (open) 64f + 6 else if (low) 54f + 3 else 48f + 4 + 54 + 2
 
     private val aside = if (open) 8f else if (low) 8f else 3f
-    val from = top + handleHigh
+    val from = top + lineHigh
     val until = down - footHigh - if (low) 2f else 6f
     private val cellWide = (across - 2 * aside) / 3
     private val cellHigh = (until - from) / 3
@@ -43,9 +43,6 @@ class LivePlan(val layout: Layout, val across: Float, val down: Float, /** The t
 
     /** Tomo in the middle of them. It grows with [share], which is how much of the band is in. */
     fun tomo(share: Float) = Spot(middleX, from + cellHigh * 1.5f, minOf(cellWide, cellHigh) * (.64f + .26f * share.coerceIn(0f, 1f)))
-
-    /** So far he pulls it down until all of it is gone. */
-    val pull = ceil((until - from) * .5f)
 
     private companion object { const val AIR = 7f }
 }

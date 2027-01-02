@@ -28,12 +28,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -54,7 +52,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -86,6 +83,7 @@ import com.emilioeh.tomo.tape.beatsIn
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.PlayButton
+import com.emilioeh.tomo.ui.Timeline
 import com.emilioeh.tomo.ui.being.rememberFrames
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.theme.Glyph
@@ -110,9 +108,8 @@ import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlinx.coroutines.launch
 
-// Live: his tracks as big pads around the one Tomo, as full as they are loud. A tap on Tomo opens it, and a pull down or a tap on the corner Tomo came from goes back.
+// Live: his tracks as big pads around the one Tomo, as full as they are loud. A tap on Tomo opens it, and a tap on the same spot, where there is a cross now, closes it.
 
 /** How far up it is, from 0 to 1. The pads and Tomo go by it, so they move as one, also under his finger. */
 class LiveRoom(open: Boolean) {
@@ -129,14 +126,7 @@ class LiveRoom(open: Boolean) {
     var row by mutableStateOf<Rect?>(null)
 
     suspend fun settle(open: Boolean, less: Boolean) { if (less) way.snapTo(if (open) 1f else 0f) else way.animateTo(if (open) 1f else 0f, spring(dampingRatio = .9f, stiffness = 260f)) }
-    suspend fun to(up: Float) = way.snapTo(up.coerceIn(0f, 1f))
 }
-
-/** Slower than this it was no swipe, in dp a second. */
-const val LIVE_FLING = 420f
-
-/** He pulls it down and lets go when it is [up] so far, and so fast upwards, in dp a second. */
-fun staysUp(up: Float, speed: Float): Boolean = if (abs(speed) > LIVE_FLING) speed > 0 else up > .72f
 
 /** What one pad looks like right now. */
 private class LiveShape {
@@ -164,7 +154,7 @@ private class LiveShape {
 private sealed interface Touch {
     data object Down : Touch
     data object Slides : Touch
-    class Holds(val kind: LiveModel.Hold, val now: HeldNow) : Touch
+    class Holds(val kind: LiveModel.Hold, val now: HeldNow, /** Which of the two he moves. Null until he has shown it. */ val across: Boolean?) : Touch
 }
 
 /** Everything of Live but Tomo, which is the same one as everywhere and lies over it. [plan] is where things are, inside [bars]. */
@@ -195,24 +185,23 @@ fun LiveScreen(page: TapePage, room: LiveRoom, plan: LivePlan, forms: PartForms,
 
     val density = LocalDensity.current.density
     var corner by remember { mutableStateOf(Offset.Zero) }
-    val scope = rememberCoroutineScope()
     val open = plan.layout == Layout.UNFOLDED
-    val back = { scope.launch { room.settle(true, less) }; model.closeOver() }
-    val pulling = Modifier.pullsBack(
-        onPull = { by -> scope.launch { room.to(1 - by / (plan.pull * density)) } },
-        onLetGo = { speed -> if (staysUp(room.up, -speed / density)) scope.launch { room.settle(true, less) } else model.closeOver() },
-    )
     Box(
         Modifier.fillMaxSize().drawBehind {
             val dark = (room.up * 1.7f).coerceAtMost(1f)
             val top = corner.y + plan.top * density - 2 * density
             drawRect(night, Offset(0f, top), Size(size.width, size.height - top), alpha = dark)
-            if (plan.handleBeside) drawRect(night, Offset(corner.x + plan.toolsFrom * density - 5 * density, 0f), Size(size.width, top), alpha = dark)
+            if (plan.lineBeside) drawRect(night, Offset(corner.x + plan.toolsFrom * density - 5 * density, 0f), Size(size.width, top), alpha = dark)
         }.then(modifier).onGloballyPositioned { corner = it.positionInRoot() },
     ) {
-        // All that is under the tabs feels a pull, so that he needn't aim. The pads lie over it.
-        Box(Modifier.fillMaxSize().padding(top = plan.top.dp).then(pulling))
-        Handle(page, plan, room, pulling, back)
+        // Nothing of the page under it feels a finger.
+        Spacer(Modifier.fillMaxSize().padding(top = plan.top.dp).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
+        // Where the song is, as on every page.
+        val aside = if (open) 10.dp else 6.dp
+        Timeline(
+            page, open, (if (plan.lineBeside) Modifier.offset(plan.toolsFrom.dp, 7.dp).padding(end = plan.toolsFrom.dp) else Modifier.offset(0.dp, (plan.top + 3).dp).padding(horizontal = aside))
+                .graphicsLayer { alpha = (room.up * 2 - 1).coerceIn(0f, 1f) }, ends = false,
+        )
         Picture(page, room, plan, forms, beat, frame, shapes, touches, corner)
         tracks.forEachIndexed { i, part -> key(part) { PadTouch(page, part, plan, plan.place(i), room, touches, fingers) } }
         if (groove.canAdd) plan.place(tracks.size).let { at ->
@@ -221,22 +210,6 @@ fun LiveScreen(page: TapePage, room: LiveRoom, plan: LivePlan, forms: PartForms,
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer { alpha = (room.up * 2 - 1).coerceIn(0f, 1f); translationY = (1 - room.up) * 24 * density }) { Foot(page, plan) }
         // Whatever he should know stands where it does on every page.
         Column(Modifier.fillMaxWidth().padding(top = (plan.top + 2).dp, start = if (open) 12.dp else 6.dp, end = if (open) 12.dp else 6.dp)) { tips() }
-    }
-}
-
-/** What he pulls down. A tap does the same. */
-@Composable
-private fun Handle(page: TapePage, plan: LivePlan, room: LiveRoom, pulling: Modifier, back: () -> Unit) {
-    val where = if (page.ui.page == Page.PLAY) "the pads" else page.ui.page.word
-    val fit = if (plan.handleBeside) Modifier.offset(plan.toolsFrom.dp, 0.dp).padding(end = 0.dp).fillMaxWidth() else Modifier.offset(0.dp, plan.top.dp).fillMaxWidth()
-    Box(fit.then(pulling).graphicsLayer { alpha = (room.up * 2 - 1).coerceIn(0f, 1f) }, Alignment.TopCenter) {
-        val wide = Modifier.width(230.dp).height(48.dp)
-        Pressable(back, if (plan.handleBeside) wide.align(Alignment.TopStart) else wide, spoken = "Back to $where") {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Spacer(Modifier.size(44.dp, 5.dp).drawBehind { bar(mix(Tomo.Line, Tomo.QuietText, .25f), 0f, 0f, size.width, size.height, size.height / 2) })
-                Line("Pull down for $where", 14.sp, 600, color = Tomo.QuietText)
-            }
-        }
     }
 }
 
@@ -378,20 +351,24 @@ private fun DrawScope.held(measurer: TextMeasurer, touch: Touch.Holds, box: Rect
     val room = (box.width - 2 * inset).let { if (beside) (it - gap) / 2 else it }
     fun text(text: String, size: TextUnit, weight: Int) = measurer.oneLine(text, words(sizes.words(size), weight), room)
     /** Its name, and at the other end what it is now. Under them when there is no room for both. Says where that ends. */
-    fun row(from: Offset, name: TextLayoutResult, value: TextLayoutResult): Float {
-        word(name, from, Tomo.Text, 1f)
+    fun row(from: Offset, name: TextLayoutResult, value: TextLayoutResult, strong: Float): Float {
+        word(name, from, Tomo.Text, strong)
         val fits = name.size.width + value.size.width + 8.dp.toPx() < room
         val y = if (fits) from.y + name.size.height - value.size.height else from.y + name.size.height
-        word(value, Offset(if (fits) from.x + room - value.size.width else from.x, y), Tomo.Text, 1f)
+        word(value, Offset(if (fits) from.x + room - value.size.width else from.x, y), Tomo.Text, strong)
         return y + value.size.height
     }
     val now = touch.now
     if (touch.kind == LiveModel.Hold.NOTHING) return word(text("The FM-1 plays it", 15.sp, 600), at, Tomo.Text, 1f)
     val rolls = touch.kind == LiveModel.Hold.ROLL
+    // Once he moves one of them, the other one is out of it until he lets go.
+    val first = if (touch.across == true) .3f else 1f
+    val second = if (touch.across == false) .3f else 1f
     val value = if (rolls) now.roll?.word ?: "slide up" else if (now.bend == 0f) "0" else String.format(Locale.US, "%+.1f", now.bend)
-    val top = row(at, text(if (rolls) "Roll" else "Pitch bend", 16.sp, 700), text(value, 16.sp, 800)) + 5.dp.toPx()
-    val ink = Tomo.Text
-    val quiet = mix(Tomo.Text, mix(color, Tomo.Night, .6f), .55f)
+    val top = row(at, text(if (rolls) "Roll" else "Pitch bend", 16.sp, 700), text(value, 16.sp, 800), first) + 5.dp.toPx()
+    val ground = mix(color, Tomo.Night, .6f)
+    val ink = mix(ground, Tomo.Text, first)
+    val quiet = mix(ground, mix(Tomo.Text, ground, .55f), first)
     if (rolls) {
         // As many hits as there are in half a bar.
         val hits = (2 / (now.roll?.beats ?: 1f)).toInt()
@@ -407,11 +384,11 @@ private fun DrawScope.held(measurer: TextMeasurer, touch: Touch.Holds, box: Rect
     // And the filter, drawn as what it lets through.
     val low = box.bottom - inset
     val name = text("Filter", 16.sp, 700)
-    val says = text(if (now.filter < 0) "muffled" else if (now.filter > 0) "thin" else "clean", 15.sp, 600)
+    val says = text(if (now.filter < 0) "dark" else if (now.filter > 0) "thin" else "off", 15.sp, 600)
     val x = if (beside) at.x + room + gap else at.x
     val curve = if (beside) low - at.y - name.size.height - 5.dp.toPx() else 26.dp.toPx()
     val under = name.size.height + if (name.size.width + says.size.width + 8.dp.toPx() < room) 0 else says.size.height
-    row(Offset(x, if (beside) at.y else low - curve - under - 3.dp.toPx()), name, says)
+    row(Offset(x, if (beside) at.y else low - curve - under - 3.dp.toPx()), name, says, second)
     val path = Path()
     val much = abs(now.filter)
     for (k in 0..30) {
@@ -422,11 +399,11 @@ private fun DrawScope.held(measurer: TextMeasurer, touch: Touch.Holds, box: Rect
         val y = low - curve * (.72f * (1 - gone))
         if (k == 0) path.moveTo(x, y) else path.lineTo(x + room * far, y)
     }
-    drawPath(path, ink, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(path, Tomo.Text, second, Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     path.lineTo(x + room, low)
     path.lineTo(x, low)
     path.close()
-    drawPath(path, ink, alpha = .22f)
+    drawPath(path, Tomo.Text, alpha = .22f * second)
 }
 
 /** Around Tomo, in gold: it closes until his turn begins, and opens again until everyone is back. */
@@ -502,7 +479,7 @@ private fun PadTouch(page: TapePage, part: GroovePart, plan: LivePlan, at: Place
                                 // A finger that has been going up or down all the time is a slow slide and no hold.
                                 if (abs(last.position.y - down.position.y) > slop / 2) { slides(); break }
                                 holds = true
-                                touches[part] = Touch.Holds(live.holdOf(part), HeldNow.REST)
+                                touches[part] = Touch.Holds(live.holdOf(part), HeldNow.REST, null)
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 break
                             }
@@ -512,18 +489,19 @@ private fun PadTouch(page: TapePage, part: GroovePart, plan: LivePlan, at: Place
                             if (abs(last.position.y - down.position.y) > slop) { slides(); break }
                         }
                         val from = last.position
+                        val way = OneWay()
                         // Near the edge of the screen the way is shorter, so that he always gets all of it.
-                        fun way(there: Float) = minOf(HeldNow.WAY, there - 10).coerceAtLeast(44f).dp.toPx()
+                        fun far(there: Float) = minOf(HeldNow.WAY, there - 10).coerceAtLeast(44f).dp.toPx()
                         val x = left + from.x.toDp().value
                         val y = top + from.y.toDp().value
                         while (last.pressed) {
                             last = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             last.consume()
                             if (holds && last.pressed) {
-                                val by = last.position - from
-                                val across = by.x / way(if (by.x < 0) x else plan.across - x)
-                                val up = -by.y / way(if (by.y < 0) y else plan.down - y)
-                                touches[part] = Touch.Holds(live.holdOf(part), live.held(part, across.coerceIn(-1f, 1f), up.coerceIn(-1f, 1f)))
+                                val (byX, byY) = way.of(last.position.x - from.x, last.position.y - from.y, slop)
+                                val across = byX / far(if (byX < 0) x else plan.across - x)
+                                val up = -byY / far(if (byY < 0) y else plan.down - y)
+                                touches[part] = Touch.Holds(live.holdOf(part), live.held(part, across.coerceIn(-1f, 1f), up.coerceIn(-1f, 1f)), way.across)
                             }
                             slide?.to((from.y - last.position.y) / whole)?.let { fingers[part] = it }
                         }
@@ -578,7 +556,7 @@ private fun Solo(page: TapePage, part: GroovePart, room: LiveRoom, modifier: Mod
 /** So far he slides from silence to as loud as it goes, in dp. */
 private const val SLIDE = 210f
 
-/** Parts, play, recording it all, and everyone out or in at once. */
+/** Parts, play, recording it all, and muting everything or nothing. */
 @Composable
 private fun Foot(page: TapePage, plan: LivePlan) {
     val open = plan.layout == Layout.UNFOLDED
@@ -593,11 +571,12 @@ private fun Foot(page: TapePage, plan: LivePlan) {
     ) {
         val tall = if (open) 56.dp else 50.dp
         PlayButton(page, LocalLessMotion.current, Modifier.size(if (open) 80.dp else 58.dp, tall))
-        RecordLive(page, if (plan.layout == Layout.COVER) Modifier.weight(1.75f).height(tall) else Modifier.width(if (open) 190.dp else 156.dp).height(tall))
+        RecordLive(page, if (plan.layout == Layout.COVER) Modifier.weight(1.5f).height(tall) else Modifier.width(if (open) 190.dp else 156.dp).height(tall))
         if (plan.layout != Layout.COVER) LettersRow(page, Modifier.weight(1f))
-        val each = if (plan.layout == Layout.COVER) Modifier.weight(1f).height(tall) else Modifier.width(if (open) 104.dp else 82.dp).height(tall)
-        Plain("All out", page.model.live::allOut, each)
-        Plain("All in", page.model.live::allIn, each)
+        // One button. While anything is muted, it brings all of it back.
+        val some = page.groove.tracks.any { page.has(it) && page.tape.now.loops[it.ordinal].run { waiting?.muted ?: muted } }
+        val each = if (plan.layout == Layout.COVER) Modifier.weight(1.3f).height(tall) else Modifier.width(if (open) 130.dp else 104.dp).height(tall)
+        Plain(if (some) "Unmute all" else "Mute all", if (some) page.model.live::allIn else page.model.live::allOut, each)
     }
     Spacer(Modifier.height(if (open) 6.dp else 3.dp))
 }
@@ -620,40 +599,7 @@ private fun RecordLive(page: TapePage, modifier: Modifier) {
     if (running == null) Soft(page.model::performLive, modifier, "Record your song live", mix(Tomo.Line, Tomo.Bar, .45f)) {
         Row(Modifier.padding(horizontal = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Spacer(Modifier.size(14.dp).drawBehind { disc(Tomo.Record, size.width / 2, size.height / 2, size.width / 2) })
-            Line("Record it live", 15.sp, 700, Modifier.weight(1f, fill = false))
+            Line("Record song", 15.sp, 700, Modifier.weight(1f, fill = false))
         }
     } else Soft(performances::stop, modifier, "End the recording", Tomo.Record) { Line("Recording ${running / 60}:${"%02d".format(running % 60)}", 15.sp, 800, Modifier.padding(horizontal = 8.dp), Tomo.Ink) }
-}
-
-/** One finger that pulls down, beginning beside the pads. */
-private fun Modifier.pullsBack(onPull: (Float) -> Unit, onLetGo: (speed: Float) -> Unit): Modifier = composed {
-    val pull by rememberUpdatedState(onPull)
-    val letGo by rememberUpdatedState(onLetGo)
-    pointerInput(Unit) {
-        val slop = viewConfiguration.touchSlop
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            var pulls = false
-            var ended = false
-            val speed = VelocityTracker()
-            try {
-                while (true) {
-                    val one = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    speed.addPosition(one.uptimeMillis, one.position)
-                    val by = one.position.y - down.position.y
-                    if (!pulls) {
-                        if (!one.pressed) return@awaitEachGesture
-                        pulls = by > slop
-                    }
-                    if (!pulls) continue
-                    one.consume()
-                    if (!one.pressed) break
-                    pull((by - slop).coerceAtLeast(0f))
-                }
-                ended = true
-            } finally {
-                if (pulls) letGo(if (ended) speed.calculateVelocity().y else 0f)
-            }
-        }
-    }
 }

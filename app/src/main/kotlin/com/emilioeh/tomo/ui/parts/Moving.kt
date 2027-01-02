@@ -75,8 +75,8 @@ fun MovesHelp(moves: MovesModel, ui: MovesUi, these: Collection<String>, modifie
     if (!ui.canUndo && !ui.hasAny(these)) {
         if (small) return@Row
         Column(Modifier.weight(1f).padding(start = 4.dp).fitsHeight(start = true)) {
-            Line("The red button", 14.sp, 600, color = Tomo.QuietText)
-            Line("keeps slider moves", 14.sp, 600, color = Tomo.QuietText)
+            Line("Record keeps what you", 14.sp, 600, color = Tomo.QuietText)
+            Line("do with the sliders too", 14.sp, 600, color = Tomo.QuietText)
         }
         return@Row
     }

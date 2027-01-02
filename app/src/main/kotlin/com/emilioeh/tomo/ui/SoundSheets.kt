@@ -66,7 +66,7 @@ private val OUTPUT_NAMES = listOf(
 
 /** Where Tomo's sound comes out, and whether the FM-1 does too. */
 @Composable
-fun OutputSheet(model: TomoModel, ui: TomoUi, onLineUp: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Sound comes out of", onClose, modifier) {
+fun OutputSheet(model: TomoModel, ui: TomoUi, onLineUp: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Sound output", onClose, modifier) {
     OUTPUT_NAMES.forEach { (route, name) ->
         val there = if (route == OutputRoute.FM1_RETURN) ui.mayPlayThroughFm1 else route in ui.outputs
         if (there) SoftButton(name, { model.useOutput(route) }, Modifier.fillMaxWidth().height(LocalSizes.current.tall(60.dp)), on = route == ui.output, textSize = 19.sp)
@@ -79,17 +79,17 @@ fun OutputSheet(model: TomoModel, ui: TomoUi, onLineUp: () -> Unit, onClose: () 
             Quiet(if (ui.output == OutputRoute.BLUETOOTH) "The FM-1 can't come out of Bluetooth too. It would be far too late." else "The FM-1 plays itself already, so Tomo sends only your loops and sounds.")
         }
     }
-    SoftButton("Loops land off the beat?", onLineUp, Modifier.fillMaxWidth())
+    SoftButton("Fix latency", onLineUp, Modifier.fillMaxWidth().height(LocalSizes.current.tall(60.dp)), under = "when your recordings play early or late")
 }
 
 /** He plays along with the click, and Tomo learns how late this output is. */
 @Composable
-fun LineUpSheet(model: TomoModel, ui: TomoUi, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Line up my recordings", onClose, modifier) {
+fun LineUpSheet(model: TomoModel, ui: TomoUi, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("Fix latency", onClose, modifier) {
     val now = ui.lineUp
     when {
         now == null -> {
-            Notice("Only needed when your loops land early or late. You tap along with a click, and Tomo learns how late the sound is.")
-            ui.trims[ui.output]?.let { Quiet("Lined up already, by $it thousandths of a second.") }
+            Notice("Latency is how late the sound comes out of your phone or earbuds. Tap along with a click, and Tomo moves your recordings by that much.")
+            ui.trims[ui.output]?.let { Quiet("It makes up for $it thousandths of a second now.") }
             SoftButton("Start", model::startLineUp, Modifier.fillMaxWidth().height(LocalSizes.current.tall(64.dp)), fill = Tomo.Gold, textSize = 20.sp)
             if (ui.output in ui.trims) SoftButton("Back to how it was", { model.setTrim(null) }, Modifier.fillMaxWidth())
         }
@@ -114,19 +114,6 @@ fun LineUpSheet(model: TomoModel, ui: TomoUi, onClose: () -> Unit, modifier: Mod
             Quiet(if (now.taps == 0) "Go on for eight taps." else "${LineUp.TAPS - now.taps} more")
         }
     }
-}
-
-/** What is one tap further away than the sliders. */
-@Composable
-fun EffectsSheet(model: SoundModel, ui: SoundUi, onClose: () -> Unit, modifier: Modifier = Modifier) = SheetFrame("More effects", onClose, modifier) {
-    Named("Distortion type", if (ui.fx.getValue(FxKnob.DIRT) == 0f) "you hear it once Distortion is up" else "how it gets rough")
-    Choices(DirtKind.entries.map { Choice(it.word) }, ui.dirtKind.ordinal, { model.setFx(FxKnob.DIRT_KIND, DirtKind.entries[it].knob) }, Modifier.fillMaxWidth(), color = Tomo.Gold, base = Tomo.Night, tall = 50.dp)
-    Named("Delay time", if (ui.fx.getValue(FxKnob.ECHO) == 0f) "you hear it once Delay is up" else "how soon the echo comes")
-    Choices(
-        EchoTime.entries.map { Choice(it.note, spoken = "Delay time ${it.note}, ${it.inBeats}", under = it.inBeats) }, ui.echoTime.ordinal, { model.setFx(FxKnob.ECHO_TIME, EchoTime.entries[it].knob) },
-        Modifier.fillMaxWidth(), color = Tomo.Gold, base = Tomo.Night, tall = 54.dp,
-    )
-    WideSlider("Resonance", "whistles where the Filter cuts", ui.fx.getValue(FxKnob.RESONANCE), { model.setFx(FxKnob.RESONANCE, it) }, FxKnob.RESONANCE.word, Modifier.fillMaxWidth().height(66.dp), rest = FxKnob.RESONANCE.start)
 }
 
 /** What the X/Y pad moves. Each firmware keeps its own choice. */

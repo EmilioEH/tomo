@@ -1,6 +1,8 @@
 package com.emilioeh.tomo.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,11 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -28,26 +26,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.FASTEST_BPM
+import com.emilioeh.tomo.SLOWEST_BPM
 import com.emilioeh.tomo.Sheet
-import com.emilioeh.tomo.SongPart
 import com.emilioeh.tomo.contracts.Chord
 import com.emilioeh.tomo.contracts.ChordStep
 import com.emilioeh.tomo.groove.GrooveUi
@@ -66,19 +65,19 @@ import com.emilioeh.tomo.play.progressionWord
 import com.emilioeh.tomo.play.progressionsOf
 import com.emilioeh.tomo.play.rememberChordNow
 import com.emilioeh.tomo.play.spoken
-import com.emilioeh.tomo.play.spokenNote
 import com.emilioeh.tomo.tape.TapePage
-import com.emilioeh.tomo.ui.parts.BeatDots
 import com.emilioeh.tomo.ui.parts.ButtonRow
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
-import com.emilioeh.tomo.ui.parts.blocks
+import com.emilioeh.tomo.ui.parts.SunOrMoon
+import com.emilioeh.tomo.ui.parts.goesAlong
 import com.emilioeh.tomo.ui.parts.hills
+import com.emilioeh.tomo.ui.parts.octave
 import com.emilioeh.tomo.ui.parts.padShape
 import com.emilioeh.tomo.ui.parts.pull
-import com.emilioeh.tomo.ui.parts.sunOrMoon
+import com.emilioeh.tomo.ui.parts.steps
 import com.emilioeh.tomo.ui.parts.ticks
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
@@ -88,100 +87,177 @@ import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.OnASheet
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.fitsHeight
+import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
+import com.emilioeh.tomo.ui.theme.pick
 import com.emilioeh.tomo.ui.theme.print
-import com.emilioeh.tomo.ui.theme.words
 import com.emilioeh.tomo.ui.words.mood
-import com.emilioeh.tomo.ui.words.pace
+import kotlin.math.roundToInt
 
-// What kind of song it is: its key, its chords, its tempo and its length. All four side by side, and the one he taps opens.
+// What kind of song it is: its key, its chords, its tempo and its length. Each is set right on its own tile, and only the
+// progressions, of which there are many, open as a list.
 
 @Composable
 fun SongPage(page: TapePage, layout: Layout, modifier: Modifier = Modifier) {
-    val open = page.ui.songPart
     val gap = 8.dp
     val chordNow = rememberChordNow(page)
-    val tile: @Composable (SongPart, Boolean, Modifier) -> Unit = { part, small, m -> Tile(page, part, small, chordNow, m) }
+    val tile: @Composable (SongPart, Modifier) -> Unit = { part, m -> Tile(page, part, chordNow, m) }
     Column(modifier.fillMaxSize().padding(horizontal = if (layout == Layout.UNFOLDED) 2.dp else 0.dp), Arrangement.spacedBy(gap)) {
+        val rest = Modifier.fillMaxWidth().weight(1f)
         when {
-            open == null -> {
+            !page.ui.picksChords -> {
                 val rows = if (layout == Layout.COVER_SIDEWAYS) listOf(SongPart.entries) else SongPart.entries.chunked(2)
-                for (two in rows) Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(gap)) { for (one in two) tile(one, false, Modifier.weight(1f).fillMaxHeight()) }
-                // Less often needed, and nothing of it is the song itself.
-                SoftButton("More", { page.model.open(Sheet.SETUP) }, Modifier.fillMaxWidth().height(50.dp), textSize = 16.sp, under = "What Record keeps, sound out, Kid Lock", spoken = "More: what Record keeps, where the sound comes out, Kid Lock")
+                for (two in rows) Row(rest, Arrangement.spacedBy(gap)) { for (one in two) tile(one, Modifier.weight(1f).fillMaxHeight()) }
+                if (page.ui.askedBpm != null) AskedBpm(page) else ButtonRow(Modifier.fillMaxWidth()) {
+                    SoftButton("Metronome", { page.model.setMetronome(!page.ui.metronome) }, Modifier.weight(1f).height(50.dp), on = page.ui.metronome, textSize = 16.sp)
+                    SoftButton("Settings", { page.model.open(Sheet.SETUP) }, Modifier.weight(1f).height(50.dp), textSize = 16.sp, spoken = "Settings: recording, sound output, Kid Lock")
+                }
             }
-            layout == Layout.COVER -> {
-                Row(Modifier.fillMaxWidth().height(92.dp), Arrangement.spacedBy(gap)) { for (one in SongPart.entries - open) tile(one, true, Modifier.weight(1f).fillMaxHeight()) }
-                Opened(page, open, chordNow, Modifier.fillMaxWidth().weight(1f))
+            layout == Layout.UNFOLDED -> Row(rest, Arrangement.spacedBy(gap)) {
+                Column(Modifier.width(300.dp).fillMaxHeight(), Arrangement.spacedBy(gap)) { for (one in SongPart.entries - SongPart.CHORDS) tile(one, Modifier.fillMaxWidth().weight(1f)) }
+                Progressions(page, chordNow, Modifier.weight(1f).fillMaxHeight())
             }
-            else -> Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(gap)) {
-                Column(Modifier.width(172.dp).fillMaxHeight(), Arrangement.spacedBy(gap)) { for (one in SongPart.entries - open) tile(one, true, Modifier.fillMaxWidth().weight(1f)) }
-                Opened(page, open, chordNow, Modifier.weight(1f).fillMaxHeight())
-            }
+            else -> Progressions(page, chordNow, rest)
         }
     }
 }
 
-private val SongPart.word get() = when (this) { SongPart.KEY -> "Key"; SongPart.CHORDS -> "Chord progression"; SongPart.TEMPO -> "Tempo"; SongPart.LENGTH -> "Length" }
+private enum class SongPart { KEY, CHORDS, TEMPO, LENGTH }
 
-/** One of the four: a picture, its real name, what it is now, and how that feels. */
+/** How long a loop can be. */
+private val BARS = listOf(2, 4, 8, 16)
+
+/** One of the four: its real name, what it is now, and a picture of that, which he can take hold of. */
 @Composable
-private fun Tile(page: TapePage, part: SongPart, small: Boolean, chordNow: State<Int>, modifier: Modifier) {
-    val groove = page.groove
-    val key = groove.key
-    val chords = groove.progressionChords
-    val bars = page.tape.now.loopBars
-    val (now, feels) = when (part) {
-        SongPart.KEY -> key.name to mood(key.scale)
-        SongPart.CHORDS -> if (chords.isEmpty()) "None yet" to "tap to pick a mood" else chords.joinToString(" ") { it.name } to groove.progressionWord.let { name -> feelingOf(groove.feeling)?.line?.let { "$name: ${it.replaceFirstChar(Char::lowercase)}" } ?: name }
-        SongPart.TEMPO -> "${page.ui.bpm} BPM" to pace(page.ui.bpm)
-        SongPart.LENGTH -> "$bars bars" to "how long the loop is"
-    }
-    Pressable({ page.model.openSong(part) }, modifier.drawBehind { drawRoundRect(Tomo.Bar, cornerRadius = CornerRadius(20.dp.toPx())) }, spoken = "${part.word}: $now. $feels") {
-        val aside = if (small) 10.dp else 18.dp
-        Column(Modifier.fillMaxSize().padding(horizontal = aside, vertical = if (small) 8.dp else 14.dp), horizontalAlignment = if (small) Alignment.CenterHorizontally else Alignment.Start) {
-            Spacer(Modifier.fillMaxWidth().weight(1f).drawBehind { picture(part, key, chords.map { it.pull(key) }, chordNow.value, page.ui.bpm, bars, small) })
-            val words = if (small) 15.sp else 22.sp
-            Line(if (small && part == SongPart.CHORDS) "Chords" else part.word, words, 800)
-            Line(if (small && part == SongPart.CHORDS && chords.isNotEmpty()) groove.progressionWord else now, if (small) 14.sp else 17.sp, 700, color = Tomo.Gold)
-            if (!small) Line(feels, 15.sp, 500, color = Tomo.QuietText)
-        }
-    }
-}
-
-private fun DrawScope.picture(part: SongPart, key: Key, pulls: List<Float>, now: Int, bpm: Int, bars: Int, small: Boolean) {
-    val h = size.height * .84f
-    when (part) {
-        SongPart.KEY -> minOf(h / 2, 46.dp.toPx()).let { r -> sunOrMoon(key.scale == Scale.MINOR, if (small) size.width / 2 else r, h / 2, r, Tomo.Gold) }
-        SongPart.CHORDS -> hills(pulls.ifEmpty { listOf(0f, 1f, .7f, 2f) }, 0f, 0f, size.width, h, if (pulls.isEmpty()) Tomo.Line else Tomo.Gold, now)
-        SongPart.TEMPO -> minOf(h, 60.dp.toPx()).let { tall -> ticks(bpm, 0f, (h - tall) / 2, size.width, tall, Tomo.Gold) }
-        SongPart.LENGTH -> minOf(h, 46.dp.toPx()).let { tall -> blocks(bars, 0f, (h - tall) / 2, size.width, tall, Tomo.Gold) }
-    }
-}
-
-/** The one he tapped, with a gold edge. The music plays on, so every change is heard at once. */
-@Composable
-private fun Opened(page: TapePage, part: SongPart, chordNow: State<Int>, modifier: Modifier) = Column(
-    modifier.drawBehind {
-        val round = CornerRadius(22.dp.toPx())
-        drawRoundRect(Tomo.Bar, cornerRadius = round)
-        val edge = 2.dp.toPx()
-        drawRoundRect(Tomo.Gold, Offset(edge / 2, edge / 2), Size(size.width - edge, size.height - edge), round, style = Stroke(edge))
-    }.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
-) {
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Line(part.word, 21.sp, 800, Modifier.semantics { heading() })
-        Line(if (part == SongPart.CHORDS) "pick a mood" else "", 15.sp, 500, Modifier.weight(1f), Tomo.QuietText)
-        CloseButton({ page.model.openSong() }, "Back to the whole song")
-    }
-    val inside = Modifier.fillMaxWidth().weight(1f)
+private fun Tile(page: TapePage, part: SongPart, chordNow: State<Int>, modifier: Modifier) {
+    val back = modifier.drawBehind { drawRoundRect(Tomo.Bar, cornerRadius = CornerRadius(20.dp.toPx())) }
     OnASheet {
         when (part) {
-            SongPart.KEY -> KeyPart(page, inside)
-            SongPart.CHORDS -> ChordsPart(page, chordNow, inside)
-            SongPart.TEMPO -> TempoPart(page, inside)
-            SongPart.LENGTH -> LengthPart(page, inside)
+            SongPart.KEY -> KeyTile(page, back)
+            SongPart.CHORDS -> ChordsTile(page, chordNow, back)
+            SongPart.TEMPO -> TempoTile(page, back)
+            SongPart.LENGTH -> LengthTile(page, back)
         }
+    }
+}
+
+@Composable
+private fun TileHead(name: String, now: String) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Line(name, 20.sp, 800, Modifier.weight(1f))
+    Line(now, 17.sp, 800, color = Tomo.Gold)
+}
+
+private val INSIDE = Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 10.dp)
+
+/** All that he sets here works the same way: he taps or slides on the picture, and minus and plus go one step. */
+@Composable
+private fun SetTile(
+    name: String, now: String, at: Float, onAt: (Float) -> Unit, less: String, more: String, onStep: (Int) -> Unit, modifier: Modifier, enabled: Boolean = true,
+    /** Null where the picture alone is enough. */ between: (@Composable () -> Unit)?, picture: DrawScope.(Rect) -> Unit,
+) = Column(modifier.then(INSIDE), Arrangement.spacedBy(6.dp)) {
+    TileHead(name, now)
+    val slides = if (!enabled) Modifier else Modifier.goesAlong(at, onAt, null) { it.x / size.width.coerceAtLeast(1) }
+    Spacer(
+        Modifier.fillMaxWidth().weight(1f).then(slides)
+            .semantics {
+                contentDescription = name
+                stateDescription = now
+                progressBarRangeInfo = ProgressBarRangeInfo(at, 0f..1f)
+                if (enabled) setProgress { onAt(it.coerceIn(0f, 1f)); true }
+            }
+            .drawBehind { minOf(size.height, (if (between == null) 116 else 78).dp.toPx()).let { high -> picture(Rect(Offset(0f, (size.height - high) / 2), Size(size.width, high))) } },
+    )
+    if (enabled && between != null) Row(Modifier.fillMaxWidth().height(48.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        SoftButton("", { onStep(-1) }, Modifier.width(48.dp).height(48.dp), glyph = Glyph.MINUS, glyphSize = 16.dp, spoken = less)
+        Box(Modifier.weight(1f).fillMaxHeight()) { between() }
+        SoftButton("", { onStep(1) }, Modifier.width(48.dp).height(48.dp), glyph = Glyph.PLUS, glyphSize = 16.dp, spoken = more)
+    }
+}
+
+/** An octave of a keyboard. The gold one is home. */
+@Composable
+private fun KeyTile(page: TapePage, modifier: Modifier) {
+    val key = page.groove.key
+    val put = page.model.play::setKey
+    val minor = key.scale == Scale.MINOR
+    SetTile(
+        "Key", key.name, (key.root + .5f) / 12, { to -> (to * 12).toInt().coerceIn(0, 11).let { if (it != page.model.play.state.value.key.root) put(key.copy(root = it)) } },
+        "Key one half step down", "Key one half step up", { put(key.copy(root = (key.root + it).mod(12))) }, modifier,
+        between = {
+            BoxWithConstraints { val wide = maxWidth > 62.dp; Pressable(
+                { put(key.copy(scale = if (minor) Scale.MAJOR else Scale.MINOR)) }, Modifier.fillMaxSize().tileButton(),
+                spoken = if (minor) "Minor. Change to major" else "Major. Change to minor",
+            ) {
+                Row(Modifier.padding(horizontal = 2.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+                    if (wide) SunOrMoon(minor, 20.dp, Tomo.Gold)
+                    Line(if (minor) "Minor" else "Major", 15.sp, 700)
+                }
+            } }
+        },
+    ) { where -> octave(key.root, where, Tomo.Gold) }
+}
+
+@Composable
+private fun Modifier.tileButton(): Modifier {
+    val back = LocalControl.current
+    val air = LocalSizes.current.air
+    return drawBehind { drawPath(lozenge(0f, air.toPx(), size.width, size.height - 2 * air.toPx()), back) }
+}
+
+@Composable
+private fun TempoTile(page: TapePage, modifier: Modifier) {
+    val model = page.model
+    val ui = page.ui
+    val bpm = ui.askedBpm ?: ui.bpm
+    val wide = (FASTEST_BPM - SLOWEST_BPM).toFloat()
+    SetTile(
+        "Tempo", if (ui.follow) "${ui.bpm}, from the FM-1" else "$bpm BPM", (bpm - SLOWEST_BPM) / wide, { to -> (SLOWEST_BPM + to * wide).roundToInt().let { if (it != bpm) model.setBpm(it) } },
+        "Slower", "Faster", { model.setBpm(bpm + it) }, modifier, enabled = !ui.follow,
+        between = { SoftButton("Tap", { model.tapTempo(System.nanoTime()) }, Modifier.fillMaxSize(), textSize = 16.sp, spoken = "Tap the beat, four times or more") },
+    ) { where -> ticks(bpm, where.left, where.top, where.width, where.height, Tomo.Gold) }
+}
+
+@Composable
+private fun LengthTile(page: TapePage, modifier: Modifier) {
+    val bars = page.tape.now.loopBars
+    val put = { to: Int -> if (to != bars) page.loops.setBars(to) }
+    val measurer = rememberTextMeasurer()
+    SetTile(
+        "Length", "$bars bars", (BARS.indexOf(bars) + .5f) / BARS.size, { to -> put(BARS[(to * BARS.size).toInt().coerceIn(0, BARS.size - 1)]) },
+        "Half as long", "Twice as long", { put(BARS[(BARS.indexOf(bars) + it).coerceIn(0, BARS.size - 1)]) }, modifier, between = null,
+    ) { where -> steps(BARS, bars, where, Tomo.Gold, measurer) }
+}
+
+/** What he has, and the way to the list. */
+@Composable
+private fun ChordsTile(page: TapePage, chordNow: State<Int>, modifier: Modifier) {
+    val groove = page.groove
+    val chords = groove.progressionChords
+    val pulls = chords.map { it.pull(groove.key) }
+    val now = if (chords.isEmpty()) "None yet" else groove.progressionWord
+    Pressable({ page.model.openSong(chords = true) }, modifier, spoken = "Chord progression: $now. Choose one from the list") {
+        Column(INSIDE, Arrangement.spacedBy(4.dp)) {
+            Line("Chord progression", 20.sp, 800)
+            Line(now, 17.sp, 800, color = Tomo.Gold)
+            if (chords.isNotEmpty()) Line(chords.joinToString(" ") { it.name }, 15.sp, 600)
+            Spacer(Modifier.fillMaxWidth().weight(1f).drawBehind { hills(pulls.ifEmpty { listOf(0f, 1f, .7f, 2f) }, 0f, 0f, size.width, size.height * .9f, if (pulls.isEmpty()) Tomo.Line else Tomo.Gold, chordNow.value) })
+            Row(Modifier.fillMaxWidth().height(48.dp).tileButton().padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Line(if (chords.isEmpty()) "Choose one" else "Change", 16.sp, 700, Modifier.weight(1f))
+                Spacer(Modifier.size(12.dp).drawBehind { drawPath(pick(size.width / 2, size.height / 2, size.width * .5f, 180f), Tomo.QuietText) })
+            }
+        }
+    }
+}
+
+/** A recording is like tape, so he is asked once whether that is what he wants. */
+@Composable
+private fun AskedBpm(page: TapePage) = Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+    val asked = page.ui.askedBpm ?: return@Column
+    Quiet("Your recorded loops play like tape, so a faster tempo also makes them higher.", Modifier.padding(horizontal = 4.dp))
+    ButtonRow(Modifier.fillMaxWidth()) {
+        SoftButton("Go to $asked", { page.model.answerNewBpm(true) }, Modifier.weight(1f).height(50.dp), fill = Tomo.Gold)
+        SoftButton("Stay at ${page.ui.bpm}", { page.model.answerNewBpm(false) }, Modifier.weight(1f).height(50.dp))
     }
 }
 
@@ -191,98 +267,24 @@ fun CloseButton(onClose: () -> Unit, spoken: String = "Close", modifier: Modifie
     GlyphIcon(Glyph.CLOSE, 17.dp, Tomo.Text, Tomo.Bar)
 }
 
+/** The list of them, with a gold edge. The music plays on, so he hears each one at once. */
 @Composable
-private fun KeyPart(page: TapePage, modifier: Modifier) = Column(modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-    val key = page.groove.key
-    val put = page.model.play::setKey
-    Choices(Scale.entries.map { Choice(it.word.replaceFirstChar(Char::uppercase), under = mood(it)) }, key.scale.ordinal, { put(key.copy(scale = Scale.entries[it])) }, Modifier.fillMaxWidth(), color = Tomo.Gold, base = Tomo.Night, tall = 56.dp, textSize = 18.sp)
-    (0..11).chunked(4).forEach { four ->
-        Choices(
-            four.map { root -> Key(root, key.scale).rootName.let { Choice(it, spoken = spokenNote(it)) } }, four.indexOf(key.root), { put(key.copy(root = four[it])) },
-            Modifier.fillMaxWidth(), color = Tomo.Gold, base = Tomo.Night, tall = 56.dp, textSize = 21.sp,
-        )
-    }
-    Quiet("The pads, the strings and the notes in your tracks move along. A recorded sound stays as it is.")
-}
-
-@Composable
-private fun TempoPart(page: TapePage, modifier: Modifier) = Column(modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-    val model = page.model
-    val ui = page.ui
-    val asked = ui.askedBpm
-    val high = Modifier.height(64.dp)
-    if (asked != null) {
-        Notice("Your loops are like a tape: faster also makes them higher, slower makes them lower. Go to $asked?")
-        ButtonRow(Modifier.fillMaxWidth()) {
-            SoftButton("Go to $asked", { model.answerNewBpm(true) }, high.weight(1f), fill = Tomo.Gold, textSize = 19.sp)
-            SoftButton("Stay at ${ui.bpm}", { model.answerNewBpm(false) }, high.weight(1f), textSize = 19.sp)
+private fun Progressions(page: TapePage, chordNow: State<Int>, modifier: Modifier) = Column(
+    modifier.drawBehind {
+        val round = CornerRadius(22.dp.toPx())
+        drawRoundRect(Tomo.Bar, cornerRadius = round)
+        val edge = 2.dp.toPx()
+        drawRoundRect(Tomo.Gold, Offset(edge / 2, edge / 2), Size(size.width - edge, size.height - edge), round, style = Stroke(edge))
+    }.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
+) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).fitsHeight(start = true)) {
+            Line("Pick a chord progression", 20.sp, 800, Modifier.semantics { heading() })
+            Line("Ready-made. Tap one to hear it.", 14.sp, 500, color = Tomo.QuietText)
         }
-        return@Column
+        CloseButton({ page.model.openSong() }, "Back to the song")
     }
-    Row(Modifier.fillMaxWidth().widthIn(max = 420.dp), if (ui.follow) Arrangement.Center else Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        if (!ui.follow) StepButton(Glyph.MINUS, "Slower") { model.setBpm(ui.bpm - 1) }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (ui.follow) Line("${ui.bpm}", 52.sp, 800) else BpmField(ui.bpm, model::setBpm)
-            Line("BPM, ${pace(ui.bpm)}", 15.sp, 500, color = Tomo.QuietText)
-        }
-        if (!ui.follow) StepButton(Glyph.PLUS, "Faster") { model.setBpm(ui.bpm + 1) }
-    }
-    BeatDots(page.time.beat, Tomo.Gold, Modifier.width(176.dp).height(40.dp))
-    ButtonRow(Modifier.fillMaxWidth()) {
-        if (!ui.follow) SoftButton("Tap the beat", { model.tapTempo(System.nanoTime()) }, high.weight(1f), fill = Tomo.Gold, textSize = 18.sp, under = "four times or more")
-        SoftButton("Metronome", { model.setMetronome(!ui.metronome) }, high.weight(1f), on = ui.metronome, textSize = 18.sp, under = "a click on every beat")
-    }
-    if (!ui.fm1Ready) return@Column Quiet("Tap along with any music, and Tomo finds its tempo.")
-    Line("Who keeps time", 16.sp, 700, Modifier.align(Alignment.Start), Tomo.QuietText)
-    Choices(listOf(Choice("Tomo"), Choice("FM-1")), if (ui.follow) 1 else 0, { model.setFollow(it == 1) }, Modifier.fillMaxWidth(), color = if (ui.follow) Tomo.Mint else Tomo.Gold, base = Tomo.Night)
-    when {
-        !ui.follow -> Quiet("The FM-1 starts, stops and stays on the beat with your loops.")
-        ui.fm1Beat == null -> Quiet("Waiting for the FM-1's beat. Start it there.")
-        else -> {
-            Quiet("Your loops start and stop with the FM-1.")
-            SoftButton("Bar 1 is now", model::syncBarOne, Modifier.fillMaxWidth(), spoken = "Start the bar right now")
-        }
-    }
-}
-
-@Composable
-private fun StepButton(glyph: Glyph, spoken: String, onClick: () -> Unit) =
-    SoftButton("", onClick, Modifier.width(84.dp).height(64.dp), glyph = glyph, spoken = spoken, glyphSize = 22.dp)
-
-/** The number itself can be typed over. */
-@Composable
-private fun BpmField(bpm: Int, onBpm: (Int) -> Unit) {
-    var typing by remember { mutableStateOf<String?>(null) }
-    val focus = LocalFocusManager.current
-    fun done() {
-        typing?.toIntOrNull()?.let(onBpm)
-        typing = null
-    }
-    BasicTextField(
-        value = typing ?: "$bpm",
-        onValueChange = { typed -> typing = typed.filter(Char::isDigit).take(3) },
-        modifier = Modifier
-            .width(130.dp)
-            .heightIn(min = 56.dp)
-            .semantics { contentDescription = "Beats a minute" }
-            .onFocusChanged { if (it.isFocused) typing = "" else done() },
-        textStyle = words(LocalSizes.current.words(52.sp), 800).copy(textAlign = TextAlign.Center),
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-        cursorBrush = SolidColor(Tomo.Gold),
-    )
-}
-
-/** How long a loop can be. */
-private val BARS = listOf(2, 4, 8, 16)
-
-@Composable
-private fun LengthPart(page: TapePage, modifier: Modifier) = Column(modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp)) {
-    val bars = page.tape.now.loopBars
-    Spacer(Modifier.fillMaxWidth().height(64.dp).drawBehind { blocks(bars, 0f, 0f, size.width, size.height, Tomo.Gold, most = 16) })
-    Choices(BARS.map { Choice("$it", spoken = "$it bars", under = "bars") }, BARS.indexOf(bars), { page.loops.setBars(BARS[it]) }, Modifier.fillMaxWidth(), color = Tomo.Gold, base = Tomo.Night, tall = 60.dp, textSize = 21.sp)
-    Quiet("A bar is four beats. A track that is shorter goes round again until the loop is over.")
+    OnASheet { ChordsPart(page, chordNow, Modifier.fillMaxWidth().weight(1f)) }
 }
 
 // ---- chords
@@ -354,14 +356,20 @@ private fun OfferCard(one: Offer, key: Key, chordNow: State<Int>) {
     }
 }
 
-/** His chords one by one. A tap on one shows what can go there. */
+/** What he can do with the one he has: change single chords of it, have the tracks go along, or take it away. */
 @Composable
 private fun HisChords(page: TapePage, onPads: (List<Int>) -> Unit, onSteps: (List<ChordStep>) -> Unit) {
     val groove = page.groove
     val pads = groove.progressionPads
     val offered = groove.padChords
+    var swaps by remember { mutableStateOf(false) }
     var change by remember(pads.size) { mutableStateOf<Int?>(null) }
     val high = Modifier.height(50.dp)
+    if (!swaps) return ButtonRow(Modifier.fillMaxWidth()) {
+        SoftButton("Swap a chord", { swaps = true }, high.weight(1f), textSize = 15.sp)
+        SoftButton("Tracks follow", { page.parts.setFollows(!groove.follows) }, high.weight(1f), on = groove.follows, textSize = 15.sp, spoken = "Tracks follow the chords")
+        SoftButton("Remove", { onPads(emptyList()) }, high.weight(.7f), textSize = 15.sp, spoken = "Remove the progression")
+    }
     pads.withIndex().chunked(4).forEach { four ->
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
             four.forEach { (i, pad) -> SoftButton(offered[pad].name, { change = if (change == i) null else i }, high.weight(1f), on = change == i, textSize = 17.sp, spoken = "Chord ${i + 1}: ${offered[pad].spoken}. Change it") }
@@ -370,7 +378,7 @@ private fun HisChords(page: TapePage, onPads: (List<Int>) -> Unit, onSteps: (Lis
     }
     val slot = change
     if (slot != null) {
-        Quiet("Now pick the chord that goes there.")
+        Quiet("Which chord goes there instead?")
         offered.indices.chunked(4).forEach { four ->
             Choices(
                 four.map { Choice(offered[it].name, spoken = "Put ${offered[it].spoken} there") }, four.indexOf(pads[slot]),
@@ -383,9 +391,9 @@ private fun HisChords(page: TapePage, onPads: (List<Int>) -> Unit, onSteps: (Lis
                 Modifier.fillMaxWidth(), color = Tomo.Gold, base = Tomo.Night, tall = 48.dp, textSize = 17.sp,
             )
         }
-    } else ButtonRow(Modifier.fillMaxWidth()) {
-        SoftButton("Tracks follow", { page.parts.setFollows(!groove.follows) }, high.weight(1f), on = groove.follows, textSize = 16.sp, under = "they move to each chord", spoken = "Tracks follow the chords")
-        SoftButton("None", { onPads(emptyList()) }, high.weight(.6f), textSize = 16.sp, under = "no progression", spoken = "No progression")
+    } else {
+        Quiet("Tap the chord that you want to swap.")
+        SoftButton("Done", { swaps = false }, Modifier.fillMaxWidth().height(50.dp), textSize = 16.sp)
     }
     if (groove.feeling.isNotEmpty() && groove.loopBars < FEELING_BEATS / 4) Quiet("With only ${groove.loopBars} bars they go by twice as fast. Four bars suit them better.")
 }

@@ -50,7 +50,7 @@ class KidLockScreenTest {
             compose.onNodeWithContentDescription("Set up the song", substring = true).performClick()
             settle()
             // The one thing of a song that is not about its music lies behind More.
-            compose.onNodeWithContentDescription("More: ", substring = true).performClick()
+            compose.onNodeWithContentDescription("Settings: ", substring = true).performClick()
             settle()
             compose.onNodeWithText("Kid Lock").performClick()
         }

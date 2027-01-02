@@ -1,34 +1,39 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.fxsample.does
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,8 +55,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -64,7 +67,6 @@ import com.emilioeh.tomo.Levels
 import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.TrackTab
 import com.emilioeh.tomo.audio.ShapeKnob
-import com.emilioeh.tomo.audio.fx.DirtKind
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.TRACK_KNOBS
 import com.emilioeh.tomo.audio.fx.TRACK_MOVES
@@ -84,6 +86,7 @@ import com.emilioeh.tomo.contracts.KeyPlace
 import com.emilioeh.tomo.contracts.PartPlayer
 import com.emilioeh.tomo.contracts.Quantize
 import com.emilioeh.tomo.contracts.QuantizeTo
+import com.emilioeh.tomo.fxsample.Distortion
 import com.emilioeh.tomo.fxsample.word
 import com.emilioeh.tomo.groove.FIRST_PARTS
 import com.emilioeh.tomo.groove.PartNow
@@ -106,10 +109,11 @@ import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
 import com.emilioeh.tomo.ui.parts.WideSlider
 import com.emilioeh.tomo.ui.parts.inHundreds
+import com.emilioeh.tomo.ui.parts.moreBelow
 import com.emilioeh.tomo.ui.theme.Glyph
+import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalControl
-import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.OnASheet
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.bar
@@ -117,7 +121,6 @@ import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.pick
-import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.words.side
 import kotlin.math.abs
 import kotlin.math.cos
@@ -128,12 +131,19 @@ import kotlinx.coroutines.launch
 // Everything about one track: where it stands in the mix, its sound, its effects, and the track itself. It slides up under the
 // pads, or stands beside them, and the music plays on, so that he hears every change at once.
 
-/** How high it is where it comes from below. Under it stay the buttons of the song, and above it two rows of pads. */
-fun sheetHigh(room: Dp): Dp = (room * .56f).coerceIn(300.dp, 388.dp)
+/** How high it is between the song's tools and the row of tracks, where there is [room]. Over it stay two rows of pads. */
+fun sheetHigh(room: Dp): Dp = (room * .68f).coerceIn(minOf(276.dp, room - 110.dp).coerceAtLeast(0.dp), 356.dp)
 
-/** From below, over the foot of the page. He pulls it away at its handle or its name, and nowhere else, so that no slider ever moves it. */
+/** So far the sheet goes down into the row of tracks, to the one it belongs to. */
+val SHEET_NECK = 7.dp
+
+/**
+ * It grows out of the track that he tapped, and the row with that one stays under it. [from] is the middle of that track, from 0 at
+ * the left to 1, or null while the row is away. He pulls the sheet away at its handle or its name, and nowhere else, so that no
+ * slider ever moves it.
+ */
 @Composable
-fun TrackSheetBelow(page: TapePage, high: Dp, modifier: Modifier = Modifier) {
+fun TrackSheetBelow(page: TapePage, high: Dp, from: Float?, modifier: Modifier = Modifier) {
     val down = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -154,18 +164,33 @@ fun TrackSheetBelow(page: TapePage, high: Dp, modifier: Modifier = Modifier) {
             scope.launch { down.snapTo(to) }
         }
     }
-    Column(modifier.fillMaxWidth().height(high).graphicsLayer { translationY = down.value }.onlyTouchesItself().ground(fromBelow = true)) {
+    val neck = if (from == null) 0.dp else SHEET_NECK
+    WithList(page, 15.dp, modifier.fillMaxWidth().height(high + neck).graphicsLayer { translationY = down.value }.onlyTouchesItself().groundOver(from, page.color, neck).padding(bottom = neck)) {
         Box(Modifier.fillMaxWidth().height(15.dp).then(pulls), Alignment.Center) { Spacer(Modifier.size(44.dp, 5.dp).drawBehind { bar(mix(Tomo.QuietText, Tomo.Bar, .35f), 0f, 0f, size.width, size.height, size.height / 2) }) }
         Head(page, pulls.fillMaxWidth().padding(horizontal = 12.dp))
         Inside(page, Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp))
     }
 }
 
+/** All that is in it, and over that the list of sounds while it is open. [top] is what lies over its head. */
+@Composable
+private fun WithList(page: TapePage, top: Dp, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) = Box(modifier) {
+    Column(Modifier.fillMaxSize(), content = content)
+    val kit by page.model.kit.state.collectAsState()
+    if (!page.ui.picksSound || kit.part == page.part || !page.hasInstruments) return@Box
+    // A tap beside it closes it.
+    Spacer(Modifier.fillMaxSize().padding(top = top + 50.dp).drawBehind { drawRect(Tomo.Bar, alpha = .6f) }.pointerInput(Unit) { detectTapGestures { page.model.pickSound(false) } })
+    OnASheet { Instruments(page, Modifier.align(Alignment.TopEnd).padding(top = top + 46.dp, end = 68.dp, bottom = 8.dp).width(LIST_WIDE)) }
+}
+
+private val LIST_WIDE = 232.dp
+
 /** The same at the side of the open screen. */
 @Composable
-fun TrackSheetBeside(page: TapePage, modifier: Modifier = Modifier) = Column(modifier.fillMaxSize().onlyTouchesItself().ground(fromBelow = false).padding(start = 16.dp, end = 12.dp, top = 8.dp)) {
-    Head(page, Modifier.fillMaxWidth())
-    Inside(page, Modifier.fillMaxWidth().weight(1f))
+fun TrackSheetBeside(page: TapePage, modifier: Modifier = Modifier) = WithList(page, 8.dp, modifier.fillMaxSize().onlyTouchesItself().groundBeside()) {
+    Spacer(Modifier.height(8.dp))
+    Head(page, Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp))
+    Inside(page, Modifier.fillMaxWidth().weight(1f).padding(start = 16.dp, end = 12.dp))
 }
 
 private const val FLING = 420f
@@ -173,30 +198,54 @@ private const val FLING = 420f
 /** Nothing under it feels a finger that comes down between its buttons. */
 private fun Modifier.onlyTouchesItself() = pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { if (it.pressed && !it.previousPressed) it.consume() } } }
 
-/** With a gold line where it meets the pads. */
-private fun Modifier.ground(fromBelow: Boolean) = drawWithCache {
+/** In the color of its track where it meets the pads, and down to that track in the row. */
+private fun Modifier.groundOver(from: Float?, color: Color, neck: Dp) = drawWithCache {
     val round = CornerRadius(22.dp.toPx())
-    val shape = Path().apply { addRoundRect(if (fromBelow) RoundRect(Rect(0f, 0f, size.width, size.height), round, round) else RoundRect(Rect(Offset.Zero, size), round)) }
+    val low = size.height - neck.toPx()
+    val shape = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, size.width, low), round)) }
+    val line = 2.5.dp.toPx()
+    val wide = 30.dp.toPx()
+    onDrawBehind {
+        drawPath(shape, Tomo.Bar)
+        bar(color, round.x, 0f, size.width - 2 * round.x, line, line / 2)
+        if (from != null) {
+            bar(color, round.x, low - line, size.width - 2 * round.x, line, line / 2)
+            drawRect(color, Offset((from * size.width - wide / 2).coerceIn(round.x, size.width - round.x - wide), low - line), Size(wide, size.height - low + 2 * line))
+        }
+    }
+}
+
+/** With a gold line where it meets the pads. */
+private fun Modifier.groundBeside() = drawWithCache {
+    val round = CornerRadius(22.dp.toPx())
+    val shape = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), round)) }
     val line = 2.5.dp.toPx()
     onDrawBehind {
         drawPath(shape, Tomo.Bar)
-        if (fromBelow) bar(Tomo.Gold, round.x, 0f, size.width - 2 * round.x, line, line / 2) else bar(Tomo.Gold, 0f, round.y, line, size.height - 2 * round.y, line / 2)
+        bar(Tomo.Gold, 0f, round.y, line, size.height - 2 * round.y, line / 2)
     }
 }
+
+/** His own sounds and recordings have none. */
+private val TapePage.hasInstruments get() = kind != GroovePart.SAMPLES && !holdsSound
 
 /** Which track it is, the sound it has, and the way out. */
 @Composable
 private fun Head(page: TapePage, modifier: Modifier) = Row(modifier.height(50.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     Spacer(Modifier.padding(start = 4.dp).size(24.dp).drawBehind { drawRoundRect(page.color, cornerRadius = CornerRadius(7.dp.toPx())) })
-    Line(page.name, 21.sp, 800, Modifier.weight(1f).semantics { heading() })
-    if (page.kind != GroovePart.SAMPLES && !page.holdsSound) {
-        val open = page.ui.trackTab == TrackTab.INSTRUMENT
+    val open = page.ui.picksSound && page.hasInstruments
+    // While the list is open, its button is as wide as that, so both are one.
+    if (open) Spacer(Modifier.weight(1f).semantics { contentDescription = page.name; heading() }) else Line(page.name, 21.sp, 800, Modifier.weight(1f).semantics { heading() })
+    if (page.hasInstruments) {
         val title = page.groove.of(page.part).soundName
-        Pressable({ page.model.showTrackTab(if (open) TrackTab.SOUND else TrackTab.INSTRUMENT) }, Modifier.weight(1.15f).height(48.dp).semantics { selected = open }.drawBehind { drawPath(lozenge(0f, 4.dp.toPx(), size.width, size.height - 8.dp.toPx()), if (open) Tomo.Chosen else mix(Tomo.Line, Tomo.Bar, .45f)) }, spoken = "Instrument: $title. Change it") {
-            val ink = if (open) Tomo.Ink else Tomo.Text
+        Pressable({ page.model.pickSound(!open) }, (if (open) Modifier.width(LIST_WIDE) else Modifier.weight(1.4f)).height(48.dp).semantics { selected = open }.drawBehind {
+            if (!open) drawPath(lozenge(0f, 4.dp.toPx(), size.width, size.height - 8.dp.toPx()), mix(Tomo.Line, Tomo.Bar, .45f))
+            // The list goes on under it.
+            else CornerRadius(14.dp.toPx()).let { round -> drawPath(Path().apply { addRoundRect(RoundRect(Rect(0f, 4.dp.toPx(), size.width, size.height), round, round)) }, LIST) }
+        }, spoken = "Instrument: $title. Change it") {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Line(title, 16.sp, 700, Modifier.weight(1f), ink)
-                Spacer(Modifier.size(12.dp).drawBehind { drawPath(pick(size.width / 2, size.height / 2, size.width * .5f, if (open) 0f else 180f), if (open) Tomo.Ink else Tomo.QuietText) })
+                Line(title, 16.sp, 700, Modifier.weight(1f))
+                Spacer(Modifier.size(12.dp).drawBehind { drawPath(pick(size.width / 2, size.height / 2, size.width * .5f, if (open) 0f else 180f), Tomo.QuietText) })
             }
         }
     }
@@ -216,16 +265,15 @@ private fun Inside(page: TapePage, modifier: Modifier) = OnASheet { Column(modif
     )
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp, bottom = 6.dp)) {
         val room = maxHeight
-        if (tab == TrackTab.INSTRUMENT) return@BoxWithConstraints Instruments(page, room)
         val scroll = rememberScrollState()
         // Another page of it begins at its top.
         LaunchedEffect(tab, page.part) { scroll.scrollTo(0) }
-        Column(Modifier.fillMaxWidth().verticalScroll(scroll), Arrangement.spacedBy(GAP)) {
+        Column(Modifier.fillMaxWidth().moreBelow(scroll).verticalScroll(scroll), Arrangement.spacedBy(GAP)) {
             when (tab) {
                 TrackTab.MIX -> Mix(page, room)
-                TrackTab.SOUND -> Sound(page, room, scroll)
+                TrackTab.SOUND -> Sound(page, room)
                 TrackTab.EFFECTS -> Effects(page, room)
-                TrackTab.TIMING -> Timing(page, room, scroll)
+                TrackTab.TIMING -> Timing(page, room)
                 else -> Itself(page)
             }
         }
@@ -263,21 +311,21 @@ private fun Mix(page: TapePage, room: Dp) {
     val moves by sound.moves.state.collectAsState()
     val these = listOf(levelOf(track), FxKnob.PAN.idOn(track))
     val high = Modifier.height(each(room, 2, 102.dp + GAP * 2))
-    Slide(page, "Volume", if (loop.muted) "muted" else "how loud", loop.volume, { page.model.setPartVolume(part, it) }, high, rest = Levels.LEVEL, what = levelOf(track))
+    Slide(page, "Volume", if (loop.muted) "muted" else "", loop.volume, { page.model.setPartVolume(part, it) }, high, rest = Levels.LEVEL, what = levelOf(track))
     // The FM-1 plays it on its own outputs. A recording comes from the phone, whoever played it.
     val byFm1 = page.groove.isOnFm1(part) && !page.holdsSound
     Slide(
-        page, "Pan", if (byFm1) "not while the FM-1 plays it" else "left or right", page.sound.trackFx(track, FxKnob.PAN), { sound.setTrackFx(track, FxKnob.PAN, it) }, high,
+        page, "Pan", if (byFm1) "not while the FM-1 plays it" else "", page.sound.trackFx(track, FxKnob.PAN), { sound.setTrackFx(track, FxKnob.PAN, it) }, high,
         rest = .5f, what = FxKnob.PAN.idOn(track), enabled = !byFm1, twoWays = true, ends = "L" to "R", shown = ::side,
     )
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         val solo = page.tape.now.only == track
         val button = Modifier.weight(1f).height(54.dp)
-        SoftButton("Mute", { page.parts.setMuted(part, !loop.muted) }, button, on = loop.muted, textSize = 17.sp, under = "silent", spoken = "Mute ${page.name}")
-        SoftButton("Solo", { page.model.setOnly(track) }, button, on = solo, fill = if (solo) Tomo.Gold else Tomo.Control, textSize = 17.sp, under = "only this one", spoken = "Hear only ${page.name}")
+        SoftButton("Mute", { page.parts.setMuted(part, !loop.muted) }, button, on = loop.muted, textSize = 17.sp, spoken = "Mute ${page.name}")
+        SoftButton("Solo", { page.model.setOnly(track) }, button, on = solo, fill = if (solo) Tomo.Gold else Tomo.Control, textSize = 17.sp, under = "hear only this track", spoken = "Hear only ${page.name}")
     }
     if (moves.canUndo || moves.hasAny(these)) MovesHelp(sound.moves, moves, these, Modifier.fillMaxWidth())
-    else Box(Modifier.fillMaxWidth().height(30.dp), Alignment.Center) { Line("Double tap a slider to put it back", 14.sp, 500, color = Tomo.QuietText) }
+    else Box(Modifier.fillMaxWidth().height(30.dp), Alignment.Center) { Line("Double tap a slider to reset it", 14.sp, 500, color = Tomo.QuietText) }
 }
 
 // ---- Sound
@@ -297,27 +345,20 @@ val ShapeKnob.word: String
 /** More attack is a slower start, and Tomo keeps how sharp it starts. So that one is shown from its other end. */
 private val ShapeKnob.fromItsEnd get() = this == ShapeKnob.START
 
-/** What that does, in a word or two. [value] is as it is kept. */
-fun ShapeKnob.says(value: Float): String {
-    val (less, more) = when (this) {
-        ShapeKnob.BRIGHT, ShapeKnob.TONE -> "dark" to "bright"
-        ShapeKnob.START -> "soft" to "sudden"
-        ShapeKnob.LENGTH -> "short" to "long"
-        ShapeKnob.PITCH -> "lower" to "higher"
-        ShapeKnob.SLIDE -> return if (value <= AT_START) "no slide" else if (value < .5f) "a quick slide" else "a slow slide"
-        ShapeKnob.WOBBLE -> return if (value <= AT_START) "no wobble" else if (value < .5f) "a little wobble" else "a lot of wobble"
-        ShapeKnob.THICK -> return if (value <= AT_START) "one voice" else if (value < .5f) "a few voices" else "many voices"
+/** What it does, for who doesn't know the word. */
+val ShapeKnob.does: String
+    get() = when (this) {
+        ShapeKnob.BRIGHT, ShapeKnob.TONE -> "dark to bright"
+        ShapeKnob.START -> "how slowly it starts"
+        ShapeKnob.LENGTH -> "how long it rings"
+        ShapeKnob.WOBBLE -> "wobble"
+        ShapeKnob.THICK -> "more voices at once"
+        ShapeKnob.SLIDE -> "slides between notes"
+        ShapeKnob.PITCH -> "lower or higher"
     }
-    return if (abs(value - start) <= AT_START) "as it was" else if (value < start) less else more
-}
-
-private const val AT_START = .004f
-
-/** What he reaches for most. The rest waits under More. */
-private val FIRST = listOf(ShapeKnob.BRIGHT, ShapeKnob.START, ShapeKnob.LENGTH)
 
 @Composable
-private fun Sound(page: TapePage, room: Dp, scroll: ScrollState) {
+private fun Sound(page: TapePage, room: Dp) {
     val part = page.part
     // His own sounds are shaped on their page.
     if (page.kind == GroovePart.SAMPLES || page.holdsSound) {
@@ -336,35 +377,20 @@ private fun Sound(page: TapePage, room: Dp, scroll: ScrollState) {
         (listOf("All") + names).mapIndexed { i, name -> Choice(name, spoken = if (i == 0) "All drums" else "Only $name") }, drum, page.model::shapeDrum,
         Modifier.fillMaxWidth().dim(byFm1), color = page.color, base = Tomo.Night, tall = 48.dp, textSize = 15.sp,
     )
-    var more by remember(part) { mutableStateOf(false) }
-    val knobs = ShapeKnob.of(page.kind)
-    val shown = if (drums || more) knobs else FIRST
-    val high = Modifier.height(each(room, 3, (if (drums) 98.dp + GAP else 50.dp) + GAP))
-    for (knob in shown) key(knob) {
+    val high = Modifier.height(each(room, 3, if (drums) 53.dp else 12.dp))
+    for (knob in ShapeKnob.of(page.kind)) key(knob) {
         val id = if (drum == 0) knob.id else knob.of(DrumVoice.entries[drum - 1])
         val value = now.own?.shape?.get(id) ?: knob.start
         fun turned(to: Float) = if (knob.fromItsEnd) 1 - to else to
-        Slide(page, knob.word, knob.says(value), turned(value), { page.parts.shape(part, id, turned(it)) }, high, rest = turned(knob.start), spoken = "${knob.word} of ${if (drum == 0) page.name else names[drum - 1]}", enabled = !byFm1)
+        Slide(page, knob.word, knob.does, turned(value), { page.parts.shape(part, id, turned(it)) }, high, rest = turned(knob.start), spoken = "${knob.word} of ${if (drum == 0) page.name else names[drum - 1]}", enabled = !byFm1)
     }
-    if (!drums && !more) return More("Vibrato, Unison, Glide and the rest") { more = true }
-    // Opened by him, so he sees the first new one.
-    if (more) LaunchedEffect(Unit) { scroll.animateScrollTo(scroll.maxValue) }
     val kept = page.model.own.keptOne(now.own)
     val changed = kept != null && page.model.own.changed(part)
     val worth = page.model.own.worthKeeping(part)
     val nothing = now.own == null || kept == null && now.isHisKit && now.own!!.shape.isEmpty()
     ButtonRow(Modifier.fillMaxWidth()) {
-        SoftButton("Reset", { page.model.resetSound(part) }, Modifier.weight(1f).height(50.dp).dim(nothing || byFm1), textSize = 16.sp, under = if (changed) "back to ${kept!!.name}" else "as it was made", spoken = if (changed) "Reset to ${kept!!.name}" else "Reset the sound to how it was made")
-        SoftButton(if (worth || kept == null) "Save sound" else "Saved", { if (worth) page.model.open(Sheet.KEEP_SOUND) }, Modifier.weight(1f).height(50.dp).dim(!worth || byFm1), fill = if (worth) Tomo.Gold else Tomo.Control, textSize = 16.sp, under = "for any song", spoken = "Save this sound, for any song")
-    }
-}
-
-@Composable
-private fun More(what: String, modifier: Modifier = Modifier.fillMaxWidth(), onMore: () -> Unit) = Pressable(onMore, LocalControl.current.let { back -> modifier.height(50.dp).drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), back) } }, spoken = "More: $what") {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Line("More", 17.sp, 700)
-        Line(what, 14.sp, 500, Modifier.weight(1f), Tomo.QuietText)
-        Spacer(Modifier.size(12.dp).drawBehind { drawPath(pick(size.width / 2, size.height / 2, size.width * .5f, 180f), Tomo.QuietText) })
+        SoftButton("Reset", { page.model.resetSound(part) }, Modifier.weight(1f).height(50.dp).dim(nothing || byFm1), textSize = 16.sp, under = if (changed) "back to ${kept!!.name}" else "to the original sound", spoken = if (changed) "Reset to ${kept!!.name}" else "Reset the sound to how it was made")
+        SoftButton(if (worth || kept == null) "Save sound" else "Saved", { if (worth) page.model.open(Sheet.KEEP_SOUND) }, Modifier.weight(1f).height(50.dp).dim(!worth || byFm1), fill = if (worth) Tomo.Gold else Tomo.Control, textSize = 16.sp, under = "to use in any song", spoken = "Save this sound, for any song")
     }
 }
 
@@ -372,16 +398,6 @@ private fun More(what: String, modifier: Modifier = Modifier.fillMaxWidth(), onM
 
 /** How much there is after his first tap on a kind. */
 private const val FIRST_DIRT = .45f
-
-private fun FxKnob.says(value: Float): String {
-    fun of(none: String, little: String, much: String) = if (value < .01f) none else if (value < .5f) little else much
-    return when (this) {
-        FxKnob.DIRT -> of("clean", "a little rough", "rough")
-        FxKnob.WARMTH -> of("plain", "a little warm", "warm")
-        FxKnob.ECHO -> of("no echo", "a little echo", "a lot of echo")
-        else -> of("no room", "a small room", "a big room")
-    }
-}
 
 @Composable
 private fun Effects(page: TapePage, room: Dp) {
@@ -391,20 +407,15 @@ private fun Effects(page: TapePage, room: Dp) {
     val byFm1 = page.groove.isOnFm1(page.part) && !page.holdsSound
     if (byFm1) Line("The FM-1 makes this sound, so phone effects miss it.", 15.sp, 600, Modifier.padding(vertical = 4.dp), Tomo.Mint)
     val dirt = page.sound.trackFx(track, FxKnob.DIRT)
-    // One tap is enough for a dirty sound. The slider says how much.
-    Choices(
-        listOf(Choice("Clean", spoken = "No distortion on ${page.name}")) + DirtKind.entries.map { Choice(it.word, spoken = "${it.word} on ${page.name}") }, if (dirt == 0f) 0 else page.sound.dirtKind(track).ordinal + 1,
-        { pick ->
-            if (!byFm1) {
-                if (pick > 0) sound.setTrackFx(track, FxKnob.DIRT_KIND, DirtKind.entries[pick - 1].knob)
-                if (pick == 0) sound.setTrackFx(track, FxKnob.DIRT, 0f) else if (dirt == 0f) sound.setTrackFx(track, FxKnob.DIRT, FIRST_DIRT)
-            }
+    Distortion(
+        if (dirt == 0f) null else page.sound.dirtKind(track), page.color, "on ${page.name}", !byFm1,
+        { kind ->
+            if (kind != null) sound.setTrackFx(track, FxKnob.DIRT_KIND, kind.knob)
+            if (kind == null) sound.setTrackFx(track, FxKnob.DIRT, 0f) else if (dirt == 0f) sound.setTrackFx(track, FxKnob.DIRT, FIRST_DIRT)
         },
-        Modifier.fillMaxWidth().dim(byFm1), color = page.color, base = Tomo.Night, tall = 46.dp, textSize = 15.sp,
-    )
-    val high = Modifier.height(each(room, TRACK_KNOBS.size, 48.dp + GAP))
-    for (knob in TRACK_KNOBS) page.sound.trackFx(track, knob).let { value ->
-        Slide(page, knob.word, knob.says(value), value, { sound.setTrackFx(track, knob, it) }, high, spoken = "${knob.word} on ${page.name}", what = knob.idOn(track), enabled = !byFm1)
+    ) { Slide(page, "Amount", "", dirt, { sound.setTrackFx(track, FxKnob.DIRT, it) }, Modifier.height(54.dp), spoken = "${FxKnob.DIRT.word} on ${page.name}", what = FxKnob.DIRT.idOn(track), enabled = !byFm1) }
+    for (knob in TRACK_KNOBS - FxKnob.DIRT) page.sound.trackFx(track, knob).let { value ->
+        Slide(page, knob.word, knob.does, value, { sound.setTrackFx(track, knob, it) }, Modifier.height(58.dp), spoken = "${knob.word} on ${page.name}", what = knob.idOn(track), enabled = !byFm1)
     }
     val moves by sound.moves.state.collectAsState()
     val these = TRACK_MOVES.map { it.idOn(track) }
@@ -418,17 +429,9 @@ val QuantizeTo.word: String get() = when (this) { QuantizeTo.OFF -> "Off"; Quant
 
 private val QuantizeTo.spoken get() = when (this) { QuantizeTo.OFF -> "Off, as you played it"; QuantizeTo.AUTO -> "Auto, to what you meant"; QuantizeTo.QUARTER -> "Quarter notes"; QuantizeTo.EIGHTH -> "Eighth notes"; QuantizeTo.SIXTEENTH -> "Sixteenth notes" }
 
-private val Quantize.says get() = when {
-    to == QuantizeTo.OFF -> "as you played it"
-    strength == 0 -> "not at all"
-    strength < 50 -> "a little closer"
-    strength < 100 -> "nearly on the beat"
-    else -> "right on the beat"
-}
-
 /** How its notes sit on the beat. What he played is always kept, so Off brings it back. */
 @Composable
-private fun Timing(page: TapePage, room: Dp, scroll: ScrollState) {
+private fun Timing(page: TapePage, room: Dp) {
     if (page.holdsSound) return Quiet("A recording keeps the timing it was recorded with.")
     val now = page.groove.shown(page.part)
     val quantize = now.quantized
@@ -447,38 +450,32 @@ private fun Timing(page: TapePage, room: Dp, scroll: ScrollState) {
         Modifier.fillMaxWidth(), color = page.color, base = Tomo.Night, tall = 52.dp, textSize = 17.sp,
     )
     Slide(
-        page, "Strength", quantize.says, quantize.strength / 100f, { set(quantize.copy(strength = (it * 100).roundToInt())) }, Modifier.height(each(room, 1, 58.dp + 52.dp + 50.dp + GAP * 3)),
+        page, "Strength", "how close to the beat", quantize.strength / 100f, { set(quantize.copy(strength = (it * 100).roundToInt())) }, Modifier.height(58.dp),
         rest = 1f, spoken = "Strength of Quantize on ${page.name}", enabled = !off,
     )
-    var more by remember(page.part) { mutableStateOf(false) }
     // Auto finds threes by itself.
     val sized = !off && quantize.to != QuantizeTo.AUTO
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        SoftButton("Triplets", { if (sized) set(quantize.copy(triplets = !quantize.triplets)) }, Modifier.weight(if (more) 1f else .42f).height(50.dp).dim(!sized), on = quantize.triplets && sized, fill = if (quantize.triplets && sized) page.color else Tomo.Control, textSize = 16.sp, spoken = "Triplets, three notes where there are two")
-        if (!more) More("Swing, Step size, Length", Modifier.weight(1f)) { more = true }
-    }
-    if (!more) return
-    // What he asked for comes to the top.
-    var top by remember { mutableIntStateOf(0) }
-    LaunchedEffect(top) { if (top > 0) scroll.animateScrollTo(top) }
-    Spacer(Modifier.onPlaced { top = it.positionInParent().y.roundToInt() })
+    SoftButton(
+        "Triplets", { if (sized) set(quantize.copy(triplets = !quantize.triplets)) }, Modifier.fillMaxWidth().height(50.dp).dim(!sized), on = quantize.triplets && sized, fill = if (quantize.triplets && sized) page.color else Tomo.Control,
+        textSize = 16.sp, under = "three notes where there are two", spoken = "Triplets, three notes where there are two",
+    )
     val groove = page.groove
     val wide = (SWINGS.endInclusive - SWINGS.start).toFloat()
     val swings = page.part in groove.swinging
     Slide(
-        page, "Swing", if (groove.swing <= SWINGS.start) "straight" else "every second note comes late", ((groove.swing - SWINGS.start) / wide).toFloat(), { page.parts.setSwing(SWINGS.start + it * wide) },
+        page, "Swing", "every second note comes late", ((groove.swing - SWINGS.start) / wide).toFloat(), { page.parts.setSwing(SWINGS.start + it * wide) },
         Modifier.height(56.dp), rest = ((SWING - SWINGS.start) / wide).toFloat(), spoken = "How much the song swings", shown = { "${((SWINGS.start + it * wide) * 100).roundToInt()}%" },
     )
     SoftButton(
         "Swing ${page.name}", { page.parts.letSwing(page.part, !swings) }, Modifier.fillMaxWidth().height(50.dp).dim(page.part !in groove.withNotes), on = swings, fill = if (swings) page.color else Tomo.Control,
-        textSize = 16.sp, under = "the amount is the same for the whole song", spoken = "Swing ${page.name}",
+        textSize = 16.sp, under = "one amount for the whole song", spoken = "Swing ${page.name}",
     )
-    Named("Step size", "how many steps a beat has")
+    Named("Step size", "steps in each beat")
     Choices(
         StepSize.entries.map { Choice(it.title, spoken = "Step size ${it.title}, ${it.count}", under = it.count) }, now.steps.ordinal, { page.parts.setSteps(StepSize.entries[it]) },
         Modifier.fillMaxWidth(), color = page.color, base = Tomo.Night, tall = 52.dp, textSize = 14.sp,
     )
-    Named("Length", "then it goes round again")
+    Named("Length", "how many bars before this track repeats")
     Choices(
         PatternBook.BARS.map { Choice(if (it == 1) "1 bar" else "$it bars", spoken = "${page.name} is ${if (it == 1) "1 bar" else "$it bars"} long") }, PatternBook.BARS.indexOf(now.bars), { page.parts.setBars(PatternBook.BARS[it]) },
         Modifier.fillMaxWidth(), color = page.color, base = Tomo.Night, tall = 50.dp,
@@ -543,13 +540,13 @@ private fun Itself(page: TapePage) {
     val part = page.part
     val high = Modifier.height(64.dp)
     ButtonRow(Modifier.fillMaxWidth()) {
-        SoftButton("Rename", { page.model.open(Sheet.RENAME_TRACK) }, high.weight(1f), textSize = 17.sp, under = "your own name", spoken = "Rename ${page.name}")
-        SoftButton("Copy", page.model::copyTrack, high.weight(1f), textSize = 17.sp, under = "one more like it", spoken = "Make a copy of ${page.name}")
+        SoftButton("Rename", { page.model.open(Sheet.RENAME_TRACK) }, high.weight(1f), textSize = 17.sp, spoken = "Rename ${page.name}")
+        SoftButton("Duplicate", page.model::copyTrack, high.weight(1f), textSize = 17.sp, spoken = "Make a copy of ${page.name}")
     }
     ButtonRow(Modifier.fillMaxWidth()) {
         HoldButton("Hold to clear", page::erase, high.weight(1f).dim(!page.has(part)), textSize = 17.sp, under = "erase its notes")
         // The first five are always there.
-        if (part.ordinal >= FIRST_PARTS) HoldButton("Hold to remove", { page.model.removeTrack(part) }, high.weight(1f), textSize = 17.sp, under = "take it out")
+        if (part.ordinal >= FIRST_PARTS) HoldButton("Hold to remove", { page.model.removeTrack(part) }, high.weight(1f), textSize = 17.sp, under = "delete this track")
     }
     // The FM-1 has four tracks, for the first four.
     if (part.ordinal < GroovePart.SAMPLES.ordinal) PlayerRow(page, Modifier.fillMaxWidth())
@@ -559,7 +556,7 @@ private fun Itself(page: TapePage) {
 /** The phone or the FM-1. The FM-1 can only play parts on firmwares that tell them apart. */
 @Composable
 private fun PlayerRow(page: TapePage, modifier: Modifier) = Column(modifier) {
-    Line("Who plays it", 15.sp, 700, Modifier.padding(bottom = 4.dp), Tomo.QuietText)
+    Line("Played by", 15.sp, 700, Modifier.padding(bottom = 4.dp), Tomo.QuietText)
     val part = page.part
     val wanted = page.groove.of(part).player
     val can = part in page.groove.fm1Channels
@@ -585,59 +582,67 @@ private fun PlayerRow(page: TapePage, modifier: Modifier) = Column(modifier) {
 /** The one source that asks for it. All of them are in assets/instruments-credits.txt. */
 private const val CREDIT = "Wurlitzer: Greg Sullivan, CC BY 3.0, changed"
 
-/** All sounds that the track can have, those he saved himself in front. A tap puts one in, and the music plays on. */
+private val LIST = mix(Tomo.Control, Tomo.Line, .5f)
+
+/**
+ * All sounds that the track can have, as a list that hangs from the button with the name of the one it has. Those he saved himself
+ * stand in front. A tap puts one in and the list stays, so that he can try one after the other while the music plays on.
+ */
 @Composable
-private fun Instruments(page: TapePage, room: Dp) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(GAP)) {
+private fun Instruments(page: TapePage, modifier: Modifier) {
     val part = page.part
     val own by page.model.own.state.collectAsState()
     val now = page.groove.of(part)
     val saved = own.like(page.kind)
     val sounds = PartSound.of(page.kind)
-    val mine = page.model.own.keptOne(now.own)
     val byFm1 = page.groove.isOnFm1(part)
     val here = saved.indexOfFirst { it.id == now.own?.id }.takeIf { it >= 0 } ?: (saved.size + sounds.indexOf(now.sound))
-    val color = if (byFm1) mix(page.color, Tomo.Night, .45f) else page.color
-    val state = rememberLazyGridState()
-    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-        val across = if (maxWidth > 560.dp) 4 else 3
-        LaunchedEffect(part, saved.size) { state.scrollToItem((here / across * across - across).coerceAtLeast(0)) }
-        LazyVerticalGrid(GridCells.Fixed(across), Modifier.fillMaxSize(), state, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(saved.size) { i -> Instrument(saved[i].name, i == here, color, his = true) { page.model.setPartSound(saved[i], part) } }
-            items(sounds.size) { i -> Instrument(sounds[i].title, saved.size + i == here, color) { page.model.setPartSound(sounds[i], part) } }
+    val state = rememberLazyListState()
+    LaunchedEffect(part, saved.size) { state.scrollToItem((here - 1).coerceAtLeast(0)) }
+    val round = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+    CompositionLocalProvider(LocalControl provides mix(LIST, Tomo.Line, .6f)) {
+        Column(modifier.background(LIST, round).clip(round).onlyTouchesItself()) {
+            if (byFm1) Line("The FM-1 plays this track now", 14.sp, 600, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), Tomo.Mint)
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state) {
+                items(saved.size) { i ->
+                    Instrument(saved[i].name, null, i == here, page.color, his = true) { page.model.setPartSound(saved[i], part) }
+                    if (i == here) Row(Modifier.fillMaxWidth().padding(4.dp), Arrangement.spacedBy(6.dp)) {
+                        SoftButton("Rename", { page.model.open(Sheet.RENAME_KEPT) }, Modifier.weight(.8f).height(48.dp), textSize = 14.sp, spoken = "Rename ${saved[i].name}")
+                        HoldButton("Hold to delete", { page.model.own.delete(saved[i].id) }, Modifier.weight(1f).height(48.dp), textSize = 14.sp)
+                    }
+                }
+                items(sounds.size) { i ->
+                    val on = saved.size + i == here
+                    val small = if (page.groove.opening == sounds[i]) "opening" else if (on && sounds[i] == PartSound.WURLITZER) CREDIT else null
+                    Instrument(sounds[i].title, small, on, page.color) { page.model.setPartSound(sounds[i], part) }
+                }
+            }
+            // Loading one that he saved changes the distortion too, and this brings both back.
+            val back = part in own.back
+            val drums = page.kind == GroovePart.DRUMS
+            if (back || drums) Row(Modifier.fillMaxWidth().padding(4.dp), Arrangement.spacedBy(6.dp)) {
+                if (back) SoftButton("Undo", { page.model.takeSoundBack(part) }, Modifier.weight(.6f).height(48.dp), textSize = 15.sp, spoken = "Back to the sound from before")
+                if (drums) SoftButton(
+                    if (now.isHisKit) "Change its drums" else "Make a kit", { if (!byFm1) page.model.kit.open(part) }, Modifier.weight(1f).height(48.dp).dim(byFm1), textSize = 15.sp,
+                    spoken = if (now.isHisKit) "Change the drums of ${now.soundName}" else "Make your own kit from ${now.sound.title}",
+                )
+            }
         }
     }
-    if (mine != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-        SoftButton("Rename", { page.model.open(Sheet.RENAME_KEPT) }, Modifier.weight(1f).height(48.dp), textSize = 15.sp, glyph = Glyph.PEN, glyphSize = 15.dp, spoken = "Rename ${mine.name}")
-        HoldButton("Hold to delete", { page.model.own.delete(mine.id) }, Modifier.weight(1f).height(48.dp), textSize = 15.sp)
-    }
-    val says = if (page.groove.opening == now.sound) "Opening ${now.soundName}. The music plays on." else if (byFm1) "The FM-1 plays this track, so the phone's sounds wait." else if (now.sound == PartSound.WURLITZER) CREDIT else null
-    // Loading one that he saved changes the distortion too, and this brings both back.
-    val back = part in own.back
-    if (says != null || back) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Line(says ?: "${now.soundName} is in.", 14.sp, 500, Modifier.weight(1f), if (byFm1) Tomo.Mint else Tomo.QuietText)
-        if (back) SoftButton("Undo", { page.model.takeSoundBack(part) }, Modifier.width(76.dp).height(48.dp), textSize = 15.sp, spoken = "Back to the sound from before")
-    }
-    if (page.kind == GroovePart.DRUMS) SoftButton(
-        if (now.isHisKit) "Change its drums" else "Make your own kit", { if (!byFm1) page.model.kit.open(part) }, Modifier.fillMaxWidth().height(50.dp).dim(byFm1), textSize = 16.sp, under = "pick each drum yourself",
-        spoken = if (now.isHisKit) "Change the drums of ${now.soundName}" else "Make your own kit from ${now.sound.title}",
-    )
 }
 
-/** A plain tile. One that is [his] has a little of the track's color also while another one plays. */
+/** One line of it. One that is [his] has a mark in the track's color. */
 @Composable
-private fun Instrument(name: String, on: Boolean, color: Color, his: Boolean = false, onPick: () -> Unit) {
-    val grain = LocalGrain.current
-    val back = LocalControl.current
-    Pressable(
-        onPick, Modifier.fillMaxWidth().height(58.dp).semantics { selected = on }.drawWithCache {
-            val shape = lozenge(0f, 0f, size.width, size.height)
-            onDrawBehind { print(shape, if (on) color else if (his) mix(back, color, .3f) else back, grain.takeIf { on }) }
-        },
-        spoken = if (his) "$name, your own" else name,
-    ) {
-        Column(Modifier.fitsHeight(4.dp).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            (if (name.length > 12) name.inTwoLines() else listOf(name)).forEach { Line(it, 15.sp, 700, color = if (on) Tomo.Ink else Tomo.Text) }
+private fun Instrument(name: String, small: String?, on: Boolean, color: Color, his: Boolean = false, onPick: () -> Unit) = Pressable(
+    onPick, Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { selected = on }.drawBehind { if (on) drawRect(color) else if (his) bar(color, 5.dp.toPx(), 13.dp.toPx(), 4.dp.toPx(), size.height - 26.dp.toPx(), 2.dp.toPx()) },
+    spoken = if (his) "$name, your own" else name,
+) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Line(name, 16.sp, 700, color = if (on) Tomo.Ink else Tomo.Text)
+            if (small != null) Line(small, 12.sp, 600, color = if (on) Tomo.Ink else Tomo.QuietText)
         }
+        if (on) GlyphIcon(Glyph.CHECK, 15.dp, Tomo.Ink, color)
     }
 }
 

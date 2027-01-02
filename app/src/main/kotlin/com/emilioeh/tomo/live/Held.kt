@@ -7,6 +7,22 @@ import kotlin.math.sign
 enum class Roll(val word: String, /** From one hit to the next. */ val beats: Float) { EIGHTH("1/8", .5f), SIXTEENTH("1/16", .25f), THIRTY_SECOND("1/32", .125f) }
 
 /**
+ * Keeps a hold to one thing. The first way that his finger clearly goes, across or up and down, is the only one that counts until
+ * he lets go, so that one never disturbs the other.
+ */
+class OneWay {
+    /** Null until he has shown which. */
+    var across: Boolean? = null
+        private set
+
+    /** [x] and [y] are how far he is from where he rested, in any measure, and [clear] is how much of that shows what he means. */
+    fun of(x: Float, y: Float, clear: Float): Pair<Float, Float> {
+        if (across == null && maxOf(abs(x), abs(y)) > clear) across = abs(x) >= abs(y)
+        return when (across) { null -> 0f to 0f; true -> x to 0f; false -> 0f to y }
+    }
+}
+
+/**
  * What a held pad does now. This is the one place that says which way does what, and how much: sideways is the filter, up and
  * down the pitch, and up on drums a roll that gets faster the higher his finger is.
  */

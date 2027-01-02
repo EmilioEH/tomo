@@ -47,16 +47,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
@@ -206,7 +208,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         PlayPage(ui, playing, model.play),
         jam,
         jams,
-        SoundPage(model.sound, sound, ui.fm1Ready, ui.profile?.keyStyle == KeyStyle.STRUM, ui.keysPlaySounds, soundActions, onXy = { model.open(Sheet.XY) }, onMore = { model.open(Sheet.EFFECTS) }, jam),
+        SoundPage(model.sound, sound, ui.fm1Ready, ui.profile?.keyStyle == KeyStyle.STRUM, ui.keysPlaySounds, soundActions, onXy = { model.open(Sheet.XY) }, jam),
         actions, forms, frame, own, tab, room, live,
     )
     val being = model.being
@@ -275,7 +277,7 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
         val was = remember { booleanArrayOf(ui.live) }
         var steady by remember(ui.live) { mutableStateOf(was[0] == ui.live) }
         LaunchedEffect(ui.live) { was[0] = ui.live; delay(DOUBLE_TAP_MS); steady = true }
-        if (ui.live) EmptyCorner({ if (steady) model.closeOver() }, { live.up }, Modifier.padding(bars).offset((corner.x - corner.big / 2).dp, (corner.y - corner.big / 2).dp).size(corner.big.dp))
+        if (ui.live) CloseLive({ if (steady) model.closeOver() }, { live.up }, Modifier.padding(bars).offset((corner.x - corner.big / 2).dp, (corner.y - corner.big / 2).dp).size(corner.big.dp))
         TomoOnTop(
             being, model.dance,
             (if (ui.live) among else home).let { Spot(it.x + left, it.y + top, it.big) },
@@ -307,15 +309,10 @@ fun TomoShell(model: TomoModel, actions: ShellActions, modifier: Modifier = Modi
     }
 }
 
-/** Tomo is out playing with him. A tap on the place it left brings it home, and Live goes with it. */
+/** Tomo is out playing with him. Where he tapped it to open Live, a cross closes Live again, and Tomo comes home. */
 @Composable
-private fun EmptyCorner(onBack: () -> Unit, up: () -> Float, modifier: Modifier) = Pressable(onBack, modifier, spoken = "Bring Tomo back to the corner") {
-    Spacer(Modifier.fillMaxSize().drawWithCache {
-        val forms = listOf(-1, 1).map { way -> pebble(if (way < 0) Side.LEFT else Side.RIGHT, 2f + way, size.width * (.5f + .15f * way), size.height / 2, size.width * .46f, size.height * .6f) }
-        val dots = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(.6.dp.toPx(), 4.6.dp.toPx())))
-        onDrawBehind { for (form in forms) drawPath(form, Tomo.QuietText, alpha = (up() * 2 - 1).coerceIn(0f, 1f) * .8f, style = dots) }
-    })
-}
+private fun CloseLive(onBack: () -> Unit, up: () -> Float, modifier: Modifier) =
+    Box(modifier.graphicsLayer { alpha = (up() * 2 - 1).coerceIn(0f, 1f) }, Alignment.Center) { CloseButton(onBack, "Close Live") }
 
 /** Nobody means two things with two taps that are closer together than this. */
 private const val DOUBLE_TAP_MS = 500L
@@ -366,7 +363,6 @@ private fun Sheets(now: Now, inside: Modifier) {
         Sheet.FIRMWARE -> FirmwareSheet(ui.link, model::chooseFirmware, model::closeSheet, inside)
         Sheet.OUTPUT -> OutputSheet(model, ui, { model.open(Sheet.LINE_UP) }, model::closeSheet, inside)
         Sheet.LINE_UP -> LineUpSheet(model, ui, model::closeSheet, inside)
-        Sheet.EFFECTS -> EffectsSheet(model.sound, now.sound.ui, model::closeSheet, inside)
         Sheet.XY -> XySheet(model.sound, now.sound.ui, ui.profile?.displayName, model::closeSheet, inside)
         Sheet.RENAME -> RenameSheet(model.sound, now.sound.ui, model::closeSheet, inside)
         Sheet.RENAME_TRACK -> RenameTrackSheet(now.tape, model::closeSheet, inside)
@@ -453,11 +449,11 @@ private fun Foot(now: Now, layout: Layout) = Column {
     Spacer(Modifier.height(gap))
 }
 
-/** The page over its foot. While a sheet lies over the foot, the page ends where that begins: [above] is how high it is. */
+/** The page over its foot. A sheet between both takes [above] from the page. */
 @Composable
 private fun PageAndFoot(above: Dp, modifier: Modifier, page: @Composable () -> Unit, foot: @Composable () -> Unit) = androidx.compose.ui.layout.Layout(listOf(page, foot), modifier) { (up, down), room ->
     val low = down.single().measure(room.copy(minHeight = 0))
-    val high = up.single().measure(Constraints.fixed(room.maxWidth, (room.maxHeight - maxOf(low.height, above.roundToPx())).coerceAtLeast(0)))
+    val high = up.single().measure(Constraints.fixed(room.maxWidth, (room.maxHeight - low.height - above.roundToPx()).coerceAtLeast(0)))
     layout(room.maxWidth, room.maxHeight) {
         high.place(0, 0)
         low.place(0, room.maxHeight - low.height)
@@ -543,18 +539,26 @@ private fun Cover(now: Now, bars: PaddingValues) = Column(Modifier.fillMaxSize()
     if (now.ui.setsSong) { Tips(now); WholeSong(now, Layout.COVER) } else BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).then(now.under)) {
         // Picking the drums of a kit needs all the room there is.
         val kit by now.model.kit.state.collectAsState()
-        val high = if (kit.part != null) maxHeight - 48.dp else sheetHigh(maxHeight + 104.dp)
-        PageAndFoot(if (now.besidePads && kit.part == null) high + 4.dp else 0.dp, Modifier.fillMaxSize(), page = {
+        val whole = kit.part != null
+        // The sheet stands on the row with the track that he tapped, and nothing under it moves.
+        var foot by remember { mutableIntStateOf(0) }
+        val under = if (whole) 0.dp else with(LocalDensity.current) { foot.toDp() }
+        val high = if (whole) maxHeight - 48.dp else sheetHigh(maxHeight - under - 56.dp)
+        val places = now.tape.groove.run { tracks.size + if (canAdd || now.ui.mixes) 1 else 0 }
+        val from = if (whole || !now.hasTracks || now.ui.tracksHidden && !now.ui.mixes) null else (now.tape.groove.tracks.indexOf(now.tape.part) + .5f) / places
+        PageAndFoot(if (now.besidePads && !whole) high + 4.dp else 0.dp, Modifier.fillMaxSize(), page = {
             Column {
                 Tools(now, Layout.COVER, Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(48.dp))
                 Spacer(Modifier.height(4.dp))
                 if (!now.besidePads) Tips(now)
                 PageOrOver(now, Layout.COVER, Modifier.fillMaxWidth().weight(1f).padding(bottom = 4.dp)) { Body(now, Layout.COVER, Modifier.fillMaxSize()) }
             }
-        }) { Foot(now, Layout.COVER) }
+        }) { Box(Modifier.onSizeChanged { foot = it.height }) { Foot(now, Layout.COVER) } }
         // The pads have little room now, so what he should know lies over them for a moment and doesn't make them any lower.
         if (now.besidePads) Column(Modifier.padding(top = 52.dp)) { Tips(now) }
-        Settings(now, below = true, Modifier.align(Alignment.BottomCenter)) { TrackSheetBelow(now.tape, high - 3.dp) }
+        Box(Modifier.matchParentSize().padding(bottom = (under - if (from == null) 0.dp else SHEET_NECK).coerceAtLeast(0.dp)).clipToBounds()) {
+            Settings(now, below = true, Modifier.align(Alignment.BottomCenter)) { TrackSheetBelow(now.tape, high, from) }
+        }
     }
     Box(now.under) { JamBar(now.tape, Layout.COVER) }
     Spacer(Modifier.height(2.dp))
