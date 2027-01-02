@@ -1,16 +1,10 @@
 package com.emilioeh.tomo.fxsample
 
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import kotlin.math.roundToInt
-import com.emilioeh.tomo.ui.parts.StringSlider
-import com.emilioeh.tomo.ui.NameToChange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -31,20 +25,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.sampler.HOME_NOTE
@@ -53,32 +41,33 @@ import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.sampler.noteWord
 import com.emilioeh.tomo.contracts.SampleMode
+import com.emilioeh.tomo.ui.NameToChange
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.HoldButton
+import com.emilioeh.tomo.ui.parts.PadGrid
+import com.emilioeh.tomo.ui.parts.PadLook
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
+import com.emilioeh.tomo.ui.parts.Stepper
 import com.emilioeh.tomo.ui.parts.Switch
+import com.emilioeh.tomo.ui.parts.WideSlider
 import com.emilioeh.tomo.ui.parts.fingers
-import com.emilioeh.tomo.ui.parts.pretendFinger
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
 import com.emilioeh.tomo.ui.theme.LocalGrain
-import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.bar
-import com.emilioeh.tomo.ui.theme.drawWord
+import com.emilioeh.tomo.ui.theme.beforeBack
 import com.emilioeh.tomo.ui.theme.glyph
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
-import com.emilioeh.tomo.ui.theme.oneLine
-import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.pick
 import com.emilioeh.tomo.ui.theme.print
-import com.emilioeh.tomo.ui.theme.words
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** What the Sound page cannot do by itself, because Android has to ask him something first. */
 class SoundActions(val onMic: () -> Unit = {}, val onApp: () -> Unit = {}, val onFile: () -> Unit = {}, val onKeysPlaySounds: (Boolean) -> Unit = {}, val onRename: () -> Unit = {})
@@ -87,7 +76,7 @@ class SoundActions(val onMic: () -> Unit = {}, val onApp: () -> Unit = {}, val o
 @Composable
 fun SoundsToPlay(page: SoundPage, all: Boolean, modifier: Modifier) {
     if (page.ui.keys && page.ui.sound != null) SoundKeys(page, modifier.fillMaxWidth())
-    else SoundPads(page.ui, page.model::choose, page::down, page::up, 4, if (all) SLOTS else 8, modifier.fillMaxWidth(), first = if (page.ui.secondEight && !all) 8 else 0, onEmpty = page.actions.onMic)
+    else SoundPads(page, 4, if (all) SLOTS else 8, first = if (page.ui.secondEight && !all) 8 else 0, modifier.fillMaxWidth())
 }
 
 /** What the big area shows: pads, eight at a time or [all], or keys. Folded, it stands where Play has its two halves. */
@@ -128,12 +117,12 @@ fun SoundEditor(page: SoundPage, modifier: Modifier, waveTall: Dp) = Column(modi
             PitchPanel(page, sound, Modifier.fillMaxWidth())
         } else {
             TrimWave(sound, page.ui.chosen, model::trim, Modifier.fillMaxWidth().height(waveTall))
-            Choices(listOf(Choice("Play once"), Choice("Repeat"), Choice("While held")), MODES.indexOf(sound.edits.mode), { model.setMode(MODES[it]) }, Modifier.fillMaxWidth())
+            Choices(listOf(Choice("One shot", spoken = "One shot, play it once", under = "once"), Choice("Loop", spoken = "Loop, again and again", under = "repeats"), Choice("Gate", spoken = "Gate, while you hold it", under = "while held")), MODES.indexOf(sound.edits.mode), { model.setMode(MODES[it]) }, Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                 val pitch = sound.edits.pitchCents
-                SoftButton(if (pitch == 0) "Pitch" else "Pitch ${pitch.halfSteps()}", { model.setPitching(true) }, Modifier.weight(1f).height(48.dp), on = pitch != 0, textSize = 15.sp, spoken = "Pitch: ${pitch.pitchWords()}. Change it")
-                SoftButton("Backwards", { model.setBackwards(!sound.edits.reversed) }, Modifier.weight(1f).height(48.dp), on = sound.edits.reversed, textSize = 15.sp)
-                SoftButton("Louder", { model.setLouder(!sound.edits.normalized) }, Modifier.weight(.85f).height(48.dp), on = sound.edits.normalized, textSize = 15.sp)
+                SoftButton("Pitch", { model.setPitching(true) }, Modifier.weight(1f).height(48.dp), on = pitch != 0, textSize = 15.sp, under = if (pitch == 0) "as recorded" else pitch.halfSteps(), spoken = "Pitch: ${pitch.pitchWords()}. Change it")
+                SoftButton("Reverse", { model.setBackwards(!sound.edits.reversed) }, Modifier.weight(1f).height(48.dp), on = sound.edits.reversed, textSize = 15.sp, under = "backwards", spoken = "Reverse, play it backwards")
+                SoftButton("Normalize", { model.setLouder(!sound.edits.normalized) }, Modifier.weight(.85f).height(48.dp), on = sound.edits.normalized, textSize = 15.sp, under = "full volume", spoken = "Normalize, as loud as it can be")
                 HoldButton("Hold to erase", model::erase, Modifier.weight(1.1f).height(48.dp), textSize = 14.sp)
             }
         }
@@ -161,31 +150,34 @@ private fun PitchPanel(page: SoundPage, sound: MySound, modifier: Modifier) = Co
     val pitch = edits.pitchCents
     val steps = 2 * SoundModel.MOST_PITCH / 100
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Line(pitch.pitchWords().replaceFirstChar(Char::uppercase), 20.sp, 800, Modifier.weight(1f).padding(start = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, if (pitch == 0) Tomo.Text else Tomo.Sounds)
-        if (pitch != 0) SoftButton("Back to 0", { model.setPitch(0) }, Modifier.width(92.dp).height(48.dp), textSize = 15.sp, spoken = "Back to how it was recorded")
+        Line(
+            when {
+                edits.waitsForLength -> "One moment, Tomo is making it."
+                page.ui.keys && sound.note == null -> "No clear note in it, so the keys play it as recorded."
+                edits.keepsLength -> "It stays as long as it was. Small steps sound best."
+                else -> "Higher is also shorter, and lower is longer, like a tape."
+            },
+            14.sp, 500, Modifier.weight(1f).padding(start = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, Tomo.QuietText,
+        )
         SoftButton("Done", { model.setPitching(false) }, Modifier.width(72.dp).height(48.dp), textSize = 15.sp)
     }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        SoftButton("-1", { model.setPitch(pitch - 100) }, Modifier.width(56.dp).height(48.dp), spoken = "A half step lower")
-        StringSlider((pitch + SoundModel.MOST_PITCH) / (2f * SoundModel.MOST_PITCH), { model.setPitch(((it * steps).roundToInt() - steps / 2) * 100) }, "Pitch in half steps", Modifier.weight(1f), color = Tomo.Sounds)
-        SoftButton("+1", { model.setPitch(pitch + 100) }, Modifier.width(56.dp).height(48.dp), spoken = "A half step higher")
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
+        val button = Modifier.width(52.dp).height(48.dp)
+        SoftButton("", { model.setPitch(pitch - 100) }, button, glyph = Glyph.MINUS, glyphSize = 15.dp, spoken = "A half step lower")
+        WideSlider(
+            "Pitch", "", (pitch + SoundModel.MOST_PITCH) / (2f * SoundModel.MOST_PITCH), { model.setPitch(((it * steps).roundToInt() - steps / 2) * 100) },
+            "Pitch in half steps", Modifier.weight(1f).height(66.dp), Tomo.Sounds, pitch.halfSteps(), rest = .5f, twoWays = true,
+        )
+        SoftButton("", { model.setPitch(pitch + 100) }, button, glyph = Glyph.PLUS, glyphSize = 15.dp, spoken = "A half step higher")
     }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        SoftButton("-0.1", { model.setPitch(pitch - 10) }, Modifier.width(56.dp).height(48.dp), textSize = 15.sp, spoken = "A tenth of a half step lower")
-        SoftButton("+0.1", { model.setPitch(pitch + 10) }, Modifier.width(56.dp).height(48.dp), textSize = 15.sp, spoken = "A tenth of a half step higher")
+        // What lies between two half steps.
+        val fine = pitch - (pitch / 100f).roundToInt() * 100
+        Stepper("Fine tune", fine.halfSteps(), "A tenth of a half step lower", "A tenth of a half step higher", pitch > -SoundModel.MOST_PITCH, pitch < SoundModel.MOST_PITCH, { model.setPitch(pitch - 10) }, { model.setPitch(pitch + 10) }, Modifier.weight(1.35f).height(48.dp))
         // The keys play the notes that are written on them, or as far from its pad as they are from the middle.
         sound.noteNow?.let { note -> SoftButton("In tune: ${noteWord(note)}", { model.setInTune(!sound.inTune) }, Modifier.weight(1f).height(48.dp), on = sound.inTune, textSize = 15.sp, spoken = "Keys in tune. This sound is ${noteWord(note)}") }
         SoftButton("Keep length", { model.setKeepsLength(!edits.keepsLength) }, Modifier.weight(1f).height(48.dp), on = edits.keepsLength, textSize = 15.sp, spoken = "Keep its length")
     }
-    Line(
-        when {
-            edits.waitsForLength -> "One moment, Tomo is making it."
-            edits.keepsLength -> "It stays as long as it was. Small steps sound best."
-            else -> "Higher is also shorter, and lower is longer, like a tape."
-        },
-        14.sp, 500, Modifier.padding(start = 4.dp), Tomo.QuietText,
-    )
-    if (page.ui.keys && sound.note == null) Line("No clear note in it, so the keys play it as recorded.", 14.sp, 500, Modifier.padding(start = 4.dp), Tomo.QuietText)
 }
 
 private val MODES = listOf(SampleMode.ONE_SHOT, SampleMode.LOOP, SampleMode.GATE)
@@ -198,92 +190,24 @@ private fun EmptyWords(modifier: Modifier) = Column(modifier.padding(vertical = 
     Line("The first four are pads under your drums, too.", 15.sp, 500, color = Tomo.QuietText)
 }
 
-/** [count] of his sounds, starting at [first]. An empty one can be tapped to fill it. */
+/** [count] of his sounds, starting at [first], each with how it goes. An empty one can be tapped to fill it. */
 @Composable
-fun SoundPads(
-    ui: SoundUi,
-    onChoose: (slot: Int) -> Unit,
-    onDown: (finger: Long, slot: Int) -> Unit,
-    onUp: (finger: Long) -> Unit,
-    columns: Int,
-    count: Int,
-    modifier: Modifier = Modifier,
-    first: Int = 0,
-    onEmpty: () -> Unit,
-    labelSize: TextUnit = 17.sp,
-    gap: Dp = 12.dp,
-    showChosen: Boolean = true,
-) {
-    val rows = (count + columns - 1) / columns
-    val grain = LocalGrain.current
-    val measurer = rememberTextMeasurer()
-    val on = remember { mutableMapOf<Long, Int>() }
-    val names = (0 until count).map { ui.sounds[first + it]?.name }
-    fun touch(finger: Long, slot: Int) {
-        onChoose(slot)
-        if (ui.sounds[slot] == null) onEmpty() else onDown(finger, slot)
+private fun SoundPads(page: SoundPage, columns: Int, count: Int, first: Int, modifier: Modifier) {
+    val ui = page.ui
+    val pads = (first until first + count).map { slot ->
+        val sound = ui.sounds[slot]
+        val wave = remember(sound?.edits) { sound?.edits?.let { waveOf(it.sound, it.start..it.end, 26).let { all -> if (it.reversed) all.reversedArray() else all } } }
+        PadLook(sound?.name.orEmpty(), sound?.name ?: "Empty sound ${slot + 1}, tap to record", empty = sound == null, wave = wave)
     }
-    Box(
-        modifier
-            .fingers(
-                onTouch = { finger, at, size ->
-                    if (finger !in on) {
-                        val i = (at.y / size.height * rows).toInt().coerceIn(0, rows - 1) * columns + (at.x / size.width * columns).toInt().coerceIn(0, columns - 1)
-                        on[finger] = i
-                        if (i < count) touch(finger, first + i)
-                    }
-                },
-                onUp = { finger -> if (on.remove(finger) != null) onUp(finger) },
-            )
-            .drawWithCache {
-                val cw = size.width / columns
-                val ch = size.height / rows
-                val w = cw - gap.toPx()
-                val h = ch - gap.toPx()
-                val shapes = names.indices.map { i -> pebble(if (i % 2 == 0) Side.LEFT else Side.RIGHT, (first + i) * 4f + 2, cw * (i % columns + .5f), ch * (i / columns + .5f), w, h) }
-                val style = words(labelSize, 700, Tomo.Ink)
-                val labels = names.map { name -> name?.let { measurer.oneLine(it, style, w * .84f) } }
-                val dots = Stroke(2.1.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 6.2.dp.toPx())))
-                onDrawBehind {
-                    names.indices.forEach { i ->
-                        val slot = first + i
-                        val middle = Offset(cw * (i % columns + .5f), ch * (i / columns + .5f))
-                        val label = labels[i]
-                        if (showChosen && slot == ui.chosen) scale(1 + 12.dp.toPx() / w, 1 + 12.dp.toPx() / h, middle) {
-                            if (label != null) drawPath(shapes[i], Tomo.Text) else drawPath(shapes[i], Tomo.Control)
-                        }
-                        if (label == null) {
-                            drawPath(shapes[i], mix(Tomo.QuietText, Tomo.Panel, .5f), style = dots)
-                            glyph(Glyph.PLUS, middle.x, middle.y, 17.dp.toPx(), Tomo.QuietText, Tomo.Panel)
-                        } else {
-                            val down = slot in ui.pressed && !ui.keys
-                            val s = if (down) 1.06f else 1f
-                            scale(s, s, middle) { print(shapes[i], if (down) mix(Tomo.Sounds, Color.White, .16f) else Tomo.Sounds, grain) }
-                            drawWord(label, middle.x, middle.y)
-                        }
-                    }
-                }
-            },
-    ) {
-        Column {
-            for (row in 0 until rows) Row(Modifier.weight(1f)) {
-                for (column in 0 until columns) {
-                    val i = row * columns + column
-                    if (i >= count) { Spacer(Modifier.weight(1f)); continue }
-                    val slot = first + i
-                    val name = names[i]
-                    Box(
-                        Modifier.weight(1f).fillMaxHeight().semantics {
-                            role = Role.Button
-                            contentDescription = name ?: "Empty sound ${slot + 1}, tap to record"
-                            if (slot in ui.pressed) stateDescription = "Playing"
-                            onClick { touch(pretendFinger(slot), slot); onUp(pretendFinger(slot)); true }
-                        },
-                    )
-                }
-            }
-        }
-    }
+    PadGrid(
+        pads, columns, if (ui.keys) emptySet() else ui.pressed.map { it - first }.filter { it in pads.indices }.toSet(), Tomo.Sounds,
+        onDown = { finger, pad ->
+            val slot = first + pad
+            page.model.choose(slot)
+            if (page.ui.sounds[slot] == null) page.actions.onMic() else page.down(finger, slot)
+        },
+        onUp = page::up, modifier, labelSize = 19.sp, picked = ui.chosen - first,
+    )
 }
 
 /** The chosen sound over piano keys, from the G below to the B above. The dot is on C. */
@@ -358,6 +282,7 @@ fun TrimWave(sound: MySound, slot: Int, onTrim: (Float, Float) -> Unit, modifier
     val density = LocalDensity.current.density
     Spacer(
         modifier
+            .beforeBack()
             .fingers(
                 onTouch = { finger, at, size ->
                     val r = trimHandle(size.height.toFloat(), density)
@@ -402,8 +327,8 @@ internal fun SampleEdits.around(): IntRange {
     return if (long * 3 >= sound.frames) 0..sound.frames else (start - long / 2).coerceAtLeast(0)..(end + long / 2).coerceAtMost(sound.frames)
 }
 
-private fun waveOf(sound: Sound, seen: IntRange): FloatArray {
-    val wave = sound.wave(52, seen.first, seen.last)
+private fun waveOf(sound: Sound, seen: IntRange, bars: Int = 52): FloatArray {
+    val wave = sound.wave(bars, seen.first, seen.last)
     val most = wave.max().coerceAtLeast(.01f)
     return FloatArray(wave.size) { wave[it] / most }
 }

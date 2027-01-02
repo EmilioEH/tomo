@@ -18,6 +18,7 @@ import com.emilioeh.tomo.audio.SetMetronome
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.audio.sampler.SampleOn
+import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.ExportedWav
@@ -112,6 +113,9 @@ class WholeAppOnAPhoneTest {
         // Tried out by a finger, among a track's own options.
         on { model.setPartSound(PartSound.SOFT_ORGAN); model.openTrack(GroovePart.RHYTHM) }
         SystemClock.sleep(900)
+        press("Instrument: …")
+        SystemClock.sleep(700)
+        reach("Upright piano")
         press("Upright piano")
         until("the piano is picked", 60) { on { model.groove.state.value.of(GroovePart.RHYTHM).sound } == PartSound.UPRIGHT_PIANO && PartSound.UPRIGHT_PIANO.pack!!.ready }
     }
@@ -137,6 +141,7 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(600)
         shot("mixer-effects")
         press("Close the mixer")
+        // Holding a track opens all about it, and the pads over that still play.
         hold("Bass")
         SystemClock.sleep(900)
         shot("track-options")
@@ -168,7 +173,7 @@ class WholeAppOnAPhoneTest {
         page(Page.SAMPLE)
         shot("sound")
         on {
-            FxKnob.entries.forEach { model.sound.setFx(it, if (it == FxKnob.FILTER) .6f else .5f) }
+            (FxKnob.entries - FxKnob.PAN).forEach { model.sound.setFx(it, if (it == FxKnob.FILTER) .6f else .5f) }
             repeat(6) { model.phone.post(SampleOn(it, 48 + it * 5)) }
         }
         until("six sounds") { Integer.bitCount(model.phone.now.soundsPlaying) >= 1 }
@@ -352,7 +357,7 @@ class WholeAppOnAPhoneTest {
         assertTrue("$bpm, sent at $sentBpm", abs(bpm - sentBpm) < 3)
         assertTrue("off by $off ms", off.all { abs(it) < 12 })
 
-        val strip = where("2 bars. Drums: 8 notes")
+        val strip = where("2 bars long")
         val down = SystemClock.uptimeMillis()
         fun finger(action: Int, share: Float) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, strip.left + strip.width() * share, strip.exactCenterY(), 0).let {
             it.source = InputDevice.SOURCE_TOUCHSCREEN
@@ -410,14 +415,15 @@ class WholeAppOnAPhoneTest {
             model.groove.openSteps(GroovePart.BASS)
             model.groove.tapSquare(0, 0.0, .25)
             model.groove.close()
-            model.openTrack(GroovePart.BASS)
+            model.openTrack(GroovePart.BASS, TrackTab.TRACK)
         }
         SystemClock.sleep(1_000)
         press("Make a copy of Whale song")
         until("a copied track") { on { model.groove.state.value.let { it.tracks.size == 6 && it.name(GroovePart.SIXTH) == "Whale song 2" && it.of(GroovePart.SIXTH).hasNotes } } }
         SystemClock.sleep(700)
         shot("track-copied")
-        press("Whale song 2. Rename")
+        on { model.showTrackTab(TrackTab.TRACK) }
+        press("Rename Whale song 2")
         SystemClock.sleep(1_500)
         shot("track-rename")
         on { model.closeSheet(); model.closeOver(); model.jams.save("Whales") }
@@ -447,25 +453,28 @@ class WholeAppOnAPhoneTest {
             if (!tape.playing) model.groove.playOrPause()
         }
         SystemClock.sleep(1_000)
-        press("Fuzz on Bass")
+        press("Fuzz distortion on Bass")
         fun dirt() = on { model.sound.state.value.trackFx(1, FxKnob.DIRT) }
         until("fuzz") { dirt() > .3f }
         shot("track-effects")
-        press("Shape of Bass")
+        press("Sound of Bass")
         SystemClock.sleep(700)
-        press("Bright of Bass, same") // a tap in the middle of it, which is where it is
+        press("Tone of Bass") // in the middle, where it was
         on { model.groove.shape(GroovePart.BASS, "bright", .9f); model.groove.shape(GroovePart.BASS, "length", .2f) }
         SystemClock.sleep(700)
         shot("track-shape")
-        press("Keep this sound, for any song")
+        reach("Save this sound, for any song")
+        press("Save this sound, for any song")
         SystemClock.sleep(1_500)
         shot("keep-sound")
         on { model.closeSheet(); model.own.keep(GroovePart.BASS, "Angry whale") }
         until("it is kept") { on { model.own.state.value.kept.any { it.name == "Angry whale" } } }
-        press("Sound of Bass")
+        press("Instrument: Angry whale. Change it")
         SystemClock.sleep(700)
+        reach("Warm bass")
         press("Warm bass")
         until("another sound, and clean") { on { model.groove.state.value.of(GroovePart.BASS).own } == null && dirt() == 0f }
+        reach("Angry whale, your own", back = true)
         press("Angry whale, your own")
         until("his sound with its fuzz") { on { model.groove.state.value.of(GroovePart.BASS).soundName } == "Angry whale" && dirt() > .3f }
         SystemClock.sleep(700)
@@ -530,7 +539,7 @@ class WholeAppOnAPhoneTest {
             model.groove.openSteps(GroovePart.DRUMS)
             repeat(8) { model.groove.tapSquare(it % 4, it * .5, .5) }
             model.groove.close()
-            model.openTrack(GroovePart.DRUMS, TrackTab.SOUND)
+            model.openTrack(GroovePart.DRUMS); model.pickSound(true)
             if (!tape.playing) model.groove.playOrPause()
         }
         fun drums() = on { model.groove.state.value.of(GroovePart.DRUMS) }
@@ -545,7 +554,7 @@ class WholeAppOnAPhoneTest {
         note("kit.txt", "the first drum from a kit that was not open took ${SystemClock.uptimeMillis() - began} ms, the tap too\n")
         press("Change Ride")
         SystemClock.sleep(500)
-        press("Hat from Hip hop")
+        press("Hi-hat from Hip hop")
         until("another hat") { drums().own?.pads?.size == 2 }
         press("Change Side stick")
         SystemClock.sleep(500)
@@ -553,7 +562,7 @@ class WholeAppOnAPhoneTest {
         until("his sound") { drums().own?.pads?.any { it.sample?.name == "Door" } == true }
         SystemClock.sleep(700)
         shot("kit-his")
-        press("Keep my kit, for any song")
+        press("Save my kit, for any song")
         SystemClock.sleep(1_500)
         on { model.closeSheet(); model.own.keep(GroovePart.DRUMS, "Door kit") }
         until("it is kept") { on { model.own.state.value.kept.any { it.name == "Door kit" } } }
@@ -619,13 +628,16 @@ class WholeAppOnAPhoneTest {
         free()
         press("Rhythm")
         SystemClock.sleep(600)
-        press("Progression: none")
+        press("Set up the song: C major, 96 beats a minute")
+        SystemClock.sleep(900)
+        shot("song")
+        press("Chord progression: …")
         SystemClock.sleep(700)
-        press("Sunny: C G Am F")
+        press("Sunny: C major G major A minor F major")
         until("four chords") { on { model.groove.state.value.progression } == listOf(1, 2, 5, 0) }
         SystemClock.sleep(600)
         shot("progression")
-        on { model.closeSheet() }
+        on { model.closeOver() }
         SystemClock.sleep(700)
         press("C major")
         press("G major")
@@ -660,16 +672,16 @@ class WholeAppOnAPhoneTest {
         free()
         press("Rhythm")
         SystemClock.sleep(600)
-        on { model.open(Sheet.CHORDS) }
+        on { model.openSong(chords = true) }
         SystemClock.sleep(700)
-        press("Jazz progressions")
+        press("Crooked progressions")
         SystemClock.sleep(600)
         shot("jazz-list")
-        press("Crooked stairs: Walks down in half steps and trips on purpose")
+        press("Crooked stairs, Walks down in half steps and trips on purpose: …")
         until("its chords") { on { model.groove.state.value.feeling.size } == 6 }
         SystemClock.sleep(600)
         shot("jazz-picked")
-        on { model.closeSheet() }
+        on { model.closeOver() }
         SystemClock.sleep(700)
         press("C six nine")
         press("F seventh, sharp eleven")
@@ -710,17 +722,17 @@ class WholeAppOnAPhoneTest {
         press("C ninth")
         shot("ideas-flavor")
         on { model.groove.openSteps(GroovePart.BASS); model.groove.tapSquare(0, 0.0, .25); model.groove.tapSquare(4, 2.0, .25) }
-        on { model.groove.setProgression(listOf(1, 2, 5, 0)); model.open(Sheet.CHORDS) }
+        on { model.groove.setProgression(listOf(1, 2, 5, 0)); model.openSong(chords = true) }
         SystemClock.sleep(700)
         press("Tracks follow the chords")
         until("it goes along") { on { model.groove.state.value.heard(GroovePart.BASS).timing.notes.size } == 8 }
         shot("ideas-follow")
-        on { model.closeSheet(); model.openTrack(GroovePart.BASS, TrackTab.EFFECTS) }
+        on { model.closeOver(); model.showMixer(true) }
         SystemClock.sleep(700)
         press("Record slider moves")
         until("the jam starts by itself") { tape.playing && on { model.sound.moves.state.value.recording } }
         until("it is under way") { on { (model.groove.heardBeat() ?: -1.0) > .5 } }
-        val slider = where("Loudness of Bass")
+        val slider = where("Bass volume")
         slide(slider.exactCenterX(), slider.top + slider.height() * .3f, slider.top + slider.height() * .85f)
         until("the move is kept") { on { "level.1" in model.sound.moves.state.value.moves } }
         shot("ideas-recording")
@@ -737,6 +749,49 @@ class WholeAppOnAPhoneTest {
         on { model.groove.setProgression(emptyList()); model.jams.delete(model.jams.state.value.saved.first { it.name == "Ideas" }.id); model.jams.startNew() }
         until("it is gone") { on { model.jams.state.value.saved.none { it.name == "Ideas" } } }
         SystemClock.sleep(3_000)
+    }
+
+    /** One track to the right in the mixer, with a finger: the left side gets nothing of it, and the song keeps that. */
+    @Test
+    fun a_track_goes_to_the_right_and_stays_there_with_its_song() {
+        on { model.jams.startNew(); if (tape.playing) model.groove.playOrPause() }
+        SystemClock.sleep(2_000) // a new song takes a moment, and would take these notes out again
+        on {
+            model.groove.openSteps(GroovePart.BASS)
+            repeat(8) { model.groove.tapSquare(it % 3, it * .5, .5) }
+            model.groove.close()
+            model.showMixer(true)
+            if (!tape.playing) model.groove.playOrPause()
+        }
+        until("it plays") { tape.playing }
+        SystemClock.sleep(2_500)
+        fun place() = on { model.sound.state.value.trackFx(GroovePart.BASS.ordinal, FxKnob.PAN) }
+        fun loudest(): Pair<Float, Float> {
+            var left = 0f
+            var right = 0f
+            repeat(200) { model.phone.now.let { left = maxOf(left, it.levelLeft); right = maxOf(right, it.levelRight) }; SystemClock.sleep(10) }
+            return left to right
+        }
+        val before = loudest()
+        val at = where("Left or right of Bass")
+        draw(at.exactCenterX(), at.exactCenterY(), at.exactCenterX() + 420, at.exactCenterY())
+        until("all the way to the right") { place() == 1f }
+        SystemClock.sleep(800)
+        val after = loudest()
+        note("left-and-right.txt", "before: $before\nafter: $after\n")
+        assertTrue("both sides play at first: $before", before.first > .03f && before.second > .03f)
+        assertTrue("only the right is left: $after", after.first < .002f && after.second > before.second)
+        shot("mixer-sides")
+        on { model.jams.save("Wide") }
+        until("it is saved") { on { model.jams.state.value.open?.name } == "Wide" }
+        val id = on { model.jams.state.value.open!!.id }
+        press("Left or right of Bass")
+        until("a tap puts it back") { place() == .5f }
+        on { model.jams.startNew() }
+        SystemClock.sleep(1_500)
+        on { model.jams.open(id) }
+        until("it comes back with its song") { place() == 1f }
+        on { model.jams.delete(id); model.closeOver(); model.jams.startNew() }
     }
 
     /** Letters in a row, played once through, and what he does meanwhile kept as a file. */
@@ -804,7 +859,7 @@ class WholeAppOnAPhoneTest {
         for ((name, size) in listOf("cover" to "1247x1971", "open" to "2448x1848")) {
             shell("wm size $size")
             SystemClock.sleep(4_000)
-            press("Tomo")
+            on { model.showTomo(true) }
             until("it is big") { on { model.ui.value.tomoBig } }
             SystemClock.sleep(2_500)
             shell("dumpsys gfxinfo ${context.packageName} reset")
@@ -819,6 +874,85 @@ class WholeAppOnAPhoneTest {
         shell("wm size 1247x1971")
         SystemClock.sleep(4_000)
         on { model.groove.playOrPause(); model.jams.startNew() }
+    }
+
+    /** Live, with fingers: a tap on Tomo opens it and the cross in its place closes it. Mutes that wait for the bar, Solo, a held pad, everyone out and in, Tomo's turn, and a recording of it. */
+    @Test
+    fun live_with_tomo() {
+        shell("wm size 1247x1971")
+        shell("settings put system font_scale 1.15")
+        SystemClock.sleep(4_000)
+        on { model.jams.startNew(); model.play.letGo(); if (tape.playing) model.groove.playOrPause(); model.setBpm(96); model.tape.setBars(4) }
+        SystemClock.sleep(500)
+        on {
+            model.addTrack(GroovePart.DRUMS); model.addTrack(GroovePart.RHYTHM)
+            for (part in model.groove.state.value.tracks - GroovePart.SAMPLES) { model.groove.choose(part); model.groove.tryIdea() }
+            model.groove.choose(GroovePart.RHYTHM)
+        }
+        page(Page.PLAY)
+        SystemClock.sleep(900)
+        shot("live-tip")
+        press("Play the song")
+        until("it plays") { tape.playing }
+        SystemClock.sleep(600)
+        press("Tomo")
+        until("the pads are up") { on { model.ui.value.live } }
+        assertTrue("the line that told him so is gone for good", !on { model.ui.value.liveTip } && TipsOnPhone(context).live)
+        SystemClock.sleep(1_500)
+        press("Close Live")
+        until("the small pads are back") { on { model.ui.value.over } == null }
+        SystemClock.sleep(1_500)
+        press("Tomo")
+        until("the big pads are up again") { on { model.ui.value.live } }
+        SystemClock.sleep(1_500)
+        shot("live-cover")
+        shell("dumpsys gfxinfo ${context.packageName} reset")
+        SystemClock.sleep(4_000)
+        note("frames-live.txt", frames())
+        // Early in a bar, so that there is time to see it wait.
+        val bass = where("Bass")
+        until("a bar has just begun") { model.phone.now.clock.let { ((model.phone.nanos - it.barOneNanos) / 60e9 * it.bpm).mod(4.0) } in .1..1.0 }
+        touch(bass)
+        until("it waits for the bar") { tape.loops[1].waiting != null && !tape.loops[1].muted }
+        shot("live-waits")
+        until("it is out with the bar") { tape.loops[1].muted }
+        press("Bass")
+        until("and back") { !tape.loops[1].muted && tape.loops[1].waiting == null }
+        press("Solo Drums")
+        until("only the drums") { tape.only == 0 }
+        press("Solo Drums")
+        until("all of them") { tape.only == EVERYTHING }
+        for (pad in listOf("Lead", "Drums")) where(pad).let { at -> holdAndSlide(at.exactCenterX(), at.top + at.height() * .6f, at.exactCenterX() - 120, at.top - 40f) { shot("live-held-${pad.lowercase()}") } }
+        assertTrue("a held pad is no tap", tape.loops.none { it.muted || it.waiting != null })
+        press("Mute all")
+        until("silence") { on { model.groove.state.value.tracks.all { tape.isQuiet(it.ordinal) || it == GroovePart.SAMPLES } } }
+        SystemClock.sleep(900)
+        shot("live-out")
+        press("Lead")
+        until("the lead alone") { !tape.isQuiet(GroovePart.LEAD.ordinal) }
+        press("Unmute all")
+        until("everyone") { on { model.groove.state.value.tracks.none { tape.isQuiet(it.ordinal) } } }
+        press("Record your song live")
+        until("it is recorded") { on { model.performances.state.value.on } }
+        val before = tape.loops.map { it.volume to it.muted }
+        press("Tomo")
+        until("Tomo's turn") { tape.turnIsOn }
+        SystemClock.sleep(500)
+        shot("live-turn")
+        until("everyone is back") { tape.turn == null }
+        assertEquals("nothing of his has changed", before, tape.loops.map { it.volume to it.muted })
+        press("End the recording")
+        until("it is kept") { on { model.performances.state.value.fresh } != null }
+        on { model.performances.delete(model.performances.state.value.fresh!!); model.openPage(Page.PLAY) }
+        shell("wm size 2448x1848")
+        SystemClock.sleep(4_000)
+        shot("open-play")
+        on { model.showLive() }
+        SystemClock.sleep(1_500)
+        shot("live-open")
+        shell("wm size 1247x1971")
+        SystemClock.sleep(4_000)
+        on { model.closeOver(); if (tape.playing) model.groove.playOrPause(); model.jams.startNew() }
     }
 
     /** Folded, with words as big as on his phone: other squares, a track an octave up, and how much it swings. */
@@ -855,29 +989,32 @@ class WholeAppOnAPhoneTest {
         press("One octave up")
         until("an octave up") { on { model.groove.state.value.of(GroovePart.BASS).octave } == 1 }
         shot("his-octave")
-        press("Set up the song: ${on { model.tape.state.value.now.loopBars }} bars")
+        on { model.openSong() }
         SystemClock.sleep(900)
         shot("his-setup")
-        on { model.closeSheet(); model.openPage(Page.ARRANGE); model.groove.choose(GroovePart.BASS) }
+        on { model.closeOver(); model.openPage(Page.ARRANGE); model.groove.choose(GroovePart.BASS) }
         SystemClock.sleep(900)
-        press("Swing and timing of Bass")
+        press("Quantize Bass: Off. Change")
         SystemClock.sleep(900)
-        press("Swing Drums")
+        press("Quantize Bass: Sixteenth notes")
+        shot("his-timing")
+        on { model.groove.letSwing(GroovePart.DRUMS, true) }
+        reach("Swing Bass")
         press("Swing Bass")
-        val slider = where("How much swing")
-        touch(Rect(slider.left + slider.width() * 3 / 4, slider.top, slider.right, slider.bottom))
+        val slider = where("How much the song swings")
+        draw(slider.left + slider.width() * .4f, slider.exactCenterY(), slider.left + slider.width() * .95f, slider.exactCenterY())
         until("a lot of swing") { on { model.groove.state.value.swing } > .65 }
         shot("his-swing")
         val swing = on { model.groove.state.value.swing }
         assertEquals("the second half of the beat comes late", swing, beats(GroovePart.BASS).single(), 1e-9)
-        on { model.closeSheet(); model.showMixer(true) }
+        on { model.closeOver(); model.showMixer(true) }
         SystemClock.sleep(900)
         press("Effects")
         SystemClock.sleep(700)
         shot("his-effects")
-        press("Loudness")
+        press("Volume")
         SystemClock.sleep(700)
-        shot("his-loudness")
+        shot("his-mixer")
         on { model.showMixer(false) }
         press("Play the song")
         until("it plays") { tape.playing }
@@ -962,10 +1099,10 @@ class WholeAppOnAPhoneTest {
         SystemClock.sleep(700)
         shot("mixer-eight")
         on { model.closeOver() }
-        press("Set up the song: ${on { model.tape.state.value.now.loopBars }} bars")
+        on { model.openSong() }
         SystemClock.sleep(900)
-        shot("setup")
-        on { model.closeSheet(); model.jams.save("Eight") }
+        shot("song-length")
+        on { model.closeOver(); model.jams.save("Eight") }
         until("saved") { on { model.jams.state.value.open?.name } == "Eight" }
         on { model.jams.startNew() }
         until("five again") { on { model.groove.state.value.tracks.size } == 5 }
@@ -1070,23 +1207,63 @@ class WholeAppOnAPhoneTest {
     /** With a finger, where Android's own reading of the screen says the button is. */
     private fun press(spoken: String) = touch(where(spoken))
 
-    private fun where(spoken: String): Rect {
-        fun find(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-            if (node == null) return null
-            if (node.contentDescription?.toString() == spoken) return node
-            for (i in 0 until node.childCount) find(node.getChild(i))?.let { return it }
-            return null
+    /** The first one on the screen that is so, from the top. */
+    private fun find(node: AccessibilityNodeInfo?, so: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (so(node)) return node
+        for (i in 0 until node.childCount) find(node.getChild(i), so)?.let { return it }
+        return null
+    }
+
+    /** An … at the end stands for whatever else it says. */
+    private fun saying(spoken: String): AccessibilityNodeInfo? {
+        here.uiAutomation.clearCache()
+        return find(here.uiAutomation.rootInActiveWindow) { node ->
+            val says = node.contentDescription?.toString()
+            says == spoken || spoken.endsWith("…") && says?.startsWith(spoken.dropLast(1)) == true
         }
+    }
+
+    /** Scrolls until it is there, as he would when a panel goes on below. */
+    private fun reach(spoken: String, back: Boolean = false) {
+        val way = if (back) AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        for (i in 1..10) {
+            if (saying(spoken) != null) return
+            here.uiAutomation.clearCache()
+            var top: AccessibilityNodeInfo? = null // the last one lies above the others
+            find(here.uiAutomation.rootInActiveWindow) { if (it.isScrollable && it.actionList.any { can -> can.id == way }) top = it; false }
+            top?.performAction(way)
+            SystemClock.sleep(900)
+        }
+    }
+
+    private fun where(spoken: String): Rect {
         val at = Rect()
         until("a button that says $spoken", 40) { // the pretend phone draws without a graphics chip, so everything that moves makes it slow
-            here.uiAutomation.clearCache()
-            find(here.uiAutomation.rootInActiveWindow)?.also { it.getBoundsInScreen(at) } != null
+            saying(spoken)?.also { it.getBoundsInScreen(at) } != null
         }
         return at
     }
 
     /** Long enough to open what is behind it. */
     private fun hold(spoken: String) = touch(where(spoken), 900)
+
+    /** Rests until the hold is there, and only then goes to where it is going. [there] runs while the finger is still down. */
+    private fun holdAndSlide(x: Float, y: Float, toX: Float, toY: Float, there: () -> Unit) {
+        val began = SystemClock.uptimeMillis()
+        fun send(action: Int, atX: Float, atY: Float) {
+            val touch = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action, atX, atY, 0)
+            touch.source = InputDevice.SOURCE_TOUCHSCREEN
+            assertTrue(here.uiAutomation.injectInputEvent(touch, true))
+        }
+        send(MotionEvent.ACTION_DOWN, x, y)
+        SystemClock.sleep(900)
+        for (i in 1..10) { send(MotionEvent.ACTION_MOVE, x + (toX - x) * i / 10, y + (toY - y) * i / 10); SystemClock.sleep(50) }
+        SystemClock.sleep(600)
+        there()
+        send(MotionEvent.ACTION_UP, toX, toY)
+        SystemClock.sleep(300)
+    }
 
     /** One finger, slowly from here to there. */
     private fun slide(x: Float, from: Float, to: Float, steps: Int = 12) {

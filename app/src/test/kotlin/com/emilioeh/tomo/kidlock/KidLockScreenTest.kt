@@ -49,6 +49,9 @@ class KidLockScreenTest {
         if (size == OPEN) compose.onNodeWithContentDescription("Kid Lock").performClick() else {
             compose.onNodeWithContentDescription("Set up the song", substring = true).performClick()
             settle()
+            // The one thing of a song that is not about its music lies behind More.
+            compose.onNodeWithContentDescription("Settings: ", substring = true).performClick()
+            settle()
             compose.onNodeWithText("Kid Lock").performClick()
         }
         settle()

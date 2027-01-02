@@ -16,7 +16,7 @@ import com.emilioeh.tomo.fxsample.SoundModel
 
 /** One drum of one of Tomo's kits: the hat of Jazz. */
 data class DrumOf(val kit: PartSound, val from: DrumVoice) {
-    val word: String get() = kit.pads[from.ordinal]
+    val word: String get() = drumWord(kit.pads[from.ordinal])
     val pad: KitPad get() = KitPad(kit, from)
 }
 

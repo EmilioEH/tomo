@@ -55,7 +55,6 @@ class SoundPage(
     val keysPlaySounds: Boolean,
     val actions: SoundActions,
     val onXy: () -> Unit,
-    val onMore: () -> Unit,
     val jam: TapePage,
 ) {
     /** While a Samples track is recorded, what he taps here goes into it. */
@@ -111,10 +110,9 @@ fun SoundPanel(page: SoundPage, modifier: Modifier = Modifier) = BoxWithConstrai
 
 /** The effects on all that the phone plays, in the mixer. [named] says so where nothing else does. */
 @Composable
-fun EffectsPane(page: SoundPage, modifier: Modifier, named: Boolean = false) = Column(modifier) {
-    if (named) Line("Effects on the whole song", 18.sp, 800, Modifier.padding(start = 4.dp, bottom = 8.dp).semantics { heading() }, Tomo.Gold)
+fun EffectsPane(page: SoundPage, modifier: Modifier, named: Boolean = false) {
     val moves by page.model.moves.state.collectAsState()
-    Effects(page.model, page.ui, moves, page.jam.tape.now.playing, page.onXy, page.onMore, Modifier.weight(1f))
+    Effects(page.model, page.ui, moves, page.jam.tape.now.playing, page.onXy, modifier, named)
 }
 
 @Composable

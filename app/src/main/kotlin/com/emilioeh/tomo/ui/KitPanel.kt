@@ -26,32 +26,33 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.audio.groove.KitPad
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.fxsample.MySound
 import com.emilioeh.tomo.groove.DrumOf
 import com.emilioeh.tomo.groove.KitUi
+import com.emilioeh.tomo.groove.drumWord
+import com.emilioeh.tomo.groove.drumsFor
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.dim
-import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.ui.parts.ButtonRow
-import com.emilioeh.tomo.groove.drumsFor
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
-import com.emilioeh.tomo.ui.parts.StringSlider
+import com.emilioeh.tomo.ui.parts.WideSlider
 import com.emilioeh.tomo.ui.theme.Line
+import com.emilioeh.tomo.ui.theme.LocalControl
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.LocalSizes
-import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.fitsHeight
-import com.emilioeh.tomo.ui.theme.pebble
+import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.print
 
 /** What is said on the four buttons: what lies there now. */
-private fun KitPad.word(own: String?): String = title ?: own ?: "Your sound"
+private fun KitPad.word(own: String?): String = title?.let(::drumWord) ?: own ?: "Your sound"
 
 /**
  * His own kit, drum by drum. On top the four drums, below them everything that can take the place of the one he picked: that drum of
@@ -70,7 +71,7 @@ fun KitPanel(page: TapePage, ui: KitUi, sounds: List<MySound?>, modifier: Modifi
         Line(if (now.isHisKit) now.soundName else "Start with ${now.sound.title}", 20.sp, 800, Modifier.weight(1f).padding(start = 4.dp), color)
         SoftButton("All kits", model::close, Modifier.width(88.dp).height(48.dp), textSize = 15.sp, spoken = "Back to all kits")
     }
-    Choices(names.map { Choice(it, spoken = "Change $it") }, drum.ordinal, { model.choose(DrumVoice.entries[it]) }, Modifier.fillMaxWidth(), color = color)
+    Choices(names.map { Choice(it, spoken = "Change $it") }, drum.ordinal, { model.choose(DrumVoice.entries[it]) }, Modifier.fillMaxWidth(), color = color, base = Tomo.Night)
     val pad = pads[drum.ordinal]
     val word = names[drum.ordinal]
     val all = drumsFor(drum)
@@ -93,14 +94,12 @@ fun KitPanel(page: TapePage, ui: KitUi, sounds: List<MySound?>, modifier: Modifi
             }
         }
     }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Line("Loudness", 15.sp, 600, Modifier.padding(start = 4.dp), Tomo.QuietText)
-        StringSlider((ui.loudness[drum] ?: 1f) / 2, { model.setLoudness(drum, it * 2) }, "Loudness of $word", Modifier.weight(1f), color = color)
-    }
+    val much = ui.loudness[drum] ?: 1f
+    WideSlider("Volume", "", much / 2, { model.setLoudness(drum, it * 2) }, "Volume of $word", Modifier.fillMaxWidth().height(50.dp), color, rest = .5f)
     val worth = now.isHisKit && page.model.own.worthKeeping(part)
     ButtonRow(Modifier.fillMaxWidth()) {
-        SoftButton("Start over", { model.startOver(page.model::plainDrums) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(!now.isHisKit), textSize = 15.sp, spoken = "All drums from ${now.sound.title} again")
-        SoftButton(if (now.isHisKit && !worth) "Kept" else "Keep my kit", { if (worth) page.model.open(Sheet.KEEP_SOUND) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(!worth), fill = if (worth) Tomo.Gold else Tomo.Control, textSize = 15.sp, spoken = if (worth) "Keep my kit, for any song" else null)
+        SoftButton("Reset", { model.startOver(page.model::plainDrums) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(!now.isHisKit), textSize = 15.sp, spoken = "All drums from ${now.sound.title} again")
+        SoftButton(if (now.isHisKit && !worth) "Saved" else "Save my kit", { if (worth) page.model.open(Sheet.KEEP_SOUND) }, Modifier.weight(1f).height(LocalSizes.current.tall(52.dp)).dim(!worth), fill = if (worth) Tomo.Gold else Tomo.Control, textSize = 15.sp, spoken = if (worth) "Save my kit, for any song" else null)
     }
 }
 
@@ -114,13 +113,14 @@ private fun KitPad.isOf(drum: DrumOf) = sample == null && kit == drum.kit && fro
 private fun Place(name: String, what: String?, i: Int, on: Boolean, color: Color, spoken: String, his: Boolean = false, onPick: () -> Unit) {
     val grain = LocalGrain.current
     val filled = on
+    val back = LocalControl.current
     Pressable(onPick, Modifier.fillMaxWidth().height(LocalSizes.current.tall(66.dp).coerceAtLeast(56.dp)).semantics { selected = on }, spoken = spoken) {
         Spacer(Modifier.matchParentSize().drawWithCache {
-            val shape = pebble(if (i % 2 == 0) Side.LEFT else Side.RIGHT, i * 5f + 2, size.width / 2, size.height / 2, size.width - 10.dp.toPx(), size.height - 8.dp.toPx())
+            val shape = lozenge(3.dp.toPx(), 3.dp.toPx(), size.width - 6.dp.toPx(), size.height - 6.dp.toPx())
             val edge = Stroke(4.dp.toPx())
             onDrawBehind {
                 if (on) drawPath(shape, Tomo.Text, style = edge)
-                print(shape, if (filled) color else Tomo.Control, grain.takeIf { filled })
+                print(shape, if (filled) color else back, grain.takeIf { filled })
             }
         })
         Column(Modifier.fillMaxHeight().fitsHeight(6.dp).padding(horizontal = 12.dp), Arrangement.Center, Alignment.CenterHorizontally) {

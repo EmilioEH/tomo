@@ -59,6 +59,7 @@ import com.emilioeh.tomo.tape.JamKeeper
 import com.emilioeh.tomo.tape.PerformanceFiles
 import com.emilioeh.tomo.tape.Performances
 import com.emilioeh.tomo.tape.TapeModel
+import com.emilioeh.tomo.live.LiveModel
 import com.emilioeh.tomo.ui.Page
 import com.emilioeh.tomo.ui.being.Being
 import com.emilioeh.tomo.ui.being.Dance
@@ -79,16 +80,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { SETUP, TEMPO, TIMING, DEVICE, FIRMWARE, KEY, CHORDS, OUTPUT, LINE_UP, EFFECTS, XY, RENAME, RENAME_TRACK, KEEP_SOUND, RENAME_KEPT }
+enum class Sheet { SETUP, DEVICE, FIRMWARE, OUTPUT, LINE_UP, XY, RENAME, RENAME_TRACK, KEEP_SOUND, RENAME_KEPT }
 
 /** What lies over a page, or beside it on the open screen. The bar stays. */
-enum class Over { MIXER, TRACK, ADD }
+enum class Over { MIXER, /** All settings of the chosen track, in a sheet. */ TRACK, ADD, /** What the song is: key, chords, tempo and length. */ SONG, /** All of the page, see [com.emilioeh.tomo.live]. */ LIVE }
 
-/** What he sees of a track's own options: which sound it has, how that is shaped, or its loudness and effects. */
-enum class TrackTab { SOUND, SHAPE, EFFECTS }
+/** What he sees of a track's settings. */
+enum class TrackTab { MIX, SOUND, EFFECTS, TIMING, TRACK }
 
-/** What the red button keeps: what he plays, what he does with the sliders, or both where he sees both. */
-enum class Catches { NOTES, MOVES, BOTH }
+/** What the red button begins with: a take, which keeps the sliders that he moves during it too, or only those where he has no pads. */
+enum class Catches { NOTES, MOVES }
 
 /** How far lining up recordings has come. */
 data class LineUp(val taps: Int = 0, val trimMs: Int? = null, val failed: Boolean = false) {
@@ -121,6 +122,8 @@ data class TomoUi(
     val sheet: Sheet? = null,
     /** He put the row with the tracks away. */
     val tracksHidden: Boolean = false,
+    /** He has not been in Live yet, and has not closed the line that tells him how to get there. */
+    val liveTip: Boolean = false,
     /** On the page of songs, the one he looks at: [THIS_SONG] is the one he is in. Null is the list, and where there is room for both, his own. */
     val song: String? = null,
     /** All recordings, whatever song they are of. */
@@ -128,7 +131,13 @@ data class TomoUi(
     /** What he calls himself. */
     val artist: String = "",
     val over: Over? = null,
-    val trackTab: TrackTab = TrackTab.SOUND,
+    val trackTab: TrackTab = TrackTab.MIX,
+    /** The list of sounds hangs open from the button with the name of the one the track has. */
+    val picksSound: Boolean = false,
+    /** Which drum he shapes, from 1. 0 is all of them. */
+    val trackDrum: Int = 0,
+    /** The list of chord progressions is open on the song's page. */
+    val picksChords: Boolean = false,
     /** He came to a track's options from the mixer, and goes back there. */
     val fromMixer: Boolean = false,
     val levels: Levels = Levels(),
@@ -160,9 +169,16 @@ data class TomoUi(
     val profile: FirmwareProfile? get() = (link as? LinkState.Ready)?.profile
     val fm1Ready: Boolean get() = link is LinkState.Ready
     val mixer: Boolean get() = over == Over.MIXER
+    val live: Boolean get() = over == Over.LIVE
 
-    /** The options of the chosen part, or what he can add. */
-    val track: Boolean get() = over == Over.TRACK || over == Over.ADD
+    /** The settings of the chosen track are open. */
+    val track: Boolean get() = over == Over.TRACK
+    val adds: Boolean get() = over == Over.ADD
+    /** What the song is lies over the page. */
+    val setsSong: Boolean get() = over == Over.SONG
+
+    /** The mixer, also under a track's settings that he opened from there. */
+    val mixes: Boolean get() = mixer || track && fromMixer
 
     /** With an FM-1 the phone may have nothing to play, so he can play along with music from another app. */
     private val phoneMatters get() = !fm1Ready || metronome || beatRuns || monitor
@@ -171,9 +187,9 @@ data class TomoUi(
     val soundProblem: String? get() = phoneProblem.takeIf { phoneMatters }
     val soundNeedsATap: Boolean get() = phoneNeedsATap && phoneMatters
 
-    /** Only sliders are on the screen, unless a track's options lie [beside] the pads. */
-    fun catches(beside: Boolean): Catches = when {
-        over == Over.TRACK && beside && page == Page.PLAY -> Catches.BOTH
+    /** With a track's settings open, the pads on Play still play. Elsewhere only sliders are on the screen. */
+    val catches: Catches get() = when {
+        over == Over.TRACK && page == Page.PLAY && !fromMixer -> Catches.NOTES
         over == Over.TRACK || over == Over.MIXER -> Catches.MOVES
         else -> Catches.NOTES
     }
@@ -220,9 +236,10 @@ class TomoModel(
     performanceFiles: PerformanceFiles? = null,
     /** Where the sounds are that he keeps for any song. */
     ownSounds: OwnSoundStore = NothingKept,
+    private val tips: TipsSeen = TipsInMemory(),
     io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    private val _ui = MutableStateFlow(TomoUi())
+    private val _ui = MutableStateFlow(TomoUi(liveTip = !tips.live))
     val ui: StateFlow<TomoUi> = _ui
     val readout: StateFlow<Fm1Readout> = link.readout
 
@@ -251,6 +268,7 @@ class TomoModel(
     /** Its ears. */
     val dance = Dance(being)
 
+    /** Tomo over the whole screen. Nothing in the app leads there now that a tap on Tomo opens Live. */
     fun showTomo(big: Boolean) = _ui.update { it.copy(tomoBig = big && !it.kidLock) }
 
     /** Where Tomo hears the FM-1 itself, that says more than what was sent to it. */
@@ -366,7 +384,14 @@ class TomoModel(
         }
     }
 
+    /** Whether the pads show what the other tracks play. It stays as he leaves it. */
+    fun showOthers(on: Boolean) {
+        tips.others = on
+        groove.setMarks(on)
+    }
+
     init {
+        groove.setMarks(tips.others)
         phone.setTempo(_ui.value.tempo)
         link.partKeyListener = partKeyInput
         fun follow(work: suspend () -> Unit) = scope.launch(start = CoroutineStart.UNDISPATCHED) { work() }
@@ -388,7 +413,7 @@ class TomoModel(
         follow { play.state.map { it.key }.distinctUntilChanged().collect(groove::useKey) }
         follow { sound.state.map { ui -> ui.sounds.map { it?.name } }.distinctUntilChanged().collect(groove::useSounds) }
         follow { sound.state.map { it.chosen }.distinctUntilChanged().collect { keys.slot = it } }
-        follow { ui.map { it.over }.distinctUntilChanged().collect { if (it != Over.MIXER && it != Over.TRACK) moves.record(false) } }
+        follow { ui.map { it.over }.distinctUntilChanged().collect { if (it != Over.MIXER && it != Over.TRACK && !movesGoWithTake) moves.record(false) } }
     }
 
     private fun onLink(state: LinkState) {
@@ -535,7 +560,7 @@ class TomoModel(
         groove.showSteps(page == Page.ARRANGE)
         // What he taps there can go into the jam, unless something else is being recorded.
         if (page == Page.SAMPLE && !groove.isRecording && groove.state.value.kind(groove.part) != GroovePart.SAMPLES) groove.choose(GroovePart.SAMPLES)
-        _ui.update { it.copy(page = page, sheet = null, over = null) }
+        _ui.update { it.copy(page = page, sheet = null, over = null, picksChords = false, fromMixer = false, askedBpm = null) }
     }
 
     // ---- the bar and the mixer, the same on every page
@@ -552,16 +577,17 @@ class TomoModel(
         }
         if (moving) return moves.record(false)
         val inSong = groove.state.value.songOn
-        if (inSong && what == Catches.NOTES) return tell("Your song plays now. Tap a part on Arrange to record into that one.")
+        if (inSong && what == Catches.NOTES && ui.value.over == null) return tell("Your song plays now. Tap a part on Arrange to record into that one.")
         if (what == Catches.MOVES || inSong) {
             if (groove.canPlay(phone.now.tape)) moves.record(true) else tell("Put something in a track first. Then the red button keeps what you do with the sliders.")
             return
         }
+        // What he plays now is on the pads, and not where the song is set up.
+        if (ui.value.setsSong) closeOver()
         groove.record(nanos)
-        if (what == Catches.BOTH) {
-            movesGoWithTake = true
-            moves.record(true, starts = false)
-        }
+        // A slider that he moves during the take is kept with it, wherever he opens that.
+        movesGoWithTake = true
+        moves.record(true, starts = false)
     }
 
     /** Everything he does from now on is kept as one piece of music, until he ends it. The mixer is where he brings tracks in and out. */
@@ -572,15 +598,46 @@ class TomoModel(
         performances.start()
     }
 
-    fun showMixer(on: Boolean) = _ui.update { it.copy(over = Over.MIXER.takeIf { on }) }
+    // ---- Live
 
-    /** What a part sounds like, its effects and its place in the mix. */
-    fun openTrack(part: GroovePart, tab: TrackTab = _ui.value.trackTab) {
-        groove.choose(part)
-        _ui.update { it.copy(over = Over.TRACK, trackTab = tab, fromMixer = it.over == Over.MIXER || it.fromMixer && it.over == Over.TRACK) }
+    /** His tracks as big shapes, over whatever page he is on. */
+    val live by lazy { LiveModel(phone, groove, moves) { jams.keepSoon() } }
+
+    fun showLive() {
+        if (_ui.value.kidLock) return
+        _ui.update { it.copy(over = Over.LIVE, sheet = null, fromMixer = false) }
+        hideLiveTip()
     }
 
-    fun showTrackTab(tab: TrackTab) = _ui.update { it.copy(trackTab = tab) }
+    /** He knows it now, so it is never said again. */
+    fun hideLiveTip() {
+        if (!_ui.value.liveTip) return
+        tips.live = true
+        _ui.update { it.copy(liveTip = false) }
+    }
+
+    /** The same recording as [perform], from the shapes. */
+    fun performLive() = performances.start()
+
+    fun showMixer(on: Boolean) = _ui.update { it.copy(over = Over.MIXER.takeIf { on }, picksChords = false, fromMixer = false) }
+
+    /** All settings of a track, in one sheet. Where it stands in the mix comes first. */
+    fun openTrack(part: GroovePart, tab: TrackTab = TrackTab.MIX, drum: Int = 0) {
+        if (_ui.value.kidLock) return
+        groove.choose(part)
+        kit.close()
+        _ui.update { it.copy(over = Over.TRACK, trackTab = tab, trackDrum = drum, picksSound = false, fromMixer = it.over == Over.MIXER || it.fromMixer && it.over == Over.TRACK) }
+    }
+
+    /** He held a track. Holding the one whose settings are open changes nothing. */
+    fun holdTrack(part: GroovePart) { if (!_ui.value.track || part != groove.part) openTrack(part, if (_ui.value.track) _ui.value.trackTab else TrackTab.MIX) }
+
+    fun showTrackTab(tab: TrackTab) { kit.close(); _ui.update { it.copy(trackTab = tab, picksSound = false) } }
+    fun pickSound(on: Boolean) { kit.close(); _ui.update { it.copy(picksSound = on) } }
+    fun shapeDrum(drum: Int) = _ui.update { it.copy(trackDrum = drum) }
+
+    /** What the whole song is, or the list of chord progressions for it. */
+    fun openSong(chords: Boolean = false) = _ui.update { if (it.kidLock) it else it.copy(over = Over.SONG, picksChords = chords, fromMixer = false, askedBpm = null) }
 
     /** Which kinds of track he can add. */
     fun openAdd() = _ui.update { it.copy(over = Over.ADD, fromMixer = false) }
@@ -633,7 +690,7 @@ class TomoModel(
 
     fun closeOver() {
         kit.close()
-        _ui.update { it.copy(over = Over.MIXER.takeIf { _ -> it.over == Over.TRACK && it.fromMixer }, fromMixer = false) }
+        _ui.update { it.copy(over = Over.MIXER.takeIf { _ -> it.over == Over.TRACK && it.fromMixer }, fromMixer = false, picksSound = false, picksChords = false, askedBpm = null) }
     }
 
     // ---- his songs
@@ -673,15 +730,14 @@ class TomoModel(
         scope.launch { settings.update { it.copy(artist = clean) } }
     }
 
-    /** Taps on the row: the first picks a part, and one on the picked part opens its options, or closes them. */
+    /** Taps on the row: the first picks a part, and one on the picked part opens its settings, or closes them. */
     fun tapPart(part: GroovePart) = when {
         part != groove.part -> {
             groove.choose(part)
+            _ui.update { it.copy(picksSound = false) }
             if (_ui.value.over == Over.ADD) closeOver() else Unit
         }
         _ui.value.over == Over.TRACK -> closeOver()
-        // From between the sliders, those of the track are what comes next.
-        _ui.value.mixer -> openTrack(part, TrackTab.EFFECTS)
         else -> openTrack(part)
     }
 
@@ -826,7 +882,7 @@ class TomoModel(
         audio.useOutput(route)
         if (route == OutputRoute.BLUETOOTH && !bluetoothTold) {
             bluetoothTold = true
-            tell("Tomo's sound goes to Bluetooth now, which plays a little late. If your loops land off the beat, line them up under Sound out.")
+            tell("Tomo's sound goes to Bluetooth now, which plays a little late. If your recordings play early or late, use Fix latency under Sound output.")
         }
     }
 
@@ -909,7 +965,7 @@ class TomoModel(
         val inside = bpm.coerceIn(SLOWEST_BPM, FASTEST_BPM)
         if (_ui.value.follow) return
         if (phone.now.tape.hasLoops && !tempoTold && inside != _ui.value.bpm) {
-            _ui.update { it.copy(askedBpm = inside, sheet = Sheet.TEMPO) }
+            _ui.update { it.copy(askedBpm = inside, over = Over.SONG, picksChords = false) }
             return
         }
         useBpm(inside.toDouble())
@@ -1025,7 +1081,7 @@ class TomoModel(
         play.setHold(false)
         play.setMinor(false)
         play.setSeventh(false)
-        _ui.update { it.copy(kidLock = true, tomoBig = false, sheet = null, over = null) }
+        _ui.update { it.copy(kidLock = true, tomoBig = false, sheet = null, over = null, picksChords = false, askedBpm = null) }
     }
 
     fun unlock() {

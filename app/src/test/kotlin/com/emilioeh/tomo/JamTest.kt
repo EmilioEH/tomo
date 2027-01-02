@@ -4,6 +4,7 @@ import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.tape.PerformanceFiles
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.LoadedSession
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.SampleMode
@@ -129,6 +130,28 @@ class JamTest {
         assertEquals(.7f, sound.state.value.fx.getValue(FxKnob.WARMTH))
         assertEquals(.5f, sound.state.value.fx.getValue(FxKnob.SPACE))
         assertEquals(111, tomo.model.ui.value.bpm)
+    }
+
+    @Test
+    fun a_track_stays_left_or_right_with_its_song_and_goes_along_with_its_copy() = test {
+        val tomo = tomo()
+        val sound = tomo.model.sound
+        fun place(track: Int) = sound.state.value.trackFx(track, FxKnob.PAN)
+        tomo.recordLoop(0)
+        sound.setTrackFx(0, FxKnob.PAN, 0f) // all the way is 0, and that is not nothing
+        sound.setTrackFx(3, FxKnob.PAN, .8f)
+        tomo.model.copyTrack(GroovePart.LEAD)
+        assertEquals(.8f, place(5))
+        tomo.model.removeTrack(GroovePart.entries[5])
+        assertEquals(.5f, place(5), "the next track there begins in the middle")
+        tomo.model.jams.save("Wide")
+        tomo.model.jams.startNew()
+        assertEquals(List(8) { .5f }, List(8) { place(it) })
+        tomo.phone.posted.clear()
+        tomo.model.jams.open(tomo.sessions.sessions.first().single().id)
+        assertEquals(listOf(0f, .5f, .5f, .8f, .5f, .5f, .5f, .5f), List(8) { place(it) })
+        val told = tomo.phone.posted.filterIsInstance<com.emilioeh.tomo.audio.fx.SetTrackFx>().filter { it.knob == FxKnob.PAN }.associate { it.track to it.value }
+        assertEquals(List(8) { place(it) }, List(8) { told[it] })
     }
 
     @Test

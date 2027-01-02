@@ -4,6 +4,8 @@ Emilio approved this look on 2026-12-29, and its change to one jam with a living
 
 **The older pictures show the older look.** Where a picture and the words here differ, the words win. The [one jam plan](../plans/2026-12-30-one-jam.md) has the reasons.
 
+**Since 2027-01-02 his screens are made for a phone:** plain pads, wide sliders, joined rows and panels from the bottom, and the real music terms as labels. Where this folder says something else, the [newer plan](../plans/2027-01-02-made-for-a-phone.md) is right. The colors, Tomo, the type and the print grain stay as they are here.
+
 **What wins when sources differ**
 
 1. The [design spec](../specs/2026-12-29-tomo-design.md) decides what a page does.
@@ -138,7 +140,7 @@ These are from before the change to one jam, so colors and the bar differ.
 
 **The tracks.** All of them in one row over the timeline, each with its shape, color and name, and `Add` at the end. The picked one is filled with its color, a muted one is crossed out, an empty one is dotted. Swiped down, a thin line of their colors stays, and the picked one is thicker. Sliding along the line shows the names above the finger. [All of it](../plans/2026-12-31-one-frame.md#his-tracks).
 
-**The timeline.** Tall marks for bars, shorter ones for beats, short ones for steps, along its foot. Chords on top, the picked track's notes in its color, the others faint, and a gold pick where the music is.
+**The timeline.** One calm line that fills with gold from the first bar to the last, with a mark and a number for each bar. It shows no notes and no chords, and it has no buttons. He can drag it like tape.
 
 **The mixer.** Opens from the bar over any page, and the bar stays. One strip for each track, all eight in reach at once, and All. Each has a loudness, `Mute` and `Only`. A second tab, beside it when unfolded, has the effects of the whole song. `Record song` in its head keeps everything he hears as one recording.
 
@@ -146,7 +148,7 @@ These are from before the change to one jam, so colors and the bar differ.
 
 **What the loop plays.** A white lamp on this part's own pad or string. What the others play is a small mark with a dark edge: Bass a circle, Rhythm a square, Lead a pick.
 
-**A progression to follow.** Gold, because it is what everybody plays together: a ring around the pad to play now, dots around the next one, and a ring at the foot of each string that fits. The chords stand in the bar and on the timeline, the current one in gold ([how](../plans/2026-12-30-progressions.md)).
+**A progression to follow.** Gold, because it is what everybody plays together: a ring around the pad to play now, dots around the next one, and a ring at the foot of each string that fits. The chords stand on the song's page ([how](../plans/2026-12-30-progressions.md)).
 
 **Flavors and the octave.** Between the pads and the strings: `sus`, `6`, `7`, `9`, `Hold`, and the octave with a minus and a plus. White is on.
 
@@ -199,7 +201,7 @@ Open the [motion lab](motion-lab/index.html) to see it.
 - **Hits land on the beat.** The clap, the snap, the bounce and the catch touch exactly on a beat.
 - **A tap answers at once.** The shape leans back a little right away, then lands on the next beat. The sound never waits for the animation.
 - **One clock.** In the app, beat movement follows the audio engine's clock (`EngineSnapshot` in the build plan). The lab has its own clock only because it has no engine.
-- **The pulse.** Only small things keep the beat: the Play button grows a hair and gets lighter, and the small beat marks on the timeline light up and let go. Beat 1 is a little stronger. The page, its edges and the pads stay still. With less motion only the light is left.
+- **The pulse.** Only small things keep the beat: the Play button grows a hair and gets lighter. Beat 1 is a little stronger. The page, its edges and the pads stay still. With less motion only the light is left.
 - **Less motion.** When Android's "remove animations" is on, shapes hold still and colors stay steady. State must still be readable, because it is shape and word.
 - **Parts have a small life of their own.** Drums hop with kick and snare, Bass sways, Rhythm swells on each chord, Lead hops, a muted part melts low, a new take blooms. The big moves are Tomo's alone.
 - **Color drift** (Tomo and Kid Lock only). The left color wanders freely. The right one stays 72 to 138 degrees of hue away from it, so the overlap is always the true middle and nothing ever has to jump. Lightness is adjusted to stand out from the background.

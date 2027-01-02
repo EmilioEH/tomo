@@ -9,6 +9,8 @@ import com.emilioeh.tomo.contracts.Feel
 import com.emilioeh.tomo.contracts.GrooveDoc
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.QuantizeTo
+import com.emilioeh.tomo.contracts.Quantize
 import com.emilioeh.tomo.contracts.GroovePattern
 import com.emilioeh.tomo.contracts.GrooveTake
 import com.emilioeh.tomo.contracts.JamKey
@@ -618,6 +620,45 @@ class RealSessionStoreTest {
             // The file as an older build wrote it says nothing of them.
             file().writeText(file().readText().replace(Regex(",\\s*\"over\"\\s*:\\s*\\[\\s*]"), "").replace(Regex(",\\s*\"overMinor\"\\s*:\\s*false"), "").replace(Regex(",\\s*\"chords\"\\s*:\\s*\\[\\s*]"), ""))
             assertTrue("over" !in file().readText() && "chords" !in file().readText())
+            assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+        }
+    }
+
+    /** Builds up to 31 know 11 at most, and would put every track back into the middle. */
+    @Test
+    fun a_track_to_the_left_saves_as_schema_12_and_the_middle_as_before() = runBlocking {
+        val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
+        val tone = TonePcmSource(hz = 220.0, channels = 2, frames = 512)
+        val pcm = mapOf("t0" to tone, "t1" to tone)
+        for ((version, doc) in listOf(
+            12 to plain.copy(fx = mapOf("track.5.pan" to 0f)), 12 to plain.copy(fx = mapOf("track.0.pan" to .8f), about = SongAbout("Me")),
+            12 to plain.copy(moves = listOf(MoveDoc("track.1.pan", 4, listOf(0f, 1f)))),
+            1 to plain.copy(fx = mapOf("track.5.pan" to .5f)), 1 to plain,
+        )) {
+            assertTrue(RealSessionStore(sessionsDir).save(doc, pcm).isSuccess)
+            assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+        }
+    }
+
+    /** Builds up to 32 know 12 at most, and would play such a track as he played it. Without Quantize a song is what it was. */
+    @Test
+    fun a_quantized_track_saves_as_schema_13_and_songs_from_before_open_as_they_were() = runBlocking {
+        val plain = simpleDoc(id = "jam", name = "Jam", savedAt = 100L, bpm = 96.0)
+        val tone = TonePcmSource(hz = 220.0, channels = 2, frames = 512)
+        val pcm = mapOf("t0" to tone, "t1" to tone)
+        fun file() = sessionsDir.walkTopDown().first { it.name == "session.json" }
+        val bass = PartDoc(GroovePart.BASS, patterns = listOf(GroovePattern(takes = listOf(GrooveTake(listOf(GrooveNote(.53, .25, place = KeyPlace(0))), feel = Feel.TIGHT)))))
+        val left = mapOf("track.1.pan" to .2f)
+        for (quantize in listOf(Quantize(QuantizeTo.OFF), Quantize(QuantizeTo.AUTO, strength = 50), Quantize(QuantizeTo.EIGHTH, triplets = true, strength = 80))) {
+            val doc = plain.copy(fx = left, groove = GrooveDoc(parts = listOf(bass.copy(quantize = quantize))))
+            assertTrue(RealSessionStore(sessionsDir).save(doc, pcm).isSuccess)
+            assertEquals(doc.copy(schemaVersion = 13), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
+        }
+        for ((version, doc) in listOf(2 to plain.copy(groove = GrooveDoc(parts = listOf(bass))), 12 to plain.copy(fx = left, groove = GrooveDoc(parts = listOf(bass))))) {
+            assertTrue(RealSessionStore(sessionsDir).save(doc, pcm).isSuccess)
+            // As an older build wrote it: it says nothing of it.
+            file().writeText(file().readText().replace(Regex(",\\s*\"quantize\"\\s*:\\s*null"), ""))
+            assertTrue("quantize" !in file().readText())
             assertEquals(doc.copy(schemaVersion = version), RealSessionStore(sessionsDir).load("jam").getOrThrow().doc)
         }
     }

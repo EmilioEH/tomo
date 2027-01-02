@@ -1,24 +1,9 @@
 package com.emilioeh.tomo.groove
 
-import kotlin.math.roundToInt
-import com.emilioeh.tomo.audio.groove.swings
-import com.emilioeh.tomo.audio.groove.SWINGS
-import com.emilioeh.tomo.audio.groove.SWING
-import com.emilioeh.tomo.play.progressionChords
-import com.emilioeh.tomo.play.chordOn
-import com.emilioeh.tomo.play.FEELING_BEATS
-import com.emilioeh.tomo.play.inScale
-import com.emilioeh.tomo.play.padsFor
-import com.emilioeh.tomo.play.progressionPads
-import com.emilioeh.tomo.play.sane
-import com.emilioeh.tomo.play.movedTo
-import com.emilioeh.tomo.play.PROGRESSION_CHORDS
-import com.emilioeh.tomo.play.CHORD_PADS
 import androidx.compose.ui.graphics.Color
 import com.emilioeh.tomo.PhoneSound
 import com.emilioeh.tomo.audio.ShapeKnob
 import com.emilioeh.tomo.audio.ShapedSound
-import com.emilioeh.tomo.contracts.OwnSound
 import com.emilioeh.tomo.audio.groove.FirstTake
 import com.emilioeh.tomo.audio.groove.HeardNote
 import com.emilioeh.tomo.audio.groove.HisKit
@@ -30,6 +15,8 @@ import com.emilioeh.tomo.audio.groove.PatternBook
 import com.emilioeh.tomo.audio.groove.PatternTiming
 import com.emilioeh.tomo.audio.groove.PlayPart
 import com.emilioeh.tomo.audio.groove.QueuePartsAt
+import com.emilioeh.tomo.audio.groove.SWING
+import com.emilioeh.tomo.audio.groove.SWINGS
 import com.emilioeh.tomo.audio.groove.SetPartNotes
 import com.emilioeh.tomo.audio.groove.SetPartPlayer
 import com.emilioeh.tomo.audio.groove.SetPartSound
@@ -37,11 +24,13 @@ import com.emilioeh.tomo.audio.groove.Under
 import com.emilioeh.tomo.audio.groove.heardIn
 import com.emilioeh.tomo.audio.groove.midiNotes
 import com.emilioeh.tomo.audio.groove.octavesOf
-import com.emilioeh.tomo.audio.groove.writtenIn
+import com.emilioeh.tomo.audio.groove.quantizeBefore
 import com.emilioeh.tomo.audio.groove.soundPitch
+import com.emilioeh.tomo.audio.groove.swings
+import com.emilioeh.tomo.audio.groove.timing
+import com.emilioeh.tomo.audio.groove.writtenIn
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.audio.tape.ClearTrack
-import com.emilioeh.tomo.audio.groove.timing
 import com.emilioeh.tomo.audio.tape.GoRound
 import com.emilioeh.tomo.audio.tape.LetGoOfTape
 import com.emilioeh.tomo.audio.tape.LoopSnapshot
@@ -49,7 +38,9 @@ import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.tape.RecordFirst
 import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
+import com.emilioeh.tomo.audio.tape.SetOnly
 import com.emilioeh.tomo.audio.tape.SetTrack
+import com.emilioeh.tomo.audio.tape.EVERYTHING
 import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.audio.tape.StopTapeAt
 import com.emilioeh.tomo.audio.tape.TapTrack
@@ -63,16 +54,29 @@ import com.emilioeh.tomo.contracts.GrooveDoc
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
+import com.emilioeh.tomo.contracts.OwnSound
 import com.emilioeh.tomo.contracts.PartDoc
 import com.emilioeh.tomo.contracts.PartPlayer
+import com.emilioeh.tomo.contracts.Quantize
+import com.emilioeh.tomo.play.CHORD_PADS
+import com.emilioeh.tomo.play.FEELING_BEATS
 import com.emilioeh.tomo.play.Flavor
 import com.emilioeh.tomo.play.Key
+import com.emilioeh.tomo.play.PROGRESSION_CHORDS
 import com.emilioeh.tomo.play.Scale
+import com.emilioeh.tomo.play.chordOn
+import com.emilioeh.tomo.play.inScale
+import com.emilioeh.tomo.play.movedTo
+import com.emilioeh.tomo.play.padsFor
+import com.emilioeh.tomo.play.progressionChords
+import com.emilioeh.tomo.play.progressionPads
+import com.emilioeh.tomo.play.sane
 import com.emilioeh.tomo.tape.TapeModel
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.mix
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -105,7 +109,12 @@ class PartNow(
     val name: String? = null,
     /** What he made of [sound], kept or not yet. Null: it is as Tomo made it. */
     val own: OwnSound? = null,
+    /** What he picked for the whole track. Null: nothing yet, so each take is heard as it says itself. */
+    val quantize: Quantize? = null,
 ) {
+    /** How its notes sit on the beat, also when that comes from before he could pick it for a whole track. */
+    val quantized: Quantize get() = quantize ?: book.now.quantizeBefore
+
     /** What its sound is called. */
     val soundName: String get() = own?.name?.ifEmpty { null } ?: if (isHisKit) "Your kit" else sound.title
 
@@ -113,13 +122,13 @@ class PartNow(
     val isHisKit: Boolean get() = own?.pads.orEmpty().isNotEmpty()
 
     /** What lies where [drum] is, in a word. */
-    fun drumName(drum: DrumVoice): String = own?.pads?.firstOrNull { it.drum == drum }?.let { pad -> pad.sample?.name ?: PartSound.of(GroovePart.DRUMS).firstOrNull { it.name == pad.kit }?.pads?.get((pad.from ?: drum).ordinal) } ?: sound.pads[drum.ordinal]
+    fun drumName(drum: DrumVoice): String = own?.pads?.firstOrNull { it.drum == drum }?.let { pad -> pad.sample?.name ?: PartSound.of(GroovePart.DRUMS).firstOrNull { it.name == pad.kit }?.pads?.get((pad.from ?: drum).ordinal)?.let(::drumWord) } ?: drumWord(sound.pads[drum.ordinal])
 
     /** Which of the first five it is like, which its sound says. */
     val kind: GroovePart get() = sound.part
 
-    fun with(book: PatternBook = this.book, sound: PartSound = this.sound, player: PartPlayer = this.player, there: Boolean = this.there, steps: StepSize = this.steps, octave: Int = this.octave, swing: Double = this.swing, name: String? = this.name, /** Another sound has nothing of the one before. */ own: OwnSound? = this.own.takeIf { sound == this.sound }) =
-        PartNow(book, sound, if (book.now === this.book.now && swing == this.swing) timing else book.now.timing(swing), player, there, steps, octave, swing, name, own)
+    fun with(book: PatternBook = this.book, sound: PartSound = this.sound, player: PartPlayer = this.player, there: Boolean = this.there, steps: StepSize = this.steps, octave: Int = this.octave, swing: Double = this.swing, name: String? = this.name, /** Another sound has nothing of the one before. */ own: OwnSound? = this.own.takeIf { sound == this.sound }, quantize: Quantize? = this.quantize) =
+        PartNow(book, sound, if (book.now === this.book.now && swing == this.swing && quantize == this.quantize) timing else book.now.timing(swing, quantize), player, there, steps, octave, swing, name, own, quantize)
     val bars get() = book.now.bars
     val beats get() = bars * 4
     val hasNotes get() = book.now.takes.isNotEmpty()
@@ -193,7 +202,9 @@ data class GrooveUi(
     /** The parts he plays note by note: all strings are notes of the key, for a melody, and there are no chords. */
     val notesOn: Set<GroovePart> = emptySet(),
     /** What the other parts play is marked on the pads, the strings and the strip. */
-    val marks: Boolean = true,
+    val marks: Boolean = false,
+    /** The one drum that is heard of a track while he shapes it. Never saved. */
+    val soloDrum: Pair<GroovePart, DrumVoice>? = null,
     /** Four chords to follow, by their pads. Empty when he follows none, or a [feeling]. */
     val progression: List<Int> = emptyList(),
     /** Chords to follow that may leave the key, with how long each lasts. They lie on the pads themselves then. */
@@ -265,7 +276,7 @@ data class GrooveUi(
     fun isOnFm1(part: GroovePart): Boolean = of(part).player == PartPlayer.FM1 && part in fm1Channels
 
     /** What lies on the drum pads of a part, which depends on its kit. */
-    fun drumPads(part: GroovePart): List<String> = if (isOnFm1(part)) PartSound.DRUM_KIT.pads else DrumVoice.entries.map(of(part)::drumName)
+    fun drumPads(part: GroovePart): List<String> = if (isOnFm1(part)) PartSound.DRUM_KIT.pads.map(::drumWord) else DrumVoice.entries.map(of(part)::drumName)
 }
 
 /** A part as it sounds now, with what he is just playing. */
@@ -652,14 +663,14 @@ class GrooveModel(
         val one = lanes().getOrNull(lane) ?: return
         // A chord carries on until the next one. Where it ends in the drawing follows from that.
         val long = if (kind == GroovePart.RHYTHM) 4 - beat % 4 else square
-        change { it.tapped(one.note(beat, long), chordsUnder) }
+        change { it.tapped(one.note(beat, long), chordsUnder, now.quantize) }
         if (!phone.now.tape.playing) taste(lane)
     }
 
     /** One long note, drawn in one go. */
     fun drawNote(lane: Int, beat: Double, beats: Double) {
         val one = lanes().getOrNull(lane) ?: return
-        change { it.tapped(one.note(beat, beats), chordsUnder) }
+        change { it.tapped(one.note(beat, beats), chordsUnder, now.quantize) }
         if (!phone.now.tape.playing) taste(lane)
     }
 
@@ -675,9 +686,21 @@ class GrooveModel(
     fun stretch(at: NoteAt, beats: Double) = change { book -> book.changed(at) { it.copy(beats = beats.coerceIn(SHORTEST, book.now.bars * 4.0)) } }
 
     /** He moves a note, to wherever he wants it. */
-    fun move(at: NoteAt, beat: Double) = change { book -> book.changed(at) { it.copy(beat = beat.mod(book.now.bars * 4.0)) } }
+    fun move(at: NoteAt, beat: Double) = change { it.moved(at, beat, now.quantize) }
 
-    fun louder(by: Int) = changePicked { it.copy(velocity = (it.velocity + by).coerceIn(QUIETEST, 127)) }
+    /** How loud the note he picked is, 0 to 1. All of it until [volumeIsSet] is one step for undo. */
+    fun setPickedVolume(volume: Float) {
+        val at = _state.value.picked ?: return
+        val from = volumeSlide?.takeIf { it.second === now.book }?.first ?: now.book
+        change { from.changed(at) { it.copy(velocity = (volume * 127).roundToInt().coerceIn(QUIETEST, 127)) } }
+        volumeSlide = from to now.book
+    }
+
+    /** He let go of it. */
+    fun volumeIsSet() { volumeSlide = null }
+
+    /** How the notes were before he took hold of the slider, and as it left them last. */
+    private var volumeSlide: Pair<PatternBook, PatternBook>? = null
     fun longer(times: Double) = changePicked { it.copy(beats = (it.beats * times).coerceIn(SHORTEST, now.beats.toDouble())) }
     fun removePicked() { _state.value.picked?.let(::remove) }
 
@@ -935,6 +958,21 @@ class GrooveModel(
     }
 
     fun setMarks(on: Boolean) = _state.update { it.copy(marks = on) }
+
+    /** What was heard alone before, if anything. */
+    private var onlyBefore = EVERYTHING
+
+    /** Only this one drum is heard, and nothing else of the song, until he leaves it: null. His notes stay as they are. */
+    fun soloDrum(part: GroovePart, drum: DrumVoice?) {
+        val before = _state.value.soloDrum
+        val next = drum?.let { part to it }
+        if (next == before || next == null && before?.first != part) return
+        if (before == null) onlyBefore = phone.now.tape.only
+        _state.update { it.copy(soloDrum = next) }
+        for (one in setOfNotNull(before?.first, next?.first)) send(one)
+        requeue()
+        phone.post(SetOnly(if (next == null) onlyBefore else part.ordinal))
+    }
 
     // ---- chords to follow
 
@@ -1281,13 +1319,15 @@ class GrooveModel(
         send(part, book)
     }
 
-    fun setFeel(feel: Feel) {
-        val last = now.book.now.takes.lastIndex
-        if (last >= 0) change(step = false) { it.withFeel(last, feel) }
+    /** How a whole track sits on the beat, under every letter and for what he still plays. Not one note changes for it, so Off is just what he played. */
+    fun setQuantize(part: GroovePart, quantize: Quantize) {
+        val new = quantize.copy(strength = quantize.strength.coerceIn(0, 100))
+        if (new == _state.value.of(part).quantize) return
+        set(part) { it.with(quantize = new) }
+        send(part)
+        requeue()
+        onKeep()
     }
-
-    /** The feel of the newest take, if it was played and not tapped. */
-    val feel: Feel? get() = now.book.now.takes.lastOrNull()?.takeIf { !it.tapped }?.feel
 
     /** How much the whole jam swings. Only what swings moves, and only in how it is heard. */
     fun setSwing(swing: Double) {
@@ -1301,6 +1341,11 @@ class GrooveModel(
     /** All that is on a track, under every letter. */
     fun letSwing(part: GroovePart, on: Boolean) {
         endTake()
+        // Swing is about the beats, so what he played stays as much or as little on them as it was.
+        // A letter without any of that says nothing about it, so the one he sees comes first, and then the others.
+        if (_state.value.of(part).quantize == null) (listOf(banks[currentLetter]) + banks).map { it[part.ordinal].now }.firstOrNull { pattern -> pattern.takes.any { !it.tapped } }?.let { played ->
+            put(part) { it.with(quantize = played.quantizeBefore) }
+        }
         for (bank in banks) bank[part.ordinal] = bank[part.ordinal].withSwing(on)
         val book = banks[currentLetter][part.ordinal]
         put(part) { it.with(book) }
@@ -1566,7 +1611,7 @@ class GrooveModel(
         val taken = ui.parts.filter { it.there }.map { it.sound }
         val sound = PartSound.of(like).let { all -> all.firstOrNull { it !in taken } ?: all.first() }
         empty(part)
-        put(part) { it.with(sound = sound, there = true, steps = StepSize.SIXTEENTHS, octave = 0, name = null, own = null) }
+        put(part) { it.with(sound = sound, there = true, steps = StepSize.SIXTEENTHS, octave = 0, name = null, own = null, quantize = null) }
         phone.post(SetPartSound(sound, part))
         fetch(sound) { if (_state.value.of(part).sound == sound) phone.post(SetPartSound(sound, part)) }
         onAdded(part)
@@ -1618,7 +1663,7 @@ class GrooveModel(
         endAnyTake()
         if (part == this.part) choose(_state.value.tracks.let { it[it.indexOf(part) - 1] })
         empty(part)
-        put(part) { it.with(there = false, steps = StepSize.SIXTEENTHS, octave = 0, name = null, own = null) }
+        put(part) { it.with(there = false, steps = StepSize.SIXTEENTHS, octave = 0, name = null, own = null, quantize = null) }
         _state.update { it.copy(hasAnyNotes = computeHasAnyNotes(), withNotes = withNotes(), swinging = swinging(), notesOn = it.notesOn - part) }
         onMoment(Moment.CLEARED)
         onKeep()
@@ -1641,7 +1686,7 @@ class GrooveModel(
         val ui = _state.value
         val hasAnyNotes = computeHasAnyNotes()
         val hasFm1Player = ui.parts.any { it.player == PartPlayer.FM1 }
-        if (!hasAnyNotes && !hasFm1Player && ui.tracks.size == FIRST_PARTS && !ui.hasChords && ui.song.isEmpty() && ui.swing == SWING && ui.parts.none { it.there && (it.octave != 0 || it.steps != StepSize.SIXTEENTHS || it.name != null || it.own != null) }) return null
+        if (!hasAnyNotes && !hasFm1Player && ui.tracks.size == FIRST_PARTS && !ui.hasChords && ui.song.isEmpty() && ui.swing == SWING && ui.parts.none { it.there && (it.octave != 0 || it.steps != StepSize.SIXTEENTHS || it.name != null || it.own != null || it.quantize != null) }) return null
         return GrooveDoc(
             key = ui.key.jam,
             letter = currentLetter,
@@ -1657,6 +1702,7 @@ class GrooveModel(
                     octave = partUi.octave,
                     name = partUi.name,
                     own = partUi.own,
+                    quantize = partUi.quantize,
                 )
             },
             swing = ui.swing,
@@ -1709,7 +1755,7 @@ class GrooveModel(
                 val sound = if (doc == null && p.ordinal < FIRST_PARTS) ui.of(p).sound else PartSound.named(like ?: GroovePart.DRUMS, saved?.sound)
                 val player = if (doc == null) PartPlayer.PHONE else saved?.player ?: PartPlayer.PHONE
                 val book = banks[letter][p.ordinal]
-                PartNow(book, sound, book.now.timing(swing), player, there = like != null, swing = swing, steps = StepSize.of(saved?.squares ?: 4), octave = (saved?.octave ?: 0).coerceIn(octavesOf(sound.part)), name = saved?.name?.asName()?.ifEmpty { null }, own = saved?.own?.takeIf { it.like == sound.part })
+                PartNow(book, sound, book.now.timing(swing, saved?.quantize), player, there = like != null, swing = swing, steps = StepSize.of(saved?.squares ?: 4), octave = (saved?.octave ?: 0).coerceIn(octavesOf(sound.part)), name = saved?.name?.asName()?.ifEmpty { null }, own = saved?.own?.takeIf { it.like == sound.part }, quantize = saved?.quantize)
             }
             ui.copy(
                 parts = parts,
@@ -1758,7 +1804,7 @@ class GrooveModel(
         if (book.now.takes.isEmpty()) return null
         val ui = _state.value
         val rhythm = if (letter == currentLetter) ui.shown(GroovePart.RHYTHM) else ui.of(GroovePart.RHYTHM).with(banks[letter][GroovePart.RHYTHM.ordinal])
-        return PartScore.of(ui.kind(part), ui.following(part, book.now, rhythm), ui.key.jam, ui.of(part).octave, ui.swing)
+        return PartScore.of(ui.kind(part), ui.following(part, book.now, rhythm), ui.key.jam, ui.of(part).octave, ui.swing, ui.of(part).quantize, ui.soloDrum?.takeIf { it.first == part }?.second)
     }
 
     /** What the parts play of the letter he sees. */

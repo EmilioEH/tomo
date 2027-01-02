@@ -6,6 +6,8 @@ import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePattern
 import com.emilioeh.tomo.contracts.GrooveTake
 import com.emilioeh.tomo.contracts.KeyPlace
+import com.emilioeh.tomo.contracts.Quantize
+import com.emilioeh.tomo.contracts.QuantizeTo
 import java.util.Random
 import kotlin.math.abs
 import kotlin.test.Test
@@ -125,5 +127,62 @@ class PatternTimingTest {
             // A swing no bigger than twice his wobble can be taken for straight. Then a note moves by a twentieth of a beat.
             assertTrue(wrong < (if (name == "lighter swing") 13 else 9) && left < 10, "$name at $wobble: $wrong% wrong, $left% left")
         }
+    }
+
+    // ---- Quantize
+
+    private fun onto(beats: List<Double>, quantize: Quantize, feel: Feel = Feel.AS_PLAYED, tapped: Boolean = false, swing: Double = SWING) =
+        GroovePattern(1, listOf(take(beats, feel, tapped))).timing(swing, quantize).notes.map { it.beat }
+
+    private val loose = listOf(.06, .31, .55, .81, 1.2, 1.9, 2.66, 3.95)
+
+    @Test
+    fun quantize_off_is_just_what_he_played_whatever_the_take_says() {
+        for (feel in listOf(Feel.AS_PLAYED, Feel.A_LITTLE_TIGHTER, Feel.TIGHT)) for (strength in listOf(0, 50, 100))
+            assertEquals(loose, onto(loose, Quantize(QuantizeTo.OFF, triplets = true, strength), feel))
+    }
+
+    @Test
+    fun each_size_takes_every_note_to_its_nearest_place() {
+        assertBeats(listOf(0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 3.0, 0.0), onto(loose, Quantize(QuantizeTo.QUARTER)))
+        assertBeats(listOf(0.0, .5, .5, 1.0, 1.0, 2.0, 2.5, 0.0), onto(loose, Quantize(QuantizeTo.EIGHTH)))
+        assertBeats(listOf(0.0, .25, .5, .75, 1.25, 2.0, 2.75, 0.0), onto(loose, Quantize(QuantizeTo.SIXTEENTH)))
+        // What he tapped is on the track too.
+        assertBeats(listOf(0.0, .5, 1.0), onto(listOf(.1, .5, .75), Quantize(QuantizeTo.EIGHTH), tapped = true))
+    }
+
+    @Test
+    fun triplets_have_three_where_there_were_two() {
+        val third = 1 / 3.0
+        assertBeats(listOf(0.0, 2 * third, 4 * third, 2.0), onto(listOf(.1, .7, 1.2, 2.1), Quantize(QuantizeTo.QUARTER, triplets = true)))
+        assertBeats(listOf(0.0, third, 2 * third, 1.0), onto(listOf(.1, .3, .7, .9), Quantize(QuantizeTo.EIGHTH, triplets = true)))
+        assertBeats(listOf(third / 2, third), onto(listOf(.15, .3), Quantize(QuantizeTo.SIXTEENTH, triplets = true)))
+        assertEquals(listOf(3, 4, 3, 4), GroovePattern(1, listOf(take(listOf(.1, 2.3)))).timing(quantize = Quantize(QuantizeTo.EIGHTH, triplets = true)).squares)
+    }
+
+    @Test
+    fun strength_is_how_much_of_the_way_a_note_goes() {
+        assertBeats(listOf(.1, 1.2), onto(listOf(.1, 1.2), Quantize(QuantizeTo.QUARTER, strength = 0)))
+        assertBeats(listOf(.05, 1.1), onto(listOf(.1, 1.2), Quantize(QuantizeTo.QUARTER, strength = 50)))
+        assertBeats(listOf(.02, 1.04), onto(listOf(.1, 1.2), Quantize(QuantizeTo.QUARTER, strength = 80)))
+        assertBeats(listOf(3.95), onto(listOf(3.9), Quantize(QuantizeTo.QUARTER, strength = 50)))
+    }
+
+    @Test
+    fun auto_is_what_tight_was() {
+        for (played in listOf(loose, listOf(.01, .34, .68, 1.0, 1.32, 1.65), listOf(.02, .27, .49, .74, 1.01, 1.53, 1.98, 3.03))) {
+            assertEquals(heard(played, Feel.TIGHT), onto(played, Quantize(QuantizeTo.AUTO)))
+            assertBeats(heard(played, Feel.A_LITTLE_TIGHTER), onto(played, Quantize(QuantizeTo.AUTO, strength = 50)))
+            assertBeats(heard(played, Feel.SWUNG), onto(played, Quantize(QuantizeTo.AUTO), Feel.SWUNG))
+        }
+    }
+
+    @Test
+    fun a_quantized_track_swings_from_where_its_notes_are_and_thirds_do_not() {
+        assertBeats(listOf(0.0, .35, .7, .85), onto(listOf(.02, .24, .51, .77), Quantize(QuantizeTo.SIXTEENTH), Feel.SWUNG, swing = .7))
+        assertBeats(listOf(1 / 3.0, 2 / 3.0), onto(listOf(.3, .7), Quantize(QuantizeTo.EIGHTH, triplets = true), Feel.SWUNG, swing = .7))
+        assertBeats(listOf(0.0, .7), onto(listOf(0.0, .5), Quantize(QuantizeTo.OFF), Feel.SWUNG, tapped = true, swing = .7))
+        val shown = GroovePattern(1, listOf(take(listOf(.51), Feel.SWUNG))).timing(.7, Quantize(QuantizeTo.EIGHTH)).notes.single()
+        assertBeats(listOf(.7, .5), listOf(shown.beat, shown.drawn))
     }
 }

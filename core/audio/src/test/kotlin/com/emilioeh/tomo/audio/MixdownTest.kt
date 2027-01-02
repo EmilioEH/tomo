@@ -2,6 +2,7 @@ package com.emilioeh.tomo.audio
 
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
+import com.emilioeh.tomo.audio.fx.WHOLE_KNOBS
 import com.emilioeh.tomo.audio.fx.SetFx
 import com.emilioeh.tomo.audio.tape.Desk
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
@@ -85,6 +86,6 @@ class MixdownTest {
             val seconds = (System.nanoTime() - from) / 1e9
             assertTrue(seconds < 37 / 5.0, "$seconds s for 37 s of music")
         }
-        FxKnob.entries.forEach { knob -> assertTrue(FxPreset.CLEAN.knobs.getValue(knob) == knob.start || knob == FxKnob.ECHO_TIME) }
+        WHOLE_KNOBS.forEach { knob -> assertTrue(FxPreset.CLEAN.knobs.getValue(knob) == knob.start || knob == FxKnob.ECHO_TIME) }
     }
 }

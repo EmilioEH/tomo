@@ -72,8 +72,9 @@ import com.emilioeh.tomo.ui.theme.words
 /** Where he is, and one tap to anywhere else. The one he is on closes what lies over it. */
 @Composable
 fun Tabs(page: TapePage, color: Color, wide: Boolean, modifier: Modifier) {
-    val now = page.ui.page
-    val taffy = rememberTaffy(now.ordinal)
+    // What the song is belongs to none of them.
+    val now = page.ui.page.takeIf { !page.ui.setsSong }
+    val taffy = rememberTaffy(page.ui.page.ordinal)
     val shape = remember { Path() }
     val grain = LocalGrain.current
     val air = LocalSizes.current.air
@@ -89,7 +90,7 @@ fun Tabs(page: TapePage, color: Color, wide: Boolean, modifier: Modifier) {
             onDrawBehind {
                 drawPath(back, Tomo.Control)
                 val top = air.toPx() + edge
-                print(taffyPath(each * (taffy.lead.value + .5f), each * (taffy.tail.value + .5f), top, each - 2 * edge, size.height - 2 * top, 17.dp.toPx(), shape), color, grain)
+                if (now != null) print(taffyPath(each * (taffy.lead.value + .5f), each * (taffy.tail.value + .5f), top, each - 2 * edge, size.height - 2 * top, 17.dp.toPx(), shape), color, grain)
             }
         },
     ) {

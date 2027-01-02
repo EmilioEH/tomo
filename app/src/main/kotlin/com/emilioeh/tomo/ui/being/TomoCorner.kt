@@ -75,6 +75,9 @@ fun TomoOnTop(
     filling: Boolean = false,
     stage: Spot = middle,
     onTap: () -> Unit = {},
+    tapWord: String = "Fill the screen with Tomo",
+    /** While his finger moves something that Tomo goes along with, this says where Tomo is. */
+    carried: () -> Spot? = { null },
     /** Nothing of the pages can be seen any more, or some of it again. */
     onCovered: (Boolean) -> Unit = {},
     controls: @Composable BoxScope.() -> Unit = {},
@@ -85,6 +88,7 @@ fun TomoOnTop(
     val now by rememberUpdatedState(around)
     val target = if (filling) stage else if (opening && !less) middle else spot
     val goal by rememberUpdatedState(target)
+    val carry by rememberUpdatedState(carried)
     val dark = filling || opening && !less
     val isDark by rememberUpdatedState(dark)
     var at by remember { mutableStateOf(target) }
@@ -110,16 +114,20 @@ fun TomoOnTop(
 
     val frame = rememberFrames(slow = { driver.quiet && !opening && !filling }) { seconds ->
         driver.follow(seconds, now)
-        val to = goal
+        val hand = if (isDark) null else carry()
+        val to = hand ?: goal
+        // On his finger it keeps up, and by itself it takes its time.
+        val pull = if (hand != null) 300f else 62f
+        val brake = if (hand != null) 30f else 13.5f
         if (abs(to.x - at.x) + abs(to.y - at.y) + abs(to.big - at.big) > .3f || abs(glide[0]) + abs(glide[1]) + abs(glide[2]) > 1f) {
             var x = at.x
             var y = at.y
             var big = at.big
             repeat((seconds / .008f).toInt().coerceIn(1, 12)) {
                 val dt = seconds.coerceAtMost(.1f) / (seconds / .008f).toInt().coerceIn(1, 12)
-                glide[0] += ((to.x - x) * 62 - glide[0] * 13.5f) * dt
-                glide[1] += ((to.y - y) * 62 - glide[1] * 13.5f) * dt
-                glide[2] += ((to.big - big) * 62 - glide[2] * 13.5f) * dt
+                glide[0] += ((to.x - x) * pull - glide[0] * brake) * dt
+                glide[1] += ((to.y - y) * pull - glide[1] * brake) * dt
+                glide[2] += ((to.big - big) * pull - glide[2] * brake) * dt
                 x += glide[0] * dt
                 y += glide[1] * dt
                 big += glide[2] * dt
@@ -172,7 +180,7 @@ fun TomoOnTop(
                             role = Role.Image
                             contentDescription = "Tomo"
                             stateDescription = around.inWords()
-                            onClick("Fill the screen with Tomo") { onTap(); true }
+                            onClick(tapWord) { onTap(); true }
                         },
                 )
             }

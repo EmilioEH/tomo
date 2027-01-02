@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
-import com.emilioeh.tomo.fxsample.SLIDERS
 
 /** Small symbols, drawn from the icon's own shapes (docs/design/source/parts.js). */
 enum class Glyph {

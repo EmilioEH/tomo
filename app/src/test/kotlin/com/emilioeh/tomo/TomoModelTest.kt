@@ -2,8 +2,8 @@ package com.emilioeh.tomo
 
 import com.emilioeh.tomo.audio.SoundCharacter
 import com.emilioeh.tomo.audio.groove.PartSound
-import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.FirmwareId
+import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.PlaySurface
@@ -183,10 +183,12 @@ class TomoModelTest {
         tomo.play.setMinor(true)
         tomo.play.chordDown(1, CHORD_PADS[0])
         tomo.play.chordUp(1)
-        tomo.open(Sheet.TEMPO)
+        tomo.openSong()
+        tomo.open(Sheet.SETUP)
         tomo.lock()
         assertTrue(tomo.ui.value.kidLock)
         assertNull(tomo.ui.value.sheet)
+        assertNull(tomo.ui.value.over)
         assertFalse(tomo.play.state.value.hold || tomo.play.state.value.minor)
         assertNull(tomo.play.state.value.chord)
     }

@@ -6,6 +6,7 @@ import com.emilioeh.tomo.audio.tape.LoopSnapshot
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.audio.tape.RecordSource
 import com.emilioeh.tomo.audio.tape.TRACKS
+import com.emilioeh.tomo.audio.tape.TakeTurn
 import com.emilioeh.tomo.audio.tape.TapeSnapshot
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.ChordQuality
@@ -19,6 +20,7 @@ import com.emilioeh.tomo.contracts.JamKey
 import com.emilioeh.tomo.contracts.KeyPlace
 import com.emilioeh.tomo.fakes.FakeFm1Link
 import com.emilioeh.tomo.fakes.standInProfile
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -38,6 +40,8 @@ class PartMidiSenderTest {
         muted: List<Boolean> = List(TRACKS) { false },
         recordedBars: List<Int> = List(TRACKS) { 0 },
         only: Int = -1,
+        turn: TakeTurn? = null,
+        turnIsOn: Boolean = false,
     ): EngineSnapshot = EngineSnapshot(
         clock = BeatClock(running, bpm, barOneNanos),
         metronomeOn = false,
@@ -70,6 +74,8 @@ class PartMidiSenderTest {
             },
             changes = 0,
             only = only,
+            turn = turn,
+            turnIsOn = turnIsOn,
         ),
         beatOn = false,
         soundsPlaying = 0,
@@ -176,6 +182,25 @@ class PartMidiSenderTest {
         sender.advance(barOneNanos + 300_000_000L, snap(playing = true))
         sender.advance(barOneNanos + 320_000_000L, snap(playing = false))
         assertEquals(silencesBefore + 2, link.partSilences)
+    }
+
+    @Test
+    fun during_tomos_turn_the_fm1_plays_only_what_it_keeps_and_all_of_the_next_bar() {
+        val melodee = standInProfile(FirmwareId.MELODEE)
+        val link = FakeFm1Link().apply { start(); plugIn(melodee) }
+        val sender = PartMidiSender(link).apply {
+            setChannels(melodee.partChannels)
+            for (p in listOf(GroovePart.DRUMS, GroovePart.BASS)) setFm1Part(p, true)
+            setScore(GroovePart.DRUMS, score(GroovePart.DRUMS, *(0..3).map { GrooveNote(it.toDouble(), .25, 110, drum = DrumVoice.KICK) }.toTypedArray()))
+            setScore(GroovePart.BASS, score(GroovePart.BASS, GrooveNote(0.0, 4.0, 100, place = KeyPlace(0, -2))))
+        }
+        val turn = TakeTurn(1 shl GroovePart.DRUMS.ordinal, 4.0, 8.0)
+        for (ms in 0L..5_000L step 10) (ms / 500.0).let { beat -> sender.advance(barOneNanos + ms * 1_000_000, snap(turn = turn.takeIf { !it.isOver(beat, bpm) }, turnIsOn = turn.isOn(beat, bpm))) }
+        fun beats(part: GroovePart) = link.partNotes.filter { it.part == part && it.velocity > 0 }.map { ((it.atNanos - barOneNanos).toDouble() / beatNanos).roundToInt() }
+        assertEquals((0..10).toList(), beats(GroovePart.DRUMS))
+        assertEquals(listOf(0, 8), beats(GroovePart.BASS), "and the first beat with everyone is there")
+        val on = link.partNotes.filter { it.part == GroovePart.BASS }
+        assertEquals(listOf(true, false, true), on.map { it.velocity > 0 }.take(3), "nothing goes on ringing: $on")
     }
 
     @Test

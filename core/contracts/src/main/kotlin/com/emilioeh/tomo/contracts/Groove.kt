@@ -14,6 +14,16 @@ import kotlinx.serialization.Serializable
 /** How a take is played back. The saved timing never changes, so going back to AS_PLAYED is exact. */
 @Serializable enum class Feel { AS_PLAYED, A_LITTLE_TIGHTER, TIGHT, SWUNG }
 
+/** Which beats notes are pulled onto. AUTO finds out for each beat what he meant, threes too. */
+@Serializable enum class QuantizeTo { OFF, AUTO, QUARTER, EIGHTH, SIXTEENTH }
+
+/** How a whole track sits on the beat. Like [Feel] it changes only what is heard: every note keeps the place where it was played. */
+@Serializable data class Quantize(
+    val to: QuantizeTo = QuantizeTo.OFF,
+    val triplets: Boolean = false, // three where there are two, for the sizes
+    val strength: Int = 100, // how much of the way, 0..100
+)
+
 /** A place in the jam's key: scale step 0..6, or the note a half step above it. Octave 0 is the one the Play pads start in. */
 @Serializable data class KeyPlace(val step: Int, val octave: Int = 0, val halfUp: Boolean = false)
 
@@ -95,6 +105,8 @@ import kotlinx.serialization.Serializable
     val name: String? = null, // his own word for it; null is what it is always called
     /** All of what he made himself and the part plays, so a jam never needs the one he kept. Null while [sound] is as it was made. */
     val own: OwnSound? = null,
+    /** Under every letter. Null: he never picked one, and each take is heard as its [Feel] says. Otherwise a feel only says whether it swings. */
+    val quantize: Quantize? = null,
 )
 
 @Serializable data class GrooveDoc(

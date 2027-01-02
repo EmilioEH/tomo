@@ -41,7 +41,7 @@ class BigTomoTest {
 
     private fun there_and_back(size: DpSize, name: String) {
         val tomo = jam(size)
-        node("Tomo").performClick()
+        tomo.model.showTomo(true)
         tomo.settle()
         assertTrue(tomo.model.ui.value.tomoBig)
         node(BIG).assertIsDisplayed()
@@ -75,7 +75,7 @@ class BigTomoTest {
     @Test
     fun folding_keeps_it_open() {
         val tomo = jam(OPEN)
-        node("Tomo").performClick()
+        tomo.model.showTomo(true)
         tomo.settle()
         tomo.size = COVER
         tomo.settle()
@@ -90,7 +90,7 @@ class BigTomoTest {
         node("Tomo").performTouchInput { down(center); for (i in 1..8) moveBy(Offset(8f, 4f)); up() }
         tomo.settle()
         assertFalse(tomo.model.ui.value.tomoBig)
-        node("Tomo").performClick()
+        tomo.model.showTomo(true)
         tomo.settle()
         val played = tomo.phone.posted.size
         node(BIG).performTouchInput { for (x in 1..9) for (y in 2..8) { down(Offset(width * x / 10f, height * y / 10f)); up() } }
@@ -102,7 +102,7 @@ class BigTomoTest {
     @Test
     fun with_less_motion_it_is_there_at_once() {
         val tomo = jam(OPEN, lessMotion = true)
-        node("Tomo").performClick()
+        tomo.model.showTomo(true)
         compose.mainClock.advanceTimeBy(100)
         node(BIG).assertIsDisplayed()
         assertTrue(tomo.model.ui.value.tomoBig)

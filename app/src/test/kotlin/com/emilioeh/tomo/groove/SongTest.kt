@@ -280,10 +280,10 @@ class SongTest {
         tomo.groove.record(tomo.phone.nanos)
         assertFalse(tomo.groove.isRecording)
         assertTrue("Tap a part on Arrange to record" in tomo.model.ui.value.message.orEmpty())
-        tomo.model.record(Catches.BOTH, tomo.phone.nanos)
+        tomo.model.record(Catches.MOVES, tomo.phone.nanos)
         assertTrue(tomo.model.sound.moves.state.value.recording, "sliders are fine")
         assertFalse(tomo.groove.isRecording)
-        tomo.model.record(Catches.BOTH, tomo.phone.nanos)
+        tomo.model.record(Catches.MOVES, tomo.phone.nanos)
 
         // A take that goes on ends, and is kept in the letter it was played in.
         tomo.groove.setSongOn(false)

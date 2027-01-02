@@ -117,17 +117,9 @@ private val PICK = listOf(
     Curve(-1.04f, .08f, -.34f, -1.08f, 0f, -1.08f),
 )
 
-/** A long soft button with uneven ends, so it stays kin to the pebbles. */
+/** What every button and every row of them lies on: plain, with round corners. A small one is rounder. */
 fun lozenge(x: Float, y: Float, w: Float, h: Float): Path = Path().apply {
-    val r = h / 2
-    moveTo(x + r * .95f, y + h * .02f)
-    cubicTo(x + w * .4f, y - h * .015f, x + w * .7f, y + h * .02f, x + w - r, y)
-    cubicTo(x + w - r * .3f, y, x + w, y + h * .2f, x + w, y + h * .46f)
-    cubicTo(x + w, y + h * .82f, x + w - r * .42f, y + h, x + w - r * 1.08f, y + h * .985f)
-    cubicTo(x + w * .6f, y + h * 1.01f, x + w * .35f, y + h * .98f, x + r, y + h)
-    cubicTo(x + r * .36f, y + h, x, y + h * .82f, x, y + h * .55f)
-    cubicTo(x, y + h * .2f, x + r * .3f, y + h * .02f, x + r * .95f, y + h * .02f)
-    close()
+    addRoundRect(androidx.compose.ui.geometry.RoundRect(x, y, x + w, y + h, androidx.compose.ui.geometry.CornerRadius(minOf(h * .36f, w / 2))))
 }
 
 /**

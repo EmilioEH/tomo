@@ -98,6 +98,9 @@ class PartMidiSender(private val link: Fm1Link) {
         }
     }
 
+    /** Tomo's turn whose start was seen to already. */
+    private var endedFor = Double.NaN
+
     fun silence() {
         pendingOffs.clear()
         wasPlaying = false
@@ -160,9 +163,15 @@ class PartMidiSender(private val link: Fm1Link) {
         for (part in GroovePart.entries) {
             val i = part.ordinal
             val loop = tape.loops[i]
-            if (tape.isQuiet(i) || loop.bars > 0 || !onFm1[i] || part !in activeChannels) {
+            if (tape.isOut(i) && loop.waiting?.muted != false || loop.bars > 0 || !onFm1[i] || part !in activeChannels) {
                 if (pendingOffs.any { it.part == part }) releasePart(part)
             }
+        }
+        // When Tomo's turn begins, what still rings ends once. What is planned from then on knows about it, see [scheduleWindow].
+        val turn = tape.turn
+        if (turn != null && tape.turnIsOn && turn.from != endedFor) {
+            endedFor = turn.from
+            for (part in GroovePart.entries) if (!turn.keeps(part.ordinal) && pendingOffs.any { it.part == part }) releasePart(part)
         }
 
         if (queuedScores != null && horizonBeat >= queuedBeat) {
@@ -207,7 +216,8 @@ class PartMidiSender(private val link: Fm1Link) {
             val i = part.ordinal
             val loop = tape.loops[i]
             val start = maxOf(fromBeat[i], zero)
-            if (!onFm1[i] || part !in activeChannels || tape.isQuiet(i) || loop.bars > 0) {
+            val comesIn = loop.waiting?.muted == false && !tape.isOutAt(i, Double.MAX_VALUE, bpm)
+            if (!onFm1[i] || part !in activeChannels || tape.isOut(i) && !comesIn || loop.bars > 0) {
                 fromBeat[i] = if (exclusiveEnd) windowEnd else Math.nextUp(windowEnd)
                 continue
             }
@@ -239,6 +249,10 @@ class PartMidiSender(private val link: Fm1Link) {
                     val eventNanos = nanosAt(eventBeat).coerceAtLeast(nowNanos)
                     flushOffsUpTo(eventBeat, nowNanos, nanosAt)
                     val groupBeat = score.at[next]
+                    if (tape.turn?.leavesOut(i, eventBeat, bpm) == true || tape.isOutAt(i, eventBeat, bpm)) {
+                        while (next < count && score.at[next] == groupBeat) next++
+                        continue
+                    }
                     if (part == GroovePart.BASS || score.chord[next] != null) releasePartAt(part, eventNanos)
                     while (next < count && score.at[next] == groupBeat) {
                         emitNote(part, score, next, eventBeat, eventNanos, drumGateBeats)

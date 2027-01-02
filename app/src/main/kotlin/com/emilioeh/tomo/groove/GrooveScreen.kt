@@ -85,7 +85,7 @@ fun ArrangeBeside(page: TapePage) = Column(Modifier.fillMaxSize()) {
 
 /** The four parts of a song. A new one begins as a copy of the one he comes from. A tap goes to one, which swaps in at the next Bar 1 while it plays. It also ends a song that plays. */
 @Composable
-fun LettersRow(page: TapePage, modifier: Modifier = Modifier) {
+fun LettersRow(page: TapePage, modifier: Modifier = Modifier, /** Also those that he hasn't begun yet. */ blanks: Boolean = true) {
     val groove = page.groove
     val grain = LocalGrain.current
     val air = LocalSizes.current.air
@@ -97,6 +97,7 @@ fun LettersRow(page: TapePage, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for (index in PATTERN_LETTERS.indices) {
+            if (!blanks && index !in groove.opened) continue
             val on = index == groove.letter
             val waiting = index == groove.queuedLetter
             val blank = index !in groove.opened

@@ -11,6 +11,13 @@ on:
         description: "Pictures to print into the log as text, for whoever can't download them. Names with spaces between"
         default: ""
 
+      update_from:
+        description: "Instead: try an update. The older test build, such as stage-27-build-32"
+        default: ""
+      update_to:
+        description: "And the newer one that is installed over it"
+        default: ""
+
 permissions:
   contents: read
 
@@ -29,6 +36,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build Tomo and its phone test
+        if: inputs.update_from == ''
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -Ptomo.fullSpeed=true --no-daemon
 
       - name: Start the pretend phone
@@ -51,10 +59,19 @@ jobs:
           adb shell settings put global window_animation_scale 0
 
       - name: Use Tomo
+        if: inputs.update_from == ''
         env:
           STEPS: ${{ inputs.steps }}
           SHOW: ${{ inputs.show }}
         run: bash scripts/on-a-phone.sh
+
+      - name: Update Tomo
+        if: inputs.update_from != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.update_from }}
+          TO: ${{ inputs.update_to }}
+        run: bash scripts/update-on-a-phone.sh
 
       - name: Keep the pictures
         if: always()

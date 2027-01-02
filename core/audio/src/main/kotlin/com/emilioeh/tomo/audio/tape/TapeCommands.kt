@@ -51,6 +51,25 @@ data class SetOnly(val what: Int) : EngineCommand
 
 const val EVERYTHING = -1
 
+/**
+ * Tomo's own turn: from one beat to another only the tracks in [kept] are heard, one bit for each. Nobody's mutes or loudness
+ * change for that, so afterwards everything is as it was. The beats are the clock's.
+ */
+class TakeTurn(val kept: Int, val from: Double, val until: Double) {
+    fun keeps(track: Int): Boolean = kept shr track and 1 == 1
+
+    /**
+     * Whether it goes on at this beat. A beat begins a little before itself here, because what he played by hand may come
+     * early, and the first beat with everyone has to be there with its full start.
+     */
+    fun isOn(beat: Double, bpm: Double): Boolean = (EARLY_SECONDS * bpm / 60).let { early -> beat >= from - early && beat < until - early }
+    fun isOver(beat: Double, bpm: Double): Boolean = beat >= until - EARLY_SECONDS * bpm / 60
+    fun leavesOut(track: Int, beat: Double, bpm: Double): Boolean = !keeps(track) && isOn(beat, bpm)
+}
+
+/** Null ends it. */
+data class SetTurn(val turn: TakeTurn?) : EngineCommand
+
 /** The track of his own sounds. Its loudness and effects are also those of the sounds he plays by hand. */
 const val HIS_SOUNDS = 4
 
@@ -88,6 +107,8 @@ class LoopSnapshot(
     val untilBeat: Double,
     /** How long a first recording is already. It has no bars yet, so [fromBeat] and [untilBeat] say nothing. */
     val firstSeconds: Float? = null,
+    /** He brought it in or took it out, and that waits for its bar. */
+    val waiting: WaitingMute? = null,
 )
 
 class TapeSnapshot(
@@ -105,9 +126,19 @@ class TapeSnapshot(
     val beatsBehind: Double = 0.0,
     /** What [SetOnly] said last. */
     val only: Int = EVERYTHING,
+    /** Tomo's turn, from when it is asked for until it is over, and whether it goes on now. */
+    val turn: TakeTurn? = null,
+    val turnIsOn: Boolean = false,
 ) {
     /** Muted, or something else is the only one to be heard. */
-    fun isQuiet(track: Int): Boolean = loops[track].muted || (only != EVERYTHING && only != track)
+    fun isQuiet(track: Int): Boolean = isOut(track) || turnIsOn && turn?.keeps(track) == false
+
+    /** The same by his own doing, whatever Tomo does. */
+    fun isOut(track: Int): Boolean = loops[track].muted || (only != EVERYTHING && only != track)
+
+    /** The same at some beat to come, with what waits until then. */
+    fun isOutAt(track: Int, beat: Double, bpm: Double): Boolean =
+        (loops[track].waiting?.takeIf { it.isDue(beat, bpm) }?.muted ?: loops[track].muted) || (only != EVERYTHING && only != track)
     val hasLoops: Boolean get() = loops.any { it.bars > 0 }
 }
 

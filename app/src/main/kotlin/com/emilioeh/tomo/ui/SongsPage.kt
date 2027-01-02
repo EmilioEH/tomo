@@ -218,7 +218,7 @@ private fun SongList(songs: Songs, wide: Boolean, modifier: Modifier) {
         }
         item("now") { NowRow(songs, wide) }
         val others = songs.jams.saved.filter { it.id != songs.jams.open?.id }
-        if (songs.jams.saved.isEmpty() || others.isNotEmpty()) item("title") { if (others.isEmpty()) Notice("Save what you're jamming on, and it lands here, with every recording you make of it.", Modifier.fillMaxWidth().padding(top = 6.dp)) else Title("Your songs") }
+        if (songs.jams.saved.isEmpty() || others.isNotEmpty()) item("title") { if (others.isEmpty()) Notice("Save keeps your song here in Tomo, so you can open it again and change it. To get it out of Tomo, tap the song and make a recording that you can share.", Modifier.fillMaxWidth().padding(top = 6.dp)) else Title("Your songs") }
         items(others, { it.id }) { SongRow(it, songs, wide) }
     }
 }
@@ -282,7 +282,7 @@ private fun ThisSong(songs: Songs) {
     Words(songs.look(), name, jams.about, songs) { called, about -> keeper.describe(open?.id, called, about) }
     ButtonRow(Modifier.fillMaxWidth()) {
         val done = open != null && !jams.changed
-        SoftButton(if (jams.busy == "Saving") "Saving" else if (done) "Saved" else "Save song", { if (jams.busy == null) keeper.save(keeper.suggestedName()) }, Modifier.weight(1f), fill = if (done) Tomo.Control else Tomo.Gold, glyph = if (done) Glyph.CHECK else Glyph.SAVE, spoken = "Save song")
+        SoftButton(if (jams.busy == "Saving") "Saving" else if (done) "Saved in Tomo" else "Save in Tomo", { if (jams.busy == null) keeper.save(keeper.suggestedName()) }, Modifier.weight(1f), fill = if (done) Tomo.Control else Tomo.Gold, glyph = Glyph.CHECK.takeIf { done }, spoken = "Save song in Tomo")
         if (open != null) SoftButton("Save a copy", { if (jams.busy == null) keeper.save(open.name, asNew = true) }, Modifier.weight(1f))
     }
     Facts(keeper.aboutNow().run { listOfNotNull(key?.shown?.name, "tempo ${bpm.roundToInt()}", lengthOf(maxOf(keeper.secondsOf(1), keeper.secondsOfSong()))) }, songs.look().tracks)
@@ -321,7 +321,11 @@ private fun Words(look: CoverLook, name: String, about: SongAbout, songs: Songs,
 @Composable
 private fun ArtistField(own: String?, songs: Songs, spoken: String, onKeep: (String?) -> Unit) {
     val usual = songs.ui.artist
-    WordField(own ?: usual, { typed -> onKeep(typed.trim().takeIf { it.isNotEmpty() && it != usual }) }, spoken, hint = "By who? Your artist name")
+    // The first name that he types is his own, and from then on every song has it.
+    WordField(own ?: usual, { typed ->
+        val name = typed.trim()
+        if (usual.isEmpty() && name.isNotEmpty()) { songs.model.setArtist(name); onKeep(null) } else onKeep(name.takeIf { it.isNotEmpty() && it != usual })
+    }, spoken, hint = "Your artist name, for all songs")
     if (own != null && own != usual) SoftButton("Use $own for all songs", { songs.model.setArtist(own); onKeep(null) }, Modifier.fillMaxWidth(), textSize = 15.sp)
 }
 
@@ -389,7 +393,7 @@ private fun RecordingRow(it: Performance, songs: Songs, opened: Boolean, onOpen:
             listOf(Choice("Small, $small MB", spoken = "A small file, M4A, $small megabytes"), Choice("Full, $whole MB", spoken = "All of the sound, WAV, $whole megabytes")),
             if (live.file == SoundFile.M4A) 0 else 1, { at -> performances.sendAs(if (at == 0) SoundFile.M4A else SoundFile.WAV) }, Modifier.fillMaxWidth(),
         )
-        SoftButton(if (live.sending == it.id) "One moment" else "Send it", { performances.send(it, songs.onSend) }, Modifier.fillMaxWidth(), fill = Tomo.Gold, glyph = Glyph.SHARE, textSize = 19.sp, spoken = "Send $name")
+        SoftButton(if (live.sending == it.id) "One moment" else "Share", { performances.send(it, songs.onSend) }, Modifier.fillMaxWidth(), fill = Tomo.Gold, glyph = Glyph.SHARE, textSize = 19.sp, spoken = "Share $name")
         val artist = performances.artistOf(it)
         // Many apps look for no name inside a WAV.
         val shown = if (live.file == SoundFile.M4A) "Other apps will show \"$name\"" + (if (artist.isEmpty()) "" else " by $artist") + ", with its cover." else "The file is called \"$name\". Many apps show only that, and no artist or cover."
@@ -413,7 +417,8 @@ private fun MakeMix(songs: Songs) {
     var wholeSong by remember(song > 0) { mutableStateOf(song > 0) }
     val mixing = songs.jams.mixing
     if (!songs.performances.possible) return
-    Title("Make a recording")
+    Title("Get it out of Tomo")
+    Quiet("Make an audio recording of your song. Then you can share it with other apps.", Modifier.fillMaxWidth())
     when {
         !page.hasMusic -> return Notice("Put something in a track first. Then you can make a recording of your song, to hear and to send.", Modifier.fillMaxWidth())
         mixing != null -> {
@@ -424,12 +429,12 @@ private fun MakeMix(songs: Songs) {
             return SoftButton("Stop", jams::cancelMix, Modifier.fillMaxWidth())
         }
         else -> {
-            SoftButton("Play it live", page.model::perform, Modifier.fillMaxWidth(), fill = Tomo.Record, spoken = "Record it live")
-            Quiet("Mute, move sliders, play along. All you hear is kept.", Modifier.fillMaxWidth())
+            SoftButton("Record it live", page.model::perform, Modifier.fillMaxWidth(), fill = Tomo.Record)
+            Quiet("You play, mute and move sliders, and Tomo records all you hear.", Modifier.fillMaxWidth())
             if (song > 0) Choices(listOf(Choice("All in order", spoken = "Mix all parts in order"), Choice("Just ${partName(page.groove.letter)}")), if (wholeSong) 0 else 1, { wholeSong = it == 0 }, Modifier.fillMaxWidth())
             if (!wholeSong) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                Line("Rounds", 15.sp, 700)
-                Choices(ROUNDS.map { Choice("$it", spoken = if (it == 1) "Once" else "$it times") }, ROUNDS.indexOf(rounds), { rounds = ROUNDS[it] }, Modifier.weight(1f), textSize = 19.sp)
+                Line("Play the loop", 15.sp, 700)
+                Choices(ROUNDS.map { Choice("${it}x", spoken = if (it == 1) "Once" else "$it times") }, ROUNDS.indexOf(rounds), { rounds = ROUNDS[it] }, Modifier.weight(1f), textSize = 17.sp)
             }
             val long = if (wholeSong) jams.secondsOfSong() else jams.secondsOf(rounds)
             if (long > JamKeeper.LONGEST_MIX_SECONDS) Notice("A mix can be 15 minutes at most, and this is longer.", Modifier.fillMaxWidth())

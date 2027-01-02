@@ -1,13 +1,13 @@
 package com.emilioeh.tomo.groove
 
-import com.emilioeh.tomo.audio.groove.swings
-import com.emilioeh.tomo.audio.groove.straight
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,10 +16,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
@@ -36,23 +39,23 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.audio.groove.NoteAt
+import com.emilioeh.tomo.audio.groove.soundSlot
+import com.emilioeh.tomo.audio.groove.straight
+import com.emilioeh.tomo.audio.groove.swings
 import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GroovePart
-import com.emilioeh.tomo.tape.beatsIn
+import com.emilioeh.tomo.play.name
 import com.emilioeh.tomo.tape.TapeUi
+import com.emilioeh.tomo.tape.beatsIn
 import com.emilioeh.tomo.ui.parts.SongTime
 import com.emilioeh.tomo.ui.theme.LocalGrain
-import com.emilioeh.tomo.ui.theme.Side
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.bar
 import com.emilioeh.tomo.ui.theme.drawWord
-import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.oneLine
-import com.emilioeh.tomo.ui.theme.pebble
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.words
-import com.emilioeh.tomo.audio.groove.soundSlot
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -293,10 +296,7 @@ fun StepGrid(
                     } + listOfNotNull(moving?.takeIf { it.at == null }?.let { StepBar.Note(NoteAt(-1, -1), it.lane, it.beat, it.beats, bar.lanes[it.lane].label) })
                     val shapes = notes.map { note ->
                         val r = places.note(bar.whole(note.beat), note.beat, note.beats, bar.least(note, notes))
-                        val seed = (note.at.index * 7 + note.at.take * 3 + note.lane) % 9
-                        val path = if (r.width > r.height * 1.75f) lozenge(r.left, r.top, r.width, r.height)
-                        else pebble(if (seed % 2 == 0) Side.LEFT else Side.RIGHT, seed * 2.1f + 1, r.center.x, r.center.y, r.width * 1.03f, r.height * 1.04f)
-                        Triple(note, r, path)
+                        Triple(note, r, Path().apply { addRoundRect(RoundRect(r, CornerRadius(square))) })
                     }
                     // A note that is longer than its row goes on in the next one.
                     val rest = shapes.flatMap { (note) ->

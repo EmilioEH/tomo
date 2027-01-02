@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.ui
 
+import com.emilioeh.tomo.play.chordOn
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -31,15 +32,6 @@ class FrameTest {
 
     private fun tap(spoken: String) = compose.onNodeWithContentDescription(spoken).performClick()
 
-    @Test
-    fun marks_thin_out_when_they_get_too_tight() {
-        assertEquals(4, stepsThatFit(60f, StepSize.SIXTEENTHS))
-        assertEquals(8, stepsThatFit(60f, StepSize.THIRTY_SECONDS))
-        assertEquals(4, stepsThatFit(24f, StepSize.THIRTY_SECONDS))
-        assertEquals(3, stepsThatFit(24f, StepSize.TRIPLETS))
-        assertEquals(1, stepsThatFit(6f, StepSize.SIXTEENTHS), "sixteen bars, folded: only the beats are left")
-    }
-
     private fun eightInReach(screen: androidx.compose.ui.unit.DpSize) {
         val tomo = OnScreen(compose, screen).show()
         repeat(3) { tomo.model.addTrack(GroovePart.DRUMS) }
@@ -51,7 +43,7 @@ class FrameTest {
         val groove = tomo.model.groove.state.value
         assertEquals(8, groove.tracks.size)
         for (part in groove.tracks) {
-            val spoken = groove.name(part) + if (part == GroovePart.EIGHTH) ", options" else ""
+            val spoken = groove.name(part) + if (part == GroovePart.EIGHTH) ", settings" else ""
             val track = compose.onNodeWithContentDescription(spoken).assertIsDisplayed().fetchSemanticsNode()
             assertEquals(track.size.width.toFloat(), track.boundsInRoot.width, .6f, "$spoken is cut off")
         }
@@ -65,13 +57,28 @@ class FrameTest {
     fun all_eight_tracks_are_in_reach_on_the_closed_screen() = eightInReach(COVER)
 
     @Test
-    fun the_timeline_has_every_chord_where_it_is_heard() {
+    fun every_chord_is_heard_in_its_bar() {
         val groove = OnScreen(compose, OPEN).model.groove
         groove.setProgression(listOf(1, 2, 5, 0))
-        assertEquals(listOf(Triple(0.0, 4.0, 0), Triple(4.0, 8.0, 1), Triple(8.0, 12.0, 2), Triple(12.0, 16.0, 3)), chordSpans(groove.state.value, 4, 16))
+        fun chords(bars: Int, every: Double) = List(4) { groove.state.value.chordOn(it * every + .01, bars) }
+        assertEquals(listOf(0, 1, 2, 3), chords(4, 4.0))
         // In two bars they go by twice as fast, and in eight they come round again.
-        assertEquals(listOf(0.0, 2.0, 4.0, 6.0), chordSpans(groove.state.value, 2, 8).map { it.first })
-        assertEquals(listOf(0, 1, 2, 3, 0, 1, 2, 3), chordSpans(groove.state.value, 8, 32).map { it.third })
+        assertEquals(listOf(0, 1, 2, 3), chords(2, 2.0))
+        assertEquals(listOf(0, 1, 2, 3), List(4) { groove.state.value.chordOn(16 + it * 4 + .01, 8) })
+    }
+
+    @Test
+    fun the_line_shows_where_the_song_is_and_nothing_else() {
+        val tomo = OnScreen(compose, OPEN).show()
+        compose.onNodeWithContentDescription("4 bars long").assertIsDisplayed()
+        // It is as long as the song, whichever track is picked.
+        tomo.model.tape.setBars(8)
+        tomo.run(.1)
+        for (part in listOf(GroovePart.DRUMS, GroovePart.BASS)) {
+            tomo.model.groove.choose(part)
+            tomo.settle()
+            compose.onNodeWithContentDescription("8 bars long").assertIsDisplayed()
+        }
     }
 
     @Test
@@ -103,21 +110,22 @@ class FrameTest {
     }
 
     @Test
-    fun a_song_is_recorded_from_the_mixer() {
+    fun a_song_that_is_recorded_ends_at_the_end_of_the_line_on_every_page() {
         val tomo = OnScreen(compose, OPEN, recordings = PerformanceFiles(Files.createTempDirectory("songs").toFile())).show()
         tomo.beatRuns()
         tomo.rig.recordLoop(0)
         tap("Open the mixer")
         tomo.settle()
-        tap("Record your song live")
+        compose.onNodeWithContentDescription("Record your song live").assertDoesNotExist()
+        tomo.model.perform()
         tomo.run(1.5)
         assertEquals(Over.MIXER, tomo.model.ui.value.over)
         tap("End the recording")
-        tomo.run(.5)
-        Thread.sleep(300)
+        // It is written to a real file, which takes as long as the computer needs.
+        for (i in 0 until 40) { tomo.run(.25); if (tomo.model.ui.value.page == Page.SONGS) break; Thread.sleep(100) }
         tomo.run(.5)
         assertEquals(Page.SONGS, tomo.model.ui.value.page)
         assertNull(tomo.model.ui.value.over)
-        compose.onNodeWithText("Send it").assertIsDisplayed()
+        compose.onNodeWithText("Share").assertIsDisplayed()
     }
 }

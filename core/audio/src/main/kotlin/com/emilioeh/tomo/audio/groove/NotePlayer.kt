@@ -6,6 +6,7 @@ import com.emilioeh.tomo.audio.PIECE
 import com.emilioeh.tomo.audio.PreviewSynth
 import com.emilioeh.tomo.audio.ShapedSound
 import com.emilioeh.tomo.audio.Transport
+import com.emilioeh.tomo.audio.fx.Bend
 import com.emilioeh.tomo.audio.fx.TrackFx
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.audio.sampler.SampleEdits
@@ -18,6 +19,7 @@ import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.SampleMode
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
@@ -73,6 +75,11 @@ internal class NotePlayer(
             queuedScores = scores
             queuedBeat = atBeat
         }
+    }
+
+    /** His finger on Live: a bend in half steps, and how many beats there are between the hits of a roll. */
+    fun hold(track: Int, bend: Float, roll: Float) {
+        lanes.getOrNull(track)?.hold(bend, roll)
     }
 
     fun setSample(slot: Int, sample: SampleEdits?) {
@@ -202,6 +209,7 @@ internal class NotePlayer(
         private var from = 0.0
         private var next = 0
         private var nextBeat = 0.0
+        private var among = 0
         private var loud = 0f
         private var soundsLoud = 0f
 
@@ -214,6 +222,33 @@ internal class NotePlayer(
         private val right = FloatArray(PIECE)
         private val ownLeft = FloatArray(PIECE)
         private val ownRight = FloatArray(PIECE)
+
+        private val made = Bend { l, r, frames ->
+            l.fill(0f, 0, frames)
+            r.fill(0f, 0, frames)
+            drums?.render(l, r, frames)
+            synth?.render(l, r, frames)
+        }
+        private val sampled = samples?.let { player ->
+            Bend { l, r, frames ->
+                l.fill(0f, 0, frames)
+                r.fill(0f, 0, frames)
+                player.render(l, r, frames)
+            }
+        }
+
+        // The drums that come again and again under his finger.
+        private var roll = 0f
+        private val rolled = IntArray(MOST_ROLLED)
+        private val rolledHard = IntArray(MOST_ROLLED)
+        private var rolledCount = -1
+
+        fun hold(bend: Float, roll: Float) {
+            made.much.target = bend
+            sampled?.much?.target = bend
+            this.roll = roll
+            if (roll <= 0) rolledCount = -1
+        }
 
         fun setSample(slot: Int, sample: SampleEdits?) {
             samples?.set(slot, sample)
@@ -258,13 +293,14 @@ internal class NotePlayer(
             if (!late) from = from.coerceIn(now - 1.5 * frame, now + 2 * frame)
             while (true) {
                 find(zero, jamBeats)
+                if (rolls) findRoll(zero)
                 var ending = -1
                 for (i in 0 until held) if (ending < 0 || ends[i] < ends[ending]) ending = i
                 val ends = ending >= 0 && ends[ending] <= nextBeat
                 if (!ends && nextBeat == NEVER) return Int.MAX_VALUE
                 val wait = transport.framesUntil(if (ends) this.ends[ending] else nextBeat)
                 if (wait > 0) return wait
-                if (ends) end(ending) else hit()
+                if (ends) end(ending) else if (rolls) hitAgain() else hit()
             }
         }
 
@@ -275,6 +311,7 @@ internal class NotePlayer(
             // A pattern that is longer than the jam keeps what does not fit.
             val beats = minOf(score.beats, jamBeats)
             val count = score.before(beats)
+            among = count
             if (count == 0) return
             val start = maxOf(from, zero)
             var round = floor((start - zero) / beats)
@@ -292,6 +329,29 @@ internal class NotePlayer(
             }
         }
 
+        private val rolls get() = roll > 0 && score?.kind == GroovePart.DRUMS
+
+        /** In place of the next note of the pattern, which is passed over: the next time that the roll strikes. */
+        private fun findRoll(zero: Double) {
+            val score = score ?: return
+            if (nextBeat == NEVER) return
+            if (rolledCount < 0) {
+                // What was heard last is what came before the next one, all that fell together.
+                val last = if (next > 0) next - 1 else among - 1
+                rolledCount = 0
+                for (i in 0 until among) if (score.at[i] == score.at[last] && rolledCount < MOST_ROLLED) {
+                    rolled[rolledCount] = score.pitch[i]
+                    rolledHard[rolledCount++] = score.velocity[i]
+                }
+            }
+            nextBeat = maxOf(zero, zero + ceil((from - zero) / roll - 1e-9) * roll)
+        }
+
+        private fun hitAgain() {
+            for (i in 0 until rolledCount) hitDrum(rolled[i], rolledHard[i])
+            from = nextBeat + roll / 2
+        }
+
         /** Starts the note that was found, and all that fall on the same beat. */
         private fun hit() {
             val score = score ?: return
@@ -299,7 +359,7 @@ internal class NotePlayer(
             var i = next
             while (i < score.size && score.at[i] == beat) {
                 when (score.kind) {
-                    GroovePart.DRUMS -> hitDrum(score, i)
+                    GroovePart.DRUMS -> hitDrum(score.pitch[i], score.velocity[i])
                     GroovePart.SAMPLES -> sample(score, i)
                     else -> note(score, i)
                 }
@@ -308,10 +368,9 @@ internal class NotePlayer(
             from = Math.nextUp(nextBeat)
         }
 
-        private fun hitDrum(score: PartScore, i: Int) {
-            val pitch = score.pitch[i]
-            if (pitch >= SOUND_PITCH) samples?.on(slotIn(pitch), ITS_PAD, score.velocity[i], once = true)
-            else if (onPhone) drums?.hit(DRUMS[pitch], score.velocity[i])
+        private fun hitDrum(pitch: Int, velocity: Int) {
+            if (pitch >= SOUND_PITCH) samples?.on(slotIn(pitch), ITS_PAD, velocity, once = true)
+            else if (onPhone) drums?.hit(DRUMS[pitch], velocity)
         }
 
         /** A sound that is only heard while it is held ends with the note. One that goes on by itself would never end, so it plays once. */
@@ -390,10 +449,7 @@ internal class NotePlayer(
         }
 
         fun render(loudness: Float, sounds: Float, toLeft: FloatArray, toRight: FloatArray, frames: Int, fx: TrackFx, meter: LevelMeter?, slow: Float) {
-            left.fill(0f, 0, frames)
-            right.fill(0f, 0, frames)
-            drums?.render(left, right, frames)
-            synth?.render(left, right, frames)
+            made.make(left, right, frames)
             // All the way down is silence, and silence costs its distortion nothing.
             if (abs(loudness - loud) < 1e-6f) loud = loudness
             val loudBefore = loud
@@ -402,12 +458,10 @@ internal class NotePlayer(
                 left[i] *= loud
                 right[i] *= loud
             }
-            if (samples != null) {
+            if (sampled != null) {
                 // Under the drums they are as loud as the Samples track, and on it that is the loudness of the track itself.
                 val under = sound.part == GroovePart.DRUMS
-                ownLeft.fill(0f, 0, frames)
-                ownRight.fill(0f, 0, frames)
-                samples.render(ownLeft, ownRight, frames)
+                sampled.make(ownLeft, ownRight, frames)
                 val from = loudBefore
                 for (i in 0 until frames) {
                     soundsLoud += (sounds - soundsLoud) * GLIDE
@@ -429,6 +483,7 @@ internal class NotePlayer(
         const val NEVER = Double.POSITIVE_INFINITY
         const val CHORD = -1
         const val MOST_HELD = 16
+        const val MOST_ROLLED = 8
         const val GLIDE = 0.004f // about 5 ms
         const val SOFTER_WHEN_SLOW = 4.0
         val DRUMS = DrumVoice.entries.toTypedArray()

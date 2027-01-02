@@ -100,6 +100,8 @@ class MainActivity : ComponentActivity() {
         BackHandler(ui.page != Page.PLAY) { model.openPage(Page.PLAY) }
         BackHandler(ui.page == Page.SONGS && ui.song != null) { model.showSong(null) }
         BackHandler(ui.over != null) { model.closeOver() }
+        BackHandler(ui.setsSong && ui.picksChords) { model.openSong() }
+        BackHandler(ui.track && ui.picksSound) { model.pickSound(false) }
         BackHandler(ui.tomoBig) { model.showTomo(false) }
         BackHandler(ui.sheet != null) { model.closeSheet() }
         BackHandler(sound.catching != null, model.sound::throwAway)

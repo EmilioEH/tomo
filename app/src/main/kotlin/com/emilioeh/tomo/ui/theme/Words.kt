@@ -46,6 +46,15 @@ fun TextMeasurer.oneLine(text: String, style: TextStyle, maxWidth: Float): TextL
     }
 }
 
+/** The first of [names] that can still be read when it has to fit into [maxWidth], and else the last one, however it fits. */
+fun TextMeasurer.firstThatFits(names: List<String>, style: TextStyle, maxWidth: Float): TextLayoutResult {
+    for (name in names.dropLast(1).filter { it != names.last() }) {
+        val full = measure(AnnotatedString(name), style, softWrap = false, maxLines = 1)
+        if (style.fontSize.value * minOf(1f, maxWidth / full.size.width) >= minOf(style.fontSize.value, SMALLEST / full.layoutInput.density.fontScale)) return oneLine(name, style, maxWidth)
+    }
+    return oneLine(names.last(), style, maxWidth)
+}
+
 /** In dp: what he can still read without holding the phone closer. */
 private const val SMALLEST = 10f
 

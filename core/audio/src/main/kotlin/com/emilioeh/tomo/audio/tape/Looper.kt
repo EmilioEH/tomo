@@ -106,8 +106,18 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
 
         /** A recorded move of its slider, from 0 to 1. Below 0 there is none now. */
         var moved = -1f
+        /** As he wants it, also while that still waits for its bar. */
+        val wantedVolume get() = if (waiting != null) waitingVolume else volume
+        val wantedMuted get() = waiting?.muted ?: muted
         val loudness get() = (if (moved >= 0) moved else volume).let { it * it * LOUDEST }
         @Volatile var muted = false
+
+        /** What he asked for at the next bar, and how loud it is then. */
+        @Volatile var waiting: WaitingMute? = null
+        var waitingVolume = 0f
+
+        /** Where it is read from while his finger bends or rolls it. */
+        val reading = Reading()
 
         /** Muted, or another one is the only one to be heard. Audio thread only. */
         var silent = false
@@ -254,7 +264,51 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
 
     /** A track, his sounds, or [EVERYTHING]. */
     @Volatile var only = EVERYTHING
-    private fun leftOut(index: Int) = only != EVERYTHING && only != index
+    private fun leftOut(index: Int) = notTheOnly(index) || turnLeavesOut(index)
+    private fun notTheOnly(index: Int) = only != EVERYTHING && only != index
+
+    /** Tomo's turn, see [TakeTurn]. */
+    @Volatile var turn: TakeTurn? = null
+    @Volatile private var turnIsOn = false
+    private fun turnLeavesOut(index: Int) = turnIsOn && turn?.keeps(index) == false
+
+    /** At the start of each piece, before anything of it is made. */
+    fun turnTo(transport: Transport) {
+        val bpm = transport.bpm
+        for (track in tracks) {
+            val waiting = track.waiting ?: continue
+            if (!playing || waiting.isDue(transport.beatsIn, bpm)) land(track, waiting)
+        }
+        val now = turn
+        if (now == null) { turnIsOn = false; return }
+        if (!playing || now.isOver(transport.beatsIn, bpm)) {
+            turn = null
+            turnIsOn = false
+        } else turnIsOn = now.isOn(transport.beatsIn, bpm)
+    }
+
+    private fun land(track: Track, waiting: WaitingMute) {
+        track.volume = track.waitingVolume
+        track.muted = waiting.muted
+        track.waiting = null
+    }
+
+    /** At [beat], or at once when nothing plays. */
+    fun setAt(index: Int, volume: Float, waiting: WaitingMute) {
+        val track = tracks.getOrNull(index) ?: return
+        track.waitingVolume = if (volume.isNaN()) track.volume else volume.coerceIn(0f, 1f)
+        if (playing) track.waiting = waiting else land(track, waiting)
+    }
+
+    fun forgetAt(index: Int) {
+        tracks.getOrNull(index)?.waiting = null
+    }
+
+    fun hold(index: Int, bend: Float, roll: Float) {
+        val reading = tracks.getOrNull(index)?.reading ?: return
+        reading.bend.target = bend
+        reading.roll = roll
+    }
 
     fun volumeOf(index: Int): Float = tracks[index].loudness
 
@@ -268,7 +322,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
 
     /** The same for his own sounds among the notes of a Drums part: they stop with it, and are as loud as the Samples track. */
     fun soundsLoudness(index: Int): Float =
-        if (leftOut(index) && only != HIS_SOUNDS || isTakenOver(index) || tracks[HIS_SOUNDS].muted) 0f else volumeOf(HIS_SOUNDS)
+        if (notTheOnly(index) && only != HIS_SOUNDS || turnLeavesOut(index) && turnLeavesOut(HIS_SOUNDS) || isTakenOver(index) || tracks[HIS_SOUNDS].muted) 0f else volumeOf(HIS_SOUNDS)
 
     private fun isTakenOver(index: Int): Boolean {
         val track = tracks[index]
@@ -402,6 +456,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         val track = tracks.getOrNull(index) ?: return
         if (!volume.isNaN()) track.volume = volume.coerceIn(0f, 1f)
         track.muted = muted
+        track.waiting = null // his newest word counts
     }
 
     fun setLoopBars(bars: Int) {
@@ -788,12 +843,15 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
             if (track.oldLeft <= 0) track.oldTake = null
         }
         val target = if (take == null || track.silent) 0f else track.loudness
+        val reading = track.reading
         if (take == null) {
             if (track.oldTake == null) track.loud = 0f
+            reading.stop()
             return
         }
         var loud = track.loud
         var position = at
+        reading.begin(take, at, frames)
         for (i in 0 until frames) {
             loud += (target - loud) * GLIDE
             var now = loud * minOf(1.0, abs(speed + faster * i) * SOFTER_WHEN_SLOW).toFloat()
@@ -801,9 +859,11 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
                 track.fade = minOf(1f, track.fade + track.fadeStep)
                 now *= track.fade
             }
+            val elsewhere = reading.on
+            if (elsewhere) reading.read(take, position, step)
             if (now > 1e-6f) {
-                val l = now * take.between(position, 0)
-                val r = now * take.between(position, 1)
+                val l = now * if (elsewhere) reading.left else take.between(position, 0)
+                val r = now * if (elsewhere) reading.right else take.between(position, 1)
                 toLeft[i] += l
                 toRight[i] += r
                 if (mono != null) mono[i] += l + r
@@ -878,10 +938,10 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         val frozen = tracks.indices.mapNotNull { index ->
             val track = tracks[index]
             val take = keep(track) ?: return@mapNotNull null
-            FrozenTrack(index, TakeSource(take), take.bars, bpmOf(take.framesPerBeat.toDouble()), track.volume, track.muted, track.times, take)
+            FrozenTrack(index, TakeSource(take), take.bars, bpmOf(take.framesPerBeat.toDouble()), track.wantedVolume, track.wantedMuted, track.times, take)
         }
         synchronized(memory) { saves++ }
-        val parts = notes.mapIndexed { index, score -> FrozenPart(score, sounds[index], tracks[index].volume, tracks[index].muted, onPhone.getOrElse(index) { true }, shaped.getOrNull(index), kits.getOrNull(index)) }
+        val parts = notes.mapIndexed { index, score -> FrozenPart(score, sounds[index], tracks[index].wantedVolume, tracks[index].wantedMuted, onPhone.getOrElse(index) { true }, shaped.getOrNull(index), kits.getOrNull(index)) }
         return FrozenTracks(loopBars, frozen, parts, samples, only) {
             frozen.forEach { it.take.reel.users.decrementAndGet() }
             synchronized(memory) { saves-- }
@@ -893,7 +953,7 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
         val track = tracks.getOrNull(from) ?: return null
         if (to !in tracks.indices || to == from) return null
         val take = keep(track) ?: return null
-        return PutTake(to, take, track.volume, track.muted, track.times)
+        return PutTake(to, take, track.wantedVolume, track.wantedMuted, track.times)
     }
 
     private fun keep(track: Track): Take? {
@@ -964,9 +1024,10 @@ internal class Looper(private val memory: TapeMemory, helper: (() -> Unit) -> He
                 fromBeat = recording?.startBeat ?: 0.0,
                 untilBeat = recording?.endBeat ?: 0.0,
                 firstSeconds = if (isFirst) first.seconds else null,
+                waiting = track.waiting,
             )
         }
-        return TapeSnapshot(playing, loopBars, zeroBeat, source, loops, changes, pulled, seenBehind, only)
+        return TapeSnapshot(playing, loopBars, zeroBeat, source, loops, changes, pulled, seenBehind, only, turn, turnIsOn)
     }
 
     /** What the audio thread is making now, for [snapshot]. */

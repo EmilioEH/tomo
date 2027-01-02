@@ -1,5 +1,8 @@
 package com.emilioeh.tomo.ui
 
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.assertIsDisplayed
@@ -8,19 +11,19 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
-import com.emilioeh.tomo.play.name
-import com.emilioeh.tomo.play.progressionChords
-import com.emilioeh.tomo.play.progressionWord
 import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.LinkState
 import com.emilioeh.tomo.data.audio.HostStatus
 import com.emilioeh.tomo.play.Key
 import com.emilioeh.tomo.play.Scale
+import com.emilioeh.tomo.play.name
+import com.emilioeh.tomo.play.progressionChords
+import com.emilioeh.tomo.play.progressionWord
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -58,13 +61,12 @@ class TomoShellTest {
 
         tomo.size = COVER
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Key: D minor").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Tempo 133 beats a minute").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Set up the song: D minor, 133 beats a minute").assertIsDisplayed()
         tomo.size = OPEN
         compose.waitForIdle()
 
         assertEquals(before, tomo.model.groove.state.value)
-        compose.onNodeWithContentDescription("Key: D minor").assertExists()
+        compose.onNodeWithContentDescription("Set up the song: D minor, 133 beats a minute").assertExists()
         assertEquals(com.emilioeh.tomo.contracts.GroovePart.RHYTHM, tomo.model.groove.part)
     }
 
@@ -77,10 +79,13 @@ class TomoShellTest {
         tap("Open your sounds")
         assertEquals(Page.SAMPLE, tomo.model.ui.value.page)
         tap("Play")
-        tap("Samples, options")
-        tap("Open your sounds")
+        tap("Samples, settings")
+        tap("Sound of Samples")
+        compose.onAllNodesWithContentDescription("Open your sounds").onLast().performClick()
+        tomo.settle()
         assertEquals(Page.SAMPLE, tomo.model.ui.value.page)
-        tap("Set up the song: 4 bars")
+        tap("Set up the song: C major, 96 beats a minute")
+        tap("Settings: recording, sound output, Kid Lock")
         compose.onNodeWithText("Kid Lock").performClick()
         assertTrue(tomo.model.ui.value.kidLock)
     }
@@ -90,15 +95,20 @@ class TomoShellTest {
         val tomo = OnScreen(compose, COVER).show()
         val groove = tomo.model.groove
         fun tap(spoken: String) { compose.onNodeWithContentDescription(spoken).performTouchInput { down(center); up() }; tomo.settle() }
+        val song = "Set up the song: C major, 96 beats a minute"
+        fun chords() { tap(song); compose.onNodeWithContentDescription("Chord progression: ", substring = true).performClick(); tomo.settle() }
         tap("Rhythm")
-        tap("Progression: none")
-        tap("Sunny: C G Am F")
+        chords()
+        tap("Sunny: C major G major A minor F major")
         assertEquals(listOf(1, 2, 5, 0), groove.state.value.progression)
+        compose.onNodeWithText("Swap a chord").performClick()
+        tomo.settle()
         tap("Chord 4: F major. Change it")
         tap("Put D minor there")
         assertEquals(listOf(1, 2, 5, 4), groove.state.value.progression)
-        tap("Close")
-        assertEquals(null, tomo.model.ui.value.sheet)
+        tap("Back to the song")
+        tap("Close the song's setup")
+        assertEquals(null, tomo.model.ui.value.over)
         tap("G major")
         assertEquals(1, groove.state.value.progressionAt)
     }
@@ -108,24 +118,28 @@ class TomoShellTest {
         val tomo = OnScreen(compose, COVER).show()
         val groove = tomo.model.groove
         fun tap(spoken: String) { compose.onNodeWithContentDescription(spoken).performTouchInput { down(center); up() }; tomo.settle() }
+        val song = "Set up the song: C major, 96 beats a minute"
+        fun chords() { tap(song); compose.onNodeWithContentDescription("Chord progression: ", substring = true).performClick(); tomo.settle() }
         tap("Rhythm")
-        tap("Progression: none")
-        tap("Jazz progressions")
-        tap("Crooked stairs: Walks down in half steps and trips on purpose")
+        chords()
+        tap("Crooked progressions")
+        compose.onNodeWithContentDescription("Crooked stairs, Walks down in half steps and trips on purpose", substring = true).performClick()
+        tomo.settle()
         assertEquals("Crooked stairs", groove.state.value.progressionWord)
+        compose.onNodeWithText("Swap a chord").performClick()
+        tomo.settle()
         compose.onNodeWithContentDescription("Chord 2:", substring = true).performClick()
         tomo.settle()
         compose.onNodeWithContentDescription("Put E flat thirteenth there").performClick()
         tomo.settle()
         assertEquals(listOf("C6/9", "Eb13", "Eb13", "D13", "Db7#11", "G7#5"), groove.state.value.progressionChords.map { it.name })
         assertEquals("Your own", groove.state.value.progressionWord)
-        tap("Close")
+        tap("Close the song's setup")
         compose.onNodeWithContentDescription("D thirteenth").assertExists()
-        compose.onNodeWithContentDescription("Progression: C", substring = true).performClick()
+        chords()
+        compose.onNodeWithContentDescription("Remove the progression").performScrollTo().performClick()
         tomo.settle()
-        compose.onNodeWithText("No progression").performClick()
-        tomo.settle()
-        tap("Close")
+        tap("Close the song's setup")
         compose.onNodeWithContentDescription("G major").assertExists()
     }
 
@@ -148,16 +162,12 @@ class TomoShellTest {
     @Test
     fun status_bar_sets_tempo() {
         val tomo = OnScreen(compose, OPEN).show()
-        compose.onNodeWithContentDescription("Tempo 96 beats a minute").performClick()
-        compose.onNodeWithContentDescription("Beats a minute").performClick()
-        compose.onNodeWithContentDescription("Beats a minute").performTextInput("124")
-        compose.onNodeWithContentDescription("Beats a minute").performImeAction()
-        assertEquals(124, tomo.model.ui.value.bpm)
+        compose.onNodeWithContentDescription("Set up the song: C major, 96 beats a minute").performClick()
         compose.onNodeWithContentDescription("Faster").performClick()
-        assertEquals(125, tomo.model.ui.value.bpm)
+        assertEquals(97, tomo.model.ui.value.bpm)
         compose.onNodeWithContentDescription("Slower").performClick()
-        assertEquals(124, tomo.model.ui.value.bpm)
-        compose.onNodeWithText("Tap the beat").assertExists()
+        assertEquals(96, tomo.model.ui.value.bpm)
+        compose.onNodeWithContentDescription("Tap the beat, four times or more").assertExists()
         tomo.picture("tempo-open")
     }
 
@@ -168,7 +178,7 @@ class TomoShellTest {
         tomo.model.setMetronome(true)
         compose.mainClock.advanceTimeBy(100)
         assertTrue(tomo.phone.clock.running && tomo.phone.metronome)
-        compose.onNodeWithContentDescription("Tempo 96 beats a minute, metronome on").assertExists()
+        compose.onNodeWithContentDescription("Set up the song: C major, 96 beats a minute, metronome on").assertExists()
         tomo.picture("metronome-open")
         tomo.model.setMetronome(false)
         compose.mainClock.advanceTimeBy(100)
@@ -247,7 +257,7 @@ class TomoShellTest {
             }
         }
         for (page in Page.entries) { tomo.model.openPage(page); check(page.word) }
-        tomo.model.open(Sheet.KEY)
+        tomo.model.open(Sheet.SETUP)
         check("sheet")
         tomo.model.lock()
         compose.mainClock.autoAdvance = false

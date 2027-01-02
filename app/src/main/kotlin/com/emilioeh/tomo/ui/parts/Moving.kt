@@ -34,7 +34,27 @@ import kotlin.math.roundToInt
 @Composable
 fun MovingSlider(
     moves: MovesModel, ui: MovesUi, what: String, playing: Boolean, value: Float, onValue: (Float) -> Unit, spoken: String,
-    modifier: Modifier = Modifier, color: Color = Tomo.Chosen, fat: Dp = LocalSizes.current.slider,
+    modifier: Modifier = Modifier, color: Color = Tomo.Chosen,
+) = Goes(moves, ui, what, playing, value, onValue, color) { now, put, ink, up -> TallSlider(now, put, spoken, modifier, ink, up) }
+
+/** The same for where a track stands between left and right. */
+@Composable
+fun MovingSides(
+    moves: MovesModel, ui: MovesUi, what: String, playing: Boolean, value: Float, onValue: (Float) -> Unit, spoken: String,
+    modifier: Modifier = Modifier, color: Color = Tomo.Chosen,
+) = Goes(moves, ui, what, playing, value, onValue, color) { now, put, ink, up -> SideSlider(now, put, spoken, modifier, ink, onUp = up) }
+
+/** And for any other slider: it gets what it stands at now, where to put it, its color, and what to do when the finger lets go. */
+@Composable
+fun Moving(
+    moves: MovesModel, ui: MovesUi, what: String, playing: Boolean, value: Float, onValue: (Float) -> Unit, color: Color,
+    slider: @Composable (now: Float, put: (Float) -> Unit, ink: Color, onUp: () -> Unit) -> Unit,
+) = Goes(moves, ui, what, playing, value, onValue, color, slider)
+
+@Composable
+private fun Goes(
+    moves: MovesModel, ui: MovesUi, what: String, playing: Boolean, value: Float, onValue: (Float) -> Unit, color: Color,
+    slider: @Composable (now: Float, put: (Float) -> Unit, ink: Color, onUp: () -> Unit) -> Unit,
 ) {
     val put by rememberUpdatedState(onValue)
     var moved by remember(what) { mutableStateOf<Float?>(null) }
@@ -46,7 +66,7 @@ fun MovingSlider(
         }
     }
     // Red while it keeps what he does.
-    TallSlider(moved ?: value, { moved = null; moves.touch(what, it, value) { back -> put(back) }; put(it) }, spoken, modifier, if (what in ui.held) Tomo.Record else color, fat) { moves.letGo(what) }
+    slider(moved ?: value, { moved = null; moves.touch(what, it, value) { back -> put(back) }; put(it) }, if (what in ui.held) Tomo.Record else color) { moves.letGo(what) }
 }
 
 /** Beside the sliders, always in the same place: what the red button does here, and once there are moves of [these], the way back. */
@@ -55,8 +75,8 @@ fun MovesHelp(moves: MovesModel, ui: MovesUi, these: Collection<String>, modifie
     if (!ui.canUndo && !ui.hasAny(these)) {
         if (small) return@Row
         Column(Modifier.weight(1f).padding(start = 4.dp).fitsHeight(start = true)) {
-            Line("The red button", 14.sp, 600, color = Tomo.QuietText)
-            Line("keeps slider moves", 14.sp, 600, color = Tomo.QuietText)
+            Line("Record keeps what you", 14.sp, 600, color = Tomo.QuietText)
+            Line("do with the sliders too", 14.sp, 600, color = Tomo.QuietText)
         }
         return@Row
     }

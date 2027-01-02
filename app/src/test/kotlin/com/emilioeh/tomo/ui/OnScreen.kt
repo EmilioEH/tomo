@@ -1,5 +1,7 @@
 package com.emilioeh.tomo.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.requiredSize
@@ -13,11 +15,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.emilioeh.tomo.TipsInMemory
+import com.emilioeh.tomo.TipsSeen
 import com.emilioeh.tomo.NoExporter
 import com.emilioeh.tomo.Rig
 import com.emilioeh.tomo.contracts.ExportedWav
@@ -54,8 +59,9 @@ class OnScreen(
     sessions: SessionStore = InMemorySessionStore(),
     exporter: WavExporter = NoExporter,
     recordings: PerformanceFiles? = null,
+    tips: TipsSeen = TipsInMemory(),
 ) {
-    val rig = Rig(CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, sessions, exporter = exporter, firmware = firmware, recordings = recordings ?: tempRecordings())
+    val rig = Rig(CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined, sessions, exporter = exporter, firmware = firmware, recordings = recordings ?: tempRecordings(), tips = tips)
     val link get() = rig.link
     val phone get() = rig.phone
     val audio get() = rig.audio.status
@@ -102,6 +108,19 @@ class OnScreen(
         compose.waitForIdle()
     }
 
+    /** Scrolls to it while a beat runs, where performScrollTo would wait for a screen that never rests. */
+    fun reach(spoken: String) {
+        var around = compose.onNodeWithContentDescription(spoken).fetchSemanticsNode().parent
+        while (around != null && SemanticsActions.ScrollBy !in around.config) around = around.parent
+        val scrolls = checkNotNull(around) { "$spoken doesn't scroll" }
+        val it = compose.onNodeWithContentDescription(spoken).fetchSemanticsNode()
+        val by = it.positionInRoot.y + it.size.height - scrolls.boundsInRoot.bottom
+        if (by > 0) compose.runOnUiThread { scrolls.config[SemanticsActions.ScrollBy].action!!(0f, by + 1) }
+        val over = it.positionInRoot.y - scrolls.boundsInRoot.top
+        if (over < 0) compose.runOnUiThread { scrolls.config[SemanticsActions.ScrollBy].action!!(0f, over - 1) }
+        settle()
+    }
+
     fun picture(name: String) = compose.onRoot().captureRoboImage("$name.png")
 
     /** Big enough for a finger, and a screen reader has something to say about it. */
@@ -136,4 +155,11 @@ class OnScreen(
 
     /** By where the words end. A line that was laid out in more room than it took says it overflows, though all of it is there. */
     private fun TextLayoutResult.leavesItsPlace() = multiParagraph.height > size.height + 1 || (0 until lineCount).any { getLineRight(it) > size.width + 1 || getLineLeft(it) < -1 }
+}
+
+/** A wide slider goes along with the finger, from wherever it came down: by [part] of its width. */
+fun androidx.compose.ui.test.SemanticsNodeInteraction.slideBy(part: Float) = performTouchInput {
+    down(center)
+    repeat(10) { moveBy(Offset((width * part + (if (part > 0) 1 else -1) * viewConfiguration.touchSlop * .7f) / 10, 0f), 20) }
+    up()
 }

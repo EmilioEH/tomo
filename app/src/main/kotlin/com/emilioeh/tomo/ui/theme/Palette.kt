@@ -1,5 +1,8 @@
 package com.emilioeh.tomo.ui.theme
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 
@@ -55,3 +58,10 @@ fun Color.turned(degrees: Float): Color {
     }
     return Color.hsv((hue + degrees).mod(360f), d / max, max)
 }
+
+/** What a button lies on when it is not chosen. On a sheet that is lighter, because the sheet itself is, too. */
+val LocalControl = staticCompositionLocalOf { Tomo.Control }
+
+/** Everything in [content] lies on a sheet. */
+@Composable
+fun OnASheet(content: @Composable () -> Unit) = CompositionLocalProvider(LocalControl provides mix(Tomo.Line, Tomo.Bar, .45f), content = content)

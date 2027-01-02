@@ -1,36 +1,43 @@
 package com.emilioeh.tomo.ui
 
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onLast
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
-import com.emilioeh.tomo.groove.word
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
+import com.emilioeh.tomo.TrackTab
 import com.emilioeh.tomo.audio.tape.LoopState
+import com.emilioeh.tomo.audio.fx.FxKnob
+import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.Fm1Readout
-import com.emilioeh.tomo.TrackTab
-import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.Quantize
+import com.emilioeh.tomo.contracts.QuantizeTo
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.WavExporter
+import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.profiles.Profiles
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -62,9 +69,11 @@ class PagesTest {
         tomo.beatRuns()
         tomo.model.setMetronome(true)
         tomo.settle()
-        tap("Set up the song: 4 bars")
+        tap("Set up the song: C major, 96 beats a minute, metronome on")
         tomo.settle()
-        tap("Record keeps notes. Change to the sound itself")
+        tap("Settings: recording, sound output, Kid Lock")
+        tomo.settle()
+        tap("Record as audio")
         tap("Close")
         tomo.settle()
         tap("Record Drums")
@@ -75,11 +84,15 @@ class PagesTest {
         compose.onAllNodesWithText("Recording", substring = true).onFirst().assertIsDisplayed()
         tap("Stop recording Drums")
         tomo.run(tomo.rig.barSeconds)
-        // Holding a track mutes it.
-        compose.onNodeWithContentDescription("Drums, options").performTouchInput { longClick() }
+        // Holding a track opens its settings, and there is Mute.
+        compose.onNodeWithContentDescription("Drums, settings").performTouchInput { longClick() }
+        tomo.run(.2)
+        tap("Mute Drums")
+        tomo.run(.2)
+        tap("Close the settings of Drums")
         tomo.run(.2)
         assertEquals(LoopState.MUTED, tomo.rig.tape.loops[0].state)
-        compose.onNode(hasContentDescription("Drums, options") and hasStateDescription("Muted")).assertIsDisplayed()
+        compose.onNode(hasContentDescription("Drums, settings") and hasStateDescription("Muted")).assertIsDisplayed()
 
         // Erasing takes a long press, so a slip does nothing.
         compose.onNodeWithText("Hold to erase it").performClick()
@@ -197,15 +210,15 @@ class PagesTest {
         square("C", 1, 3).performTouchInput { click() }
         tomo.settle()
         // Swing is with the squares, and the octave with the strings.
-        tap("Swing and timing of Bass")
+        tap("Quantize Bass: Off. Change")
         tomo.settle()
-        compose.onNodeWithContentDescription("Swing Bass").performClick()
+        compose.onNodeWithContentDescription("Swing Bass").performScrollTo().performClick()
         tomo.settle()
-        compose.onNodeWithContentDescription("How much swing").performTouchInput { click(percentOffset(.9f, .5f)) }
+        compose.onNodeWithContentDescription("How much the song swings").performSemanticsAction(SemanticsActions.SetProgress) { it(.9f) }
         tomo.settle()
         assertTrue(tomo.model.groove.state.value.swing > .7)
         assertEquals(tomo.model.groove.state.value.swing, tomo.beats(GroovePart.BASS).single(), 1e-9)
-        tap("Close")
+        tap("Close the settings of Bass")
         tomo.openPlay()
         tomo.settle()
         fun octave() = tomo.model.groove.state.value.of(GroovePart.BASS).octave
@@ -242,7 +255,7 @@ class PagesTest {
         assertTrue(moves.state.value.recording)
         assertTrue(!groove.isRecording)
         compose.onNodeWithText("Keeping slider moves").assertIsDisplayed()
-        val slider = compose.onNodeWithContentDescription("Loudness of Bass")
+        val slider = compose.onNodeWithContentDescription("Bass volume")
         slider.performTouchInput { down(center) }
         tomo.run(.3)
         assertEquals(setOf("level.1"), moves.state.value.held)
@@ -256,7 +269,7 @@ class PagesTest {
         tomo.run(.1)
         assertTrue(moves.state.value.recording)
         // He came from the mixer, so that is where he goes back to.
-        tap("Done", true)
+        tap("Close the settings of Bass")
         tomo.run(.1)
         assertEquals(com.emilioeh.tomo.Over.MIXER, tomo.model.ui.value.over)
         assertTrue(moves.state.value.recording)
@@ -298,17 +311,65 @@ class PagesTest {
     }
 
     @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun a_slider_always_gets_back_to_nothing() {
+        val tomo = OnScreen(compose, COVER).show()
+        tomo.model.openTrack(GroovePart.DRUMS, TrackTab.EFFECTS)
+        tomo.settle()
+        fun now() = tomo.model.sound.state.value.trackFx(0, FxKnob.WARMTH)
+        val slider = compose.onNodeWithContentDescription("Saturation on Drums")
+        tomo.reach("Saturation on Drums")
+        slider.performTouchInput { down(Offset(width - 4f, height * .7f)); up() }
+        tomo.settle()
+        assertEquals(1f, now())
+        // From the middle of the bar, far behind its end.
+        slider.performTouchInput { down(Offset(width * .5f, height * .7f)); repeat(12) { moveBy(Offset(-width * .04f, 0f)) }; up() }
+        tomo.settle()
+        assertEquals(0f, now())
+        // From nothing, at the very edge.
+        slider.performTouchInput { down(Offset(4f, height * .7f)); repeat(5) { moveBy(Offset(width * .1f, 0f)) }; up() }
+        tomo.settle()
+        assertTrue(now() in .4f..(.6f), "${now()}")
+        slider.performTouchInput { down(Offset(8f, height * .7f)); up() }
+        tomo.settle()
+        assertEquals(0f, now())
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun one_drum_alone_ends_when_he_goes_on() {
+        val tomo = OnScreen(compose, COVER).show()
+        fun alone() = tomo.model.groove.state.value.soloDrum?.second
+        tomo.model.openTrack(GroovePart.DRUMS, TrackTab.SOUND)
+        tomo.settle()
+        tap("Only Kick")
+        tomo.settle()
+        tap("Hear only Kick")
+        tomo.settle()
+        assertEquals(DrumVoice.KICK, alone())
+        tap("Only Snare")
+        tomo.settle()
+        assertNull(alone())
+        tap("Hear only Snare")
+        tomo.settle()
+        assertEquals(DrumVoice.SNARE, alone())
+        tap("Close the settings of Drums")
+        repeat(3) { tomo.settle() }
+        assertNull(alone())
+    }
+
+    @Test
     fun with_the_options_beside_the_pads_it_keeps_both() {
         val tomo = OnScreen(compose, OPEN).show()
         tomo.model.groove.openSteps(GroovePart.BASS)
         tomo.model.groove.tapSquare(0, 0.0, .25)
         tomo.beatRuns()
-        tomo.model.openTrack(GroovePart.DRUMS, TrackTab.EFFECTS)
+        tomo.model.openTrack(GroovePart.DRUMS)
         tomo.settle()
         tap("Record Drums")
         tomo.run(tomo.rig.barSeconds + .3)
-        val slider = compose.onNodeWithContentDescription("Loudness of Drums")
-        slider.performTouchInput { down(center) }
+        val slider = compose.onNodeWithContentDescription("Volume of Drums")
+        slider.performTouchInput { down(center); repeat(5) { moveBy(Offset(-width * .05f, 0f)) } }
         tomo.run(.2)
         slider.performTouchInput { up() }
         compose.onNodeWithContentDescription("Kick").performTouchInput { down(center) }
@@ -365,18 +426,63 @@ class PagesTest {
         tomo.run(.1)
         assertEquals(1, tomo.model.groove.state.value.of(GroovePart.DRUMS).count)
         compose.onNodeWithContentDescription("Undo take").assertExists()
-        // One tap shows all the ways to hear it, and each is heard at once.
-        compose.onNodeWithContentDescription("Timing:", substring = true).performClick()
+        // One tap opens how it sits on the beat, and each choice is heard at once.
+        compose.onNodeWithContentDescription("Quantize Drums: Off. Change").performClick()
         tomo.settle()
-        for ((feel, word) in com.emilioeh.tomo.play.FEELS) {
+        for ((to, word) in listOf(QuantizeTo.QUARTER to "1/4", QuantizeTo.SIXTEENTH to "1/16", QuantizeTo.OFF to "Off", QuantizeTo.AUTO to "Auto")) {
             compose.onNodeWithText(word).performClick()
             tomo.settle()
-            assertEquals(feel, tomo.model.groove.feel)
+            assertEquals(to, tomo.model.groove.state.value.of(GroovePart.DRUMS).quantize?.to)
         }
-        tap("Close")
+        tap("Close the settings of Drums")
         tomo.settle()
-        assertEquals(com.emilioeh.tomo.contracts.Feel.SWUNG, tomo.model.groove.feel)
-        compose.onNodeWithText("Swung").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Quantize Drums: Auto. Change").assertIsDisplayed()
+    }
+
+    /** Everything about how a track sits on the beat is in one place, on each screen. */
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun timing_has_quantize_first_and_the_rest_below() {
+        val tomo = openSteps(GroovePart.BASS, COVER)
+        square("C", 1, 2).performTouchInput { click() }
+        tomo.model.openTrack(GroovePart.BASS, TrackTab.TIMING)
+        tomo.settle()
+        fun now() = tomo.model.groove.state.value.of(GroovePart.BASS)
+        fun slide(name: String, to: Float) { compose.onNodeWithContentDescription(name).performSemanticsAction(SemanticsActions.SetProgress) { it(to) }; tomo.settle() }
+        tap("Quantize Bass: Quarter notes")
+        tap("Triplets, three notes where there are two")
+        slide("Strength of Quantize on Bass", .5f)
+        assertEquals(Quantize(QuantizeTo.QUARTER, triplets = true, strength = 50), now().quantize)
+        assertEquals((.25 + 0) / 2, tomo.beats(GroovePart.BASS).single(), 1e-9)
+        tomo.noWordIsCut("timing")
+        tomo.everyButtonIsFine()
+        for (below in listOf("Step size Triplets, 3 a beat", "Bass is 2 bars long")) compose.onNodeWithContentDescription(below).performScrollTo().performClick()
+        assertEquals(listOf(3, 2), listOf(now().steps.squares, now().bars))
+        compose.onNodeWithContentDescription("Quantize Bass: Off, as you played it").performScrollTo().performClick()
+        assertEquals(.25, tomo.beats(GroovePart.BASS).single(), 1e-9)
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun a_held_note_has_one_volume_slider() {
+        val tomo = openSteps(GroovePart.DRUMS, COVER)
+        square("Kick", 3, 1).performTouchInput { click() }
+        tomo.settle()
+        val at = tomo.model.groove.state.value.of(GroovePart.DRUMS).timing.notes.single().at
+        tomo.model.groove.pick(at)
+        tomo.settle()
+        compose.onNodeWithText("this hit, on beat 3").assertIsDisplayed()
+        tomo.noWordIsCut("a held note")
+        tomo.everyButtonIsFine()
+        fun loud() = tomo.model.groove.state.value.of(GroovePart.DRUMS).timing.notes.single().note.velocity
+        compose.onNodeWithContentDescription("Volume of this note").performTouchInput { swipe(center, center + Offset(-width * .3f, 0f), 200) }
+        tomo.settle()
+        assertTrue(loud() in 50..75, "${loud()}")
+        tap("Done with this note")
+        tomo.settle()
+        compose.onNodeWithContentDescription("Volume of this note").assertDoesNotExist()
+        tap("Undo")
+        assertEquals(100, loud(), "all of one slide is one step back")
     }
 
     @Test
@@ -463,7 +569,15 @@ class PagesTest {
         tomo.everyButtonIsFine()
         // The widest names that a key has.
         tomo.model.play.setKey(com.emilioeh.tomo.play.Key(6, com.emilioeh.tomo.play.Scale.MAJOR))
-        tomo.model.open(com.emilioeh.tomo.Sheet.CHORDS)
+        for (one in com.emilioeh.tomo.play.Scale.entries) {
+            tomo.model.play.setKey(com.emilioeh.tomo.play.Key(6, one))
+            tomo.model.openSong()
+            tomo.settle()
+            tomo.noWordIsCut("song, $one $name")
+            tomo.everyButtonIsFine()
+        }
+        tomo.model.play.setKey(com.emilioeh.tomo.play.Key(6, com.emilioeh.tomo.play.Scale.MAJOR))
+        tomo.model.openSong(chords = true)
         tomo.settle()
         tomo.noWordIsCut("chords, none $name")
         tomo.everyButtonIsFine()
@@ -485,11 +599,6 @@ class PagesTest {
         tomo.settle()
         tomo.noWordIsCut("songs $name")
         tomo.everyButtonIsFine()
-        tomo.model.open(com.emilioeh.tomo.Sheet.TIMING)
-        tomo.settle()
-        tomo.noWordIsCut("swing $name")
-        tomo.everyButtonIsFine()
-        tomo.model.closeSheet()
         tomo.model.openAdd()
         tomo.settle()
         tomo.noWordIsCut("add $name")
@@ -509,6 +618,12 @@ class PagesTest {
         tomo.settle()
         tomo.noWordIsCut("mixer $name")
         tomo.everyButtonIsFine()
+        tomo.model.showLive()
+        tomo.settle()
+        tomo.noWordIsCut("live $name")
+        tomo.everyButtonIsFine(least = 8)
+        tomo.model.showMixer(true)
+        tomo.settle()
         if (size == OPEN) return
         compose.onNodeWithText("Effects").performClick()
         tomo.settle()
@@ -521,16 +636,18 @@ class PagesTest {
         val tomo = OnScreen(compose, OPEN, FirmwareId.MELODEE).show(lessMotion = true)
         tomo.model.openTrack(GroovePart.DRUMS)
         tomo.settle()
+        tap("Track of Drums")
+        tomo.settle()
         compose.onNodeWithContentDescription("The FM-1 plays Drums").performClick()
         tomo.settle()
         assertEquals(com.emilioeh.tomo.contracts.PartPlayer.FM1, tomo.model.groove.state.value.of(GroovePart.DRUMS).player)
         tap("Effects of Drums")
         tomo.settle()
         compose.onNodeWithText("The FM-1 makes this sound, so phone effects miss it.").assertIsDisplayed()
-        tap("Shape of Drums")
+        tap("Sound of Drums")
         tomo.settle()
         compose.onNodeWithText("The FM-1 makes this sound, so Tomo can't shape it.").assertIsDisplayed()
-        tap("Sound of Drums")
+        tap("Track of Drums")
         tomo.settle()
 
         // Unplugged, the phone plays it, and Tomo says so.
@@ -563,14 +680,22 @@ class PagesTest {
         compose.onNodeWithContentDescription("C major, lowest note").assertExists()
         compose.onNodeWithContentDescription("String 12").assertExists()
         // A tap on the one he picked opens its options, and another closes them.
-        tap("Bass, options")
+        tap("Bass, settings")
+        tomo.settle()
+        tap("Instrument: Round bass. Change it")
         tomo.settle()
         compose.onNodeWithContentDescription("Buzzy bass").performClick()
+        compose.onNodeWithContentDescription("Warm bass").assertExists("the list stays, so that he can try the next one")
+        tap("Instrument: Buzzy bass. Change it")
+        tomo.settle()
+        compose.onNodeWithContentDescription("Warm bass").assertDoesNotExist()
+        tap("Track of Bass")
+        tomo.settle()
         compose.onNodeWithContentDescription("The phone plays Bass").assertExists()
         assertEquals("Buzzy bass", tomo.model.groove.state.value.of(GroovePart.BASS).sound.title)
-        tap("Bass, options")
+        tap("Bass, settings")
         tomo.settle()
-        compose.onNodeWithContentDescription("Buzzy bass").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Rename Bass").assertDoesNotExist()
         compose.onNodeWithText("Bass steps").assertIsDisplayed()
         tap("Rhythm")
         tomo.settle()
@@ -585,17 +710,21 @@ class PagesTest {
             tap("Lead")
             tomo.settle()
             assertEquals(GroovePart.LEAD, tomo.model.groove.part)
-            tap("Lead, options")
+            tap("Lead, settings")
             tomo.settle()
             assertEquals(com.emilioeh.tomo.Over.TRACK, tomo.model.ui.value.over)
             tap("Effects of Lead")
             tomo.settle()
-            compose.onNodeWithContentDescription("Echo on Lead").performTouchInput { click(center.copy(y = height * .2f)) }
+            compose.onNodeWithContentDescription("Delay on Lead").slideBy(.45f)
             tomo.settle()
             val ui = tomo.model.sound.state.value
-            assertTrue(ui.trackFx(3, com.emilioeh.tomo.audio.fx.FxKnob.ECHO) > .6f)
+            assertTrue(ui.trackFx(3, com.emilioeh.tomo.audio.fx.FxKnob.ECHO) > .4f)
             assertEquals(0f, ui.trackFx(1, com.emilioeh.tomo.audio.fx.FxKnob.ECHO), "and only there")
-            compose.onNodeWithText("Done").performClick()
+            // Two taps put a slider back.
+            repeat(2) { compose.onNodeWithContentDescription("Delay on Lead").performClick() }
+            tomo.settle()
+            assertEquals(0f, tomo.model.sound.state.value.trackFx(3, com.emilioeh.tomo.audio.fx.FxKnob.ECHO))
+            tap("Close the settings of Lead")
             tomo.settle()
             assertNull(tomo.model.ui.value.over)
         }
@@ -615,30 +744,30 @@ class PagesTest {
         fun bass() = model.groove.state.value.of(GroovePart.BASS)
         model.openTrack(GroovePart.BASS)
         tomo.settle()
-        tap("Shape of Bass")
+        tap("Sound of Bass")
         tomo.settle()
-        compose.onNodeWithText("Round bass, as it was made.").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Bright of Bass, same").performTouchInput { click(center.copy(y = height * .1f)) }
+        compose.onNodeWithContentDescription("Tone of Bass").slideBy(.3f)
         tomo.settle()
-        assertTrue(bass().own!!.shape.getValue("bright") > .8f)
-        compose.onNodeWithContentDescription("Bright of Bass, brighter").assertExists()
+        assertTrue(bass().own!!.shape.getValue("bright") > .75f)
+        compose.onNode(hasContentDescription("Tone of Bass") and hasStateDescription("80, dark to bright")).assertExists()
         // Close to the middle is the middle.
-        compose.onNodeWithContentDescription("Length of Bass, same").performTouchInput { click(center.copy(y = height * .48f)) }
+        compose.onNodeWithContentDescription("Decay of Bass").slideBy(.01f)
         tomo.settle()
         assertEquals(setOf("bright"), bass().own!!.shape.keys)
         tap("Effects of Bass")
         tomo.settle()
-        tap("Fuzz on Bass")
+        tap("Fuzz distortion on Bass")
         tomo.settle()
         assertTrue(model.sound.state.value.trackFx(1, com.emilioeh.tomo.audio.fx.FxKnob.DIRT) > .3f, "one tap makes it dirty")
-        tap("Shape of Bass")
+        tap("Sound of Bass")
         tomo.settle()
-        tap("Keep this sound, for any song")
+        tomo.reach("Save this sound, for any song")
+        tap("Save this sound, for any song")
         tomo.settle()
-        tap("Keep it", true)
+        tap("Save it", true)
         tomo.settle()
         assertEquals("My round bass", bass().soundName)
-        tap("Sound of Bass")
+        tap("Instrument: My round bass. Change it")
         tomo.settle()
         tap("Warm bass")
         tomo.settle()
@@ -647,11 +776,88 @@ class PagesTest {
         tomo.settle()
         assertEquals("My round bass", bass().soundName)
         assertTrue(model.sound.state.value.trackFx(1, com.emilioeh.tomo.audio.fx.FxKnob.DIRT) > .3f, "both came back")
-        tap("Shape of Bass")
+        tap("Instrument: My round bass. Change it")
         tomo.settle()
-        tap("As it was made")
+        tap("Sound of Bass")
+        tomo.settle()
+        tomo.reach("Reset the sound to how it was made")
+        tap("Reset the sound to how it was made")
         tomo.settle()
         assertNull(bass().own)
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun a_tap_sets_a_slider_a_drag_moves_it_and_two_taps_reset_it() {
+        val tomo = OnScreen(compose, COVER).show(lessMotion = true)
+        fun volume() = tomo.rig.tape.loops[1].volume
+        tomo.beatRuns()
+        tomo.model.openTrack(GroovePart.BASS)
+        tomo.settle()
+        val before = volume()
+        val slider = compose.onNodeWithContentDescription("Volume of Bass")
+        // On the words over the bar it means nothing.
+        slider.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .2f, 4f)) }
+        tomo.run(.5)
+        assertEquals(before, volume())
+        slider.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * .25f, height * .8f)) }
+        tomo.run(.5)
+        assertEquals(.25f, volume(), .03f)
+        slider.slideBy(.3f)
+        tomo.run(.5)
+        assertEquals(.55f, volume(), .03f, "from where it was, and not from the finger")
+        slider.performTouchInput { doubleClick(androidx.compose.ui.geometry.Offset(width * .1f, height * .8f)) }
+        tomo.run(.5)
+        assertEquals(before, volume())
+    }
+
+    /** Key, tempo and length, each right where it stands. */
+    private fun setTheSong(size: androidx.compose.ui.unit.DpSize) {
+        val tomo = OnScreen(compose, size).show()
+        val model = tomo.model
+        tap("Set up the song: C major, 96 beats a minute")
+        tomo.settle()
+        fun at(name: String, far: Float) { compose.onNodeWithContentDescription(name).performTouchInput { click(androidx.compose.ui.geometry.Offset(width * far, height / 2f)) }; tomo.settle() }
+        at("Key", 7.5f / 12)
+        assertEquals("G major", model.groove.state.value.key.name)
+        tap("Key one half step up")
+        tap("Major. Change to minor")
+        tomo.settle()
+        assertEquals(com.emilioeh.tomo.play.Key(8, com.emilioeh.tomo.play.Scale.MINOR), model.groove.state.value.key)
+        at("Tempo", .5f)
+        assertEquals(130, model.ui.value.bpm)
+        compose.onNodeWithContentDescription("Tempo").slideBy(.25f)
+        tomo.settle()
+        assertEquals(165.0, model.ui.value.bpm.toDouble(), 4.0)
+        at("Length", .9f)
+        tomo.run(.2)
+        assertEquals(16, tomo.rig.tape.loopBars)
+        compose.onNodeWithContentDescription("Length").slideBy(-.5f)
+        tomo.run(.2)
+        assertEquals(4, tomo.rig.tape.loopBars)
+        assertTrue(!model.ui.value.picksChords)
+    }
+
+    @Test fun the_song_is_set_right_on_its_tiles() = setTheSong(OPEN)
+    @Test @Config(qualifiers = COVER_SCREEN) fun the_song_is_set_right_on_its_tiles_folded() = setTheSong(COVER)
+
+    /** What stands under the sheet stays where it was, and the same tap closes it again. */
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun the_settings_stand_on_the_track_that_he_tapped() {
+        val tomo = OnScreen(compose, COVER).show(lessMotion = true)
+        fun top(what: String) = compose.onNodeWithContentDescription(what).fetchSemanticsNode().boundsInRoot
+        val (row, line) = top("Drums, settings") to top("4 bars long")
+        tap("Drums, settings")
+        tomo.settle()
+        assertEquals(row to line, top("Drums, settings") to top("4 bars long"))
+        assertTrue(top("Mix of Drums").bottom < row.top)
+        tap("Bass")
+        tomo.settle()
+        compose.onNodeWithContentDescription("Mix of Bass").assertIsDisplayed()
+        tap("Bass, settings")
+        tomo.settle()
+        assertNull(tomo.model.ui.value.over)
     }
 
     @Test
@@ -669,14 +875,15 @@ class PagesTest {
         fun press(what: String) { tap(what); tomo.settle() }
         model.openTrack(GroovePart.DRUMS)
         tomo.settle()
+        press("Instrument: ${drums().sound.title}. Change it")
         press("Make your own kit from ${drums().sound.title}")
         press("Kick from Acoustic")
-        press("Change Hat")
-        press("Hat from Lo-fi")
+        press("Change Hi-hat")
+        press("Hi-hat from Lo-fi")
         assertEquals(listOf("ACOUSTIC_KIT", "LO_FI_KIT"), drums().own!!.pads.map { it.kit })
-        press("Keep my kit, for any song")
-        compose.onNodeWithText("Keep this kit").assertIsDisplayed()
-        tap("Keep it", true)
+        press("Save my kit, for any song")
+        compose.onNodeWithText("Save this kit").assertIsDisplayed()
+        tap("Save it", true)
         tomo.settle()
         assertEquals("My kit", drums().soundName)
         press("Back to all kits")
@@ -758,7 +965,7 @@ class PagesTest {
         assertEquals(4, tomo.model.groove.state.value.of(GroovePart.DRUMS).count)
         assertTrue(tomo.rig.tape.playing)
         assertEquals(120.0, tomo.model.ui.value.tempo, 9.0)
-        compose.onNodeWithText("Mine").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Quantize Drums: Off. Change").assertIsDisplayed()
     }
 
     @Test
@@ -788,7 +995,7 @@ class PagesTest {
         val tomo = OnScreen(compose, OPEN).show()
         tomo.firstTake()
         tomo.run(.5)
-        val strip = "2 bars. Drums: 4 notes"
+        val strip = "2 bars long"
         val at = compose.onNodeWithContentDescription(strip)
         at.performTouchInput { down(center) }
         tomo.run(.1)
@@ -803,10 +1010,10 @@ class PagesTest {
         // While he records, the tape is not his to drag.
         tap("Record Drums")
         tomo.run(.1)
-        compose.onNodeWithContentDescription("2 bars. Drums", substring = true).performTouchInput { down(center) }
+        at.performTouchInput { down(center) }
         tomo.run(.1)
         assertTrue(!tomo.rig.tape.pulled)
-        compose.onNodeWithContentDescription("2 bars. Drums", substring = true).performTouchInput { up() }
+        at.performTouchInput { up() }
     }
 
     @Test
@@ -818,23 +1025,23 @@ class PagesTest {
             tomo.model.openPage(page)
             tap("Open the mixer")
             tomo.settle()
-            compose.onNodeWithContentDescription("Loudness of Bass").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Bass volume").assertIsDisplayed()
             compose.onNodeWithContentDescription("Play the song").assertIsDisplayed()
             tap("Close the mixer")
             tomo.settle()
-            compose.onNodeWithContentDescription("Loudness of Bass").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Bass volume").assertDoesNotExist()
         }
         tap("Open the mixer")
         tomo.settle()
         tap("Mute Bass")
-        tap("Hear only Lead")
+        tap("Solo Lead")
         tomo.run(.1)
         assertTrue(tomo.rig.tape.loops[1].muted)
         assertEquals(3, tomo.rig.tape.only)
-        tap("Hear only Lead")
+        tap("Solo Lead")
         tomo.run(.1)
         assertEquals(-1, tomo.rig.tape.only)
-        compose.onNodeWithContentDescription("Loudness of The whole song", ignoreCase = true).performTouchInput { click(center.copy(y = height * .9f)) }
+        compose.onNodeWithContentDescription("Master volume", ignoreCase = true).performTouchInput { click(center.copy(y = height * .9f)) }
         tomo.settle()
         assertTrue(tomo.model.ui.value.levels.whole < .3f, "${tomo.model.ui.value.levels}")
     }
@@ -860,13 +1067,22 @@ class PagesTest {
         val tomo = OnScreen(compose, OPEN).show()
         tomo.beatRuns()
         tomo.rig.recordLoop(0)
-        tap("Tempo 96 beats a minute")
+        tap("Set up the song: C major, 96 beats a minute")
         tomo.settle()
         tap("Faster")
         tomo.settle()
         assertEquals(96, tomo.model.ui.value.bpm)
         assertEquals(97, tomo.model.ui.value.askedBpm)
+        tap("Faster")
+        tomo.settle()
+        assertEquals(98, tomo.model.ui.value.askedBpm)
         tomo.picture("tempo-asks-open")
+        tap("Go to 98", true)
+        tomo.settle()
+        assertEquals(98, tomo.model.ui.value.bpm)
+        tap("Slower")
+        tomo.settle()
+        assertEquals(97, tomo.model.ui.value.bpm, "once is enough")
     }
 
     @Test
@@ -883,8 +1099,10 @@ class PagesTest {
         tomo.settle()
         tap("Make the mix")
         repeat(5) { tomo.settle() }
-        compose.onNodeWithText("Send it").performClick()
-        tomo.settle()
+        val share = compose.onNodeWithContentDescription("Share ", substring = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].single()
+        tomo.reach(share)
+        tap(share)
+        repeat(20) { if (tomo.sent == null) tomo.settle() } // it is written first
         assertEquals("content://7", assertNotNull(tomo.sent).contentUri)
     }
 
@@ -894,7 +1112,7 @@ class PagesTest {
         fun look(what: String) { tomo.settle(); tomo.noWordIsCut("$what $name", unlessName = LONG_SONG); tomo.everyButtonIsFine(); tomo.picture("catalog-$what-$name") }
         tomo.model.openPage(Page.SONGS)
         look("empty")
-        val how = { compose.onAllNodesWithText("it lands here", substring = true).fetchSemanticsNodes().size }
+        val how = { compose.onAllNodesWithText("keeps your song here in Tomo", substring = true).fetchSemanticsNodes().size }
         assertEquals(1, how())
         hit(0)
         tomo.model.jams.save(LONG_SONG)
@@ -916,8 +1134,11 @@ class PagesTest {
         compose.onNodeWithContentDescription("Artist of this song").performTextReplacement("Mo")
         if (size == COVER) tap("Back to all songs") else tap("Look at $LONG_SONG")
         tomo.settle()
-        assertEquals("Mo", tomo.model.jams.state.value.about.artist, "leaving it keeps it, too")
+        assertEquals("Mo", tomo.model.ui.value.artist, "leaving it keeps it, too, and it is his name from now on")
+        assertNull(tomo.model.jams.state.value.about.artist)
         if (size == COVER) tap("Look at $LONG_SONG")
+        tomo.settle()
+        assertEquals("Mo", compose.onNodeWithContentDescription("Artist of this song").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text, "on every song")
         look("other")
         tap("Open $LONG_SONG and keep jamming")
         tomo.settle()
@@ -1087,7 +1308,8 @@ class PagesTest {
         tomo.settle()
         tomo.noWordIsCut("keeps its length on $size")
         reach("Keep its length")
-        reach("Back to how it was recorded")
+        // Two taps on the slider put it back.
+        compose.onNodeWithContentDescription("Pitch in half steps").performTouchInput { doubleClick(centerLeft + Offset(width * .2f, 0f)) }
         assertEquals(0, edits().pitchCents)
         tomo.settle()
         reach("Done", seen = true)
@@ -1115,9 +1337,9 @@ class PagesTest {
         tomo.openArrange()
         for ((size, part) in listOf(OPEN to GroovePart.BASS, COVER to GroovePart.LEAD, SIDEWAYS to GroovePart.RHYTHM)) {
             tomo.size = size
-            tomo.model.openTrack(part)
+            tomo.model.openTrack(part, TrackTab.TRACK)
             tomo.settle()
-            tap("${part.word}. Rename")
+            tap("Rename ${part.word}")
             tomo.settle()
             compose.onNodeWithContentDescription("Name of the track").performTextReplacement("My long ${part.word} name")
             tomo.everyButtonIsFine()
@@ -1142,9 +1364,9 @@ class PagesTest {
             tomo.everyButtonIsFine()
         }
         tomo.size = OPEN
-        tomo.model.openTrack(GroovePart.BASS)
+        tomo.model.openTrack(GroovePart.BASS, TrackTab.TRACK)
         tomo.settle()
-        tap("My long Bass name. Rename")
+        tap("Rename My long Bass name")
         tomo.settle()
         tap("Back to Bass", seen = true)
         assertEquals("Bass", groove.state.value.name(GroovePart.BASS))
@@ -1176,7 +1398,7 @@ class PagesTest {
             tomo.model.openPage(page)
             tomo.model.lock()
             tomo.settle()
-            for (word in Page.entries.map { it.word } + listOf("Drums", "Drums, options", "Record Drums", "Open the mixer", "Pause the song", "Hide the tracks", "Record it live", "Set up the song: 4 bars", "Record from the mic", "Kid Lock", "FM-1 details")) {
+            for (word in Page.entries.map { it.word } + listOf("Drums", "Drums, settings", "Record Drums", "Open the mixer", "Pause the song", "Hide the tracks", "Record it live", "Length: 4 bars. Change", "Record from the mic", "Kid Lock", "FM-1 details")) {
                 assertEquals(0, compose.onAllNodes(hasContentDescription(word) and hasClickAction()).fetchSemanticsNodes().size, word)
             }
             tomo.model.unlock()
