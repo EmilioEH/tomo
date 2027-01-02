@@ -911,7 +911,10 @@ class WholeAppOnAPhoneTest {
         shell("dumpsys gfxinfo ${context.packageName} reset")
         SystemClock.sleep(4_000)
         note("frames-live.txt", frames())
-        press("Bass")
+        // Early in a bar, so that there is time to see it wait.
+        val bass = where("Bass")
+        until("a bar has just begun") { model.phone.now.clock.let { ((model.phone.nanos - it.barOneNanos) / 60e9 * it.bpm).mod(4.0) } in .1..1.0 }
+        touch(bass)
         until("it waits for the bar") { tape.loops[1].waiting != null && !tape.loops[1].muted }
         shot("live-waits")
         until("it is out with the bar") { tape.loops[1].muted }
