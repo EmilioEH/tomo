@@ -51,7 +51,7 @@ class FrameTest {
         val groove = tomo.model.groove.state.value
         assertEquals(8, groove.tracks.size)
         for (part in groove.tracks) {
-            val spoken = groove.name(part) + if (part == GroovePart.EIGHTH) ", options" else ""
+            val spoken = groove.name(part) + if (part == GroovePart.EIGHTH) ", settings" else ""
             val track = compose.onNodeWithContentDescription(spoken).assertIsDisplayed().fetchSemanticsNode()
             assertEquals(track.size.width.toFloat(), track.boundsInRoot.width, .6f, "$spoken is cut off")
         }

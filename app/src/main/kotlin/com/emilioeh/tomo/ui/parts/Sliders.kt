@@ -9,6 +9,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import com.emilioeh.tomo.ui.theme.mix
+import com.emilioeh.tomo.ui.theme.LocalControl
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -58,31 +64,41 @@ fun StringSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifie
     )
 }
 
-/** The same string standing up. */
+/** An amount standing up, for where many of them are side by side: a wide bar that is as full as it is much. It goes where the finger is. */
 @Composable
-fun TallSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Chosen, fat: Dp = LocalSizes.current.slider, onUp: () -> Unit = {}) {
+fun TallSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Chosen, onUp: () -> Unit = {}) {
     val grain = LocalGrain.current
-    val shape = remember { Path() }
-    val thumb = remember { Path() }
+    val now by rememberUpdatedState(value)
+    val control = LocalControl.current
     Box(
-        modifier.widthIn(min = 48.dp).slides(value, onValue, spoken, across = false, onUp) { at, size, inset -> 1 - (at.y - inset) / (size.height - 2 * inset) }.drawBehind {
-            val r = fat.toPx() * .44f
-            val tall = size.height - 2 * r
-            val x = size.width / 2
-            drawPath(standing(shape, x, r, tall, 1f, fat.toPx(), 3.dp.toPx()), Tomo.Control)
-            if (value > .01f) print(standing(shape, x, r, tall, value, fat.toPx(), 3.dp.toPx()), color, grain)
-            drawPath(pick(x, r + tall * (1 - value), r, 0f, thumb), Tomo.Text)
+        modifier.widthIn(min = 48.dp).slides(value, onValue, spoken, across = false, onUp) { at, size, inset -> 1 - (at.y - inset) / (size.height - 2 * inset) }.drawWithCache {
+            val aside = 1.5.dp.toPx()
+            val wide = size.width - 2 * aside
+            val round = CornerRadius(minOf(16.dp.toPx(), wide * .3f))
+            val shape = Path().apply { addRoundRect(RoundRect(aside, 0f, aside + wide, size.height, round)) }
+            val full = Path()
+            val line = 5.dp.toPx()
+            val inset = line / 2 + 4.dp.toPx()
+            val back = mix(control, Tomo.Line, .2f)
+            onDrawBehind {
+                val y = inset + (size.height - 2 * inset) * (1 - now.coerceIn(0f, 1f))
+                drawPath(shape, back)
+                full.rewind()
+                full.addRect(Rect(aside, y, aside + wide, size.height))
+                clipPath(shape) { print(full, color, grain) }
+                bar(Tomo.Text, aside + wide * .17f, y - line / 2, wide * .66f, line, line / 2)
+            }
         },
     )
 }
 
 /**
  * Where something stands between left, 0, and right, 1. It goes along with the finger from where it is, so a touch moves nothing,
- * and it likes to rest in the middle. A tap puts it back there. [named] is for where there is room for whole words.
+ * and it likes to rest in the middle. A tap puts it back there.
  */
 @Composable
-fun SideSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Chosen, named: Boolean = false, enabled: Boolean = true, onUp: () -> Unit = {}) {
-    val grain = LocalGrain.current
+fun SideSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier: Modifier = Modifier, color: Color = Tomo.Chosen, enabled: Boolean = true, onUp: () -> Unit = {}) {
+    val control = LocalControl.current
     val measurer = rememberTextMeasurer()
     val now by rememberUpdatedState(value)
     val from = remember { FloatArray(3) } // where the finger came down, where the slider was then, and whether it is a drag by now
@@ -116,26 +132,23 @@ fun SideSlider(value: Float, onValue: (Float) -> Unit, spoken: String, modifier:
                 onClick("Put it in the middle") { onValue(.5f); onUp(); true }
             }
         }.drawWithCache {
-            val left = measurer.oneLine(if (named) "Left" else "L", words(if (named) 15.sp else 13.sp, 700, Tomo.QuietText), size.width / 2)
-            val right = measurer.oneLine(if (named) "Right" else "R", words(if (named) 15.sp else 13.sp, 700, Tomo.QuietText), size.width / 2)
-            val r = 8.dp.toPx()
-            val air = 6.dp.toPx()
-            // With little room the words stand under the line, and otherwise at its ends.
-            val side = if (named) maxOf(left.size.width, right.size.width) + 2 * air else 0f
-            val start = side + r
-            val long = size.width - 2 * start
-            val y = if (named) size.height / 2 else size.height * .34f
-            val wordsAt = if (named) y else size.height * .76f
-            val thin = 5.dp.toPx()
+            val left = measurer.oneLine("L", words(13.sp, 700, Tomo.QuietText), size.width / 2)
+            val right = measurer.oneLine("R", words(13.sp, 700, Tomo.QuietText), size.width / 2)
+            val high = 28.dp.toPx()
+            val top = (size.height - high) / 2
+            val shape = Path().apply { addRoundRect(RoundRect(1.dp.toPx(), top, size.width - 1.dp.toPx(), top + high, CornerRadius(9.dp.toPx()))) }
+            val line = 4.dp.toPx()
+            val inset = line / 2 + 3.dp.toPx()
+            val back = mix(control, Tomo.Line, .2f)
             onDrawBehind {
-                bar(Tomo.Control, start, y - thin / 2, long, thin, thin / 2)
                 val middle = size.width / 2
-                val x = start + long * value
-                bar(if (off == 0f) Tomo.QuietText else Tomo.Line, middle - 1.dp.toPx(), y - r, 2.dp.toPx(), 2 * r, 1.dp.toPx())
-                if (abs(x - middle) > 1) bar(color, minOf(x, middle), y - thin / 2, abs(x - middle), thin, thin / 2)
-                print(pebble(Side.LEFT, 2f, x, y, 2 * r, 2 * r), if (off == 0f) Tomo.Text else color, grain)
-                drawWord(left, if (named) side / 2 else left.size.width / 2 + air / 2, wordsAt, if (off < 0) Tomo.Text else Tomo.QuietText)
-                drawWord(right, size.width - if (named) side / 2 else right.size.width / 2 + air / 2, wordsAt, if (off > 0) Tomo.Text else Tomo.QuietText)
+                val x = inset + (size.width - 2 * inset) * value
+                drawPath(shape, back)
+                if (abs(x - middle) > 1) clipPath(shape) { drawRect(color, Offset(minOf(x, middle), top), Size(abs(x - middle), high)) }
+                else bar(Tomo.Line, middle - 1.dp.toPx(), top, 2.dp.toPx(), high, 1.dp.toPx())
+                drawWord(left, 11.dp.toPx(), size.height / 2, if (off < 0) Tomo.Ink else Tomo.QuietText)
+                drawWord(right, size.width - 11.dp.toPx(), size.height / 2, if (off > 0) Tomo.Ink else Tomo.QuietText)
+                bar(Tomo.Text, x - line / 2, top + 3.dp.toPx(), line, high - 6.dp.toPx(), line / 2)
             }
         },
     )
@@ -168,18 +181,5 @@ private fun lying(into: Path, x: Float, y: Float, w: Float, v: Float, h: Float, 
     arcTo(Rect(e - b, y - b, e + b, y + b), -90f, 180f, false)
     cubicTo(x + w * v * .7f, y + b, x + w * v * .4f, y + a, x, y + a)
     arcTo(Rect(x - a, y - a, x + a, y + a), 90f, 180f, false)
-    close()
-}
-
-private fun standing(into: Path, x: Float, y: Float, h: Float, v: Float, w: Float, a: Float): Path = into.apply {
-    val b = a + (w / 2 - a) * v
-    val top = y + h - h * v
-    val foot = y + h
-    reset()
-    moveTo(x - a, foot)
-    cubicTo(x - a, foot - h * v * .4f, x - b, foot - h * v * .6f, x - b, top)
-    arcTo(Rect(x - b, top - b, x + b, top + b), 180f, 180f, false)
-    cubicTo(x + b, foot - h * v * .6f, x + a, foot - h * v * .4f, x + a, foot)
-    arcTo(Rect(x - a, foot - a, x + a, foot + a), 0f, 180f, false)
     close()
 }

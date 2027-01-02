@@ -8,17 +8,17 @@ import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.TrackTab
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.FxPreset
-import com.emilioeh.tomo.open
-import com.emilioeh.tomo.recording
+import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.Fm1Readout
-import com.emilioeh.tomo.contracts.DrumVoice
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.MoveDoc
 import com.emilioeh.tomo.contracts.OutputRoute
 import com.emilioeh.tomo.fxsample.SoundFrom
+import com.emilioeh.tomo.open
 import com.emilioeh.tomo.play.CHORD_PADS
 import com.emilioeh.tomo.play.Flavor
+import com.emilioeh.tomo.recording
 import kotlin.test.Test
 import org.junit.Rule
 import org.junit.runner.RunWith
@@ -117,8 +117,10 @@ class PicturesTest {
         val tomo = groove()
         val (model, groove) = tomo.model to tomo.model.groove
         model.openTrack(GroovePart.BASS)
+        tomo.everywhere("track-mix")
+        model.showTrackTab(TrackTab.INSTRUMENT)
         tomo.everywhere("shape-sound")
-        model.showTrackTab(TrackTab.SHAPE)
+        model.showTrackTab(TrackTab.SOUND)
         tomo.everywhere("shape-as-made")
         for ((knob, value) in listOf("bright" to .8f, "length" to .2f, "thick" to .6f)) groove.shape(GroovePart.BASS, knob, value)
         model.sound.setTrackFx(1, FxKnob.DIRT, .5f)
@@ -128,13 +130,13 @@ class PicturesTest {
         model.closeSheet()
         model.own.keep(GroovePart.BASS, "Angry whale")
         tomo.everywhere("shape-kept")
-        model.showTrackTab(TrackTab.SOUND)
+        model.showTrackTab(TrackTab.INSTRUMENT)
         tomo.everywhere("shape-kept-sound")
         model.setPartSound(com.emilioeh.tomo.audio.groove.PartSound.WARM_BASS, GroovePart.BASS)
         tomo.everywhere("shape-other-sound")
         model.setPartSound(model.own.state.value.kept.single(), GroovePart.BASS)
         groove.shape(GroovePart.BASS, "bright", .1f)
-        model.showTrackTab(TrackTab.SHAPE)
+        model.showTrackTab(TrackTab.SOUND)
         tomo.everywhere("shape-changed")
         model.open(Sheet.KEEP_SOUND)
         tomo.everywhere("shape-keep-again")
@@ -142,7 +144,7 @@ class PicturesTest {
         model.showTrackTab(TrackTab.EFFECTS)
         tomo.everywhere("shape-effects")
         model.setPartSound(com.emilioeh.tomo.audio.groove.PartSound.TRAP_KIT, GroovePart.DRUMS)
-        model.openTrack(GroovePart.DRUMS, TrackTab.SHAPE)
+        model.openTrack(GroovePart.DRUMS, TrackTab.SOUND)
         groove.shape(GroovePart.DRUMS, "pitch", .2f)
         tomo.everywhere("shape-drums")
         model.showMixer(true)
@@ -174,7 +176,7 @@ class PicturesTest {
         tomo.everywhere("kit-kept")
         model.kit.close()
         tomo.everywhere("kit-in-the-row")
-        model.showTrackTab(TrackTab.SHAPE)
+        model.showTrackTab(TrackTab.SOUND)
         tomo.everywhere("kit-shape")
     }
 
@@ -281,7 +283,9 @@ class PicturesTest {
     fun chords_to_follow() {
         val tomo = groove()
         val groove = tomo.model.groove
-        tomo.model.open(com.emilioeh.tomo.Sheet.CHORDS)
+        tomo.model.openSong()
+        tomo.everywhere("song")
+        tomo.model.openSong(com.emilioeh.tomo.SongPart.CHORDS)
         tomo.everywhere("chords-none")
         groove.setProgression(listOf(1, 2, 5, 0))
         tomo.everywhere("chords")
@@ -304,7 +308,7 @@ class PicturesTest {
         val tomo = groove()
         val groove = tomo.model.groove
         groove.setFeeling(com.emilioeh.tomo.play.feelingsOf(com.emilioeh.tomo.play.Scale.MAJOR).single { it.name == "Paper kite" }.steps)
-        tomo.model.open(Sheet.CHORDS)
+        tomo.model.openSong(com.emilioeh.tomo.SongPart.CHORDS)
         tomo.everywhere("jazz")
         tomo.model.closeSheet()
         tomo.openPlay()
@@ -471,7 +475,7 @@ class PicturesTest {
         val tomo = groove()
         tomo.model.groove.setProgression(listOf(1, 2, 5, 0))
         tomo.model.groove.setFollows(true)
-        tomo.model.open(Sheet.CHORDS)
+        tomo.model.openSong(com.emilioeh.tomo.SongPart.CHORDS)
         tomo.everywhere("follow")
         tomo.model.closeSheet()
         tomo.openPlay()

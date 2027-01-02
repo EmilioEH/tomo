@@ -79,9 +79,11 @@ class TracksRowTest {
     fun the_row_stays_under_a_slow_finger() {
         val tomo = OnScreen(compose, COVER).show()
         val at = where("Lead").center
-        // A little more than halfway from the row to the line, once it is no tap any more.
+        // A little more than halfway from the row to the line, once it is no tap any more. Nobody else turns the clock on meanwhile.
+        tomo.settle()
+        tomo.beatRuns()
         compose.onRoot().performTouchInput { down(at) }
-        repeat(15) { compose.onRoot().performTouchInput { moveBy(Offset(0f, (viewConfiguration.touchSlop * 1.8f + 16 * dp) / 15), 40) }; tomo.settle() }
+        repeat(15) { compose.onRoot().performTouchInput { moveBy(Offset(0f, (viewConfiguration.touchSlop * 1.8f + 16 * dp) / 15), 40) } }
         compose.onRoot().performTouchInput { advanceEventTime(300); up() }
         tomo.settle()
         assertTrue(tomo.hidden)
@@ -296,27 +298,54 @@ class TracksRowTest {
     // ---- the row itself
 
     @Test
-    fun holding_a_track_mutes_it_on_every_page_and_what_he_plays_stays() {
+    fun holding_a_track_opens_its_settings_on_every_page() {
         val tomo = OnScreen(compose, OPEN).show(lessMotion = true)
-        tomo.model.groove.openSteps(GroovePart.BASS)
-        tomo.model.groove.tapSquare(0, 0.0, .25)
-        tomo.model.groove.choose(GroovePart.RHYTHM)
         for (page in listOf(Page.PLAY, Page.ARRANGE)) {
             tomo.model.openPage(page)
+            tomo.model.groove.choose(GroovePart.RHYTHM)
             tomo.settle()
             node("Bass").performTouchInput { longClick() }
+            tomo.settle()
+            assertEquals(Over.TRACK to GroovePart.BASS, tomo.model.ui.value.over to tomo.part, "$page")
+            node("Volume of Bass").assertIsDisplayed()
+            // Another one that he holds takes its place, also one with nothing in it.
+            node("Lead").performTouchInput { longClick() }
+            tomo.settle()
+            node("Volume of Lead").assertIsDisplayed()
+            node("Mute Lead").performClick()
             tomo.run(.1)
-            assertTrue(tomo.rig.tape.loops[1].muted, "$page")
-            compose.onNode(hasContentDescription("Bass") and hasStateDescription("Muted")).assertIsDisplayed()
-            assertEquals(GroovePart.RHYTHM, tomo.part)
+            assertTrue(tomo.rig.tape.loops[3].muted)
+            node("Mute Lead").performClick()
+            tomo.run(.1)
+            assertFalse(tomo.rig.tape.loops[3].muted)
+            node("Close the settings of Lead").performClick()
+            tomo.settle()
             assertNull(tomo.model.ui.value.over)
-            node("Bass").performTouchInput { longClick() }
-            tomo.run(.1)
-            assertFalse(tomo.rig.tape.loops[1].muted)
         }
-        node("Lead").performTouchInput { longClick() }
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun under_the_pads_the_settings_are_pulled_away_and_the_pads_still_play() {
+        val tomo = OnScreen(compose, COVER).show(lessMotion = true)
+        node("Bass").performTouchInput { longClick() }
+        tomo.settle()
+        val volume = where("Volume of Bass")
+        val pad = where("C major, lowest note")
+        assertTrue(pad.bottom < volume.top && pad.height > 48 * dp, "$pad over $volume")
+        node("C major, lowest note").performTouchInput { down(center) }
+        tomo.settle()
+        assertEquals(1, tomo.model.groove.state.value.down.size)
+        node("C major, lowest note").performTouchInput { up() }
+        // A slider never moves the sheet, however crooked he slides.
+        node("Volume of Bass").performTouchInput { down(center); repeat(10) { moveBy(by(-8, 5), 20) }; up() }
         tomo.run(.1)
-        assertFalse(tomo.rig.tape.loops[3].muted, "an empty one has nothing to mute")
+        assertTrue(tomo.rig.tape.loops[1].volume < .75f)
+        assertEquals(Over.TRACK, tomo.model.ui.value.over)
+        val top = where("Close the settings of Bass")
+        compose.onRoot().performTouchInput { down(Offset(top.left - 60 * dp, top.top - 6 * dp)); repeat(10) { moveBy(by(0, 20), 16) }; up() }
+        tomo.settle()
+        assertNull(tomo.model.ui.value.over)
     }
 
     private fun namesUnderSliders(screen: DpSize) {
@@ -330,12 +359,12 @@ class TracksRowTest {
             val groove = tomo.model.groove.state.value
             for (part in groove.tracks) {
                 val name = groove.name(part)
-                val under = where(if (part == tomo.part) "$name, options" else name)
-                val slider = where("Loudness of $name")
+                val under = where(if (part == tomo.part) "$name, settings" else name)
+                val slider = where("$name volume")
                 assertTrue(abs(under.center.x - slider.center.x) < 1.5f * dp, "$name under $slider: $under")
                 assertTrue(under.top > slider.bottom)
                 node("Mute $name").assertIsDisplayed()
-                node("Hear only $name").assertIsDisplayed()
+                node("Solo $name").assertIsDisplayed()
             }
             tomo.model.showMixer(false)
             tomo.settle()
@@ -348,17 +377,17 @@ class TracksRowTest {
 
     @Test
     @Config(qualifiers = COVER_SCREEN)
-    fun from_the_mixer_a_track_tapped_twice_opens_its_sliders_and_leads_back() {
+    fun from_the_mixer_a_track_tapped_twice_opens_its_settings_and_leads_back() {
         val tomo = OnScreen(compose, COVER).show(lessMotion = true)
         node("Open the mixer").performClick()
         tomo.settle()
         node("Bass").performClick()
         tomo.settle()
         assertEquals(Over.MIXER to GroovePart.BASS, tomo.model.ui.value.over to tomo.part)
-        node("Bass, options").performClick()
+        node("Bass, settings").performClick()
         tomo.settle()
-        node("Echo on Bass").assertIsDisplayed()
-        node("Bass, options").performClick()
+        node("Volume of Bass").assertIsDisplayed()
+        node("Close the settings of Bass").performClick()
         tomo.settle()
         assertEquals(Over.MIXER, tomo.model.ui.value.over)
     }

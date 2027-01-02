@@ -26,9 +26,6 @@ class Sizes private constructor(private val closed: Boolean) {
     /** Between two rows of buttons. */
     val gap: Dp = if (closed) 0.dp else 8.dp
 
-    /** How fat a standing slider is. */
-    val slider: Dp = if (closed) 34.dp else 42.dp
-
     fun words(size: TextUnit): TextUnit = if (!closed || size.value <= SMALLEST) size else (size.value * .86f).coerceAtLeast(SMALLEST).roundToInt().sp
 
     /** For a button that is there to be big, or a picture on one. */

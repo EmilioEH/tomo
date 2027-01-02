@@ -1,7 +1,6 @@
 package com.emilioeh.tomo.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -26,19 +24,17 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.Catches
-import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.play.Scale
 import com.emilioeh.tomo.play.spoken
 import com.emilioeh.tomo.tape.TapePage
 import com.emilioeh.tomo.tape.dim
-import com.emilioeh.tomo.ui.parts.BeatDots
-import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.PLAY_GROWS
 import com.emilioeh.tomo.ui.parts.PLAY_LIGHTS
+import com.emilioeh.tomo.ui.parts.Pressable
+import com.emilioeh.tomo.ui.parts.SunOrMoon
 import com.emilioeh.tomo.ui.parts.squeeze
 import com.emilioeh.tomo.ui.parts.touchedAt
 import com.emilioeh.tomo.ui.theme.Glyph
@@ -58,23 +54,16 @@ import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.pebble
-import com.emilioeh.tomo.ui.theme.pick
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.words
-import com.emilioeh.tomo.ui.words.LocalSay
-import com.emilioeh.tomo.ui.words.peeks
-import com.emilioeh.tomo.ui.words.rememberPeek
 import kotlin.math.ceil
 
-/** The chords to follow, and which one it is now. */
-class ChordRow(val names: List<String>, val now: State<Int>, val spoken: String, /** Jazz: more of them, with longer names. */ val long: Boolean = false, /** What all of them together are called. */ val path: String = "", /** What each one feels like, where that is what he reads. */ val felt: List<String> = names)
-
-/** What counts for the whole jam, at the foot of every page: play, record, key, progression, tempo and the mixer. */
+/** What counts for the whole song, at the foot of every page: play, record, what the song is, and the mixer. */
 @Composable
-fun JamBar(page: TapePage, chords: ChordRow?, layout: Layout, modifier: Modifier = Modifier) {
+fun JamBar(page: TapePage, layout: Layout, modifier: Modifier = Modifier) {
     val model = page.model
     val moves by model.sound.moves.state.collectAsState()
-    val catches = page.ui.catches(beside = layout == Layout.UNFOLDED)
+    val catches = page.ui.catches
     val less = LocalLessMotion.current
     val countingIn by remember(page) { derivedStateOf { page.tape.now.playing && page.time.beats.doubleValue < page.tape.now.zeroBeat } }
     val wide = layout == Layout.UNFOLDED
@@ -86,33 +75,8 @@ fun JamBar(page: TapePage, chords: ChordRow?, layout: Layout, modifier: Modifier
         val each = Modifier.size(if (wide) 80.dp else 58.dp, tall)
         PlayButton(page, less, each)
         RecordButton(page, catches, moves.recording, countingIn, less, each)
-        val key = page.groove.key
-        val say = LocalSay.current
-        val onKey = rememberPeek()
-        Button({ model.open(Sheet.KEY) }, "Key: ${key.spoken}", Modifier.size(if (wide) 104.dp else 62.dp, tall).peeks(onKey)) {
-            Line(onKey.say(say.mood(key.scale), key.rootName), 18.sp, 800)
-            Line(onKey.say("in ${key.rootName}", if (key.scale == Scale.MINOR) "minor" else "major"), 13.sp, 600, color = Tomo.QuietText)
-        }
-        val onPath = rememberPeek()
-        Button({ model.open(Sheet.CHORDS) }, "Progression: ${chords?.spoken ?: "none"}", Modifier.weight(1f).height(tall).peeks(onPath)) {
-            if (chords == null) {
-                Line(onPath.say("Path", "Progression"), 15.sp, 700)
-                if (say.friendly && !onPath.open) Line("no chords yet", 13.sp, 600, color = Tomo.QuietText)
-            }
-            else if (!say.friendly || onPath.open || chords.long) Chords(chords, chords.names, wide)
-            // Words need more room than letters. Where there is none, its name says enough, and the picks go along.
-            else if (wide) Chords(chords, chords.felt, wide = true)
-            else {
-                Line(chords.path, 16.sp, 700)
-                PathPicks(chords, Modifier.size(52.dp, 12.dp))
-            }
-        }
-        val onTempo = rememberPeek()
-        Button({ model.open(Sheet.TEMPO) }, "Tempo ${page.ui.bpm} beats a minute" + if (page.ui.metronome) ", metronome on" else "", Modifier.size(if (wide) 104.dp else 62.dp, tall).peeks(onTempo)) {
-            Line(onTempo.say(say.tempo(page.ui.bpm), "${page.ui.bpm}"), 18.sp, 800)
-            if (say.friendly && !onTempo.open) Line("${page.ui.bpm}", 13.sp, 600, color = Tomo.QuietText)
-            else BeatDots(page.time.beat, Tomo.Gold, Modifier.size(if (wide) 56.dp else 44.dp, 12.dp), Tomo.Line)
-        }
+        if (wide) Spacer(Modifier.weight(1f))
+        SongButton(page, if (wide) Modifier.size(236.dp, tall) else Modifier.weight(1f).height(tall))
         val on = page.ui.mixer
         Button({ model.showMixer(!on) }, if (on) "Close the mixer" else "Open the mixer", Modifier.size(if (wide) 104.dp else 60.dp, tall), on) {
             val ink = if (on) Tomo.Ink else Tomo.Text
@@ -130,23 +94,22 @@ private fun Button(onClick: () -> Unit, spoken: String, modifier: Modifier, on: 
     }
 }
 
-/** The four that matter now, the one he hears in gold. Of more than four, or of long names where it is narrow, it shows this one and what comes next. */
+/** What the song is, in one line. A tap opens it. */
 @Composable
-private fun Chords(row: ChordRow, names: List<String>, wide: Boolean) = Row(Modifier.fillMaxWidth().padding(horizontal = if (wide) 10.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-    val now = row.now.value
-    val many = if (row.long && !wide) 2 else 4
-    val at = now.coerceAtLeast(0)
-    val shown = if (row.long && !wide) listOf(at, (at + 1) % row.names.size).distinct() else (at / many * many until minOf(at / many * many + many, row.names.size)).toList()
-    val size: TextUnit = if (wide) 19.sp else 16.sp
-    for (i in shown) Box(Modifier.weight(1f), Alignment.Center) { Line(names[i], size, if (i == now) 800 else 600, color = if (i == now) Tomo.Gold else Tomo.Text) }
+private fun SongButton(page: TapePage, modifier: Modifier) {
+    val on = page.ui.setsSong
+    val key = page.groove.key
+    val bpm = page.ui.bpm
+    Button({ if (on) page.model.closeOver() else page.model.openSong() }, if (on) "Close the song's setup" else "Set up the song: ${key.spoken}, $bpm beats a minute" + if (page.ui.metronome) ", metronome on" else "", modifier, on) {
+        Row(Modifier.padding(horizontal = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            SunOrMoon(key.scale == Scale.MINOR, LocalSizes.current.glyph(34.dp), if (on) Tomo.Ink else Tomo.Gold)
+            Column(Modifier.weight(1f, fill = false)) {
+                Line("Song", 17.sp, 700, color = if (on) Tomo.Ink else Tomo.Text)
+                Line("${key.name}, $bpm BPM", 13.sp, 600, color = if (on) Tomo.Ink else Tomo.QuietText)
+            }
+        }
+    }
 }
-
-/** One small pick for each chord of the path, the one he hears in gold. */
-@Composable
-private fun PathPicks(row: ChordRow, modifier: Modifier) = Spacer(modifier.drawBehind {
-    val each = size.width / row.names.size
-    row.names.indices.forEach { i -> drawPath(pick(each * (i + .5f), size.height * .56f, size.height * if (i == row.now.value) .46f else .36f), if (i == row.now.value) Tomo.Gold else mix(Tomo.Line, Tomo.QuietText, .25f)) }
-})
 
 @Composable
 internal fun PlayButton(page: TapePage, less: Boolean, modifier: Modifier) {

@@ -1,6 +1,5 @@
 package com.emilioeh.tomo.ui.parts
 
-import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -50,8 +49,10 @@ import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.ui.theme.Glyph
 import com.emilioeh.tomo.ui.theme.GlyphIcon
 import com.emilioeh.tomo.ui.theme.Line
+import com.emilioeh.tomo.ui.theme.LocalControl
 import com.emilioeh.tomo.ui.theme.LocalGrain
 import com.emilioeh.tomo.ui.theme.LocalLessMotion
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.lozenge
@@ -141,6 +142,7 @@ fun SoftButton(
 ) {
     val colored = fill != Tomo.Control && fill != Tomo.Panel
     val ink = if (colored) Tomo.Ink else Tomo.Text
+    val back = if (fill == Tomo.Control) LocalControl.current else fill
     val grain = LocalGrain.current
     val sizes = LocalSizes.current
     Pressable(onClick, modifier.heightIn(min = sizes.tall(52.dp)), spoken, if (on == null) null else if (on) "On" else "Off", onHold = onHold, holdWord = holdWord) {
@@ -150,7 +152,7 @@ fun SoftButton(
                 .drawWithCache {
                     val air = sizes.air.toPx()
                     val shape = lozenge(0f, air, size.width, size.height - 2 * air)
-                    onDrawBehind { print(shape, fill, grain.takeIf { colored }) }
+                    onDrawBehind { print(shape, back, grain.takeIf { colored }) }
                 },
         ) {}
         Row(
@@ -158,7 +160,7 @@ fun SoftButton(
             horizontalArrangement = Arrangement.spacedBy(if (sizes.air > 0.dp) 6.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (glyph != null) GlyphIcon(glyph, sizes.glyph(glyphSize), ink, fill)
+            if (glyph != null) GlyphIcon(glyph, sizes.glyph(glyphSize), ink, back)
             if (under == null) Line(label, textSize, 700, Modifier.weight(1f, fill = false), ink)
             else Column(Modifier.weight(1f, fill = false).fitsHeight(sizes.air + 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Line(label, textSize, 700, color = ink)

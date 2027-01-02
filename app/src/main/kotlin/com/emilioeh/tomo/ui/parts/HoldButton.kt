@@ -1,6 +1,5 @@
 package com.emilioeh.tomo.ui.parts
 
-import com.emilioeh.tomo.ui.theme.LocalSizes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -8,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -32,14 +32,16 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emilioeh.tomo.ui.theme.Line
+import com.emilioeh.tomo.ui.theme.LocalSizes
 import com.emilioeh.tomo.ui.theme.Tomo
+import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
 import kotlinx.coroutines.launch
 
 /** For what cannot be taken back: it fills up under the finger, and only a full one counts. */
 @Composable
-fun HoldButton(label: String, onHeld: () -> Unit, modifier: Modifier = Modifier, line: Color = mix(Tomo.QuietText, Tomo.Panel, .35f), textSize: TextUnit = 17.sp) {
+fun HoldButton(label: String, onHeld: () -> Unit, modifier: Modifier = Modifier, line: Color = mix(Tomo.QuietText, Tomo.Panel, .35f), textSize: TextUnit = 17.sp, /** A second, smaller line. */ under: String? = null) {
     val full = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val held by rememberUpdatedState(onHeld)
@@ -75,7 +77,13 @@ fun HoldButton(label: String, onHeld: () -> Unit, modifier: Modifier = Modifier,
                 }
             },
         Alignment.Center,
-    ) { Line(label, textSize, 700, Modifier.padding(horizontal = 12.dp)) }
+    ) {
+        if (under == null) Line(label, textSize, 700, Modifier.padding(horizontal = 12.dp))
+        else Column(Modifier.fitsHeight(sizes.air + 2.dp).padding(horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Line(label, textSize, 700)
+            Line(under, 13.sp, 500, color = Tomo.QuietText)
+        }
+    }
 }
 
 const val HOLD_MS = 1_100

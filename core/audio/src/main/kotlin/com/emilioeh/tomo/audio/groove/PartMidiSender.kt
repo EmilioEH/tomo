@@ -163,7 +163,7 @@ class PartMidiSender(private val link: Fm1Link) {
         for (part in GroovePart.entries) {
             val i = part.ordinal
             val loop = tape.loops[i]
-            if (tape.isOut(i) || loop.bars > 0 || !onFm1[i] || part !in activeChannels) {
+            if (tape.isOut(i) && loop.waiting?.muted != false || loop.bars > 0 || !onFm1[i] || part !in activeChannels) {
                 if (pendingOffs.any { it.part == part }) releasePart(part)
             }
         }
@@ -216,7 +216,8 @@ class PartMidiSender(private val link: Fm1Link) {
             val i = part.ordinal
             val loop = tape.loops[i]
             val start = maxOf(fromBeat[i], zero)
-            if (!onFm1[i] || part !in activeChannels || tape.isOut(i) || loop.bars > 0) {
+            val comesIn = loop.waiting?.muted == false && !tape.isOutAt(i, Double.MAX_VALUE, bpm)
+            if (!onFm1[i] || part !in activeChannels || tape.isOut(i) && !comesIn || loop.bars > 0) {
                 fromBeat[i] = if (exclusiveEnd) windowEnd else Math.nextUp(windowEnd)
                 continue
             }
@@ -248,7 +249,7 @@ class PartMidiSender(private val link: Fm1Link) {
                     val eventNanos = nanosAt(eventBeat).coerceAtLeast(nowNanos)
                     flushOffsUpTo(eventBeat, nowNanos, nanosAt)
                     val groupBeat = score.at[next]
-                    if (tape.turn?.leavesOut(i, eventBeat, bpm) == true) {
+                    if (tape.turn?.leavesOut(i, eventBeat, bpm) == true || tape.isOutAt(i, eventBeat, bpm)) {
                         while (next < count && score.at[next] == groupBeat) next++
                         continue
                     }

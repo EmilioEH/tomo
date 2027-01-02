@@ -61,6 +61,9 @@ val GroovePart.word: String
         else -> "Samples"
     }
 
+/** A drum as everybody calls it. "Hat" is how kits are saved. */
+fun drumWord(name: String): String = if (name == "Hat") "Hi-hat" else name
+
 /** In Tomo's own kit. Others have their own words, see [PartSound.pads]. */
 val DrumVoice.word: String get() = PartSound.DRUM_KIT.pads[ordinal]
 

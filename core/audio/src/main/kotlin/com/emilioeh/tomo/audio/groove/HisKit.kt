@@ -5,6 +5,7 @@ import com.emilioeh.tomo.audio.SAMPLE_RATE
 import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.contracts.DrumVoice
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sqrt
 
@@ -63,6 +64,28 @@ fun loudnessOf(pad: KitPad): Float {
     }
     return sqrt(most / (4 * PIECE_FRAMES)).toFloat()
 }
+
+/** How the sound of one hit of [pad] goes, in [parts] pieces from 0 to 1, to draw it. It plays the hit to find out, so not on the main thread. */
+fun waveOf(pad: KitPad, parts: Int): FloatArray {
+    val drums = DrumVoices().apply { use(null, his = HisKit(List(DrumVoice.entries.size) { pad.at(1f) })) }
+    val frames = WAVE_FRAMES / parts
+    val left = FloatArray(frames)
+    val right = FloatArray(frames)
+    drums.hit(DrumVoice.KICK, 100)
+    val wave = FloatArray(parts) {
+        left.fill(0f)
+        right.fill(0f)
+        drums.render(left, right, frames)
+        var most = 0f
+        for (i in 0 until frames) most = maxOf(most, abs(left[i]), abs(right[i]))
+        most
+    }
+    val most = wave.max()
+    return if (most > 0) FloatArray(parts) { wave[it] / most } else wave
+}
+
+/** Most of any drum is over by then. */
+private const val WAVE_FRAMES = SAMPLE_RATE * 45 / 100
 
 // The loudest 50 ms of the first half second.
 private const val PIECE_FRAMES = SAMPLE_RATE / 40

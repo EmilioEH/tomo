@@ -36,7 +36,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.emilioeh.tomo.Sheet
+import com.emilioeh.tomo.SongPart
 import com.emilioeh.tomo.audio.groove.soundSlot
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.GrooveNote
@@ -66,13 +66,8 @@ import com.emilioeh.tomo.ui.theme.firstThatFits
 import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
-import com.emilioeh.tomo.ui.theme.oneLine
 import com.emilioeh.tomo.ui.theme.pick
 import com.emilioeh.tomo.ui.theme.words
-import com.emilioeh.tomo.ui.words.LocalSay
-import com.emilioeh.tomo.ui.words.Say
-import com.emilioeh.tomo.ui.words.peeks
-import com.emilioeh.tomo.ui.words.rememberPeek
 
 /** What goes on, in a few words. */
 fun TapePage.inWords(countingIn: Boolean, moving: Boolean = false): String {
@@ -95,7 +90,7 @@ private val TapePage.across: Int get() = maxOf(tape.now.loopBars, tape.loop.bars
 /**
  * The one timeline, over the full width and the same on every page: the jam from its first bar to its last, with a mark for each
  * bar, beat and step, the chords, what the picked track plays, and where the music is. He drags it like tape. At its end
- * is how long the jam is, which opens the rest of the setup. While he performs, that ends the performance.
+ * is how long the loop is, which a tap changes. While he performs, that ends the performance.
  */
 @Composable
 fun Timeline(page: TapePage, wide: Boolean, modifier: Modifier = Modifier) {
@@ -117,8 +112,7 @@ fun Timeline(page: TapePage, wide: Boolean, modifier: Modifier = Modifier) {
             Spacer(Modifier.matchParentSize().padding(4.dp).drawBehind { drawRoundRect(Tomo.Record, cornerRadius = CornerRadius(13.dp.toPx())) })
             Two("End", "${performing / 60}:${"%02d".format(performing % 60)}", Tomo.Ink, Tomo.Ink)
         } else page.tape.now.loopBars.let { bars ->
-            val peek = rememberPeek()
-            Pressable({ page.model.open(Sheet.SETUP) }, end.peeks(peek), spoken = "Set up the song: $bars bars") { Two(peek.say("Loop", "$bars"), peek.say("$bars bars", "bars"), Tomo.Text, Tomo.QuietText) }
+            Pressable({ page.model.openSong(SongPart.LENGTH) }, end, spoken = "Length: $bars bars. Change") { Two("$bars", "bars", Tomo.Text, Tomo.QuietText) }
         }
     }
 }
@@ -157,8 +151,6 @@ private fun Music(page: TapePage, wide: Boolean, modifier: Modifier) {
         else -> "nothing yet"
     }
     val chords = groove.progressionChords.map { it.name }
-    val say = LocalSay.current
-    val felt = groove.progressionChords.map(say::chord)
     Spacer(modifier.semantics { contentDescription = holds }.drawWithCache {
         val rows = Rows(size, this)
         val beat = rows.across / beats
@@ -166,9 +158,9 @@ private fun Music(page: TapePage, wide: Boolean, modifier: Modifier) {
         val steps = stepsThatFit(beat / density, his.steps)
         // Never taller than its row, however big his words are.
         fun small(size: Float) = minOf(size * fontScale, 14f).div(fontScale).sp
-        val spans = if (chords.isEmpty()) (0 until bars).map { Triple(it * 4.0, it * 4.0 + 4, listOf("${it + 1}")) } else chordSpans(groove, tape.loopBars, beats).map { (from, to, which) -> Triple(from, to, listOf(felt[which], chords[which])) }
+        val spans = if (chords.isEmpty()) (0 until bars).map { Triple(it * 4.0, it * 4.0 + 4, listOf("${it + 1}")) } else chordSpans(groove, tape.loopBars, beats).map { (from, to, which) -> Triple(from, to, listOf(chords[which])) }
         val names = spans.map { (from, to, word) -> Triple(from, to, measurer.firstThatFits(word, words(small(if (chords.isEmpty()) 11f else 13f), 700, Tomo.QuietText), ((to - from) * beat).toFloat() * .86f)) }
-        val marks = if (page.holdsSound) emptyList() else marks(page, beats, rows, ::x, measurer, say)
+        val marks = if (page.holdsSound) emptyList() else marks(page, beats, rows, ::x, measurer)
         val behind = if (page.kind == GroovePart.DRUMS) emptyList() else groove.lines(part)
             .filter { it.part != part && it.sounds.isNotEmpty() && !tape.isQuiet(it.part.ordinal) && tape.loops[it.part.ordinal].bars == 0 }
             .flatMap { faint(it, groove, beats, rows, ::x) }
@@ -248,7 +240,7 @@ private fun DrawScope.lightBeats(rows: Rows, beats: Int, beat: Float, pulse: Flo
 private const val MARKS_LIGHT = .7f
 
 /** What he put into the picked track, once for each time it goes round in the jam. */
-private fun Density.marks(page: TapePage, beats: Int, rows: Rows, x: (Double) -> Float, measurer: TextMeasurer, say: Say): List<Mark> {
+private fun Density.marks(page: TapePage, beats: Int, rows: Rows, x: (Double) -> Float, measurer: TextMeasurer): List<Mark> {
     val groove = page.groove
     val kind = page.kind
     val now = groove.heard(page.part)
@@ -280,7 +272,7 @@ private fun Density.marks(page: TapePage, beats: Int, rows: Rows, x: (Double) ->
         val wide = minOf(x(beat + (long[one.at] ?: .0)) - from - 1.dp.toPx(), x(beats.toDouble()) - from).coerceAtLeast(if (chord) 7.dp.toPx() else thin)
         val name = if (chord) nameOf(one.note, groove.key) else ""
         // Only the first of each chord carries its name.
-        val word = if (name.isNotEmpty() && name != last && wide > 20.dp.toPx()) measurer.firstThatFits(listOf(say.note(one.note), name), words((h * .72f).toSp(), 800, Tomo.Ink), wide * .86f) else null
+        val word = if (name.isNotEmpty() && name != last && wide > 20.dp.toPx()) measurer.firstThatFits(listOf(name), words((h * .72f).toSp(), 800, Tomo.Ink), wide * .86f) else null
         if (chord) last = name
         Mark(beat, from, y - h / 2, wide, h, if (one.note.place?.soundSlot != null) Tomo.Sounds else if (chords && !chord) string else color, word)
     }.sortedBy { chords && it.h < rows.high * .5f }

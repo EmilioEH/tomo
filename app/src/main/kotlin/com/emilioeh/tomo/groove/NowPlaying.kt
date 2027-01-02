@@ -105,39 +105,30 @@ fun DrawScope.partMark(kind: GroovePart, color: Color, x: Float, y: Float, r: Fl
     }
 }
 
-/** Over the pads: a lamp behind the letter of each pad that the loop plays, and the marks of the other parts above it. */
+/** Which pads light up right now, and for whom, see [rememberLit]. */
 @Composable
-fun PadLights(page: TapePage, lanes: List<Lane>, columns: Int, labelSize: TextUnit, modifier: Modifier, /** The words of all pads, where they are long and share one size with their pads. The air between those goes along. */ lengths: List<String>? = null, gapX: Dp = 0.dp) {
+fun rememberPadsLit(page: TapePage, lanes: List<Lane>): State<List<Int>> {
     val own = page.part
+    val key = page.groove.key
+    return rememberLit(page, lanes.size, remember(lanes.map { it.label }, own, key) { { one, i -> one.lights(lanes[i], own, key) } })
+}
+
+/** Over the pads: the marks of the other tracks that play the same right now. */
+@Composable
+fun PadMarks(page: TapePage, lit: State<List<Int>>, count: Int, columns: Int, modifier: Modifier) {
     val groove = page.groove
-    val key = groove.key
-    val others = remember(groove, own) { groove.others(own) }
-    val names = lanes.map { it.label }
-    val sizes = LocalSizes.current
-    val lit = rememberLit(page, lanes.size, remember(names, own, key) { { one, i -> one.lights(lanes[i], own, key) } })
-    val measurer = rememberTextMeasurer()
+    val others = remember(groove, page.part) { groove.others(page.part) }
+    if (others.isEmpty()) return
     Spacer(modifier.drawWithCache {
         val wide = size.width / columns
-        val high = size.height / ((lanes.size + columns - 1) / columns)
-        val style = words(sizes.words(labelSize), 800, Tomo.Ink)
-        val fits = lengths?.minOfOrNull { measurer.oneLine(it.ifEmpty { "C" }, style, (wide - gapX.toPx()) * .74f).layoutInput.style.fontSize.value }
-        val words = names.map { if (it.isEmpty()) null else measurer.oneLine(it, if (fits == null) style else style.copy(fontSize = fits.sp), wide * .72f) }
+        val high = size.height / ((count + columns - 1) / columns)
         val r = 7.dp.toPx()
         onDrawBehind {
             lit.value.forEachIndexed { i, parts ->
                 if (parts == 0) return@forEachIndexed
-                val x = wide * (i % columns + .5f)
-                val y = high * (i / columns + .5f)
-                val word = words[i]
-                if (parts and (1 shl own.ordinal) != 0 && word != null) {
-                    val h = minOf(high * .5f, word.size.height + 6.dp.toPx())
-                    val w = maxOf(h, word.size.width + 22.dp.toPx())
-                    bar(Tomo.Text, x - w / 2, y - h / 2, w, h, h / 2)
-                    drawWord(word, x, y)
-                }
                 val some = others.filter { parts and (1 shl it.ordinal) != 0 }
                 val room = minOf(r * 3.4f, wide * .9f / some.size.coerceAtLeast(1))
-                some.forEachIndexed { k, part -> partMark(groove.kind(part), groove.color(part), x + (k - (some.size - 1) / 2f) * room, y - high * .33f, minOf(r, room / 3)) }
+                some.forEachIndexed { k, part -> partMark(groove.kind(part), groove.color(part), wide * (i % columns + .5f) + (k - (some.size - 1) / 2f) * room, high * (i / columns + .17f), minOf(r, room / 3)) }
             }
         }
     })

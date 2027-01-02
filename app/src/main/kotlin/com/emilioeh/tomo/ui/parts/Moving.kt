@@ -34,15 +34,22 @@ import kotlin.math.roundToInt
 @Composable
 fun MovingSlider(
     moves: MovesModel, ui: MovesUi, what: String, playing: Boolean, value: Float, onValue: (Float) -> Unit, spoken: String,
-    modifier: Modifier = Modifier, color: Color = Tomo.Chosen, fat: Dp = LocalSizes.current.slider,
-) = Goes(moves, ui, what, playing, value, onValue, color) { now, put, ink, up -> TallSlider(now, put, spoken, modifier, ink, fat, up) }
+    modifier: Modifier = Modifier, color: Color = Tomo.Chosen,
+) = Goes(moves, ui, what, playing, value, onValue, color) { now, put, ink, up -> TallSlider(now, put, spoken, modifier, ink, up) }
 
 /** The same for where a track stands between left and right. */
 @Composable
 fun MovingSides(
     moves: MovesModel, ui: MovesUi, what: String, playing: Boolean, value: Float, onValue: (Float) -> Unit, spoken: String,
-    modifier: Modifier = Modifier, color: Color = Tomo.Chosen, named: Boolean = false,
-) = Goes(moves, ui, what, playing, value, onValue, color) { now, put, ink, up -> SideSlider(now, put, spoken, modifier, ink, named, onUp = up) }
+    modifier: Modifier = Modifier, color: Color = Tomo.Chosen,
+) = Goes(moves, ui, what, playing, value, onValue, color) { now, put, ink, up -> SideSlider(now, put, spoken, modifier, ink, onUp = up) }
+
+/** And for any other slider: it gets what it stands at now, where to put it, its color, and what to do when the finger lets go. */
+@Composable
+fun Moving(
+    moves: MovesModel, ui: MovesUi, what: String, playing: Boolean, value: Float, onValue: (Float) -> Unit, color: Color,
+    slider: @Composable (now: Float, put: (Float) -> Unit, ink: Color, onUp: () -> Unit) -> Unit,
+) = Goes(moves, ui, what, playing, value, onValue, color, slider)
 
 @Composable
 private fun Goes(

@@ -48,7 +48,7 @@ class LiveTest {
     private fun OnScreen.quiet(part: GroovePart) = phone.tape.isQuiet(part.ordinal)
     private fun OnScreen.loud(part: GroovePart) = phone.tape.loops[part.ordinal].volume
 
-    private fun jam(size: DpSize, live: Boolean = true, words: Boolean = false): OnScreen {
+    private fun jam(size: DpSize, live: Boolean = true): OnScreen {
         val tomo = OnScreen(compose, size)
         val groove = tomo.model.groove
         groove.openSteps(DRUMS); for (beat in 0..3) groove.tapSquare(beat % 2, beat.toDouble(), .25)
@@ -58,7 +58,6 @@ class LiveTest {
         groove.close()
         groove.choose(RHYTHM)
         if (live) tomo.model.tryLive(true)
-        if (words) tomo.model.tryWords(true)
         tomo.beatRuns()
         tomo.show(1.15f, if (size == COVER) HIS_BARS else androidx.compose.foundation.layout.PaddingValues())
         tomo.settle()
@@ -102,15 +101,16 @@ class LiveTest {
     }
 
     @Test
-    fun he_finds_both_switches_with_the_setup_of_the_song() {
+    fun he_finds_the_switch_with_the_setup_of_the_song() {
         val tomo = jam(OPEN, live = false)
-        node("Set up the song: 4 bars").performClick()
+        node("Set up the song: C major, ${tomo.model.ui.value.bpm} beats a minute").performClick()
+        tomo.settle()
+        node("More: what Record keeps, where the sound comes out, Kid Lock").performClick()
         tomo.settle()
         compose.onNodeWithText("Try it").assertExists()
-        node("Live, your tracks as big shapes").performSemanticsAction(SemanticsActions.OnClick)
-        compose.onNodeWithText("Friendlier words").performSemanticsAction(SemanticsActions.OnClick)
+        node("Live, your tracks as big pads").performSemanticsAction(SemanticsActions.OnClick)
         tomo.settle()
-        assertTrue(tomo.model.ui.value.tries.run { live && words })
+        assertTrue(tomo.model.ui.value.tries.live)
         tomo.picture("tries-setup")
     }
 
@@ -128,7 +128,7 @@ class LiveTest {
         assertEquals(RHYTHM, tomo.model.groove.part, "it picks nothing")
         node("F major").assertDoesNotExist()
         node("Drums").assertIsDisplayed()
-        // There is one Tomo, in the middle of the shapes, and the tabs are where they were.
+        // There is one Tomo, in the middle of the pads, and the tabs are where they were.
         val stage = where("Tomo")
         assertTrue(abs(stage.center.y - (where("Drums").center.y + 0f)) > 40 * dp && stage.width > 1.3f * home.width, "$stage")
         tomo.everyButtonIsFine(least = 10)
@@ -167,7 +167,7 @@ class LiveTest {
 
     @Test @Config(qualifiers = COVER_SCREEN) fun two_quick_taps_are_one() = twice(COVER)
 
-    /** There the big Tomo already stands where the shapes come up, so it would feel the second tap at once. */
+    /** There the big Tomo already stands where the pads come up, so it would feel the second tap at once. */
     @Test @Config(qualifiers = COVER_SCREEN) fun two_quick_taps_are_one_where_tomo_waits_for_the_fm1() = twice(COVER, Page.FM1)
 
     @Test
@@ -188,32 +188,31 @@ class LiveTest {
     @Test @Config(qualifiers = COVER_SCREEN) fun folded_up_and_down() = up_and_down(COVER, "cover")
     @Test @Config(qualifiers = COVER_SIDEWAYS) fun sideways_up_and_down() = up_and_down(SIDEWAYS, "sideways")
 
+    private fun says(name: String) = node(name).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+
     @Test
     @Config(qualifiers = COVER_SCREEN)
-    fun a_shape_is_tapped_slid_and_held() {
+    fun a_pad_is_tapped_and_slid() {
         val tomo = jam(COVER)
         tomo.model.showLive()
         tomo.settle()
-        node("Bass").performClick()
+        node("Bass").performTouchInput { down(center); up() }
         tomo.run(.2)
         assertTrue(tomo.quiet(BASS))
-        assertEquals("Out", node("Bass").fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertEquals("Muted", says("Bass"))
+        tomo.noWordIsCut("live, one muted")
         tomo.picture("live-one-out")
-        node("Bass").performClick()
+        node("Bass").performTouchInput { down(center); up() }
         tomo.run(.2)
         assertFalse(tomo.quiet(BASS))
 
-        node("Lead").performTouchInput { down(center); repeat(8) { moveBy(Offset(0f, 12 * dp), 20) }; up() }
+        node("Lead").performTouchInput { down(center); repeat(8) { moveBy(Offset(0f, 12 * dp), 20) } }
+        tomo.run(.2)
+        tomo.picture("live-slides")
+        node("Lead").performTouchInput { up() }
         tomo.run(.2)
         assertTrue(tomo.loud(LEAD) in .3f..<.6f, "softer: ${tomo.loud(LEAD)}")
         assertFalse(tomo.quiet(LEAD))
-
-        node("Drums").performTouchInput { down(center); advanceEventTime(700); move() }
-        tomo.run(.2)
-        assertTrue(tomo.quiet(BASS) && tomo.quiet(LEAD) && !tomo.quiet(DRUMS), "only that one")
-        node("Drums").performTouchInput { up() }
-        tomo.run(.2)
-        assertFalse(tomo.quiet(BASS) || tomo.quiet(LEAD) || tomo.quiet(DRUMS))
 
         compose.onNodeWithText("All out").performClick()
         tomo.run(.2)
@@ -224,12 +223,85 @@ class LiveTest {
         // The mixer shows the same.
         tomo.model.showMixer(true)
         tomo.settle()
-        assertEquals(tomo.loud(LEAD), node("Loudness of Lead").fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, .02f)
+        assertEquals(tomo.loud(LEAD), node("Lead volume").fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, .02f)
     }
 
     @Test
     @Config(qualifiers = COVER_SCREEN)
-    fun an_empty_shape_leads_to_its_pads_and_a_pull_down_goes_back() {
+    fun while_it_plays_a_tap_waits_for_the_bar_and_shows_it() {
+        val tomo = jam(COVER)
+        tomo.model.showLive()
+        tomo.model.groove.playOrPause()
+        tomo.run(2.6 + tomo.rig.barSeconds * .4)
+        node("Bass").performTouchInput { down(center); up() }
+        tomo.run(.2)
+        assertFalse(tomo.quiet(BASS))
+        assertEquals("Muted from the next bar on", says("Bass"))
+        tomo.noWordIsCut("live, one waits")
+        tomo.picture("live-waits")
+        node("Bass").performTouchInput { down(center); up() }
+        tomo.run(.2)
+        assertTrue(says("Bass").startsWith("Volume"))
+        node("Bass").performTouchInput { down(center); up() }
+        tomo.run(tomo.rig.barSeconds * 1.2)
+        assertEquals("Muted", says("Bass"))
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun solo_is_a_tap_or_as_long_as_he_stays_on_it() {
+        val tomo = jam(COVER)
+        tomo.model.showLive()
+        tomo.settle()
+        node("Solo Drums").performTouchInput { down(center); up() }
+        tomo.run(.2)
+        assertTrue(tomo.quiet(BASS) && tomo.quiet(LEAD) && !tomo.quiet(DRUMS), "only that one")
+        tomo.picture("live-solo")
+        node("Solo Drums").performTouchInput { down(center); up() }
+        tomo.run(.2)
+        assertFalse(tomo.quiet(BASS) || tomo.quiet(LEAD) || tomo.quiet(DRUMS))
+        node("Solo Lead").performTouchInput { down(center) }
+        tomo.run(.2)
+        assertTrue(tomo.quiet(DRUMS))
+        node("Solo Lead").performTouchInput { advanceEventTime(900); up() }
+        tomo.run(.2)
+        assertFalse(tomo.quiet(DRUMS))
+        assertFalse(tomo.rig.tape.loops[LEAD.ordinal].muted, "the pad under it felt nothing")
+    }
+
+    private fun held(size: DpSize, name: String) {
+        val tomo = jam(size)
+        tomo.model.showLive()
+        tomo.settle()
+        val before = tomo.rig.tape.loops.map { it.volume to it.muted }
+        for (pad in listOf("Bass", "Drums")) {
+            node(pad).performTouchInput { down(center) }
+            tomo.run(.2)
+            node(pad).performTouchInput { advanceEventTime(600); move() }
+            compose.mainClock.advanceTimeBy(700)
+            tomo.run(.1)
+            // Its settings never come up here.
+            assertEquals(Over.LIVE, tomo.model.ui.value.over)
+            node("Solo $pad").assertDoesNotExist()
+            tomo.noWordIsCut("live, $pad held, $name")
+            node(pad).performTouchInput { repeat(6) { moveBy(Offset(-9 * dp, -11 * dp), 20) } }
+            tomo.run(.1)
+            tomo.noWordIsCut("live, $pad bent, $name")
+            tomo.picture("live-held-$pad-$name")
+            node(pad).performTouchInput { up() }
+            tomo.run(.2)
+            node("Solo $pad").assertExists()
+        }
+        assertEquals(before, tomo.rig.tape.loops.map { it.volume to it.muted }, "no tap, no slide, and nothing is kept")
+    }
+
+    @Test @Config(qualifiers = COVER_SCREEN) fun a_held_pad_plays_with_its_sound_folded() = held(COVER, "cover")
+    @Test @Config(qualifiers = COVER_SIDEWAYS) fun a_held_pad_plays_with_its_sound_sideways() = held(SIDEWAYS, "sideways")
+    @Test fun a_held_pad_plays_with_its_sound_open() = held(OPEN, "open")
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun an_empty_pad_leads_to_its_pads_and_a_pull_down_goes_back() {
         val tomo = jam(COVER)
         tomo.model.showLive()
         tomo.settle()
@@ -282,40 +354,4 @@ class LiveTest {
         assertFalse(tomo.model.performances.state.value.on)
     }
 
-    // ---- friendlier words
-
-    @Test
-    @Config(qualifiers = COVER_SCREEN)
-    fun held_words_say_their_real_names() {
-        val tomo = jam(COVER, live = false, words = true)
-        tomo.model.groove.setProgression(progressionsOf(com.emilioeh.tomo.play.Scale.MAJOR).first { it.name == "Sunny" }.pads)
-        tomo.settle()
-        for (word in listOf("Sunny", "Sunbeam", "Stroll", "Floaty", "Lower", "Loop")) if (word != "Stroll" || tomo.model.ui.value.bpm in 70..99) compose.onNodeWithText(word).assertExists()
-        node("Home, C major").assertExists()
-        // A tap still opens it, and holding only tells.
-        node("Key: C major").performTouchInput { down(center) }
-        compose.mainClock.advanceTimeBy(500)
-        compose.onNodeWithText("major").assertExists()
-        node("Key: C major").performTouchInput { advanceEventTime(500); up() }
-        tomo.settle()
-        assertNull(tomo.model.ui.value.sheet)
-        compose.onNodeWithText("Sunny").assertExists()
-        node("Key: C major").performClick()
-        tomo.settle()
-        assertEquals(Sheet.KEY, tomo.model.ui.value.sheet)
-        tomo.model.closeSheet()
-        tomo.settle()
-        tomo.picture("words-cover")
-        // The pads play as ever, and a drum is what it sounds like.
-        tomo.model.groove.choose(DRUMS)
-        tomo.settle()
-        node("Boom, Kick").performTouchInput { down(center) }
-        tomo.settle()
-        assertEquals(setOf(DrumVoice.KICK.ordinal), tomo.model.groove.state.value.down.toSet())
-        node("Boom, Kick").performTouchInput { up() }
-        tomo.settle()
-        tomo.openArrange()
-        tomo.settle()
-        tomo.picture("words-steps-cover")
-    }
 }

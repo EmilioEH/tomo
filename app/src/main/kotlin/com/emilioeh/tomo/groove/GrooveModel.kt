@@ -1,24 +1,9 @@
 package com.emilioeh.tomo.groove
 
-import kotlin.math.roundToInt
-import com.emilioeh.tomo.audio.groove.swings
-import com.emilioeh.tomo.audio.groove.SWINGS
-import com.emilioeh.tomo.audio.groove.SWING
-import com.emilioeh.tomo.play.progressionChords
-import com.emilioeh.tomo.play.chordOn
-import com.emilioeh.tomo.play.FEELING_BEATS
-import com.emilioeh.tomo.play.inScale
-import com.emilioeh.tomo.play.padsFor
-import com.emilioeh.tomo.play.progressionPads
-import com.emilioeh.tomo.play.sane
-import com.emilioeh.tomo.play.movedTo
-import com.emilioeh.tomo.play.PROGRESSION_CHORDS
-import com.emilioeh.tomo.play.CHORD_PADS
 import androidx.compose.ui.graphics.Color
 import com.emilioeh.tomo.PhoneSound
 import com.emilioeh.tomo.audio.ShapeKnob
 import com.emilioeh.tomo.audio.ShapedSound
-import com.emilioeh.tomo.contracts.OwnSound
 import com.emilioeh.tomo.audio.groove.FirstTake
 import com.emilioeh.tomo.audio.groove.HeardNote
 import com.emilioeh.tomo.audio.groove.HisKit
@@ -30,6 +15,8 @@ import com.emilioeh.tomo.audio.groove.PatternBook
 import com.emilioeh.tomo.audio.groove.PatternTiming
 import com.emilioeh.tomo.audio.groove.PlayPart
 import com.emilioeh.tomo.audio.groove.QueuePartsAt
+import com.emilioeh.tomo.audio.groove.SWING
+import com.emilioeh.tomo.audio.groove.SWINGS
 import com.emilioeh.tomo.audio.groove.SetPartNotes
 import com.emilioeh.tomo.audio.groove.SetPartPlayer
 import com.emilioeh.tomo.audio.groove.SetPartSound
@@ -37,11 +24,12 @@ import com.emilioeh.tomo.audio.groove.Under
 import com.emilioeh.tomo.audio.groove.heardIn
 import com.emilioeh.tomo.audio.groove.midiNotes
 import com.emilioeh.tomo.audio.groove.octavesOf
-import com.emilioeh.tomo.audio.groove.writtenIn
 import com.emilioeh.tomo.audio.groove.soundPitch
+import com.emilioeh.tomo.audio.groove.swings
+import com.emilioeh.tomo.audio.groove.timing
+import com.emilioeh.tomo.audio.groove.writtenIn
 import com.emilioeh.tomo.audio.sampler.ITS_PAD
 import com.emilioeh.tomo.audio.tape.ClearTrack
-import com.emilioeh.tomo.audio.groove.timing
 import com.emilioeh.tomo.audio.tape.GoRound
 import com.emilioeh.tomo.audio.tape.LetGoOfTape
 import com.emilioeh.tomo.audio.tape.LoopSnapshot
@@ -63,16 +51,28 @@ import com.emilioeh.tomo.contracts.GrooveDoc
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
+import com.emilioeh.tomo.contracts.OwnSound
 import com.emilioeh.tomo.contracts.PartDoc
 import com.emilioeh.tomo.contracts.PartPlayer
+import com.emilioeh.tomo.play.CHORD_PADS
+import com.emilioeh.tomo.play.FEELING_BEATS
 import com.emilioeh.tomo.play.Flavor
 import com.emilioeh.tomo.play.Key
+import com.emilioeh.tomo.play.PROGRESSION_CHORDS
 import com.emilioeh.tomo.play.Scale
+import com.emilioeh.tomo.play.chordOn
+import com.emilioeh.tomo.play.inScale
+import com.emilioeh.tomo.play.movedTo
+import com.emilioeh.tomo.play.padsFor
+import com.emilioeh.tomo.play.progressionChords
+import com.emilioeh.tomo.play.progressionPads
+import com.emilioeh.tomo.play.sane
 import com.emilioeh.tomo.tape.TapeModel
 import com.emilioeh.tomo.ui.theme.Tomo
 import com.emilioeh.tomo.ui.theme.mix
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -113,7 +113,7 @@ class PartNow(
     val isHisKit: Boolean get() = own?.pads.orEmpty().isNotEmpty()
 
     /** What lies where [drum] is, in a word. */
-    fun drumName(drum: DrumVoice): String = own?.pads?.firstOrNull { it.drum == drum }?.let { pad -> pad.sample?.name ?: PartSound.of(GroovePart.DRUMS).firstOrNull { it.name == pad.kit }?.pads?.get((pad.from ?: drum).ordinal) } ?: sound.pads[drum.ordinal]
+    fun drumName(drum: DrumVoice): String = own?.pads?.firstOrNull { it.drum == drum }?.let { pad -> pad.sample?.name ?: PartSound.of(GroovePart.DRUMS).firstOrNull { it.name == pad.kit }?.pads?.get((pad.from ?: drum).ordinal)?.let(::drumWord) } ?: drumWord(sound.pads[drum.ordinal])
 
     /** Which of the first five it is like, which its sound says. */
     val kind: GroovePart get() = sound.part
@@ -265,7 +265,7 @@ data class GrooveUi(
     fun isOnFm1(part: GroovePart): Boolean = of(part).player == PartPlayer.FM1 && part in fm1Channels
 
     /** What lies on the drum pads of a part, which depends on its kit. */
-    fun drumPads(part: GroovePart): List<String> = if (isOnFm1(part)) PartSound.DRUM_KIT.pads else DrumVoice.entries.map(of(part)::drumName)
+    fun drumPads(part: GroovePart): List<String> = if (isOnFm1(part)) PartSound.DRUM_KIT.pads.map(::drumWord) else DrumVoice.entries.map(of(part)::drumName)
 }
 
 /** A part as it sounds now, with what he is just playing. */

@@ -65,8 +65,6 @@ class TakeTurn(val kept: Int, val from: Double, val until: Double) {
     fun isOn(beat: Double, bpm: Double): Boolean = (EARLY_SECONDS * bpm / 60).let { early -> beat >= from - early && beat < until - early }
     fun isOver(beat: Double, bpm: Double): Boolean = beat >= until - EARLY_SECONDS * bpm / 60
     fun leavesOut(track: Int, beat: Double, bpm: Double): Boolean = !keeps(track) && isOn(beat, bpm)
-
-    private companion object { const val EARLY_SECONDS = .045 }
 }
 
 /** Null ends it. */
@@ -109,6 +107,8 @@ class LoopSnapshot(
     val untilBeat: Double,
     /** How long a first recording is already. It has no bars yet, so [fromBeat] and [untilBeat] say nothing. */
     val firstSeconds: Float? = null,
+    /** He brought it in or took it out, and that waits for its bar. */
+    val waiting: WaitingMute? = null,
 )
 
 class TapeSnapshot(
@@ -135,6 +135,10 @@ class TapeSnapshot(
 
     /** The same by his own doing, whatever Tomo does. */
     fun isOut(track: Int): Boolean = loops[track].muted || (only != EVERYTHING && only != track)
+
+    /** The same at some beat to come, with what waits until then. */
+    fun isOutAt(track: Int, beat: Double, bpm: Double): Boolean =
+        (loops[track].waiting?.takeIf { it.isDue(beat, bpm) }?.muted ?: loops[track].muted) || (only != EVERYTHING && only != track)
     val hasLoops: Boolean get() = loops.any { it.bars > 0 }
 }
 

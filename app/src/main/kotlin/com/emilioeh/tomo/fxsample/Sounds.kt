@@ -1,10 +1,5 @@
 package com.emilioeh.tomo.fxsample
 
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import kotlin.math.roundToInt
-import com.emilioeh.tomo.ui.parts.StringSlider
-import com.emilioeh.tomo.ui.NameToChange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,8 +31,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -53,11 +50,13 @@ import com.emilioeh.tomo.audio.sampler.SampleEdits
 import com.emilioeh.tomo.audio.sampler.Sound
 import com.emilioeh.tomo.audio.sampler.noteWord
 import com.emilioeh.tomo.contracts.SampleMode
+import com.emilioeh.tomo.ui.NameToChange
 import com.emilioeh.tomo.ui.parts.Choice
 import com.emilioeh.tomo.ui.parts.Choices
 import com.emilioeh.tomo.ui.parts.HoldButton
 import com.emilioeh.tomo.ui.parts.Pressable
 import com.emilioeh.tomo.ui.parts.SoftButton
+import com.emilioeh.tomo.ui.parts.StringSlider
 import com.emilioeh.tomo.ui.parts.Switch
 import com.emilioeh.tomo.ui.parts.fingers
 import com.emilioeh.tomo.ui.parts.pretendFinger
@@ -79,6 +78,7 @@ import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.words
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** What the Sound page cannot do by itself, because Android has to ask him something first. */
 class SoundActions(val onMic: () -> Unit = {}, val onApp: () -> Unit = {}, val onFile: () -> Unit = {}, val onKeysPlaySounds: (Boolean) -> Unit = {}, val onRename: () -> Unit = {})

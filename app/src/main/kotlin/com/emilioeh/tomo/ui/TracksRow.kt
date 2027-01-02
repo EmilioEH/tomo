@@ -117,28 +117,28 @@ fun Modifier.asIfShown(spare: () -> Int): Modifier = layout { measurable, room -
     layout(inside.width, inside.height.coerceAtLeast(room.minHeight)) { inside.place(0, 0) }
 }
 
-/** Pads over strings. The pads take [share] of the height there is with the row, and the strings get all that is left. */
+/** Pads over strings. The pads take [share] of the height there is with the row, and the strings, if there are any, get all that is left. */
 @Composable
 fun PadsOverStrings(share: Float, spare: () -> Int, modifier: Modifier, pads: @Composable () -> Unit, strings: @Composable () -> Unit) =
     Layout(listOf(pads, strings), modifier) { (above, below), room ->
         val first = ((room.maxHeight - spare()) * share).roundToInt().coerceAtLeast(0)
         val some = above.single().measure(Constraints.fixed(room.maxWidth, first))
-        val rest = below.single().measure(Constraints.fixed(room.maxWidth, (room.maxHeight - first).coerceAtLeast(0)))
+        val rest = below.map { it.measure(Constraints.fixed(room.maxWidth, (room.maxHeight - first).coerceAtLeast(0))) }
         layout(room.maxWidth, room.maxHeight) {
             some.place(0, 0)
-            rest.place(0, first)
+            rest.forEach { it.place(0, first) }
         }
     }
 
 /**
- * A tap picks a track, and every page is about it from then on. A tap on the picked one opens its options, and holding one mutes
- * it or brings it back. A swipe down puts the row away. In the mixer each name stands under its own slider, so there it stays:
+ * A tap picks a track, and every page is about it from then on. Holding one opens all its settings, and so does a tap on the picked
+ * one. A swipe down puts the row away. In the mixer each name stands under its own slider, so there it stays:
  * [across] is how much of the width the sliders take.
  */
 @Composable
 fun TracksRow(page: TapePage, forms: PartForms, frame: State<Long>, layout: Layout, room: TracksRoom, across: Float = 1f, gap: Dp = 0.dp) {
     val model = page.model
-    val mixing = page.ui.mixer
+    val mixing = page.ui.mixes
     val hidden = page.ui.tracksHidden && !mixing
     val less = LocalLessMotion.current
     val density = LocalDensity.current
@@ -195,11 +195,13 @@ private fun Modifier.pullsDown(enabled: Boolean, lower: () -> Int, onPull: (Floa
     val pull by rememberUpdatedState(onPull)
     val letGo by rememberUpdatedState(onLetGo)
     pointerInput(Unit) {
-        val slop = viewConfiguration.touchSlop * 1.8f
+        val most = viewConfiguration.touchSlop * 1.8f
+        val long = viewConfiguration.longPressTimeoutMillis
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val from = Offset(down.position.x, down.position.y + lower())
             var pulls = false
+            var slop = most
             val speed = VelocityTracker()
             var ended = false
             try {
@@ -209,6 +211,10 @@ private fun Modifier.pullsDown(enabled: Boolean, lower: () -> Int, onPull: (Floa
                     speed.addPosition(one.uptimeMillis, at)
                     val way = at - from
                     if (!pulls) {
+                        // A finger that is still there after a while is no tap that slipped. And then it is a hold, which opens the settings.
+                        val since = one.uptimeMillis - down.uptimeMillis
+                        if (since > long / 2) slop = viewConfiguration.touchSlop
+                        if (since > long && way.y <= slop) return@awaitEachGesture
                         if (!one.pressed || abs(way.x) > slop && abs(way.x) >= abs(way.y)) return@awaitEachGesture
                         pulls = way.y > slop
                     }
@@ -242,7 +248,7 @@ private fun BoxScope.Handle(onHide: () -> Unit) = Spacer(
 private fun Cells(page: TapePage, forms: PartForms, frame: State<Long>, low: Boolean, modifier: Modifier) {
     val groove = page.groove
     val tracks = groove.tracks
-    val mixing = page.ui.mixer
+    val mixing = page.ui.mixes
     val adds = groove.canAdd && !mixing
     val places = tracks.size + if (adds || mixing) 1 else 0
     val taffy = rememberTaffy(tracks.indexOf(page.part).coerceAtLeast(0))
@@ -296,8 +302,8 @@ private fun Track(page: TapePage, forms: PartForms, part: GroovePart, frame: Sta
     val state = listOfNotNull(if (on && ring) "Recording" else if (!full) "Empty" else if (muted) "Muted" else if (quiet) "Left out" else null, if (onFm1) "Played by the FM-1" else null).joinToString(", ").ifEmpty { null }
     val ink = if (on) Tomo.Ink else if (full) Tomo.Text else Tomo.QuietText
     Pressable(
-        { page.model.tapPart(part) }, modifier.semantics { selected = on }, spoken = if (on) "$name, options" else name, state = state,
-        onHold = if (full) ({ page.parts.setMuted(part, !muted) }) else null, holdWord = if (muted) "Unmute $name" else "Mute $name",
+        { page.model.tapPart(part) }, modifier.semantics { selected = on }, spoken = if (on) "$name, settings" else name, state = state,
+        onHold = { page.model.holdTrack(part) }, holdWord = "All settings of $name",
     ) {
         PictureAndName(low, name, if (quiet && full) mix(ink, if (on) own else Tomo.Bar, .4f) else ink, tight) {
             MiniForm(forms, part, frame, full || (on && ring), muted && full, if (on) Tomo.Ink else if (full) own else Tomo.QuietText, if (on) own else Tomo.Bar, quiet, if (onFm1) (if (on) Tomo.Ink else Tomo.Mint) else null)

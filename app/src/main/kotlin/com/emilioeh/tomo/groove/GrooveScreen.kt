@@ -44,7 +44,6 @@ import com.emilioeh.tomo.ui.theme.fitsHeight
 import com.emilioeh.tomo.ui.theme.lozenge
 import com.emilioeh.tomo.ui.theme.mix
 import com.emilioeh.tomo.ui.theme.print
-import com.emilioeh.tomo.ui.words.LocalSay
 
 val PATTERN_LETTERS = listOf("A", "B", "C", "D")
 
@@ -128,7 +127,7 @@ fun LettersRow(page: TapePage, modifier: Modifier = Modifier) {
                 )
                 Column(Modifier.fitsHeight(air + 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Line(partName(index), 15.sp, 800, color = if (on) Tomo.Ink else if (blank) Tomo.QuietText else Tomo.Text)
-                    if (blank) Line("${LocalSay.current.or("same as", "copies")} ${PATTERN_LETTERS[groove.letter]}", 12.sp, 500, color = Tomo.QuietText)
+                    if (blank) Line("copies ${PATTERN_LETTERS[groove.letter]}", 12.sp, 500, color = Tomo.QuietText)
                 }
             }
         }

@@ -65,7 +65,7 @@ class PacksTest {
         answer.complete(true)
         rig.model.groove.choose(GroovePart.DRUMS)
         fun names() = rig.model.groove.pads().take(4).map(Lane::label)
-        assertEquals(listOf("Kick", "Snare", "Hat", "Clap"), names())
+        assertEquals(listOf("Kick", "Snare", "Hi-hat", "Clap"), names())
         rig.model.setPartSound(PartSound.JAZZ_KIT)
         assertEquals(listOf("Kick", "Snare", "Ride", "Side stick"), names())
     }

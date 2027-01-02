@@ -27,6 +27,7 @@ internal class TrackFx {
         var spaceFrom = 0f
         var spaceStep = 0f
         val side = Side()
+        val hand = HandFilter(WAYS)
     }
 
     private val room = DirtRoom()
@@ -62,6 +63,11 @@ internal class TrackFx {
         }
     }
 
+    /** His finger on Live, see [com.emilioeh.tomo.audio.tape.SetHeld]. */
+    fun hold(track: Int, filter: Float) {
+        if (!filter.isNaN()) channels.getOrNull(track)?.hand?.place?.target = filter.coerceIn(-1f, 1f)
+    }
+
     /** The parts' echo keeps to the same time as the big one. */
     fun setEchoTime(value: Float) {
         if (!value.isNaN()) echo.beats = EchoTime.of(value).beats
@@ -75,6 +81,7 @@ internal class TrackFx {
             channel.echo.jump()
             channel.space.jump()
             channel.side.settle()
+            channel.hand.settle()
         }
         echo.settle(framesPerBeat)
     }
@@ -92,7 +99,7 @@ internal class TrackFx {
         var any = false
         for (channel in channels) {
             val tape = channel.tapes[0].much
-            channel.active = tape.now != 0f || tape.target != 0f || channel.echo.now != 0f || channel.echo.target != 0f || channel.space.now != 0f || channel.space.target != 0f || !channel.dirts[0].resting || channel.side.moves
+            channel.active = tape.now != 0f || tape.target != 0f || channel.echo.now != 0f || channel.echo.target != 0f || channel.space.now != 0f || channel.space.target != 0f || !channel.dirts[0].resting || channel.side.moves || channel.hand.moves
             if (!channel.active) {
                 for (one in channel.tapes) one.much.jump()
                 for (one in channel.dirts) one.settle()
@@ -100,6 +107,7 @@ internal class TrackFx {
             }
             any = true
             channel.side.begin(frames)
+            channel.hand.begin(frames)
             channel.echoFrom = channel.echo.now
             channel.spaceFrom = channel.space.now
             for (i in 0 until frames) {
@@ -124,6 +132,7 @@ internal class TrackFx {
         channel.dirts[way].process(left, right, frames)
         channel.tapes[way].process(left, right, frames)
         channel.side.process(left, right, frames)
+        channel.hand.process(way, left, right, frames)
         var e = channel.echoFrom
         var s = channel.spaceFrom
         val hasEcho = e != 0f || channel.echoStep != 0f

@@ -10,6 +10,7 @@ import com.emilioeh.tomo.contracts.GroovePart.DRUMS
 import com.emilioeh.tomo.contracts.GroovePart.LEAD
 import com.emilioeh.tomo.contracts.GroovePart.RHYTHM
 import com.emilioeh.tomo.ui.Page
+import com.emilioeh.tomo.ui.theme.words
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -93,22 +94,102 @@ class LiveModelTest {
     }
 
     @Test
-    fun as_long_as_he_holds_one_there_is_only_that_one() {
+    fun solo_leaves_only_that_one_and_afterwards_all_are_as_they_were() {
         live.tap(BASS); soon()
-        live.hold(LEAD); soon()
+        live.solo(LEAD, true); soon()
         assertEquals(listOf(DRUMS, BASS, RHYTHM), out)
-        live.letGo(LEAD); soon()
+        live.solo(LEAD, false); soon()
         assertEquals(listOf(BASS), out)
         // One that is out comes in for as long as that.
-        live.hold(BASS); soon()
+        live.solo(BASS, true); soon()
         assertEquals(listOf(DRUMS, RHYTHM, LEAD), out)
-        live.hold(DRUMS); soon()
-        assertEquals(listOf(BASS, RHYTHM, LEAD), out, "the last finger wins")
-        live.letGo(DRUMS); soon()
-        assertEquals(listOf(DRUMS, RHYTHM, LEAD), out)
-        live.letGo(BASS); soon()
+        live.solo(DRUMS, true); soon()
+        assertEquals(listOf(BASS, RHYTHM, LEAD), out, "the last one wins")
+        live.solo(DRUMS, false); soon()
         assertEquals(listOf(BASS), out)
         assertEquals(EVERYTHING, rig.tape.only)
+    }
+
+    // ---- mutes wait for the bar
+
+    @Test
+    fun while_it_plays_a_tap_lands_with_the_next_bar() {
+        plays()
+        rig.run(rig.barSeconds * .4)
+        live.tap(BASS); soon()
+        assertEquals(emptyList(), out)
+        val waits = assertNotNull(loop(BASS).waiting)
+        assertTrue(waits.muted)
+        assertEquals(4.0, waits.beat - rig.tape.zeroBeat, 1e-6)
+        while (loop(BASS).waiting != null) rig.run(.02)
+        assertEquals(4.0, beat(), .15)
+        assertEquals(listOf(BASS), out)
+        live.tap(BASS); soon()
+        assertEquals(listOf(BASS), out)
+        while (loop(BASS).waiting != null) rig.run(.02)
+        assertEquals(8.0, beat(), .15)
+        assertEquals(emptyList(), out)
+    }
+
+    @Test
+    fun a_second_tap_before_the_bar_takes_it_back() {
+        plays()
+        rig.run(rig.barSeconds * .4)
+        live.tap(BASS); soon()
+        live.tap(BASS); soon()
+        assertNull(loop(BASS).waiting)
+        rig.run(rig.barSeconds)
+        assertEquals(emptyList(), out)
+    }
+
+    @Test
+    fun all_out_lands_together_and_one_of_them_can_stay() {
+        plays()
+        rig.run(rig.barSeconds * .4)
+        live.allOut(); soon()
+        live.tap(LEAD); soon()
+        assertEquals(emptyList(), out)
+        rig.run(rig.barSeconds * .7)
+        assertEquals(listOf(DRUMS, BASS, RHYTHM), out)
+    }
+
+    @Test
+    fun what_waits_is_saved_as_he_asked_for_it() {
+        plays()
+        rig.run(rig.barSeconds * .4)
+        live.tap(BASS); soon()
+        assertNotNull(loop(BASS).waiting)
+        rig.phone.freezeTracks().use { frozen -> assertTrue(frozen.parts[BASS.ordinal].muted && !frozen.parts[LEAD.ordinal].muted) }
+    }
+
+    @Test
+    fun a_turn_never_keeps_one_that_goes_out_with_its_bar() {
+        repeat(4) {
+            if (rig.tape.playing) model.groove.playOrPause().also { soon() }
+            live.allIn(); soon()
+            plays()
+            rig.run(rig.barSeconds * .4)
+            live.tap(BASS); live.tap(DRUMS); live.tap(RHYTHM); soon()
+            assertEquals(LiveModel.Answer.ALONE, live.giveTurn())
+        }
+    }
+
+    // ---- hold, then slide
+
+    @Test
+    fun a_hold_says_what_it_does_and_nothing_of_it_stays() {
+        assertEquals(LiveModel.Hold.ROLL, live.holdOf(DRUMS))
+        assertEquals(LiveModel.Hold.BEND, live.holdOf(BASS))
+        assertEquals(LiveModel.Hold.NOTHING, live.holdOf(GroovePart.SAMPLES), "it is empty")
+        val before = state()
+        fun HeldNow.all() = Triple(filter, bend, roll)
+        assertEquals(Triple(0f, 0f, null), live.held(BASS, .05f, -.1f).all(), "a finger that only rests")
+        live.held(BASS, -1f, 1f).let { assertEquals(Triple(-1f, 2f, null), it.all()) }
+        live.held(BASS, .5f, -1f).let { assertTrue(it.filter in .3f..<.5f && it.bend == -2f) }
+        assertEquals(listOf(null, Roll.EIGHTH, Roll.SIXTEENTH, Roll.THIRTY_SECOND), listOf(0f, .3f, .6f, 1f).map { live.held(DRUMS, 0f, it).roll })
+        assertEquals(null, live.held(DRUMS, 0f, -1f).roll, "down does nothing on drums")
+        live.letGo(BASS); live.letGo(DRUMS); soon()
+        assertEquals(before, state())
     }
 
     @Test
@@ -176,9 +257,11 @@ class LiveModelTest {
         assertFalse(rig.tape.isQuiet(two.ordinal))
         assertEquals(.5f, loop(two).volume, .001f, "from as loud as it was")
         live.tap(keeps); soon()
-        assertTrue(rig.tape.isQuiet(keeps.ordinal))
-        live.allIn(); soon()
+        assertFalse(rig.tape.isQuiet(keeps.ordinal), "that waits for the bar, and then everyone is back")
+        rig.run(rig.barSeconds)
         assertNull(rig.tape.turn)
+        assertEquals(listOf(keeps), out)
+        live.allIn(); rig.run(rig.barSeconds * 1.1)
         assertEquals(emptyList(), out)
     }
 
@@ -187,7 +270,8 @@ class LiveModelTest {
         assertEquals(LiveModel.Answer.NOT_NOW, live.giveTurn(), "nothing plays")
         plays()
         live.allOut(); soon()
-        assertEquals(LiveModel.Answer.NOT_NOW, live.giveTurn())
+        assertEquals(LiveModel.Answer.NOT_NOW, live.giveTurn(), "all go out with that very bar")
+        rig.run(rig.barSeconds * 1.1)
         live.tap(LEAD); soon()
         assertEquals(LiveModel.Answer.ALONE, live.giveTurn())
         soon()
@@ -197,12 +281,10 @@ class LiveModelTest {
     // ---- the switches
 
     @Test
-    fun the_switches_are_off_until_he_turns_them_on_and_each_goes_alone() {
+    fun live_is_off_until_he_turns_it_on() {
         assertEquals(Tries(), Rig(CoroutineScope(Dispatchers.Unconfined), Dispatchers.Unconfined).model.ui.value.tries)
-        assertFalse(Tries().live || Tries().words)
-        model.tryWords(true)
-        assertEquals(Tries(live = true, words = true), model.ui.value.tries)
+        assertFalse(Tries().live)
         model.tryLive(false)
-        assertEquals(Tries(words = true), model.ui.value.tries)
+        assertEquals(Tries(), model.ui.value.tries)
     }
 }

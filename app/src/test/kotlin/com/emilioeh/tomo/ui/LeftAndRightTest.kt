@@ -72,9 +72,9 @@ class LeftAndRightTest {
     private fun among_its_options(size: DpSize, name: String) {
         val tomo = OnScreen(compose, size)
         tomo.show(1.15f)
-        tomo.model.openTrack(GroovePart.LEAD, TrackTab.EFFECTS)
+        tomo.model.openTrack(GroovePart.LEAD, TrackTab.MIX)
         tomo.settle()
-        node("Lead").performSemanticsAction(SemanticsActions.SetProgress) { it(.25f) }
+        compose.onNodeWithContentDescription("Pan of Lead").performSemanticsAction(SemanticsActions.SetProgress) { it(.25f) }
         tomo.settle()
         assertEquals(.25f, tomo.place(GroovePart.LEAD))
         tomo.everyButtonIsFine(least = 5)

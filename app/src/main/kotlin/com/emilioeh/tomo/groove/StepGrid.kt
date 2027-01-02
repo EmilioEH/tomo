@@ -54,8 +54,6 @@ import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.theme.words
 import com.emilioeh.tomo.audio.groove.soundSlot
 import com.emilioeh.tomo.ui.theme.firstThatFits
-import com.emilioeh.tomo.ui.words.LocalSay
-import com.emilioeh.tomo.ui.words.Say
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -190,7 +188,6 @@ fun StepGrid(
     modifier: Modifier = Modifier,
     partColor: Color = Tomo.Gold,
 ) {
-    val say = LocalSay.current
     val grain = LocalGrain.current
     val measurer = rememberTextMeasurer()
     val haptics = LocalHapticFeedback.current
@@ -307,7 +304,7 @@ fun StepGrid(
                         (bar.whole(note.beat) + 1..3).filter { note.beat + note.beats > it + .06 }.map { note to places.note(it, it.toDouble(), note.beat + note.beats - it, .06) }
                     }
                     val dot = 2.6.dp.toPx()
-                    val names = if (bar.kind != GroovePart.DRUMS) shapes.map { (note, r, _) -> measurer.firstThatFits(listOf(say.row(bar.lanes[note.lane]).takeIf { bar.lanes[note.lane].chord != null } ?: note.name, note.name), words(22.sp, 800, Tomo.Ink), r.width * .8f) } else null
+                    val names = if (bar.kind != GroovePart.DRUMS) shapes.map { (note, r, _) -> measurer.oneLine(note.name, words(22.sp, 800, Tomo.Ink), r.width * .8f) } else null
                     // The other drums are there as small letters, on their square or between two.
                     val others = if (bar.kind == GroovePart.DRUMS) bar.notes.filter { it.lane != lane }.groupBy { note ->
                         val whole = bar.whole(note.beat)
@@ -316,7 +313,7 @@ fun StepGrid(
                         Triple(whole, on ?: ((note.beat - whole) * fine + .5).toInt().coerceIn(0, fine - 1), fine)
                     }.map { (where, those) ->
                         val r = places.square(where.first, where.second, where.third)
-                        val letters = those.map { it.lane }.distinct().sorted().joinToString(" ") { (if (say.friendly) SOUNDS else LETTERS)[DrumVoice.entries.getOrNull(it)] ?: "*" }
+                        val letters = those.map { it.lane }.distinct().sorted().joinToString(" ") { LETTERS[DrumVoice.entries.getOrNull(it)] ?: "*" }
                         val covered = shapes.any { (_, note, _) -> note.contains(r.center) }
                         val y = if (covered) r.bottom - r.height * .2f else r.center.y
                         measurer.oneLine(letters, words(14.sp, 800, if (covered) Tomo.Ink else partColor), r.width) to Offset(r.center.x, y)
@@ -386,6 +383,4 @@ private fun Named(r: Rect, density: Float, name: String, on: Boolean, onTap: () 
 )
 
 private const val HOLD_MS = 380L
-/** The same by the sound they make, see [Say.drum]. */
-private val SOUNDS = mapOf(DrumVoice.KICK to "B", DrumVoice.SNARE to "Cr", DrumVoice.CLOSED_HAT to "T", DrumVoice.CLAP to "Cl")
 private val LETTERS = mapOf(DrumVoice.KICK to "K", DrumVoice.SNARE to "S", DrumVoice.CLOSED_HAT to "H", DrumVoice.CLAP to "C")

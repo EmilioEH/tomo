@@ -150,16 +150,16 @@ data class SoundUi(
 /** The screen's own words for the effects. */
 val FxKnob.word: String
     get() = when (this) {
-        FxKnob.FILTER -> "Bright"
-        FxKnob.RESONANCE -> "Whistle"
-        FxKnob.WARMTH -> "Warmth"
-        FxKnob.PUNCH -> "Punch"
-        FxKnob.ECHO -> "Echo"
-        FxKnob.ECHO_TIME -> "Echo time"
-        FxKnob.SPACE -> "Space"
+        FxKnob.FILTER -> "Filter"
+        FxKnob.RESONANCE -> "Resonance"
+        FxKnob.WARMTH -> "Saturation"
+        FxKnob.PUNCH -> "Compressor"
+        FxKnob.ECHO -> "Delay"
+        FxKnob.ECHO_TIME -> "Delay time"
+        FxKnob.SPACE -> "Reverb"
         FxKnob.DIRT -> "Distortion"
         FxKnob.DIRT_KIND -> "Kind of distortion"
-        FxKnob.PAN -> "Left or right"
+        FxKnob.PAN -> "Pan"
     }
 
 val DirtKind.word: String
@@ -176,7 +176,7 @@ val PHONE_TARGETS = listOf(
     XyTarget(FxKnob.WARMTH.id, "Warmth", "Clean", "Warm", false),
     XyTarget(FxKnob.DIRT.id, "Distortion", "Clean", "Dirty", false),
     XyTarget(FxKnob.PUNCH.id, "Punch", "Soft", "Punchy", false),
-    XyTarget(FxKnob.RESONANCE.id, "Whistle", "Smooth", "Whistling", false),
+    XyTarget(FxKnob.RESONANCE.id, "Resonance", "Smooth", "Whistling", false),
 )
 
 fun KnobSpec.asTarget() = XyTarget("fm1:$id", label, "Less", "More", true)

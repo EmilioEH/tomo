@@ -3,14 +3,11 @@ package com.emilioeh.tomo
 import android.content.Context
 
 /**
- * Ideas that he can try and leave again. Each is off until he turns it on, and with both off Tomo is as it was before them.
- * They are about how Tomo looks, so they are no part of a song or of what is saved with one.
+ * Ideas that he can try and leave again. They are about how Tomo looks, so they are no part of a song or of what is saved with one.
  */
 data class Tries(
-    /** A tap on Tomo turns the tracks into big shapes around it, to bring in and out. */
+    /** A tap on Tomo turns the tracks into big pads around it, to bring in and out. */
     val live: Boolean = false,
-    /** Words for how things feel, with their real names while he holds them. */
-    val words: Boolean = false,
 )
 
 /** Where they are remembered. */
@@ -28,11 +25,8 @@ class TriesInMemory(private var now: Tries = Tries()) : TriesStore {
 /** In a small file of their own, so that taking them out of Tomo again leaves nothing behind in his settings. */
 class TriesOnPhone(context: Context) : TriesStore {
     private val file by lazy { context.getSharedPreferences("tries", Context.MODE_PRIVATE) }
-    override fun read() = Tries(live = file.getBoolean(LIVE, false), words = file.getBoolean(WORDS, false))
-    override fun write(tries: Tries) = file.edit().putBoolean(LIVE, tries.live).putBoolean(WORDS, tries.words).apply()
+    override fun read() = Tries(live = file.getBoolean(LIVE, false))
+    override fun write(tries: Tries) = file.edit().putBoolean(LIVE, tries.live).apply()
 
-    private companion object {
-        const val LIVE = "live"
-        const val WORDS = "words"
-    }
+    private companion object { const val LIVE = "live" }
 }

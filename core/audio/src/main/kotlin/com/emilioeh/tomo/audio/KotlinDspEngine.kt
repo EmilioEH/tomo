@@ -1,5 +1,6 @@
 package com.emilioeh.tomo.audio
 
+import com.emilioeh.tomo.audio.fx.Bend
 import com.emilioeh.tomo.audio.fx.FxKnob
 import com.emilioeh.tomo.audio.fx.Glide
 import com.emilioeh.tomo.audio.fx.Moves
@@ -20,6 +21,8 @@ import com.emilioeh.tomo.audio.sampler.SamplePlayer
 import com.emilioeh.tomo.audio.sampler.SetSample
 import com.emilioeh.tomo.audio.sampler.SilenceSamples
 import com.emilioeh.tomo.audio.tape.ClearTrack
+import com.emilioeh.tomo.audio.tape.FASTEST_ROLL
+import com.emilioeh.tomo.audio.tape.ForgetTrackAt
 import com.emilioeh.tomo.audio.tape.FrozenTracks
 import com.emilioeh.tomo.audio.tape.GoRound
 import com.emilioeh.tomo.audio.tape.HIS_SOUNDS
@@ -32,14 +35,16 @@ import com.emilioeh.tomo.audio.tape.PutTake
 import com.emilioeh.tomo.audio.tape.RecordBus
 import com.emilioeh.tomo.audio.tape.RecordFirst
 import com.emilioeh.tomo.audio.tape.RecordSource
+import com.emilioeh.tomo.audio.tape.SetHeld
 import com.emilioeh.tomo.audio.tape.SetLoopBars
 import com.emilioeh.tomo.audio.tape.SetOnly
 import com.emilioeh.tomo.audio.tape.SetOverdub
 import com.emilioeh.tomo.audio.tape.SetRecordSource
 import com.emilioeh.tomo.audio.tape.SetTapePlaying
 import com.emilioeh.tomo.audio.tape.SetTrack
-import com.emilioeh.tomo.audio.tape.SetTurn
+import com.emilioeh.tomo.audio.tape.SetTrackAt
 import com.emilioeh.tomo.audio.tape.SetTrackLength
+import com.emilioeh.tomo.audio.tape.SetTurn
 import com.emilioeh.tomo.audio.tape.SetWholeLevel
 import com.emilioeh.tomo.audio.tape.StartJam
 import com.emilioeh.tomo.audio.tape.StopTapeAt
@@ -47,6 +52,7 @@ import com.emilioeh.tomo.audio.tape.TRACKS
 import com.emilioeh.tomo.audio.tape.TapTrack
 import com.emilioeh.tomo.audio.tape.TapeMemory
 import com.emilioeh.tomo.audio.tape.Undo
+import com.emilioeh.tomo.audio.tape.WaitingMute
 import com.emilioeh.tomo.contracts.BeatClock
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.PcmSource
@@ -601,6 +607,12 @@ class KotlinDspEngine internal constructor(
                     looper.set(command.track, command.volume, command.muted)
                     if (command.track == HIS_SOUNDS) soundsLevel.target = looper.volumeOf(HIS_SOUNDS)
                 }
+                is SetTrackAt -> {
+                    looper.setAt(command.track, command.volume, WaitingMute(command.muted, command.beat))
+                    if (command.track == HIS_SOUNDS) soundsLevel.target = looper.volumeOf(HIS_SOUNDS)
+                }
+                is ForgetTrackAt -> looper.forgetAt(command.track)
+                is SetHeld -> hold(command)
                 is SetLoopBars -> looper.setLoopBars(command.bars)
                 is SetTrackLength -> looper.setLength(command.track, command.times)
                 is SetPartNotes -> {
@@ -636,6 +648,14 @@ class KotlinDspEngine internal constructor(
             }
         }
         if (letGoLost.get() && letGoLost.getAndSet(false)) synth.letGoOfEverything()
+    }
+
+    private fun hold(how: SetHeld) {
+        val bend = if (how.bend.isNaN()) 0f else how.bend.coerceIn(-Bend.MOST, Bend.MOST)
+        val roll = if (how.roll.isNaN() || how.roll <= 0) 0f else how.roll.coerceIn(FASTEST_ROLL, 4f)
+        trackFx.hold(how.track, how.filter)
+        notes.hold(how.track, bend, roll)
+        looper.hold(how.track, bend, roll)
     }
 
     /** Like a track's: .8 is as it was made, and the ear hears equal steps. */
