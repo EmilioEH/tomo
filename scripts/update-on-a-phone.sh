@@ -52,7 +52,8 @@ shot "3-updated"
 tap "Songs"; sleep 1; shot "4-songs"
 name=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["name"])' "$OUT/before.json")
 echo "his song is called $name"
-tap "Play"; tap "Play the song"; sleep 3; shot "5-plays"
+# Tomo starts with an empty song, as before. This opens his and plays it.
+tap "Play $name"; sleep 3; shot "5-plays"
 tap "Pause the song"
 python3 - "$OUT/before.json" <<'PY'
 import json, sys
