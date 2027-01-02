@@ -121,8 +121,8 @@ class FrameTest {
         tomo.run(1.5)
         assertEquals(Over.MIXER, tomo.model.ui.value.over)
         tap("End the recording")
-        tomo.run(.5)
-        Thread.sleep(300)
+        // It is written to a real file, which takes as long as the computer needs.
+        for (i in 0 until 40) { tomo.run(.25); if (tomo.model.ui.value.page == Page.SONGS) break; Thread.sleep(100) }
         tomo.run(.5)
         assertEquals(Page.SONGS, tomo.model.ui.value.page)
         assertNull(tomo.model.ui.value.over)
