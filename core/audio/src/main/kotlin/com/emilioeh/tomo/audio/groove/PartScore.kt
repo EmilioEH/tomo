@@ -8,6 +8,7 @@ import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.GroovePattern
 import com.emilioeh.tomo.contracts.JamKey
+import com.emilioeh.tomo.contracts.Quantize
 import com.emilioeh.tomo.contracts.KeyPlace
 
 /** What a part plays from now on, from the very next note. Null or no notes leaves it empty. */
@@ -97,9 +98,9 @@ class PartScore private constructor(/** One of the first five. */ val kind: Groo
         }
 
         /** Any thread but the audio thread. [kind] is one of the first five, and notes that make no sense for it are left out. */
-        fun of(kind: GroovePart, pattern: GroovePattern, key: JamKey, octaves: Int = 0, swing: Double = SWING): PartScore {
+        fun of(kind: GroovePart, pattern: GroovePattern, key: JamKey, octaves: Int = 0, swing: Double = SWING, quantize: Quantize? = null): PartScore {
             val beats = pattern.bars * 4.0
-            val notes = pattern.timing(swing).notes.filter { (_, note) -> note.beat >= 0 && note.beat < beats && note.fits(kind) }
+            val notes = pattern.timing(swing, quantize).notes.filter { (_, note) -> note.beat >= 0 && note.beat < beats && note.fits(kind) }
             return PartScore(kind, beats, notes.sortedBy { it.beat }, key, octaves.coerceIn(octavesOf(kind)))
         }
     }

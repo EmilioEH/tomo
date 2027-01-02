@@ -991,17 +991,21 @@ class WholeAppOnAPhoneTest {
         shot("his-setup")
         on { model.closeOver(); model.openPage(Page.ARRANGE); model.groove.choose(GroovePart.BASS) }
         SystemClock.sleep(900)
-        press("Swing and timing of Bass")
+        press("Quantize Bass: Off. Change")
         SystemClock.sleep(900)
-        press("Swing Drums")
+        press("Quantize Bass: Sixteenth notes")
+        press("More: Swing, Step size, Length")
+        SystemClock.sleep(900)
+        shot("his-timing")
+        on { model.groove.letSwing(GroovePart.DRUMS, true) }
         press("Swing Bass")
-        val slider = where("How much swing")
-        touch(Rect(slider.left + slider.width() * 3 / 4, slider.top, slider.right, slider.bottom))
+        val slider = where("How much the song swings")
+        draw(slider.left + slider.width() * .4f, slider.exactCenterY(), slider.left + slider.width() * .95f, slider.exactCenterY())
         until("a lot of swing") { on { model.groove.state.value.swing } > .65 }
         shot("his-swing")
         val swing = on { model.groove.state.value.swing }
         assertEquals("the second half of the beat comes late", swing, beats(GroovePart.BASS).single(), 1e-9)
-        on { model.closeSheet(); model.showMixer(true) }
+        on { model.closeOver(); model.showMixer(true) }
         SystemClock.sleep(900)
         press("Effects")
         SystemClock.sleep(700)

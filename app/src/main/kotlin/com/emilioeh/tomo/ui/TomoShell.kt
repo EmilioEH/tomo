@@ -362,7 +362,6 @@ private fun Sheets(now: Now, inside: Modifier) {
     val ui = now.ui
     when (ui.sheet) {
         Sheet.SETUP -> SetupSheet(now.tape, inside)
-        Sheet.TIMING -> TimingSheet(now.tape, inside)
         Sheet.DEVICE -> DeviceSheet(ui, { model.open(Sheet.FIRMWARE) }, { model.open(Sheet.OUTPUT) }, { model.closeSheet(); now.actions.onCheckSetup() }, model::closeSheet, inside)
         Sheet.FIRMWARE -> FirmwareSheet(ui.link, model::chooseFirmware, model::closeSheet, inside)
         Sheet.OUTPUT -> OutputSheet(model, ui, { model.open(Sheet.LINE_UP) }, model::closeSheet, inside)

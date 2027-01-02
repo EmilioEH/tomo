@@ -4,8 +4,11 @@ import com.emilioeh.tomo.contracts.Feel
 import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePattern
 import com.emilioeh.tomo.contracts.GrooveTake
+import com.emilioeh.tomo.contracts.Quantize
+import com.emilioeh.tomo.contracts.QuantizeTo
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
 /**
@@ -26,8 +29,11 @@ class PatternTiming internal constructor(val notes: List<HeardNote>, val squares
  * already where he meant it, on whatever squares, so it can only swing.
  *
  * [swing] is where in a beat its second half starts for the takes that swing. No note is changed for it.
+ *
+ * [quantize] is what he picked for the whole track. It takes the place of what each take says, only whether that swings still counts.
  */
-fun GroovePattern.timing(swing: Double = SWING): PatternTiming {
+fun GroovePattern.timing(swing: Double = SWING, quantize: Quantize? = null): PatternTiming {
+    if (quantize != null) return quantized(swing.coerceIn(SWINGS), quantize)
     val beats = bars * 4
     val squares = IntArray(beats) { if (it in beatsInThrees) 3 else 4 }
     val heard = takes.flatMapIndexed { index, take ->
@@ -47,6 +53,46 @@ fun GroovePattern.timing(swing: Double = SWING): PatternTiming {
     }
     return PatternTiming(heard, squares.toList())
 }
+
+/** Every note goes [Quantize.strength] of the way from where he played it to where it should be. */
+private fun GroovePattern.quantized(swing: Double, quantize: Quantize): PatternTiming {
+    val beats = bars * 4
+    val squares = IntArray(beats) { if (it in beatsInThrees) 3 else 4 }
+    val step = quantize.step
+    val much = quantize.strength.coerceIn(0, 100) / 100.0
+    fun way(from: Double, to: Double) = if (much == 1.0) to else from + (to - from) * much
+    fun bounced(beat: Double) = floor(beat + 1e-6).let { it + swung(beat - it, swing) }
+    val heard = takes.flatMapIndexed { index, take ->
+        val meant = Meant(take, beats, beatsInThrees, swing)
+        if (!take.tapped && step == null) for (beat in meant.inThrees) squares[beat] = 3
+        take.notes.mapIndexed { i, note ->
+            val played = note.beat
+            val target = when { quantize.to == QuantizeTo.OFF -> played; step == null -> meant.beats[i]; else -> (played / step).roundToLong() * step }
+            val drawn = way(played, target)
+            if (step != null && quantize.triplets) squares[floor(target + 1e-6).toInt().mod(beats)] = 3
+            val beat = if (take.feel != Feel.SWUNG) drawn else when {
+                // Thirds of a beat bounce by themselves.
+                step != null && quantize.triplets -> drawn
+                step == null && (take.tapped || quantize.to == QuantizeTo.AUTO) -> way(bounced(played), meant.swung[i])
+                else -> way(bounced(played), bounced(target))
+            }
+            HeardNote(NoteAt(index, i), note, beat.mod(beats.toDouble()), drawn.mod(beats.toDouble()))
+        }
+    }
+    return PatternTiming(heard, squares.toList())
+}
+
+/** How far apart the places are that notes can go to, in beats. Null when each beat has its own, or none. */
+private val Quantize.step: Double?
+    get() = when (to) { QuantizeTo.OFF, QuantizeTo.AUTO -> null; QuantizeTo.QUARTER -> 1.0; QuantizeTo.EIGHTH -> .5; QuantizeTo.SIXTEENTH -> .25 }?.let { if (triplets) it * 2 / 3 else it }
+
+/** What a track was heard like before there was [Quantize], in its words: his last take that he played says so. */
+val GroovePattern.quantizeBefore: Quantize
+    get() = when (takes.lastOrNull { !it.tapped }?.feel) {
+        null, Feel.AS_PLAYED -> Quantize()
+        Feel.A_LITTLE_TIGHTER -> Quantize(QuantizeTo.AUTO, strength = 50)
+        Feel.TIGHT, Feel.SWUNG -> Quantize(QuantizeTo.AUTO)
+    }
 
 /**
  * How much a jam swings before he changes it. It is the same for all its parts, or they would rub against each other: the

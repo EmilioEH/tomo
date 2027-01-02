@@ -6,7 +6,16 @@ import com.emilioeh.tomo.Rig
 import com.emilioeh.tomo.audio.groove.PartSound
 import com.emilioeh.tomo.audio.tape.LoopState
 import com.emilioeh.tomo.contracts.ExportedWav
+import com.emilioeh.tomo.audio.groove.timing
 import com.emilioeh.tomo.contracts.Feel
+import com.emilioeh.tomo.contracts.PartDoc
+import com.emilioeh.tomo.contracts.KeyPlace
+import com.emilioeh.tomo.contracts.GrooveTake
+import com.emilioeh.tomo.contracts.GroovePattern
+import com.emilioeh.tomo.contracts.GrooveNote
+import com.emilioeh.tomo.contracts.GrooveDoc
+import com.emilioeh.tomo.contracts.Quantize
+import com.emilioeh.tomo.contracts.QuantizeTo
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.SessionStore
@@ -18,6 +27,7 @@ import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -91,13 +101,15 @@ class GrooveModelTest {
         assertEquals(1, tomo.now(GroovePart.DRUMS).bars)
         val kept = tomo.beats(GroovePart.DRUMS)
         assertTrue(kept.zip(played).all { (a, b) -> abs(a - b) < .01 } && kept.size == played.size, "played $played, kept $kept")
-        assertEquals(Feel.AS_PLAYED, tomo.groove.feel)
+        assertEquals(Quantize(), tomo.now(GroovePart.DRUMS).quantized)
         assertTrue(tomo.tape.playing, "it goes on by itself")
 
-        // Tight puts them on squares, and going back finds his own timing again.
-        tomo.groove.setFeel(Feel.TIGHT)
+        // Quantize puts them on squares, and Off finds his own timing again.
+        tomo.groove.setQuantize(GroovePart.DRUMS, Quantize(QuantizeTo.AUTO))
         assertTrue(tomo.beats(GroovePart.DRUMS).all { abs(it * 12 - Math.round(it * 12)) < 1e-6 }, "${tomo.beats(GroovePart.DRUMS)}")
-        tomo.groove.setFeel(Feel.AS_PLAYED)
+        tomo.groove.setQuantize(GroovePart.DRUMS, Quantize(QuantizeTo.EIGHTH, triplets = true, strength = 70))
+        assertNotEquals(kept, tomo.beats(GroovePart.DRUMS))
+        tomo.groove.setQuantize(GroovePart.DRUMS, Quantize(QuantizeTo.OFF))
         assertEquals(kept, tomo.beats(GroovePart.DRUMS))
     }
 
@@ -237,15 +249,85 @@ class GrooveModelTest {
         tomo.groove.drawNote(4, 1.0, .75)
         val at = tomo.now(GroovePart.BASS).timing.notes.single().at
         tomo.groove.pick(at)
-        tomo.groove.louder(20)
+        // All of one slide is one step back.
+        for (volume in listOf(.5f, .7f, 120 / 127f)) tomo.groove.setPickedVolume(volume)
+        tomo.groove.volumeIsSet()
         tomo.groove.longer(2.0)
         tomo.groove.move(at, 2.13)
         val note = tomo.now(GroovePart.BASS).timing.notes.single()
         assertEquals(listOf(2.13, 1.5, 120.0), listOf(note.beat, note.note.beats, note.note.velocity.toDouble()))
-        repeat(3) { tomo.groove.undo() }
+        repeat(2) { tomo.groove.undo() }
         assertEquals(1.0, tomo.now(GroovePart.BASS).timing.notes.single().beat)
+        assertEquals(120, tomo.now(GroovePart.BASS).timing.notes.single().note.velocity)
+        tomo.groove.undo()
+        assertEquals(100, tomo.now(GroovePart.BASS).timing.notes.single().note.velocity)
         tomo.groove.undo()
         assertFalse(tomo.now(GroovePart.BASS).hasNotes)
+    }
+
+    /** What a build without Quantize saved is heard as it was, says so, and is saved as it was. */
+    @Test
+    fun a_song_from_before_quantize_sounds_the_same_and_stays_the_same() = test {
+        val loose = listOf(.06, .56, 1.1, 2.3)
+        fun song(feel: Feel, tapped: Boolean = false) = GrooveDoc(parts = GroovePart.entries.take(4).map { part ->
+            if (part != GroovePart.BASS) PartDoc(part) else PartDoc(part, sound = PartSound.ROUND_BASS.name, patterns = List(4) { GroovePattern(takes = listOf(GrooveTake(loose.map { beat -> GrooveNote(beat, .3, place = KeyPlace(0)) }, feel, tapped))) })
+        })
+        val shown = mapOf(Feel.AS_PLAYED to Quantize(), Feel.A_LITTLE_TIGHTER to Quantize(QuantizeTo.AUTO, strength = 50), Feel.TIGHT to Quantize(QuantizeTo.AUTO), Feel.SWUNG to Quantize(QuantizeTo.AUTO))
+        for ((feel, quantize) in shown) {
+            val tomo = tomo()
+            val doc = song(feel)
+            tomo.groove.load(doc)
+            val bass = tomo.now(GroovePart.BASS)
+            assertEquals(doc.parts[1].patterns[0].timing().notes.map { it.beat }, bass.timing.notes.map { it.beat })
+            assertEquals(quantize, bass.quantized, "$feel")
+            assertNull(bass.quantize)
+            assertTrue(tomo.groove.describe()!!.parts.all { it.quantize == null })
+            assertEquals(doc.parts[1].patterns, tomo.groove.describe()!!.parts[1].patterns)
+        }
+    }
+
+    @Test
+    fun quantize_is_for_the_whole_track_and_is_saved_with_it() = test {
+        val tomo = tomo()
+        tomo.groove.openSteps(GroovePart.BASS)
+        tomo.groove.drawNote(4, 1.25, .25)
+        tomo.groove.chooseLetter(1)
+        tomo.groove.drawNote(4, 2.75, .25)
+        val quarters = Quantize(QuantizeTo.QUARTER)
+        tomo.groove.setQuantize(GroovePart.BASS, quarters)
+        fun heard() = tomo.now(GroovePart.BASS).timing.notes.map { it.beat }
+        assertEquals(listOf(1.0, 3.0), heard(), "it began as a copy of A")
+        tomo.groove.chooseLetter(0)
+        assertEquals(listOf(1.0), heard())
+        tomo.groove.drawNote(4, 3.25, .25)
+        assertEquals(listOf(1.0, 3.0), heard())
+        // A copy has it too, and the track that it is a copy of keeps its own from then on.
+        val copy = tomo.groove.copyTrack(GroovePart.BASS)!!
+        tomo.groove.setQuantize(copy, Quantize(QuantizeTo.OFF))
+        assertEquals(listOf(1.25, 3.25), tomo.now(copy).timing.notes.map { it.beat })
+        assertEquals(listOf(1.0, 3.0), heard())
+        val doc = tomo.groove.describe()!!
+        assertEquals(quarters, doc.parts.single { it.part == GroovePart.BASS }.quantize)
+        tomo.groove.load(null)
+        assertNull(tomo.now(GroovePart.BASS).quantize)
+        tomo.groove.load(doc)
+        assertEquals(listOf(1.0, 3.0), heard())
+        // It is no step: undo takes the note.
+        tomo.groove.choose(GroovePart.BASS)
+        tomo.groove.setQuantize(GroovePart.BASS, Quantize(QuantizeTo.OFF))
+        assertEquals(listOf(1.25, 3.25), heard())
+    }
+
+    /** Swing alone does not pull what he played onto the beat. */
+    @Test
+    fun swing_leaves_quantize_as_it_is() = test {
+        val tomo = tomo()
+        tomo.groove.load(GrooveDoc(parts = listOf(PartDoc(GroovePart.BASS, patterns = listOf(GroovePattern(takes = listOf(GrooveTake(listOf(GrooveNote(1.1, .3, place = KeyPlace(0)))))))))))
+        tomo.groove.letSwing(GroovePart.BASS, true)
+        assertEquals(Quantize(), tomo.now(GroovePart.BASS).quantized)
+        assertEquals(1.12, tomo.now(GroovePart.BASS).timing.notes.single().beat, 1e-9)
+        tomo.groove.letSwing(GroovePart.BASS, false)
+        assertEquals(1.1, tomo.now(GroovePart.BASS).timing.notes.single().beat, 1e-9)
     }
 
     @Test

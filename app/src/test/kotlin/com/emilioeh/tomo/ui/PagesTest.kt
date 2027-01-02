@@ -14,7 +14,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -28,6 +30,8 @@ import com.emilioeh.tomo.contracts.ExportedWav
 import com.emilioeh.tomo.contracts.FirmwareId
 import com.emilioeh.tomo.contracts.Fm1Readout
 import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.Quantize
+import com.emilioeh.tomo.contracts.QuantizeTo
 import com.emilioeh.tomo.contracts.PcmSource
 import com.emilioeh.tomo.contracts.PlayGesture
 import com.emilioeh.tomo.contracts.WavExporter
@@ -204,15 +208,17 @@ class PagesTest {
         square("C", 1, 3).performTouchInput { click() }
         tomo.settle()
         // Swing is with the squares, and the octave with the strings.
-        tap("Swing and timing of Bass")
+        tap("Quantize Bass: Off. Change")
         tomo.settle()
-        compose.onNodeWithContentDescription("Swing Bass").performClick()
+        tap("More: Swing, Step size, Length")
         tomo.settle()
-        compose.onNodeWithContentDescription("How much swing").performTouchInput { click(percentOffset(.9f, .5f)) }
+        compose.onNodeWithContentDescription("Swing Bass").performScrollTo().performClick()
+        tomo.settle()
+        compose.onNodeWithContentDescription("How much the song swings").performSemanticsAction(SemanticsActions.SetProgress) { it(.9f) }
         tomo.settle()
         assertTrue(tomo.model.groove.state.value.swing > .7)
         assertEquals(tomo.model.groove.state.value.swing, tomo.beats(GroovePart.BASS).single(), 1e-9)
-        tap("Close")
+        tap("Close the settings of Bass")
         tomo.openPlay()
         tomo.settle()
         fun octave() = tomo.model.groove.state.value.of(GroovePart.BASS).octave
@@ -372,18 +378,66 @@ class PagesTest {
         tomo.run(.1)
         assertEquals(1, tomo.model.groove.state.value.of(GroovePart.DRUMS).count)
         compose.onNodeWithContentDescription("Undo take").assertExists()
-        // One tap shows all the ways to hear it, and each is heard at once.
-        compose.onNodeWithContentDescription("Timing:", substring = true).performClick()
+        // One tap opens how it sits on the beat, and each choice is heard at once.
+        compose.onNodeWithContentDescription("Quantize Drums: Off. Change").performClick()
         tomo.settle()
-        for ((feel, word) in com.emilioeh.tomo.play.FEELS) {
+        for ((to, word) in listOf(QuantizeTo.QUARTER to "1/4", QuantizeTo.SIXTEENTH to "1/16", QuantizeTo.OFF to "Off", QuantizeTo.AUTO to "Auto")) {
             compose.onNodeWithText(word).performClick()
             tomo.settle()
-            assertEquals(feel, tomo.model.groove.feel)
+            assertEquals(to, tomo.model.groove.state.value.of(GroovePart.DRUMS).quantize?.to)
         }
-        tap("Close")
+        tap("Close the settings of Drums")
         tomo.settle()
-        assertEquals(com.emilioeh.tomo.contracts.Feel.SWUNG, tomo.model.groove.feel)
-        compose.onNodeWithText("Swung").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Quantize Drums: Auto. Change").assertIsDisplayed()
+    }
+
+    /** Everything about how a track sits on the beat is in one place, on each screen. */
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun timing_has_quantize_first_and_the_rest_behind_more() {
+        val tomo = openSteps(GroovePart.BASS, COVER)
+        square("C", 1, 2).performTouchInput { click() }
+        tomo.model.openTrack(GroovePart.BASS, TrackTab.TIMING)
+        tomo.settle()
+        fun now() = tomo.model.groove.state.value.of(GroovePart.BASS)
+        fun slide(name: String, to: Float) { compose.onNodeWithContentDescription(name).performSemanticsAction(SemanticsActions.SetProgress) { it(to) }; tomo.settle() }
+        tap("Quantize Bass: Quarter notes")
+        tap("Triplets, three notes where there are two")
+        slide("Strength of Quantize on Bass", .5f)
+        assertEquals(Quantize(QuantizeTo.QUARTER, triplets = true, strength = 50), now().quantize)
+        assertEquals((.25 + 0) / 2, tomo.beats(GroovePart.BASS).single(), 1e-9)
+        tomo.noWordIsCut("timing")
+        tomo.everyButtonIsFine()
+        tap("More: Swing, Step size, Length")
+        tomo.settle()
+        tomo.noWordIsCut("more timing")
+        for (below in listOf("Step size Triplets, 3 a beat", "Bass is 2 bars long")) compose.onNodeWithContentDescription(below).performScrollTo().performClick()
+        assertEquals(listOf(3, 2), listOf(now().steps.squares, now().bars))
+        compose.onNodeWithContentDescription("Quantize Bass: Off, as you played it").performScrollTo().performClick()
+        assertEquals(.25, tomo.beats(GroovePart.BASS).single(), 1e-9)
+    }
+
+    @Test
+    @Config(qualifiers = COVER_SCREEN)
+    fun a_held_note_has_one_volume_slider() {
+        val tomo = openSteps(GroovePart.DRUMS, COVER)
+        square("Kick", 3, 1).performTouchInput { click() }
+        tomo.settle()
+        val at = tomo.model.groove.state.value.of(GroovePart.DRUMS).timing.notes.single().at
+        tomo.model.groove.pick(at)
+        tomo.settle()
+        compose.onNodeWithText("this hit, on beat 3").assertIsDisplayed()
+        tomo.noWordIsCut("a held note")
+        tomo.everyButtonIsFine()
+        fun loud() = tomo.model.groove.state.value.of(GroovePart.DRUMS).timing.notes.single().note.velocity
+        compose.onNodeWithContentDescription("Volume of this note").performTouchInput { swipe(center, center + Offset(-width * .3f, 0f), 200) }
+        tomo.settle()
+        assertTrue(loud() in 50..75, "${loud()}")
+        tap("Done with this note")
+        tomo.settle()
+        compose.onNodeWithContentDescription("Volume of this note").assertDoesNotExist()
+        tap("Undo")
+        assertEquals(100, loud(), "all of one slide is one step back")
     }
 
     @Test
@@ -498,11 +552,6 @@ class PagesTest {
         tomo.settle()
         tomo.noWordIsCut("songs $name")
         tomo.everyButtonIsFine()
-        tomo.model.open(com.emilioeh.tomo.Sheet.TIMING)
-        tomo.settle()
-        tomo.noWordIsCut("swing $name")
-        tomo.everyButtonIsFine()
-        tomo.model.closeSheet()
         tomo.model.openAdd()
         tomo.settle()
         tomo.noWordIsCut("add $name")
@@ -794,7 +843,7 @@ class PagesTest {
         assertEquals(4, tomo.model.groove.state.value.of(GroovePart.DRUMS).count)
         assertTrue(tomo.rig.tape.playing)
         assertEquals(120.0, tomo.model.ui.value.tempo, 9.0)
-        compose.onNodeWithText("Mine").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Quantize Drums: Off. Change").assertIsDisplayed()
     }
 
     @Test
@@ -1180,9 +1229,9 @@ class PagesTest {
             tomo.everyButtonIsFine()
         }
         tomo.size = OPEN
-        tomo.model.openTrack(GroovePart.BASS)
+        tomo.model.openTrack(GroovePart.BASS, TrackTab.TRACK)
         tomo.settle()
-        tap("My long Bass name. Rename")
+        tap("Rename My long Bass name")
         tomo.settle()
         tap("Back to Bass", seen = true)
         assertEquals("Bass", groove.state.value.name(GroovePart.BASS))

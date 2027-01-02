@@ -30,13 +30,11 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.emilioeh.tomo.Sheet
 import com.emilioeh.tomo.TrackTab
 import com.emilioeh.tomo.audio.groove.KitPad
 import com.emilioeh.tomo.audio.groove.octavesOf
 import com.emilioeh.tomo.audio.groove.waveOf
 import com.emilioeh.tomo.contracts.DrumVoice
-import com.emilioeh.tomo.contracts.Feel
 import com.emilioeh.tomo.contracts.GroovePart
 import com.emilioeh.tomo.groove.Lane
 import com.emilioeh.tomo.groove.PadMarks
@@ -44,9 +42,12 @@ import com.emilioeh.tomo.groove.StringLights
 import com.emilioeh.tomo.groove.color
 import com.emilioeh.tomo.groove.padsOf
 import com.emilioeh.tomo.groove.rememberPadsLit
+import com.emilioeh.tomo.groove.shown
 import com.emilioeh.tomo.groove.string
 import com.emilioeh.tomo.groove.stringCount
+import com.emilioeh.tomo.groove.word
 import com.emilioeh.tomo.tape.TapePage
+import com.emilioeh.tomo.ui.word
 import com.emilioeh.tomo.ui.Layout
 import com.emilioeh.tomo.ui.PadsOverStrings
 import com.emilioeh.tomo.ui.Page
@@ -73,13 +74,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** How the timing of a take can be heard, as he picks it by ear. */
-val FEELS = listOf(Feel.AS_PLAYED to "As I played it", Feel.A_LITTLE_TIGHTER to "A bit tighter", Feel.TIGHT to "Tight", Feel.SWUNG to "Swung")
-
-private val Feel.short get() = when (this) { Feel.AS_PLAYED -> "Mine"; Feel.A_LITTLE_TIGHTER -> "Closer"; Feel.TIGHT -> "Tight"; Feel.SWUNG -> "Swung" }
-
-/** Its last take was played by hand, so its timing can be picked by ear. */
-val TapePage.playedTake get() = groove.of(part).book.now.takes.lastOrNull()?.takeIf { !it.tapped && !holdsSound && !recording }
+/** There is something on it that he played by hand, so how it sits on the beat is a question. */
+val TapePage.wasPlayed get() = !holdsSound && !recording && groove.of(part).book.now.takes.any { !it.tapped }
 
 /** What the part sounds like, or who plays it. */
 fun TapePage.soundWord(): String = if (groove.isOnFm1(part)) "Played by the FM-1" else groove.of(part).sound.title
@@ -124,7 +120,7 @@ fun PlayTools(page: TapePage, layout: Layout, modifier: Modifier = Modifier, nam
         if (page.parts.hasIdeas) SoftButton("", page::tryIdea, Modifier.width(button).height(48.dp), fill = page.color, glyph = Glyph.IDEA, glyphSize = 20.dp, spoken = if (drums || page.kind == GroovePart.SAMPLES) "Try a beat" else "Try an idea")
         return@Row
     }
-    page.playedTake?.let { TimingButton(page, it.feel, Modifier.width(button + 8.dp).height(48.dp)) }
+    if (page.wasPlayed) TimingButton(page, Modifier.width(74.dp).height(48.dp))
     if (page.canUndo && !page.recording) SoftButton("", page::undo, Modifier.width(button).height(48.dp), glyph = Glyph.UNDO, glyphSize = 20.dp, spoken = page.undoes)
 }
 
@@ -137,10 +133,11 @@ fun TapePage.tryIdea() {
     if (!tape.now.playing && !recording) parts.playOrPause()
 }
 
-/** How his last take sits on the beat now. A tap shows all the ways to hear it, and the swing. */
+/** How the track sits on the beat now. A tap opens all about that. */
 @Composable
-private fun TimingButton(page: TapePage, feel: Feel, modifier: Modifier) =
-    SoftButton(feel.short, { page.model.open(Sheet.TIMING) }, modifier, on = feel != Feel.AS_PLAYED, textSize = 14.sp, spoken = "Timing: ${FEELS.first { it.first == feel }.second}. Change")
+fun TimingButton(page: TapePage, modifier: Modifier) = page.groove.shown(page.part).quantized.to.let { to ->
+    SoftButton("Quantize", { page.model.openTrack(page.part, TrackTab.TIMING) }, modifier, textSize = 14.sp, under = to.word, spoken = "Quantize ${page.name}: ${to.word}. Change")
+}
 
 /** How the sound of each drum goes, to draw it on its pad. Null until that is known. */
 @Composable

@@ -80,7 +80,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What can slide in over a page. */
-enum class Sheet { SETUP, TIMING, DEVICE, FIRMWARE, OUTPUT, LINE_UP, EFFECTS, XY, RENAME, RENAME_TRACK, KEEP_SOUND, RENAME_KEPT }
+enum class Sheet { SETUP, DEVICE, FIRMWARE, OUTPUT, LINE_UP, EFFECTS, XY, RENAME, RENAME_TRACK, KEEP_SOUND, RENAME_KEPT }
 
 /** What lies over a page, or beside it on the open screen. The bar stays. */
 enum class Over { MIXER, /** All settings of the chosen track, in a sheet. */ TRACK, ADD, /** What the song is: key, chords, tempo and length. */ SONG, /** All of the page, see [com.emilioeh.tomo.live]. Only with [Tries.live]. */ LIVE }
@@ -89,7 +89,7 @@ enum class Over { MIXER, /** All settings of the chosen track, in a sheet. */ TR
 enum class SongPart { KEY, CHORDS, TEMPO, LENGTH }
 
 /** What he sees of a track's settings. [INSTRUMENT] is the list of sounds, behind the button with the name of the one it has. */
-enum class TrackTab { MIX, SOUND, EFFECTS, TRACK, INSTRUMENT }
+enum class TrackTab { MIX, SOUND, EFFECTS, TIMING, TRACK, INSTRUMENT }
 
 /** What the red button keeps: what he plays, what he does with the sliders, or both where he sees both. */
 enum class Catches { NOTES, MOVES, BOTH }

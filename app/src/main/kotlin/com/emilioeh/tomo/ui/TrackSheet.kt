@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,12 +40,17 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -62,12 +68,26 @@ import com.emilioeh.tomo.audio.fx.TRACK_MOVES
 import com.emilioeh.tomo.audio.fx.idOn
 import com.emilioeh.tomo.audio.fx.levelOf
 import com.emilioeh.tomo.audio.groove.PartSound
+import com.emilioeh.tomo.audio.groove.PatternBook
+import com.emilioeh.tomo.audio.groove.SWING
+import com.emilioeh.tomo.audio.groove.SWINGS
+import com.emilioeh.tomo.audio.groove.timing
 import com.emilioeh.tomo.contracts.DrumVoice
+import com.emilioeh.tomo.contracts.GrooveNote
 import com.emilioeh.tomo.contracts.GroovePart
+import com.emilioeh.tomo.contracts.GroovePattern
+import com.emilioeh.tomo.contracts.GrooveTake
+import com.emilioeh.tomo.contracts.KeyPlace
 import com.emilioeh.tomo.contracts.PartPlayer
+import com.emilioeh.tomo.contracts.Quantize
+import com.emilioeh.tomo.contracts.QuantizeTo
 import com.emilioeh.tomo.fxsample.word
 import com.emilioeh.tomo.groove.FIRST_PARTS
+import com.emilioeh.tomo.groove.PartNow
+import com.emilioeh.tomo.groove.StepSize
 import com.emilioeh.tomo.groove.color
+import com.emilioeh.tomo.groove.count
+import com.emilioeh.tomo.groove.shown
 import com.emilioeh.tomo.groove.side
 import com.emilioeh.tomo.play.ToSounds
 import com.emilioeh.tomo.play.name
@@ -97,6 +117,9 @@ import com.emilioeh.tomo.ui.theme.pick
 import com.emilioeh.tomo.ui.theme.print
 import com.emilioeh.tomo.ui.words.side
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.launch
 
 // Everything about one track: where it stands in the mix, its sound, its effects, and the track itself. It slides up under the
@@ -177,7 +200,7 @@ private fun Head(page: TapePage, modifier: Modifier) = Row(modifier.height(50.dp
     CloseButton(page.model::closeOver, "Close the settings of ${page.name}")
 }
 
-private val TABS = listOf(TrackTab.MIX to "Mix", TrackTab.SOUND to "Sound", TrackTab.EFFECTS to "Effects", TrackTab.TRACK to "Track")
+private val TABS = listOf(TrackTab.MIX to "Mix", TrackTab.SOUND to "Sound", TrackTab.EFFECTS to "Effects", TrackTab.TIMING to "Timing", TrackTab.TRACK to "Track")
 
 @Composable
 private fun Inside(page: TapePage, modifier: Modifier) = OnASheet { Column(modifier) {
@@ -199,6 +222,7 @@ private fun Inside(page: TapePage, modifier: Modifier) = OnASheet { Column(modif
                 TrackTab.MIX -> Mix(page, room)
                 TrackTab.SOUND -> Sound(page, room, scroll)
                 TrackTab.EFFECTS -> Effects(page, room)
+                TrackTab.TIMING -> Timing(page, room, scroll)
                 else -> Itself(page)
             }
         }
@@ -333,7 +357,7 @@ private fun Sound(page: TapePage, room: Dp, scroll: ScrollState) {
 }
 
 @Composable
-private fun More(what: String, onMore: () -> Unit) = Pressable(onMore, LocalControl.current.let { back -> Modifier.fillMaxWidth().height(50.dp).drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), back) } }, spoken = "More: $what") {
+private fun More(what: String, modifier: Modifier = Modifier.fillMaxWidth(), onMore: () -> Unit) = Pressable(onMore, LocalControl.current.let { back -> modifier.height(50.dp).drawBehind { drawPath(lozenge(0f, 0f, size.width, size.height), back) } }, spoken = "More: $what") {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Line("More", 17.sp, 700)
         Line(what, 14.sp, 500, Modifier.weight(1f), Tomo.QuietText)
@@ -383,6 +407,127 @@ private fun Effects(page: TapePage, room: Dp) {
     val these = TRACK_MOVES.map { it.idOn(track) }
     if (moves.hasAny(these)) MovesHelp(sound.moves, moves, these, Modifier.fillMaxWidth())
 }
+
+// ---- Timing
+
+/** What he reads on it. */
+val QuantizeTo.word: String get() = when (this) { QuantizeTo.OFF -> "Off"; QuantizeTo.AUTO -> "Auto"; QuantizeTo.QUARTER -> "1/4"; QuantizeTo.EIGHTH -> "1/8"; QuantizeTo.SIXTEENTH -> "1/16" }
+
+private val QuantizeTo.spoken get() = when (this) { QuantizeTo.OFF -> "Off, as you played it"; QuantizeTo.AUTO -> "Auto, to what you meant"; QuantizeTo.QUARTER -> "Quarter notes"; QuantizeTo.EIGHTH -> "Eighth notes"; QuantizeTo.SIXTEENTH -> "Sixteenth notes" }
+
+private val Quantize.says get() = when {
+    to == QuantizeTo.OFF -> "as you played it"
+    strength == 0 -> "not at all"
+    strength < 50 -> "a little closer"
+    strength < 100 -> "nearly on the beat"
+    else -> "right on the beat"
+}
+
+/** How its notes sit on the beat. What he played is always kept, so Off brings it back. */
+@Composable
+private fun Timing(page: TapePage, room: Dp, scroll: ScrollState) {
+    if (page.holdsSound) return Quiet("A recording keeps the timing it was recorded with.")
+    val now = page.groove.shown(page.part)
+    val quantize = now.quantized
+    val set = { to: Quantize -> page.parts.setQuantize(page.part, to) }
+    val off = quantize.to == QuantizeTo.OFF
+    val word = if (off) "as you played it" else if (quantize.to == QuantizeTo.AUTO) "onto the beat you meant" else "onto the beat"
+    Row(Modifier.fillMaxWidth().height(58.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Column(Modifier.width(116.dp).fitsHeight(start = true).padding(start = 3.dp)) {
+            Line("Quantize", 20.sp, 800)
+            Line(if (off) "as you played it" else "onto the beat", 14.sp, 500, color = Tomo.QuietText)
+        }
+        Onto(now, page.color, Modifier.weight(1f).fillMaxHeight().padding(vertical = 2.dp).semantics { contentDescription = "Your notes, $word" })
+    }
+    Choices(
+        QuantizeTo.entries.map { Choice(it.word, spoken = "Quantize ${page.name}: ${it.spoken}") }, quantize.to.ordinal, { set(quantize.copy(to = QuantizeTo.entries[it])) },
+        Modifier.fillMaxWidth(), color = page.color, base = Tomo.Night, tall = 52.dp, textSize = 17.sp,
+    )
+    Slide(
+        page, "Strength", quantize.says, quantize.strength / 100f, { set(quantize.copy(strength = (it * 100).roundToInt())) }, Modifier.height(each(room, 1, 58.dp + 52.dp + 50.dp + GAP * 3)),
+        rest = 1f, spoken = "Strength of Quantize on ${page.name}", enabled = !off,
+    )
+    var more by remember(page.part) { mutableStateOf(false) }
+    // Auto finds threes by itself.
+    val sized = !off && quantize.to != QuantizeTo.AUTO
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+        SoftButton("Triplets", { if (sized) set(quantize.copy(triplets = !quantize.triplets)) }, Modifier.weight(if (more) 1f else .42f).height(50.dp).dim(!sized), on = quantize.triplets && sized, fill = if (quantize.triplets && sized) page.color else Tomo.Control, textSize = 16.sp, spoken = "Triplets, three notes where there are two")
+        if (!more) More("Swing, Step size, Length", Modifier.weight(1f)) { more = true }
+    }
+    if (!more) return
+    LaunchedEffect(Unit) { scroll.animateScrollTo(scroll.maxValue) }
+    val groove = page.groove
+    val wide = (SWINGS.endInclusive - SWINGS.start).toFloat()
+    val swings = page.part in groove.swinging
+    Slide(
+        page, "Swing", if (groove.swing <= SWINGS.start) "straight" else "every second note comes late", ((groove.swing - SWINGS.start) / wide).toFloat(), { page.parts.setSwing(SWINGS.start + it * wide) },
+        Modifier.height(56.dp), rest = ((SWING - SWINGS.start) / wide).toFloat(), spoken = "How much the song swings", shown = { "${((SWINGS.start + it * wide) * 100).roundToInt()}%" },
+    )
+    SoftButton(
+        "${page.name} swings", { page.parts.letSwing(page.part, !swings) }, Modifier.fillMaxWidth().height(50.dp).dim(page.part !in groove.withNotes), on = swings, fill = if (swings) page.color else Tomo.Control,
+        textSize = 16.sp, under = "the amount is the same for the whole song", spoken = "Swing ${page.name}",
+    )
+    Title("Step size", "how many steps a beat has")
+    Choices(
+        StepSize.entries.map { Choice(it.title, spoken = "Step size ${it.title}, ${it.count}", under = it.count) }, now.steps.ordinal, { page.parts.setSteps(StepSize.entries[it]) },
+        Modifier.fillMaxWidth(), color = page.color, base = Tomo.Night, tall = 52.dp, textSize = 14.sp,
+    )
+    Title("Length", "then it goes round again")
+    Choices(
+        PatternBook.BARS.map { Choice(if (it == 1) "1 bar" else "$it bars", spoken = "${page.name} is ${if (it == 1) "1 bar" else "$it bars"} long") }, PatternBook.BARS.indexOf(now.bars), { page.parts.setBars(PatternBook.BARS[it]) },
+        Modifier.fillMaxWidth(), color = page.color, base = Tomo.Night, tall = 50.dp,
+    )
+}
+
+/** The real name of what stands under it, and what that means. */
+@Composable
+private fun Title(name: String, word: String) = Row(Modifier.padding(start = 3.dp, top = 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Line(name, 17.sp, 700)
+    Line(word, 15.sp, 500, color = Tomo.QuietText)
+}
+
+/** One bar of it: dashed where he played each note, and under that where it is heard. Without notes some others show what it does. */
+@Composable
+private fun Onto(now: PartNow, color: Color, modifier: Modifier) {
+    val notes = remember(now.timing) {
+        val timing = now.timing.notes.ifEmpty { GroovePattern(1, listOf(GrooveTake(SOME.map { GrooveNote(it, .5, place = KeyPlace(0)) }))).timing(now.swing, now.quantized).notes }
+        val bar = timing.minOf { it.note.beat }.toInt() / 4 * 4.0
+        // Several at once look like one.
+        timing.map { one -> one.note.beat - bar to one.beat - bar }.filter { it.first in 0.0..< 4.0 }.sortedBy { it.first }
+            .fold(emptyList<Pair<Double, Double>>()) { some, one -> if (some.isNotEmpty() && one.first - some.last().first < .2) some else some + one }.take(8)
+    }
+    Spacer(modifier.drawWithCache {
+        val wide = size.width / 4
+        val high = size.height * .28f
+        val long = (notes.zipWithNext { a, b -> b.first - a.first }.minOrNull() ?: .5).coerceIn(.24, .5).toFloat() * wide * .86f
+        val dash = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.5.dp.toPx())))
+        val round = CornerRadius(high * .3f)
+        val arrow = 1.8.dp.toPx()
+        onDrawBehind {
+            for (i in 0..16) {
+                val strong = i % 4 == 0
+                val thick = if (strong) 2.dp.toPx() else 1.dp.toPx()
+                bar(if (strong) mix(Tomo.QuietText, Tomo.Bar, .3f) else mix(Tomo.Line, Tomo.Bar, .35f), (i * wide / 4 - thick / 2).coerceIn(0f, size.width - thick), 0f, thick, size.height, thick / 2)
+            }
+            for ((played, heard) in notes) {
+                val from = played.toFloat() * wide
+                // The very last one may go to the first beat of the next round, and stands at the end here.
+                val to = (if (heard < played - 2) heard + 4 else if (heard > played + 2) heard - 4 else heard).toFloat() * wide
+                val end = (to + long).coerceAtMost(size.width)
+                drawRoundRect(Tomo.Text, Offset(from, 1.dp.toPx()), Size(minOf(long, size.width - from), high), round, style = dash)
+                if (to < size.width - 3.dp.toPx()) drawRoundRect(color, Offset(to.coerceAtLeast(0f), size.height - high), Size(end - to.coerceAtLeast(0f), high), round)
+                val shift = long * .4f
+                val a = Offset(minOf(from + shift, size.width - arrow), high + 4.dp.toPx())
+                val b = Offset((to + shift).coerceIn(arrow, size.width - arrow), size.height - high - 3.dp.toPx())
+                drawLine(Tomo.Gold, a, b, arrow, StrokeCap.Round)
+                val back = (a - b).let { it / it.getDistance().coerceAtLeast(1f) } * 5.dp.toPx()
+                for (turn in listOf(.62f, -.62f)) drawLine(Tomo.Gold, b, b + Offset(back.x * cos(turn) - back.y * sin(turn), back.x * sin(turn) + back.y * cos(turn)), arrow, StrokeCap.Round)
+            }
+        }
+    })
+}
+
+private val SOME = listOf(.1, .66, 1.58, 1.92, 2.86, 3.42)
 
 // ---- Track
 
